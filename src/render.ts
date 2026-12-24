@@ -130,6 +130,7 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 		c.fillStyle = l.terminal.used ? "#141a22" : "#57f0b5"; c.fillRect(-0.27, -0.21, 0.54, 0.3);
 		if (!l.terminal.used) { c.fillStyle = "#0d3a2b"; c.fillRect(-0.21, -0.14, 0.3, 0.05); c.fillRect(-0.21, -0.04, 0.2, 0.05); }
 	});
+	for (const q of l.chairs ?? []) if (known(q.x, q.y)) at(q, () => { c.fillStyle = q.kind === "swivel" ? "#3a7f9e" : "#c98f4a"; c.strokeStyle = "rgb(0 0 0 / .45)"; c.lineWidth = 0.04; c.beginPath(); c.arc(0, 0, 0.2, 0, 7); c.fill(); c.stroke(); });
 	for (const q of l.cover) if (known(q.x, q.y)) at(q, () => cover(c, q));
 	for (const b of l.broken ?? []) if (known(b.x, b.y)) at(b, () => { // what is left of a door
 		c.rotate(b.dir * Math.PI / 4); c.fillStyle = "#46586b"; c.strokeStyle = "#8ea3b8"; c.lineWidth = 0.05;
@@ -233,7 +234,29 @@ export function lift(c: CanvasRenderingContext2D, color: string, dir: number, no
 	c.fillStyle = "#0e131b"; round(c, -0.47, -0.47, 0.94, 0.94, 0.1); c.fill(); c.strokeStyle = color; c.lineWidth = 0.07; c.stroke(); c.lineWidth = 0.09;
 	for (let i = 0; i < 2; i++) { const y = (-0.12 + i * 0.24 + (now ? ((now / 1400) % 1) * 0.1 : 0)) * dir; c.beginPath(); c.moveTo(-0.22, y - 0.08 * dir); c.lineTo(0, y + 0.1 * dir); c.lineTo(0.22, y - 0.08 * dir); c.stroke(); }
 }
+/** Furniture from above: its colour, a second one for what is on it, and how much of the cell it fills. */
+const FURNITURE: Partial<Record<Cover["kind"], [string, string, number, number]>> = {
+	bed: ["#c9d6df", "#4fb3c4", 0.62, 0.92], bunk: ["#d9d2bd", "#a8553f", 0.62, 0.92], wheelchair: ["#20252b", "#2f74c0", 0.6, 0.6], counter: ["#8fa2b3", "#7fe9ff", 1, 0.5], cabinet: ["#6f7f90", "#a9b8c7", 0.9, 0.44], locker: ["#4f7d8c", "#a7bbc1", 0.9, 0.42],
+	tank: ["#3a4450", "#2fd6a0", 0.64, 0.64], bench: ["#dfe6ec", "#35d58e", 1, 0.62], desk: ["#8b6f4e", "#58c7ff", 0.96, 0.62], table: ["#8b6f4e", "#c98f4a", 0.7, 0.62], shelf: ["#6f7f90", "#e9e2c8", 0.86, 0.36], kitchen: ["#9aa8b5", "#2b323b", 0.94, 0.42], rack: ["#252c36", "#4dffa0", 0.8, 0.62],
+	planter: ["#8d99a5", "#4aa845", 1, 0.62], seat: ["#b0713a", "#7d4e26", 0.98, 0.38], pallet: ["#9a7346", "#6d86a0", 0.94, 0.9], generator: ["#7c8896", "#ff9a3c", 0.84, 0.84], fountain: ["#b9bfc7", "#2f9fe0", 0.96, 0.96], plant: ["#b9623c", "#4aa845", 0.5, 0.5],
+};
+function furniture(c: CanvasRenderingContext2D, q: Cover, [color, top, w, h]: [string, string, number, number]) {
+	c.save();
+	c.rotate(((q.dir ?? 4) - 4) * Math.PI / 4);
+	c.fillStyle = color; c.strokeStyle = "rgb(0 0 0 / .45)"; c.lineWidth = 0.04;
+	const disc = q.kind === "tank" || q.kind === "generator" || q.kind === "fountain" || q.kind === "plant";
+	if (disc) { c.beginPath(); c.arc(0, 0, w / 2, 0, 7); } else round(c, -w / 2, -h / 2, w, h, 0.05);
+	c.fill(); c.stroke(); c.fillStyle = top;
+	if (disc) { c.beginPath(); c.arc(0, 0, w * 0.32, 0, 7); c.fill(); }
+	else if (q.kind === "bed" || q.kind === "bunk") { c.fillRect(-w / 2 + 0.04, -h * 0.15, w - 0.08, h * 0.6); c.fillStyle = "#fff"; c.fillRect(-0.2, -h / 2 + 0.06, 0.4, 0.18); }
+	else if (q.kind === "rack" || q.kind === "bench" || q.kind === "planter") for (let i = 0; i < 4; i++) c.fillRect(-w / 2 + 0.1 + i * 0.21, -0.07, 0.11, 0.14);
+	else c.fillRect(-w * 0.3, -h * 0.2, w * 0.6, h * 0.4);
+	c.restore();
+	if (!q.fixed && q.hp < q.max) { c.fillStyle = "#05070b"; c.fillRect(-0.36, 0.4, 0.72, 0.08); c.fillStyle = q.hp > q.max / 2 ? "#cfd8e6" : "#ffb03c"; c.fillRect(-0.36, 0.4, 0.72 * q.hp / q.max, 0.08); }
+}
 function cover(c: CanvasRenderingContext2D, q: Cover) {
+	const look = FURNITURE[q.kind];
+	if (look) return furniture(c, q, look);
 	const left = q.hp / q.max;
 	c.fillStyle = "rgb(0 0 0 / .35)"; c.fillRect(-0.4, 0.3, 0.86, 0.14);
 	if (q.kind === "barrel") {

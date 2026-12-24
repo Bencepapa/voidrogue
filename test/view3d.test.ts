@@ -61,7 +61,7 @@ test("the engine reads 300 decks as they are", { skip: !engine && "no engine: gi
 		for (let seed = 1; seed <= 300; seed++) {
 			const l = deckOf(seed), m = parseMap("t", toMapFile(l, seed % 7));
 			assert.equal(m.doors.length, l.doors.length, `doors, seed ${seed}`);
-			assert.equal(m.props?.length ?? 0, l.cover.filter(c => c.kind === "crate").length, `crates, seed ${seed}`);
+			assert.equal(m.props?.length ?? 0, toMapFile(l, seed % 7).props.length, `props, seed ${seed}`);
 			for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) assert.equal(m.cells[y][x] === "wall", tile(l, x, y) === WALL, `cell ${x},${y}, seed ${seed}`);
 		}
 	} finally { await server.close(); }

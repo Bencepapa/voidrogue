@@ -173,6 +173,16 @@ test("a rolling charge beeps for a turn, and takes its friends along", () => {
 	act(g, { type: "move", dx: -1, dy: 0 });
 	assert.deepEqual(g.level.actors.map(a => a.hp), [50 - 28]); assert.equal(g.p.shield, 36);
 });
+test("a wheelchair rolls ahead of you, bolted furniture takes no harm, a tank leaves acid", () => {
+	const g = hall(), chair = { x: 6, y: 5, kind: "wheelchair" as const, hp: 14, max: 14 }, bed = { x: 9, y: 5, kind: "bed" as const, hp: 1, max: 1, fixed: true as const };
+	g.level.cover = [chair, bed]; look(g);
+	act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(g.p.x, 6); assert.equal(chair.x, 7);
+	act(g, { type: "move", dx: 1, dy: 0 }); act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(g.p.x, 7, "the bed stops it"); assert.equal(chair.x, 8);
+	act(g, { type: "fire", x: 8, y: 5 }); act(g, { type: "fire", x: 8, y: 5 }); assert.deepEqual(g.level.cover, [bed]);
+	act(g, { type: "fire", x: 9, y: 5 }); assert.deepEqual(g.level.cover, [bed]);
+	g.level.cover = [{ x: 10, y: 6, kind: "tank", hp: 5, max: 12 }]; act(g, { type: "fire", x: 10, y: 6 });
+	assert.equal(g.level.cover.length, 0); assert.ok(g.level.pools!.some(q => same(q, { x: 10, y: 6 })));
+});
 test("a cantor stops the shield from recharging, and a strong one of a kind is stronger", () => {
 	const g = hall(), c = foe(g, "cantor", 11, 5); c.state = "hunt"; g.p.shield = 10; g.p.calm = 9;
 	for (let i = 0; i < 8; i++) act(g, { type: "wait" });

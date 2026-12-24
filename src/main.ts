@@ -1,13 +1,14 @@
 import { act, aim, COLOR_NAME, damageOf, danger, hitOnPlayer, label, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, coverAt, doorAt, idx, inside, path, same, steps, tile } from "./core/grid.ts";
+import { nameOfCover } from "./core/rooms.ts";
 import { DECKS, ENEMIES, WARES, WEAPONS } from "./core/text.ts";
 import { LIFT, WALL, type Action, type Fact, type Game, type Pos } from "./core/types.ts";
 import { addEvents, draw, drawMini, GLYPH, toCell, type Overlay, type View } from "./render.ts";
 import type { View3D } from "./view3d/index.tsx";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const SAVE = "voidrogue.save.3", canvas = $<HTMLCanvasElement>("map"), ctx = canvas.getContext("2d")!;
+const SAVE = "voidrogue.save.4", canvas = $<HTMLCanvasElement>("map"), ctx = canvas.getContext("2d")!;
 const small = matchMedia("(max-width: 820px)");
 const esc = (s: string) => s.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
 
@@ -138,7 +139,7 @@ function info() {
 		const hit = def.dmg ? hitOnPlayer(g, a, damageOf(a), def.reach !== "shot") : null, state = { idle: "Has not noticed you", hunt: "Hunting you", aim: a.kind === "bomb" ? "BEEPING: blows up next turn" : a.mark ? "AIMING at the marked cell" : "AIMING: shoots next turn", move: "Changing place", cool: `Cooling, ${a.t} more turn${a.t === 1 ? "" : "s"}: cannot shoot or turn`, off: "Switched off" }[a.state];
 		show(`${nameOf(a)}, ${a.hp}/${a.max}`, p(state, "dim"), mine && s.ok ? p(`Your ${WEAPONS[g.p.weapons[g.p.hand].id].name.toLowerCase()}: ${mine.dmg}${mine.why.length ? " (" + mine.why.join(", ") + ")" : ""}`, "hit") : s.why ? p(s.why, "dim") : "",
 			hit ? p(`Its hit on you: ${shots}${hit.dmg}${hit.why.length ? " (" + hit.why.join(", ") + ")" : ""}`, "in") : "", p(def.help));
-	} else if (c) show(`${{ crate: "Crate", barrier: "Barrier", barrel: "Fuel barrel" }[c.kind]}, ${c.hp}/${c.max}`, p(c.kind === "barrel" ? "Explodes when shot: 28 damage to everything near, 20 to you." : `Beside you, it takes half of each hit. Holds about ${Math.ceil(c.hp / 18)} more turret burst${c.hp > 18 ? "s" : ""}.`));
+	} else if (c) show(`${c.kind === "barrel" ? "Fuel barrel" : nameOfCover(c.kind)[0].toUpperCase() + nameOfCover(c.kind).slice(1)}${c.fixed ? "" : `, ${c.hp}/${c.max}`}`, p(c.fixed ? "Bolted down. Beside you, it takes half of each hit, for as long as you like." : c.kind === "wheelchair" ? "Light cover on wheels: walk into it and it rolls ahead of you." : c.kind === "tank" ? "Beside you, it takes half of each hit, but it bursts easily and leaves acid." : c.kind === "barrel" ? "Explodes when shot: 28 damage to everything near, 20 to you." : `Beside you, it takes half of each hit. Holds about ${Math.ceil(c.hp / 18)} more turret burst${c.hp > 18 ? "s" : ""}.`));
 	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : { plate: "Bone plating", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
 		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "cell" ? "Fills shield and energy." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`));
 	else if (d?.lock) show(`Locked door`, p(`Needs the ${d.lock} card.`));

@@ -9,8 +9,11 @@ export interface Pos { x: number; y: number }
 export interface Room extends Pos { id: number; w: number; h: number; name: string; zone: number }
 /** open: turns until the door shuts by itself (0 = shut) */
 export interface Door extends Pos { open: number; lock: Color | null; /** of a lift or the lifeboat: nobody tears it out */ lift?: true }
-export type CoverKind = "crate" | "barrier" | "barrel";
-export interface Cover extends Pos { kind: CoverKind; hp: number; max: number }
+export type FurnitureKind = "bed" | "bunk" | "wheelchair" | "counter" | "cabinet" | "locker" | "tank" | "bench" | "desk" | "table" | "shelf" | "kitchen" | "rack" | "planter" | "seat" | "pallet" | "generator" | "fountain" | "plant";
+export type CoverKind = "crate" | "barrier" | "barrel" | FurnitureKind;
+/** dir: the way its front looks. fixed: bolted down, it takes no harm */
+export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; dir?: Dir; fixed?: true }
+export type ChairKind = "swivel" | "stool";
 
 export type WeaponId = "pistol" | "shotgun" | "laser";
 export type WareId = "aegis" | "surge";
@@ -41,6 +44,7 @@ export interface Level {
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
 	/** doors a brute tore out: where, and which way the pieces flew */
 	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number })[];
+	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[];
 	stripes: Stripe[]; start: Pos; lifts: Lift[]; pod: Pos | null; terminal: Pos & { used: boolean };
 }
 export interface Weapon { id: WeaponId; mk: number; ammo: number }

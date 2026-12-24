@@ -1,7 +1,8 @@
 import { dirTo, flood, idx, path, same, tile } from "./grid.ts";
-import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Station } from "./station.ts";
+import { BUILD, CHAIR, COVER_HP, inShape, KITS, PLACE, SHAPE_SIZE, type Shape } from "./rooms.ts";
+import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
 import { CLUE_LOGS, DECKS, ELITE, ENEMIES, ORANGE_LOG, PACKS, ROOMS, STORY_LOGS, WHITE_LOG } from "./text.ts";
-import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type CoverKind, type Dir, type Item, type Level, type Place, type Pos, type Room } from "./types.ts";
+import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Item, type Level, type Place, type Pos, type Room } from "./types.ts";
 
 export interface Rng { next(): number; int(n: number): number; pick<T>(a: readonly T[]): T; shuffle<T>(a: readonly T[]): T[]; state(): number }
 /** mulberry32: the state is one number, so it fits in a save */
@@ -20,7 +21,6 @@ export function makeRng(state: number): Rng {
 }
 
 const SW = 13, SH = 11;
-export const COVER_HP: Record<CoverKind, number> = { crate: 30, barrier: 60, barrel: 8 };
 export const COLOR_HEX: Record<Color, string> = { red: "#ff4d5e", blue: "#4aa8ff", green: "#5fe08a", violet: "#c58bff", white: "#f2f5ff", orange: "#ff7f2a" };
 export const LIFT_HEX = "#ffc65c";
 
@@ -79,18 +79,42 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	const bySlot = new Map<number, Room>(), wide = [g.root, ...g.lifts.map(x => x.slot), g.pod, ...g.cards.map(c => c.slot)];
 	// a lift (and the lifeboat) stands behind a door in the upper wall, near a corner: its room leaves space for that
 	const cabins = [...(g.deck > 0 ? [g.root] : []), ...g.lifts.map(x => x.slot), ...(g.pod === null ? [] : [g.pod])];
+	// some neighbours are thrown into one: no corridor and no doors between them, only a wide opening
+	const build = BUILD[g.deck], open = new Set<Edge>(), ties = new Map(g.slots.map(s => [s, { l: false, r: false, u: false, d: false }]));
+	const tied = (s: number) => Object.values(ties.get(s)!).filter(Boolean).length;
+	for (const e of g.edges) {
+		const s = Math.min(e.a, e.b), t = Math.max(e.a, e.b);
+		if (e.lock || [s, t].some(q => cabins.includes(q) || q === g.vault || q === g.root || tied(q) > 1) || rng.next() >= build.open) continue;
+		open.add(e);
+		if (t === s + 1) ties.get(s)!.r = ties.get(t)!.l = true; else ties.get(s)!.d = ties.get(t)!.u = true;
+	}
+	const outline = new Map<Room, (x: number, y: number) => boolean>();
 	for (const s of g.slots) {
 		// some are closets and narrow passages: never where you arrive, leave, or fight for a card
 		const small = !wide.includes(s) && rng.next() < 0.45, tall = rng.next() < 0.5;
-		const rw = small ? (tall ? 4 : 6) + rng.int(2) : 7 + rng.int(4), rh = cabins.includes(s) ? 6 : small ? (tall ? 6 : 4) + rng.int(2) : 6 + rng.int(3);
+		const tie = ties.get(s)!, joined = tied(s) > 0, X = (s % COLS) * SW, Y = Math.floor(s / COLS) * SH;
+		let rw = small ? (tall ? 4 : 6) + rng.int(2) : 7 + rng.int(4), rh = cabins.includes(s) ? 6 : small ? (tall ? 6 : 4) + rng.int(2) : 6 + rng.int(3), shape: Shape = "full";
+		if (joined) {
+			rw = tie.l && tie.r ? 12 : 8 + rng.int(3); rh = tie.u && tie.d ? 10 : (tie.u || tie.d ? 7 : 6) + rng.int(2);
+			if (rng.next() < 0.5) shape = "pillars";
+		} else if (!cabins.includes(s) && rng.next() < build.odd) {
+			// (a card is guarded: that takes room)
+			shape = rng.pick(build.shapes.filter(q => !g.cards.some(c => c.slot === s) || q !== "long"));
+			[rw, rh] = rng.pick(SHAPE_SIZE[shape]!);
+		}
 		const room: Room = {
-			id: l.rooms.length, w: rw, h: rh, x: (s % COLS) * SW + 2 + rng.int(SW - 3 - rw + 1), y: Math.floor(s / COLS) * SH + (cabins.includes(s) ? 4 : 2 + rng.int(SH - 3 - rh + 1)),
-			name: names[l.rooms.length], zone: g.order.get(s)!,
+			id: l.rooms.length, w: rw, h: rh, name: names[l.rooms.length], zone: g.order.get(s)!,
+			x: X + (tie.l ? 1 : tie.r ? SW - rw : 2 + rng.int(SW - 3 - rw + 1)), y: Y + (cabins.includes(s) ? 4 : tie.u ? 1 : tie.d ? SH - rh : 2 + rng.int(SH - 3 - rh + 1)),
 		};
 		l.rooms.push(room); bySlot.set(s, room);
-		for (let y = room.y; y < room.y + rh; y++) for (let x = room.x; x < room.x + rw; x++) { l.tiles[idx(l, x, y)] = FLOOR; l.roomAt[idx(l, x, y)] = room.id; }
+		const turn = rng.int(4);
+		outline.set(room, (x, y) => inShape(shape, rw, rh, x - room.x, y - room.y, turn));
+		for (let y = room.y; y < room.y + rh; y++) for (let x = room.x; x < room.x + rw; x++) if (outline.get(room)!(x, y)) { l.tiles[idx(l, x, y)] = FLOOR; l.roomAt[idx(l, x, y)] = room.id; }
 	}
+	/** where a wall may have a door: not in a corner, and with floor behind it */
+	const along = (r: Room, side: "x" | "y", at: number) => rng.pick([...Array((side === "x" ? r.w : r.h) - 2).keys()].map(i => i + 1).filter(i => side === "x" ? outline.get(r)!(r.x + i, at) : outline.get(r)!(at, r.y + i)));
 	const dig = (x: number, y: number) => { if (tile(l, x, y) === WALL) l.tiles[idx(l, x, y)] = FLOOR; };
+	const gaps: number[] = [];
 	for (const e of g.edges) {
 		const [s, t] = e.a < e.b ? [e.a, e.b] : [e.b, e.a], A = bySlot.get(s)!, B = bySlot.get(t)!;
 		// corridors turn on the line between two slots, so two of them never meet
@@ -98,14 +122,22 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 			l.tiles[idx(l, x, y)] = DOOR;
 			l.doors.push({ x, y, open: 0, lock: first ? e.lock : null });
 		};
-		if (t === s + 1) {
-			const y1 = A.y + 1 + rng.int(A.h - 2), y2 = B.y + 1 + rng.int(B.h - 2), mid = (t % COLS) * SW;
+		if (open.has(e)) {
+			// three cells of the wall between them are missing, or five; nothing may stand in the way there
+			const flat = t === s + 1, lo = flat ? Math.max(A.y, B.y) : Math.max(A.x, B.x), hi = flat ? Math.min(A.y + A.h, B.y + B.h) : Math.min(A.x + A.w, B.x + B.w), n = hi - lo > 6 && rng.next() < 0.5 ? 5 : 3, from = lo + rng.int(hi - lo - n + 1);
+			for (let i = from; i < from + n; i++) for (const k of [-1, 0, 1]) {
+				const [x, y] = flat ? [A.x + A.w + k, i] : [i, A.y + A.h + k];
+				if (!k) dig(x, y);
+				gaps.push(idx(l, x, y));
+			}
+		} else if (t === s + 1) {
+			const y1 = A.y + along(A, "y", A.x + A.w - 1), y2 = B.y + along(B, "y", B.x), mid = (t % COLS) * SW;
 			for (let x = A.x + A.w; x <= mid; x++) dig(x, y1);
 			for (let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) dig(mid, y);
 			for (let x = mid; x < B.x; x++) dig(x, y2);
 			door(A.x + A.w, y1, e.a === s); door(B.x - 1, y2, e.a === t);
 		} else {
-			const x1 = A.x + 1 + rng.int(A.w - 2), x2 = B.x + 1 + rng.int(B.w - 2), mid = Math.floor(t / COLS) * SH;
+			const x1 = A.x + along(A, "x", A.y + A.h - 1), x2 = B.x + along(B, "x", B.y), mid = Math.floor(t / COLS) * SH;
 			for (let y = A.y + A.h; y <= mid; y++) dig(x1, y);
 			for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) dig(x, mid);
 			for (let y = mid; y < B.y; y++) dig(x2, y);
@@ -125,17 +157,17 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	if (g.deck > 0) l.lifts.push({ ...l.start, to: g.up, name: DECKS[g.up] });
 	for (const x of g.lifts) l.lifts.push({ ...cabin(x.slot), to: x.to, name: DECKS[x.to] });
 	if (g.pod !== null) l.pod = cabin(g.pod);
-	const taken = new Set<number>([idx(l, l.start.x, l.start.y)]);
+	const taken = new Set<number>([idx(l, l.start.x, l.start.y), ...gaps]);
 	for (const p of [...l.lifts, ...(l.pod ? [l.pod] : [])]) { l.tiles[idx(l, p.x, p.y)] = LIFT; taken.add(idx(l, p.x, p.y)); }
 	const nearDoor = (x: number, y: number) => l.doors.some(d => Math.abs(d.x - x) + Math.abs(d.y - y) <= 2);
 	const cells = (r: Room, test: (x: number, y: number) => boolean = () => true) => {
 		const out: Pos[] = [];
-		for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (!taken.has(idx(l, x, y)) && !nearDoor(x, y) && test(x, y)) out.push({ x, y });
+		for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (l.roomAt[idx(l, x, y)] === r.id && !taken.has(idx(l, x, y)) && !nearDoor(x, y) && test(x, y)) out.push({ x, y });
 		return rng.shuffle(out);
 	};
 	// (in a small room every cell may be near a door)
-	const anyCell = (r: Room) => rng.shuffle([...Array(r.w * r.h).keys()].map(i => ({ x: r.x + i % r.w, y: r.y + Math.floor(i / r.w) }))).find(c => !taken.has(idx(l, c.x, c.y)));
-	const isSmall = (r: Room) => r.w * r.h < 42;
+	const anyCell = (r: Room) => rng.shuffle([...Array(r.w * r.h).keys()].map(i => ({ x: r.x + i % r.w, y: r.y + Math.floor(i / r.w) }))).find(c => l.roomAt[idx(l, c.x, c.y)] === r.id && !taken.has(idx(l, c.x, c.y)));
+	const size = (r: Room) => l.roomAt.filter(i => i === r.id).length, sizes = l.rooms.map(size), isSmall = (r: Room) => sizes[r.id] < 38;
 	const claim = (r: Room, test?: (x: number, y: number) => boolean): Pos => {
 		const c = cells(r, test)[0] ?? cells(r)[0] ?? anyCell(r) ?? center(r);
 		taken.add(idx(l, c.x, c.y));
@@ -157,8 +189,8 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	for (const r of [...(g.deck > 0 && keyRooms.length ? keyRooms : big.slice(0, 1)), ...(deck > 1 && keyRooms.length ? big.slice(0, 1) : [])]) {
 		guarded.add(r);
 		// free on all sides, so you can get behind it, and not looking at the door you come in by
-		const at = claim(r, (x, y) => x > r.x + 1 && x < r.x + r.w - 2 && y > r.y + 1 && y < r.y + r.h - 2), far = flood(l, l.start, () => true);
-		const entry = l.doors.filter(d => d.x >= r.x - 1 && d.x <= r.x + r.w && d.y >= r.y - 1 && d.y <= r.y + r.h).sort((a, b) => far[idx(l, a.x, a.y)] - far[idx(l, b.x, b.y)])[0];
+		const at = claim(r, (x, y) => DIRS.every(([dx, dy]) => l.roomAt[idx(l, x + dx, y + dy)] === r.id)), far = flood(l, l.start, () => true);
+		const entry = [...Array(r.w * r.h).keys()].map(i => ({ x: r.x + i % r.w, y: r.y + Math.floor(i / r.w) })).filter(c => l.roomAt[idx(l, c.x, c.y)] === r.id && !same(c, at)).sort((a, b) => far[idx(l, a.x, a.y)] - far[idx(l, b.x, b.y)])[0];
 		const off = (d: number) => { const n = Math.abs(d - dirTo(at, entry)); return Math.min(n, 8 - n); }, dir = rng.pick([0, 1, 2, 3, 4, 5, 6, 7].filter(d => off(d) === 2 || off(d) === 3).map(d => ({ d, back: l.roomAt[idx(l, at.x - DIRS[d][0], at.y - DIRS[d][1])] === r.id })).filter((o, _, all) => o.back || !all.some(o => o.back))).d as Dir;
 		enemy("turret", at, dir);
 		taken.add(idx(l, at.x - DIRS[dir][0], at.y - DIRS[dir][1]));
@@ -175,7 +207,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		const first = rng.next() < 0.5;
 		for (const top of [first, !first]) {
 			const y = top ? r.y - 1 : r.y + r.h;
-			const xs = rng.shuffle([...Array(r.w - 2).keys()].map(i => r.x + 1 + i)).filter(x => tile(l, x, y) === WALL && !l.doors.some(d => Math.abs(d.x - x) + Math.abs(d.y - y) <= 1));
+			const xs = rng.shuffle([...Array(r.w - 2).keys()].map(i => r.x + 1 + i)).filter(x => tile(l, x, y) === WALL && !l.actors.some(a => same(a, { x, y })) && l.roomAt[idx(l, x, top ? r.y : r.y + r.h - 1)] === r.id && !l.doors.some(d => Math.abs(d.x - x) + Math.abs(d.y - y) <= 1));
 			if (!xs.length) continue; // a small room may have no wall free: the other one, or the next room
 			enemy("camera", { x: xs[0], y }, top ? 4 : 0);
 			cameras--;
@@ -205,23 +237,32 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	const blocked = () => {
 		const solid = new Set(l.cover.map(c => idx(l, c.x, c.y)).concat(idx(l, l.terminal.x, l.terminal.y)));
 		const d = flood(l, l.start, (x, y) => !solid.has(idx(l, x, y)));
-		return goals().some(p => d[idx(l, p.x, p.y)] < 0);
+		return goals().some(p => d[idx(l, p.x, p.y)] < 0) || !DIRS.some(([dx, dy]) => d[idx(l, l.terminal.x + dx, l.terminal.y + dy)] >= 0);
 	};
 	taken.add(idx(l, l.terminal.x, l.terminal.y));
 	for (const r of l.rooms) taken.add(idx(l, center(r).x, center(r).y));
+	/** Puts something down, unless it is in the way. */
+	const put = (p: Pos, r: Room, kind: CoverKind, dir?: Dir): boolean => {
+		if (taken.has(idx(l, p.x, p.y)) || nearDoor(p.x, p.y) || l.roomAt[idx(l, p.x, p.y)] !== r.id || l.actors.some(a => a.kind === "turret" && Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) < 2)) return false; // cover is for you, not for the turret
+		const hp = COVER_HP[kind], c: Cover = { x: p.x, y: p.y, kind, hp: hp ?? 1, max: hp ?? 1, ...(dir === undefined ? {} : { dir }), ...(hp ? {} : { fixed: true }) };
+		l.cover.push(c);
+		if (blocked()) { l.cover.pop(); return false; }
+		taken.add(idx(l, p.x, p.y));
+		return true;
+	};
+	furnish(rng, l, l.rooms, sizes, put, (p, r, kind, dir) => {
+		const i = idx(l, p.x, p.y);
+		if (l.roomAt[i] !== r.id || taken.has(i)) return;
+		(l.chairs ??= []).push({ x: p.x, y: p.y, kind, dir }); taken.add(i);
+	});
 	for (const r of l.rooms) {
 		if (calm.has(r) && r !== start) continue;
-		const groups = guarded.has(r) ? 5 : r === start || isSmall(r) ? 1 : 2 + rng.int(3);
+		const stands = l.cover.filter(c => l.roomAt[idx(l, c.x, c.y)] === r.id).length, groups = Math.max(guarded.has(r) ? 2 : 0, (guarded.has(r) ? 5 : r === start || isSmall(r) ? 1 : 2 + rng.int(3)) - (stands >> 1));
 		for (let n = 0; n < groups; n++) {
-			const clearOfGun = (x: number, y: number) => !l.actors.some(a => a.kind === "turret" && Math.max(Math.abs(a.x - x), Math.abs(a.y - y)) < 2); // cover is for you, not for the turret
-			const c = cells(r, (x, y) => clearOfGun(x, y) && x > r.x && x < r.x + r.w - 1 && y > r.y && y < r.y + r.h - 1)[0];
+			const c = cells(r, (x, y) => x > r.x && x < r.x + r.w - 1 && y > r.y && y < r.y + r.h - 1)[0];
 			if (!c) break;
 			const [dx, dy] = rng.pick([DIRS[2], DIRS[4]]), kind: CoverKind = guarded.has(r) ? rng.pick(["barrier", "crate"]) : rng.pick(["crate", "crate", "barrier", "barrel"]);
-			for (const p of kind === "barrel" ? [c] : [c, { x: c.x + dx, y: c.y + dy }]) {
-				if (taken.has(idx(l, p.x, p.y)) || nearDoor(p.x, p.y) || !clearOfGun(p.x, p.y) || l.roomAt[idx(l, p.x, p.y)] !== r.id) continue;
-				l.cover.push({ ...p, kind, hp: COVER_HP[kind], max: COVER_HP[kind] });
-				if (blocked()) l.cover.pop(); else taken.add(idx(l, p.x, p.y));
-			}
+			for (const p of kind === "barrel" ? [c] : [c, { x: c.x + dx, y: c.y + dy }]) put(p, r, kind);
 		}
 	}
 
@@ -231,4 +272,50 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	for (const x of l.lifts) if (!same(x, l.start)) run(`Lift to ${x.name}`, LIFT_HEX, x, 0);
 	[...CHAIN, "orange" as const].filter(c => l.doors.some(d => d.lock === c)).slice(0, 2).forEach((c, i) => run(`${c} door`, COLOR_HEX[c], l.doors.find(d => d.lock === c)!, i + 1));
 	return l;
+}
+
+/** The furniture of every room, by its name (see KITS). `put` refuses what would be in the way. */
+function furnish(rng: Rng, l: Level, rooms: Room[], sizes: number[], put: (p: Pos, r: Room, kind: CoverKind, dir?: Dir) => boolean, sit: (p: Pos, r: Room, kind: NonNullable<typeof CHAIR[FurnitureKind]>, dir: Dir) => void) {
+	const step = (p: Pos, dir: number): Pos => ({ x: p.x + DIRS[dir][0], y: p.y + DIRS[dir][1] }), back = (dir: Dir) => ((dir + 4) % 8) as Dir;
+	for (const r of rooms) {
+		const all = [...Array(r.w * r.h).keys()].map(i => ({ x: r.x + i % r.w, y: r.y + Math.floor(i / r.w) })).filter(c => l.roomAt[idx(l, c.x, c.y)] === r.id), inside = (p: Pos) => l.roomAt[idx(l, p.x, p.y)] === r.id;
+		// a third of the floor at most
+		let left = Math.floor(sizes[r.id] / 3);
+		for (const [kind, n] of Object.entries(KITS[r.name] ?? {}) as [FurnitureKind, number][]) {
+			const place = PLACE[kind], chair = CHAIR[kind];
+			let more = Math.min(n, left);
+			const down = (p: Pos, dir: Dir) => { if (more <= 0 || !put(p, r, kind, dir)) return false; more--; left--; return true; };
+			if (place === "wall") {
+				// along one wall after the other, the upper one first (its front shows); beds with a gap between them
+				const gap = kind === "bed" || kind === "bunk" ? 2 : 1, spots = [...rng.shuffle([4, 4, 2, 6] as Dir[]).filter((d, i, a) => a.indexOf(d) === i), 0 as Dir].flatMap(dir => {
+					const w = all.filter(c => tile(l, step(c, back(dir)).x, step(c, back(dir)).y) === WALL && inside(step(c, dir))), off = rng.int(gap);
+					return w.filter(c => (dir % 4 ? c.y - r.y : c.x - r.x) % gap === off).map(c => ({ c, dir }));
+				});
+				for (const { c, dir } of spots) down(c, dir);
+			} else if (place === "row") {
+				// every second line, with an aisle down the middle
+				const flat = kind === "seat" || r.w >= r.h, mid = flat ? r.x + (r.w >> 1) : r.y + (r.h >> 1);
+				for (const c of all) {
+					const [u, v] = flat ? [c.x, c.y - r.y] : [c.y, c.x - r.x];
+					if (v % 2 === 1 && u !== mid && u > (flat ? r.x : r.y) && u < (flat ? r.x + r.w : r.y + r.h) - 1 && down(c, flat ? 4 : 2) && chair && rng.next() < 0.4) sit(step(c, flat ? 4 : 2), r, chair, flat ? 0 : 6);
+				}
+			} else if (place === "line") {
+				// a counter: three in a row that face the room, somebody's chair behind the middle one
+				for (const c of rng.shuffle(all.filter(c => c.y > r.y && c.y < r.y + r.h - 1 && [-1, 0, 1].every(k => inside({ x: c.x + k, y: c.y - 1 }) && inside({ x: c.x + k, y: c.y }))))) {
+					const row = [-1, 0, 1].map(k => ({ x: c.x + k, y: c.y }));
+					if (more <= 0 || row.some(p => l.cover.some(q => same(q, p)) || l.items.some(q => same(q, p)))) continue;
+					if (!put(c, r, kind, 4)) continue;
+					more--; left -= 3;
+					put(row[0], r, kind, 4); put(row[2], r, kind, 4);
+					sit(step(c, 0), r, chair!, 4);
+				}
+			} else for (const c of rng.shuffle(all)) {
+				if (place === "mid" && DIRS.some((_, k) => !inside(step(c, k)) || l.cover.some(q => same(q, step(c, k))))) continue;
+				const dir = rng.pick(kind === "wheelchair" ? [1, 2, 3, 5, 6, 7] as Dir[] : [4, 4, 2, 6] as Dir[]);
+				if (!down(c, dir)) { if (more <= 0) break; continue; }
+				// (behind a desk, so that the one who sits there sees who comes in; round a table)
+				if (chair) for (const k of kind === "table" ? [2, 6] as Dir[] : [back(dir)]) sit(step(c, k), r, chair, back(k));
+			}
+		}
+	}
 }

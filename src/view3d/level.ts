@@ -1,10 +1,10 @@
 import { doorAt, sees, tile } from "../core/grid.ts";
-import { DIRS, DOOR, WALL, type Dir, type Game, type Level, type Pos } from "../core/types.ts";
+import { DIRS, DOOR, WALL, type Cover, type Dir, type Game, type Level, type Pos } from "../core/types.ts";
 
 /** Turns a deck into the engine's map format. Knows nothing about three.js or the page, so the tests can check it. */
 
 const MED = { ceiling: "medceil1", door: "meddoor1", doorFrame: "meddoorframe1", sky: "starfield" }, CREW = { ceiling: "medceil1", door: "crewdoor1", doorFrame: "crewdoorframe1", sky: "starfield" };
-const LOOKS: { light: string; star: string; window: string; strip: boolean; textures: { wall?: string; floor?: string; sky: string } }[] = [
+const LOOKS: { light: string; star: string; window: string; strip: boolean; textures: { wall?: string; floor?: string; door?: string; sky: string } }[] = [
 	/* Quarantine */ { light: "#d6e4ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "medwall1", floor: "medfloor1", ...MED } },
 	/* Concourse */ { light: "#fff0d6", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "crewwall1", floor: "floor2", ...CREW } },
 	/* Hydroponics */ { light: "#ccffc4", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "crewwall1", floor: "medfloor1", ...CREW } },
@@ -21,7 +21,8 @@ const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
 /** Lamps so that every floor cell has one near that shines on it. */
 export function lamps(l: Level): Pos[] {
 	// (a big room has two, a small one the one in its middle)
-	const out: Pos[] = l.rooms.flatMap(r => r.w >= 7 ? [{ x: r.x + 2, y: r.y + (r.h >> 1) }, { x: r.x + r.w - 3, y: r.y + (r.h >> 1) }] : [{ x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }]);
+	// (where the outline of the room or a pillar leaves no floor there, the cells below see to it)
+	const out: Pos[] = l.rooms.flatMap(r => r.w >= 7 ? [{ x: r.x + 2, y: r.y + (r.h >> 1) }, { x: r.x + r.w - 3, y: r.y + (r.h >> 1) }] : [{ x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }]).filter(p => tile(l, p.x, p.y) !== WALL);
 	for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) {
 		const c = { x, y }, t = tile(l, x, y);
 		if (t !== WALL && t !== DOOR && !out.some(o => Math.hypot(o.x - x, o.y - y) <= LIGHT_STEP && sees(l, o, c))) out.push(c);
@@ -44,7 +45,7 @@ export function windows(l: Level): Window[] {
 		const at = (i: number): Pos => side === 0 ? { x: r.x + i, y: r.y } : { x: side === 2 ? r.x + r.w - 1 : r.x, y: r.y + i };
 		const free = (i: number) => {
 			const c = at(i);
-			return space(c.x, c.y, v) && !l.actors.some(a => a.kind === "camera" && Math.abs(a.x - c.x - v[0]) + Math.abs(a.y - c.y - v[1]) <= 1);
+			return tile(l, c.x, c.y) !== WALL && space(c.x, c.y, v) && !l.actors.some(a => a.kind === "camera" && Math.abs(a.x - c.x - v[0]) + Math.abs(a.y - c.y - v[1]) <= 1);
 		};
 		// the longest run, short of the corners; three panels of it at most
 		let best = 0, from = 0;
@@ -76,6 +77,34 @@ function windowParts(l: Level, deck: number) {
 	};
 }
 
+/** Wall cells that stand alone inside a room. From above they need a top, or they look like pits. */
+export function pillars(l: Level): Pos[] {
+	const out: Pos[] = [], done = new Set<number>();
+	for (const r of l.rooms) for (let y = r.y + 1; y < r.y + r.h - 1; y++) for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
+		if (tile(l, x, y) !== WALL || done.has(y * l.w + x)) continue;
+		const block = [{ x, y }];
+		done.add(y * l.w + x);
+		// (up to four cells; anything bigger is the wall itself)
+		for (let i = 0; i < block.length && block.length < 6; i++) for (const [dx, dy] of [DIRS[0], DIRS[2], DIRS[4], DIRS[6]]) { const c = { x: block[i].x + dx, y: block[i].y + dy }, n = c.y * l.w + c.x; if (tile(l, c.x, c.y) === WALL && !done.has(n)) { done.add(n); block.push(c); } }
+		if (block.length < 5) out.push(...block);
+	}
+	return out;
+}
+/** What the engine has a model for: how it stands in its cell. The rest of the furniture is in furniture.ts. */
+const SIDE = { 0: "S", 2: "W", 4: "N", 6: "E" } as Record<number, string>;
+const PROPS: Partial<Record<Cover["kind"], (c: Cover) => object>> = {
+	crate: () => ({ prop: "crate1", scale: 1.5 }),
+	kitchen: c => ({ prop: "kitchen1", scale: 1.05, at: SIDE[c.dir!] }), shelf: c => ({ prop: "shelf1", scale: 1.1, at: SIDE[c.dir!] }),
+	table: () => ({ prop: "table1", scale: 1.5 }),
+};
+/** Cells where an upper wall goes on in steps: a slanted piece in the corner makes it one line. (The lower ones have their backs to the viewer.) */
+export function slants(l: Level): { x: number; y: number; at: string }[] {
+	const out = [], wall = (x: number, y: number) => tile(l, x, y) === WALL, lit = new Set(windows(l).flatMap(w => w.cells.map(c => c.x + "," + c.y)));
+	for (const r of l.rooms) { const mine = (x: number, y: number) => l.roomAt[y * l.w + x] === r.id; for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (!wall(x, y) && !lit.has(x + "," + y)) for (const [sx, at] of [[1, "NE"], [-1, "NW"]] as const)
+		if (wall(x + sx, y) && wall(x, y - 1) && [[-sx, 0], [0, 1]].every(([dx, dy]) => mine(x + dx, y + dy)) && (mine(x + sx, y + 1) || mine(x - sx, y - 1))) out.push({ x, y, at }); }
+	return out;
+}
+
 export function toMapFile(l: Level, deck: number) {
 	const wall = (x: number, y: number) => tile(l, x, y) === WALL, broken = l.broken ?? [];
 	const door = (x: number, y: number) => !!doorAt(l, x, y) || broken.some(b => b.x === x && b.y === y);
@@ -84,9 +113,9 @@ export function toMapFile(l: Level, deck: number) {
 		start: { x: l.start.x, y: l.start.y, facing: "S" },
 		layout: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => wall(x, y) ? "W" : door(x, y) ? "D" : ".").join("")),
 		// (a door that was torn out keeps its frame: to the engine it is one that stays open. In one order, whatever broke when)
-		doors: [...l.doors, ...broken].sort((a, b) => a.y - b.y || a.x - b.x).map(d => ({ x: d.x, y: d.y, kind: "standard", facing: wall(d.x - 1, d.y) && wall(d.x + 1, d.y) ? "N" : "E" })),
+		doors: [...l.doors, ...broken].sort((a, b) => a.y - b.y || a.x - b.x).map(d => ({ x: d.x, y: d.y, kind: "standard", facing: wall(d.x - 1, d.y) && wall(d.x + 1, d.y) ? "N" : "E", ...("lift" in d && d.lift ? { leafTexture: LOOKS[deck].textures.door?.replace("door", "liftdoor") ?? "liftdoor1" } : {}) })),
 		// (barriers and fuel barrels are drawn by scene.ts)
-		props: l.cover.filter(c => c.kind === "crate").map(c => ({ prop: "crate1", x: c.x, y: c.y, scale: 1.5 })),
+		props: [...l.cover.filter(c => PROPS[c.kind]).map(c => ({ x: c.x, y: c.y, ...PROPS[c.kind]!(c) })), ...slants(l).map(c => ({ prop: "chamfer1", ...c }))],
 		lights: lamps(l).map(p => ({ ...p, range: 5 })),
 		...windowParts(l, deck),
 	};

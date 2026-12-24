@@ -6,6 +6,7 @@ import { DIRS, type Actor, type Cover, type Dir, type Game, type Item, type Leve
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
 import { floorOf, guide, wreck } from "./level.ts";
+import { Furniture } from "./furniture.ts";
 import { FloorPaint, type Stroke } from "./paint.ts";
 
 /** What the engine does not have: the marks on the floor, pickups, turrets, cameras, barriers, the console and the lifts. */
@@ -41,6 +42,7 @@ export class Things {
 	private yaws = new Map<number, number>();
 	private cells: THREE.InstancedMesh;
 	private lines: FloorPaint;
+	private furniture: Furniture;
 	private rings: THREE.InstancedMesh;
 	private box = new THREE.BoxGeometry(1, 1, 1);
 	private can = new THREE.CylinderGeometry(0.5, 0.5, 1, 16);
@@ -63,6 +65,8 @@ export class Things {
 		this.cells = mark(this.pad, MAX_CELLS, { blending: THREE.AdditiveBlending });
 		this.lines = new FloorPaint(m => light(m, 0, this.flat));
 		this.root.add(this.lines.mesh);
+		this.furniture = new Furniture(light, this.flat);
+		this.root.add(this.furniture.root);
 		this.rings = mark(new THREE.RingGeometry(0.36, 0.45, 28).rotateX(-Math.PI / 2), 64, {});
 		this.root.add(this.built);
 		// (marks and lights are for the player, not for what the walls mirror)
@@ -161,7 +165,8 @@ export class Things {
 		for (const a of l.actors) if (known(a)) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "camera") this.camera(l, a, visible(g, a)); }
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
-		for (const c of l.cover) if (c.kind !== "crate" && known(c)) this.block(c);
+		for (const c of l.cover) if ((c.kind === "barrel" || c.kind === "barrier") && known(c)) this.block(c);
+		this.furniture.sync(g);
 		for (const i of l.items) if (known(i)) {
 			const dim = !visible(g, i), what = i.kind + ("color" in i ? i.color : "id" in i ? i.id : "") + dim;
 			this.pulse.push(this.sprite(what, i, 0.42, 0.85, dim, c => item(c, i as Item, 0.6)));
@@ -246,7 +251,7 @@ export class Things {
 
 	dispose() {
 		this.scene.remove(this.root);
-		this.lines.dispose();
+		this.lines.dispose(); this.furniture.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }
 		for (const m of [this.cells, this.rings]) { (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }

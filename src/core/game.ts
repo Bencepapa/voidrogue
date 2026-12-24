@@ -1,3 +1,4 @@
+import { nameOfCover } from "./rooms.ts";
 import { makeActor, makeRng, makeStation, type Rng } from "./gen.ts";
 import { CHAIN } from "./station.ts";
 import { actorAt, canCut, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, opaque, ray, same, sees, steps, tile } from "./grid.ts";
@@ -133,7 +134,7 @@ export interface Hit { dmg: number; cover: Cover | undefined; why: string[] }
 export function hitOnPlayer(g: Game, from: Pos, base: number, melee = false): Hit {
 	const cover = melee ? undefined : coverFor(g.level, from, g.p), why: string[] = [];
 	let dmg = base;
-	if (cover) { dmg /= 2; why.push(`${cover.kind} 1/2`); }
+	if (cover) { dmg /= 2; why.push(`${nameOfCover(cover.kind)} 1/2`); }
 	if (g.p.moved) { const surge = g.p.on === "surge"; dmg *= surge ? 0.5 : 0.75; why.push(surge ? "moving with Surge 1/2" : "moving 3/4"); }
 	return { dmg: Math.round(dmg), cover, why };
 }
@@ -167,11 +168,16 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 function damageCover(g: Game, c: Cover, dmg: number, delay = 0) {
 	const l = g.level;
 	if (!l.cover.includes(c)) return;
+	if (c.fixed) return;
 	c.hp -= dmg;
 	if (c.hp > 0) return;
 	l.cover.splice(l.cover.indexOf(c), 1);
 	if (c.kind === "barrel") explode(g, c, delay);
-	else { say(g, `The ${c.kind} falls apart.`, "warn"); g.events.push({ type: "boom", at: { x: c.x, y: c.y }, r: 0, delay }); }
+	else if (c.kind === "tank") {
+		// what was in it is acid enough
+		l.pools = [...(l.pools ?? []), { x: c.x, y: c.y, t: 6 }];
+		say(g, "The tank bursts. What was in it eats into the floor.", "warn"); g.events.push({ type: "boom", at: { x: c.x, y: c.y }, r: 0, delay });
+	} else { say(g, `The ${nameOfCover(c.kind)} falls apart.`, "warn"); g.events.push({ type: "boom", at: { x: c.x, y: c.y }, r: 0, delay }); }
 }
 function explode(g: Game, at: Pos, delay: number, what = "barrel", r = 2.3, toFoes = 28, toYou = 20) {
 	const l = g.level, near = (o: Pos, r: number) => Math.hypot(o.x - at.x, o.y - at.y) <= r && sees(l, at, o);
@@ -187,7 +193,7 @@ function explode(g: Game, at: Pos, delay: number, what = "barrel", r = 2.3, toFo
 export function hitOnActor(g: Game, a: Actor, base: number, pierce = false): { dmg: number; why: string[]; cover: Cover | undefined } {
 	const why: string[] = [], cover = pierce ? undefined : coverFor(g.level, g.p, a);
 	let dmg = base;
-	if (cover) { dmg /= 2; why.push(`${cover.kind} 1/2`); }
+	if (cover) { dmg /= 2; why.push(`${nameOfCover(cover.kind)} 1/2`); }
 	if (a.kind === "turret" && a.state !== "off") {
 		if (inCone(a, a.dir, g.p, Math.PI / 4)) { dmg /= 2; why.push("front armour 1/2"); }
 		else if (behind(a, g.p)) { dmg *= 2; why.push("open back x2"); }
@@ -345,7 +351,13 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		return "used";
 	}
 	const cover = coverAt(l, to.x, to.y);
-	if (cover) { say(g, `A ${cover.kind} is in the way. Shoot it, or use it as cover.`); return "no"; }
+	if (cover?.kind === "wheelchair") {
+		// it rolls: cover you can take along
+		const on = { x: cover.x + dx, y: cover.y + dy };
+		if (!free(g, on.x, on.y) || tile(l, on.x, on.y) !== FLOOR || l.items.some(i => same(i, on)) || !canCut(l, cover.x, cover.y, dx, dy)) { say(g, "The wheelchair is stuck. Shoot it, or push it from another side."); return "no"; }
+		Object.assign(cover, on);
+		cover.dir = dirTo(p, on) as Dir;
+	} else if (cover) { say(g, `A ${nameOfCover(cover.kind)} is in the way. ${cover.fixed ? "It is bolted down: good cover." : "Shoot it, or use it as cover."}`); return "no"; }
 	if (door) door.open = 3;
 	p.x = to.x; p.y = to.y;
 	pickUp(g);
@@ -480,7 +492,8 @@ const free = (g: Game, x: number, y: number) => tile(g.level, x, y) !== WALL && 
 function canPass(g: Game, a: Actor, x: number, y: number): boolean {
 	const l = g.level, d = doorAt(l, x, y);
 	if (d?.lock || (d && !d.open && !ENEMIES[a.kind].opens) || same(l.terminal, { x, y })) return false;
-	return a.kind === "brute" || !coverAt(l, x, y);
+	const c = coverAt(l, x, y);
+	return !c || (a.kind === "brute" && !c.fixed);
 }
 function walker(g: Game, a: Actor) {
 	const l = g.level, p = g.p, dist = Math.hypot(a.x - p.x, a.y - p.y), seesYou = dist <= SIGHT - 1 && sees(l, a, p), def = ENEMIES[a.kind];

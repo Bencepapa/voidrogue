@@ -40,3 +40,15 @@ textures/window1
 textures/window1_left
 textures/window1_mid
 textures/window1_right
+textures/table1_front
+textures/table1_side
+textures/table1_top
+textures/shelf1_front
+textures/shelf1_side
+textures/shelf1_top
+textures/kitchen1_front
+textures/kitchen1_side
+textures/kitchen1_top
+textures/liftdoor1
+textures/medliftdoor1
+textures/crewliftdoor1
