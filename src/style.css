@@ -54,3 +54,8 @@ kbd { border: 1px solid #38455d; border-radius: 3px; padding: 0 5px; background:
 	#info { top: 62px; left: 8px; width: min(250px, 66vw); font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .bar i::before { transition: none; } }
+
+/* the film at a lift: the panels step aside */
+#top, #side, #info, #bottom, #tools { transition: opacity .35s; }
+.film :is(#top, #side, #info, #bottom, #tools) { opacity: 0; pointer-events: none; }
+.film :is(#bottom, #tools, #side) * { pointer-events: none; }

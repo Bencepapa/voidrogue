@@ -7,7 +7,8 @@ import * as THREE from "three";
 import { visible } from "../core/game.ts";
 import type { Game, Pos } from "../core/types.ts";
 import type { Overlay, View } from "../render.ts";
-import { Figures, type Figure } from "./actors.ts";
+import { Figures, PLAYER, type Figure } from "./actors.ts";
+import { Cut } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
 import { levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
 import { Things } from "./scene.ts";
@@ -17,6 +18,9 @@ export interface View3D {
 	/** the deck this game is on is built and on screen */
 	ready(g: Game): boolean;
 	show(on: boolean): void;
+	/** the film at a lift is on: no input, a key or a tap skips it */
+	readonly playing: boolean;
+	skip(): void;
 	update(g: Game, v: View): void;
 	toCell(g: Game, px: number, py: number): Pos;
 	/** frames a second, draw calls and so on, for the console */
@@ -30,8 +34,10 @@ export const TILT = 60;
 const LEAN = 30 * Math.PI / 180;
 const FOV = 30, SIN = Math.sin(TILT * Math.PI / 180), COS = Math.cos(TILT * Math.PI / 180);
 const SETTINGS = {
-	...DEFAULT_SETTINGS, fisheye: 0, bobEnabled: false, viewDistance: 120, viewDistanceCap: 120, fogStart: 110, brightness: 2.6, ambientIntensity: 1.8, enemyScanner: true, decalsEnabled: false, playerSunBeams: false, sunBeams: false, roomMaterialReflections: true,
+	...DEFAULT_SETTINGS, fisheye: 0, bobEnabled: false, viewDistance: 120, viewDistanceCap: 120, fogStart: 110, wallBacking: false, brightness: 2.6, ambientIntensity: 1.8, enemyScanner: true, decalsEnabled: false, playerSunBeams: false, sunBeams: false, roomMaterialReflections: true,
 };
+// (the black sheet behind the walls would hide half a cell of floor from above; near the ground it closes their seams)
+const EYE_SETTINGS = { ...SETTINGS, wallBacking: true };
 const NO_OVERLAY: Overlay = { shot: null, at: null, route: [], aiming: false };
 
 class Guard extends Component<{ failed: () => void; children: ReactNode }> {
@@ -44,6 +50,13 @@ class Guard extends Component<{ failed: () => void; children: ReactNode }> {
 export function mount(stage: HTMLElement, failed: () => void): View3D {
 	const root = createRoot(stage), figures = new Figures(), eye = { x: 0, z: 0, set: false }, point = new THREE.Vector3();
 	let stats: object = {}, game: Game | null = null, seen: number[] | null = null, onScreen = "", id = "", key = "", map: object = {}, doors: ReadonlySet<string> = new Set(), doorKey = "", actors: Figure[] = [], reveal: CellReveal;
+	// what is on screen: a copy, as the rules change the game in place while the film still shows the deck it left
+	let cut: Cut | null = null, last = 0, near = false;
+	const quiet = matchMedia("(prefers-reduced-motion: reduce)");
+	const yawTo = (dx: number, dy: number) => dx || dy ? Math.atan2(dx, -dy) : 0;
+	/** Along the way to the next lift, as somebody looks who has just arrived. */
+	const wayOut = (g: Game) => { const p = g.level.stripes[0].path, w = g.level.w, a = p[0], b = p[Math.min(4, p.length - 1)]; return yawTo(b % w - a % w, Math.floor(b / w) - Math.floor(a / w)); };
+	const over = { at: new THREE.Vector3(), look: new THREE.Quaternion() }, eyes = { at: new THREE.Vector3(), look: new THREE.Quaternion() }, turn = new THREE.Euler(0, 0, 0, "YXZ");
 	let view: View = { zoom: 40, pan: { x: 0, y: 0 }, left: 0, right: 0, top: 0, bottom: 0 }, overlay = NO_OVERLAY, camera: THREE.PerspectiveCamera | null = null, things: Things | null = null;
 	setActiveWorld("scifi");
 	const idOf = (g: Game) => `voidrogue-${g.seed}-${g.deck}`;
@@ -59,7 +72,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			if (game) {
 				const k = eye.set ? 1 - Math.exp(-dt * 9) : 1;
 				eye.x += (game.p.x - eye.x) * k; eye.z += (game.p.y - eye.z) * k; eye.set = true;
-				things?.frame(game, overlay, performance.now(), view.zoom);
+				things?.frame(game, overlay, performance.now(), view.zoom, !!cut);
 			}
 			// as far off as makes a cell `zoom` pixels wide in the middle; a drag moves the floor with the finger
 			const w = innerWidth, h = innerHeight, far = h / (2 * view.zoom * Math.tan(FOV * Math.PI / 360));
@@ -68,43 +81,97 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			cam.position.set(x, far * SIN, z + far * COS);
 			cam.lookAt(x, 0, z);
 			// (the panels cover the edges: the middle of what they leave free)
-			cam.setViewOffset(w, h, (view.right - view.left) / 2, (view.bottom - view.top) / 2, w, h);
+			let up = 1;
+			if (cut && document.querySelector("dialog[open]") === null) cut.step(dt);
+			if (cut && (up = cut.height) < 1) {
+				over.at.copy(cam.position); over.look.copy(cam.quaternion);
+				eyes.at.set(eye.x, 0.62, eye.z); eyes.look.setFromEuler(turn.set(-0.06, -cut.yaw, 0));
+				// (most of the way is far off, where it hardly shows: so slower and slower toward the eyes)
+				cam.position.lerpVectors(eyes.at, over.at, up ** 3);
+				cam.quaternion.slerpQuaternions(eyes.look, over.look, Math.min(1, up * 1.25));
+				cam.fov = THREE.MathUtils.lerp(w < h ? 82 : 66, FOV, up);
+			}
+			cam.setViewOffset(w, h, (view.right - view.left) / 2 * up, (view.bottom - view.top) / 2 * up, w, h);
 			cam.updateMatrixWorld();
 			return { fx: 0, fz: -1 };
 		},
 	};
 	const render = () => root.render(
 		<Guard failed={failed}>
-			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={actors} externalView={external} cellReveal={reveal} noLoot spriteLean={LEAN} settings={SETTINGS} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
+			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN} settings={near ? EYE_SETTINGS : SETTINGS} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
 		</Guard>,
 	);
 	const project = (x: number, up: number, y: number, w = innerWidth, h = innerHeight): [number, number] => {
 		point.set(x, up, y).project(camera!);
 		return [(point.x + 1) / 2 * w, (1 - point.y) / 2 * h];
 	};
+	/** Gives the engine the game as it is now. */
+	const take = (g: Game) => {
+		if (id !== idOf(g)) eye.set = false;
+		game = { ...g, p: { ...g.p } }; seen = g.vis;
+		const nextKey = idOf(g) + levelKey(g.level);
+		if (nextKey !== key) {
+			key = nextKey; id = idOf(g);
+			registerMapWorld(id, "scifi");
+			map = parseMap(id, toMapFile(g.level, g.deck));
+		}
+		const open = openDoors(g.level), nextDoors = open.join(";");
+		if (nextDoors !== doorKey) { doorKey = nextDoors; doors = new Set(open); }
+		actors = figures.sync(game);
+		reveal = revealOf(g);
+		things?.sync(game);
+		render();
+	};
+	/** The hero steps into the lift; the camera turns to look back into the room. */
+	const leave = (alone: boolean) => {
+		const { p, level } = game!, dx = level.exit.x - p.x, dy = level.exit.y - p.y;
+		cut = new Cut("leave", yawTo(-dx, -dy), alone, quiet.matches);
+		game = { ...game!, p: { ...p, x: level.exit.x, y: level.exit.y } };
+		actors = figures.sync(game);
+		render();
+	};
+	/** In front of the picture while the film is on: bars, the dark, and where the lift goes. */
+	const film = (c: CanvasRenderingContext2D, g: Game) => {
+		const w = c.canvas.width, h = c.canvas.height, bar = h * 0.09 * (1 - cut!.height), size = Math.round(Math.min(w, h) * 0.055);
+		c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+		c.clearRect(0, 0, w, h);
+		c.fillStyle = "#000"; c.fillRect(0, 0, w, bar); c.fillRect(0, h - bar, w, bar);
+		c.globalAlpha = cut!.dark; c.fillRect(0, 0, w, h);
+		c.textAlign = "center"; c.textBaseline = "middle"; c.font = `650 ${size}px system-ui, sans-serif`; c.fillStyle = "#ffc65c";
+		c.fillText(g.over === "won" ? "" : g.level.name, w / 2, h / 2);
+		c.globalAlpha = 1;
+	};
+	const isReady = (g: Game) => !!camera && onScreen === idOf(g) && id === onScreen;
 
 	return {
-		ready: g => !!camera && onScreen === idOf(g) && id === onScreen,
+		ready: g => isReady(g) || (!!cut && !cut.alone && !!camera),
+		get playing() { return !!cut && !!camera && (!cut.alone || onScreen === id); },
+		skip() { cut?.skip(); },
 		get stats() { return stats; },
 		show(on) { if (stage.hidden === on) stage.hidden = !on; },
 		update(g, v) {
 			view = v;
-			// (the list of cells in sight is made anew by everything that takes a turn)
-			if (g === game && g.vis === seen) return;
-			if (id !== idOf(g)) eye.set = false;
-			game = g; seen = g.vis;
-			const nextKey = idOf(g) + levelKey(g.level);
-			if (nextKey !== key) {
-				key = nextKey; id = idOf(g);
-				registerMapWorld(id, "scifi");
-				map = parseMap(id, toMapFile(g.level, g.deck));
+			const now = performance.now(), watched = now - last < 1000;
+			last = now;
+			// close to the eyes the hero's own figure would only be in the way
+			const close = !!cut && cut.height < 0.45;
+			if (close !== near) { near = close; if (game) render(); }
+			if (cut) {
+				if (game!.seed !== g.seed) cut = null; // a new game
+				else if (cut.phase === "leave") {
+					if (!cut.left) return;
+					if (g.over) return; // out of the last lift: it stays dark
+					cut.go("load", wayOut(g));
+				} else if (cut.phase === "load" && isReady(g)) cut.go("arrive");
+				else if (cut.done) cut = null;
+			} else if (game && watched && isReady(game) && game.seed === g.seed && !game.over) {
+				if (g.deck === game.deck + 1) return leave(false);
+				if (g.over === "won") { leave(true); game!.over = "won"; return; }
 			}
-			const open = openDoors(g.level), nextDoors = open.join(";");
-			if (nextDoors !== doorKey) { doorKey = nextDoors; doors = new Set(open); }
-			actors = figures.sync(g);
-			reveal = revealOf(g);
-			things?.sync(g);
-			render();
+			// (the list of cells in sight is made anew by everything that takes a turn)
+			if (game && id === idOf(g) && g.vis === seen) return;
+			if (!cut && g.turn === 0 && !g.deck && id !== idOf(g)) cut = new Cut("load", wayOut(g), true, quiet.matches);
+			take(g);
 		},
 		toCell(g, px, py) {
 			// somebody standing there comes before the floor behind them
@@ -119,7 +186,8 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			return { x: Math.round(camera!.position.x + point.x * t), y: Math.round(camera!.position.z + point.z * t) };
 		},
 		draw(c, ratio, g, o, now) {
-			overlay = o;
+			overlay = cut ? NO_OVERLAY : o;
+			if (cut) return film(c, g);
 			drawLabels(c, view.zoom * ratio, (x, up, y) => project(x, up, y, c.canvas.width, c.canvas.height), g, o, now);
 		},
 	};

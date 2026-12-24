@@ -29,7 +29,7 @@ function step(a: Action): boolean {
 	hud();
 	info();
 	save();
-	if (g.over) setTimeout(end, 900);
+	if (g.over) setTimeout(end, g.over === "won" && shows3d() ? 2800 : 900);
 	// walking stops for anything new
 	return used && !g.over && g.p.hp + g.p.shield >= hp && threats(g).every(t => seen.has(t.id)) && g.msgs[g.msgs.length - 1] === last;
 }
@@ -107,6 +107,7 @@ const MOVES: Record<string, [number, number]> = {
 };
 const setZoom = (z: number) => { zoom = Math.max(18, Math.min(72, Math.round(z))); };
 addEventListener("keydown", e => {
+	if (filming()) { if (!e.repeat) view3d!.skip(); return e.preventDefault(); }
 	if (document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey) return;
 	if ((e.code === "Space" || e.code === "Enter") && (e.target as HTMLElement).closest?.("button, summary")) return;
 	const m = MOVES[e.code], slot = /^Digit([1-3])$/.exec(e.code);
@@ -145,6 +146,7 @@ const pointers = new Map<number, Pos>();
 let start: Pos | null = null, dragged = false, pinch = 0;
 const cellAt = (e: PointerEvent | MouseEvent) => shows3d() ? view3d!.toCell(g, e.clientX, e.clientY) : toCell(view(), innerWidth, innerHeight, e.clientX, e.clientY);
 canvas.addEventListener("pointerdown", e => {
+	if (filming()) return view3d!.skip();
 	canvas.setPointerCapture(e.pointerId);
 	pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 	if (pointers.size === 1) { start = { x: e.clientX - pan.x, y: e.clientY - pan.y }; dragged = false; }
@@ -174,7 +176,7 @@ canvas.addEventListener("pointerup", e => {
 	else if (same(at, g.p)) press("wait");
 	else if (tile(l, at.x, at.y) !== WALL && g.explored[idx(l, at.x, at.y)]) { goTo(at); info(); }
 });
-canvas.addEventListener("contextmenu", e => { e.preventDefault(); if ((e as PointerEvent).pointerType !== "touch") shoot(cellAt(e)); });
+canvas.addEventListener("contextmenu", e => { e.preventDefault(); if (!filming() && (e as PointerEvent).pointerType !== "touch") shoot(cellAt(e)); });
 canvas.addEventListener("wheel", e => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)); }, { passive: false });
 
 // ---------------------------------------------------------------- picture
@@ -183,6 +185,8 @@ let dpr = 0;
 // The 3D view (?view=3d) is loaded only when asked for. Until it has a deck on screen, or if it fails, the 2D one is drawn.
 let want3d = new URLSearchParams(location.search).get("view") === "3d", view3d: View3D | null = null, loading = false;
 const shows3d = () => want3d && !!view3d?.ready(g);
+/** The film at a lift is on: any key or tap skips it, and does nothing else. */
+const filming = () => want3d && !!view3d?.playing && !document.querySelector("dialog[open]");
 async function load3d() {
 	if (view3d || loading) return;
 	loading = true;
@@ -210,6 +214,7 @@ function frame(now: number) {
 	if (view3d) {
 		view3d.show(want3d);
 		if (want3d) view3d.update(g, v);
+		document.body.classList.toggle("film", filming());
 	}
 	if (shows3d()) return view3d!.draw(ctx, r, g, o, now);
 	draw(ctx, w, h, g, { zoom: v.zoom * r, pan: { x: pan.x * r, y: pan.y * r }, left: v.left * r, right: v.right * r, top: v.top * r, bottom: v.bottom * r }, o, now);

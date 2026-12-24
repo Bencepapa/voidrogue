@@ -14,6 +14,7 @@ export interface Figure {
 export class Figures {
 	private known = new Map<number, Figure>();
 	private seenEvents: unknown = null;
+	private level: unknown = null;
 
 	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean) {
 		const now = gameClock.now();
@@ -35,7 +36,7 @@ export class Figures {
 	sync(g: Game): Figure[] {
 		const now = gameClock.now(), fresh = g.events !== this.seenEvents, seen = (p: Pos) => g.vis[p.y * g.level.w + p.x] > 0;
 		this.seenEvents = g.events;
-		if (fresh && g.events.some(e => e.type === "deck")) this.known.clear();
+		if (g.level !== this.level) { this.level = g.level; this.known.clear(); }
 		const at = (p: Pos) => [...this.known.values()].find(f => f.diedAt === null && f.cell.x === p.x && f.cell.y === p.y);
 		// (who was hit is told by the cell the number floats over, before anybody moves on)
 		if (fresh) for (const e of g.events) if (e.type === "float" && (e.tone === "hit" || e.tone === "hurt")) { const f = at(e.at); if (f) this.known.set(f.id, { ...f, hitAt: now + e.delay }); }

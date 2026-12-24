@@ -1,0 +1,37 @@
+/**
+ * The short film at a lift: the camera comes down to the hero's eyes, it goes dark, the next deck is built behind the
+ * dark, and there it rises from their eyes to its place above. Only the timing; index.tsx moves the camera.
+ */
+export type Phase = "leave" | "load" | "arrive";
+const DOWN = 1.7, HOLD_DOWN = 0.3, DARKEN = 0.45, LIGHTEN = 0.6, HOLD_UP = 0.9, UP = 1.9;
+const LENGTH = { leave: DOWN + HOLD_DOWN + DARKEN, load: Infinity, arrive: HOLD_UP + UP };
+const smooth = (x: number) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (6 * x - 15) + 10); };
+
+export class Cut {
+	phase: Phase;
+	t = 0;
+	done = false;
+	/** the way the eyes look: 0 north, a quarter turn east */
+	yaw = 0;
+	/** nothing leads up to it: a new game, or the way out */
+	readonly alone: boolean;
+	private calm: boolean;
+
+	/** calm: for those who asked for less motion, it only goes dark and light. */
+	constructor(phase: Phase, yaw: number, alone = false, calm = false) { this.phase = phase; this.yaw = yaw; this.alone = alone; this.calm = calm; }
+
+	/** Moves on by `dt` seconds. A slow frame does not swallow the picture: at most a tenth counts. */
+	step(dt: number) { this.t += Math.min(0.1, Math.max(0, dt)); if (this.phase === "arrive" && this.t >= LENGTH.arrive) this.done = true; }
+	/** The old deck is dark: the next one may be built. */
+	get left() { return this.phase === "leave" && this.t >= LENGTH.leave; }
+	go(phase: Phase, yaw = this.yaw) { this.phase = phase; this.t = 0; this.yaw = yaw; }
+	skip() { if (this.phase === "leave") this.t = LENGTH.leave; else if (this.phase === "arrive") this.done = true; }
+
+	/** 0: at the hero's eyes, 1: at its place above. */
+	get height() {
+		if (this.calm) return 1;
+		return this.phase === "leave" ? 1 - smooth(this.t / DOWN) : this.phase === "load" ? 0 : smooth((this.t - HOLD_UP) / UP);
+	}
+	/** How dark it is, 0 to 1. */
+	get dark() { return this.phase === "leave" ? smooth((this.t - DOWN - HOLD_DOWN) / DARKEN) : this.phase === "load" ? 1 : 1 - smooth(this.t / LIGHTEN); }
+}
