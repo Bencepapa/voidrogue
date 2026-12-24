@@ -154,7 +154,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			const now = performance.now(), watched = now - last < 1000;
 			last = now;
 			// close to the eyes the hero's own figure would only be in the way
-			const close = !!cut && cut.height < 0.45;
+			const close = !!cut && cut.height < 0.65;
 			if (close !== near) { near = close; if (game) render(); }
 			if (cut) {
 				if (game!.seed !== g.seed) cut = null; // a new game
