@@ -1,0 +1,105 @@
+import { DIRS, DOOR, WALL, type Actor, type Cover, type Door, type Level, type Pos } from "./types.ts";
+
+export const idx = (l: Level, x: number, y: number) => y * l.w + x;
+export const inside = (l: Level, x: number, y: number) => x >= 0 && y >= 0 && x < l.w && y < l.h;
+export const tile = (l: Level, x: number, y: number) => inside(l, x, y) ? l.tiles[idx(l, x, y)] : WALL;
+export const same = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
+/** distance in steps (diagonals count as one) */
+export const steps = (a: Pos, b: Pos) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+export const doorAt = (l: Level, x: number, y: number): Door | undefined => tile(l, x, y) === DOOR ? l.doors.find(d => d.x === x && d.y === y) : undefined;
+export const coverAt = (l: Level, x: number, y: number): Cover | undefined => l.cover.find(c => c.x === x && c.y === y);
+export const actorAt = (l: Level, x: number, y: number): Actor | undefined => l.actors.find(a => a.x === x && a.y === y);
+
+/** Walls and shut doors stop sight and shots. Cover does not: you see and shoot over it. */
+export function opaque(l: Level, x: number, y: number): boolean {
+	const t = tile(l, x, y);
+	return t === WALL || (t === DOOR && !doorAt(l, x, y)!.open);
+}
+
+/** Cells from a to b, both included. The same cells come back for b to a, so sight and cover work both ways. */
+export function line(a: Pos, b: Pos): Pos[] {
+	const flip = a.y > b.y || (a.y === b.y && a.x > b.x);
+	const from = flip ? b : a, to = flip ? a : b, out: Pos[] = [];
+	const dx = Math.abs(to.x - from.x), dy = Math.abs(to.y - from.y), sx = Math.sign(to.x - from.x), sy = Math.sign(to.y - from.y);
+	let { x, y } = from, err = dx - dy;
+	for (;;) {
+		out.push({ x, y });
+		if (x === to.x && y === to.y) break;
+		const e = 2 * err;
+		if (e > -dy) { err -= dy; x += sx; }
+		if (e < dx) { err += dx; y += sy; }
+	}
+	return flip ? out.reverse() : out;
+}
+
+/** The end cells may be anything (a camera sits in a wall). */
+export const sees = (l: Level, a: Pos, b: Pos) => line(a, b).slice(1, -1).every(c => !opaque(l, c.x, c.y));
+
+/** A straight line through b until something solid stops it. */
+export function ray(l: Level, a: Pos, b: Pos, range: number): Pos[] {
+	const dx = b.x - a.x, dy = b.y - a.y, n = Math.max(Math.abs(dx), Math.abs(dy));
+	if (!n) return [];
+	const out: Pos[] = [];
+	const near = line(a, b).slice(1);
+	for (let i = 1; i <= range; i++) {
+		const c = i <= near.length ? near[i - 1] : { x: Math.round(a.x + dx * i / n), y: Math.round(a.y + dy * i / n) };
+		if (!inside(l, c.x, c.y)) break;
+		out.push(c);
+		if (opaque(l, c.x, c.y)) break;
+	}
+	return out;
+}
+
+/** The piece of cover directly beside the target, on the line of fire. Standing next to the shooter it does not help. */
+export function coverFor(l: Level, shooter: Pos, target: Pos): Cover | undefined {
+	const c = line(shooter, target);
+	return c.length < 3 ? undefined : coverAt(l, c[c.length - 2].x, c[c.length - 2].y);
+}
+
+/** Is the cell inside a cone of `half` radians to each side of the heading? */
+export function inCone(from: Pos, dir: number, to: Pos, half: number): boolean {
+	const [dx, dy] = DIRS[dir];
+	let d = Math.abs(Math.atan2(to.y - from.y, to.x - from.x) - Math.atan2(dy, dx));
+	if (d > Math.PI) d = 2 * Math.PI - d;
+	return d <= half + 1e-6;
+}
+export function dirTo(a: Pos, b: Pos): number {
+	return (Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 4)) + 2 + 8) % 8;
+}
+
+/** Diagonal steps may not cut a wall corner, so doors cannot be bypassed. */
+export function canCut(l: Level, x: number, y: number, dx: number, dy: number): boolean {
+	return !dx || !dy || (tile(l, x + dx, y) !== WALL && tile(l, x, y + dy) !== WALL && tile(l, x + dx, y) !== DOOR && tile(l, x, y + dy) !== DOOR
+		&& tile(l, x, y) !== DOOR && tile(l, x + dx, y + dy) !== DOOR);
+}
+
+/** Steps from `to` to every cell `pass` allows (-1: unreachable). */
+export function flood(l: Level, to: Pos, pass: (x: number, y: number) => boolean): Int16Array {
+	const dist = new Int16Array(l.w * l.h).fill(-1), queue = [idx(l, to.x, to.y)];
+	dist[queue[0]] = 0;
+	for (let q = 0; q < queue.length; q++) {
+		const x = queue[q] % l.w, y = (queue[q] / l.w) | 0;
+		for (let k = 0; k < 8; k++) {
+			const [dx, dy] = DIRS[(k * 2) % 8 + (k > 3 ? 1 : 0)], nx = x + dx, ny = y + dy; // straight steps first
+			if (!inside(l, nx, ny)) continue;
+			const n = idx(l, nx, ny);
+			if (dist[n] >= 0 || tile(l, nx, ny) === WALL || !canCut(l, x, y, dx, dy) || !pass(nx, ny)) continue;
+			dist[n] = dist[queue[q]] + 1;
+			queue.push(n);
+		}
+	}
+	return dist;
+}
+export function path(l: Level, from: Pos, to: Pos, pass: (x: number, y: number) => boolean): Pos[] {
+	const d = flood(l, to, (x, y) => same({ x, y }, from) || pass(x, y)), out: Pos[] = [];
+	let c = from;
+	if (d[idx(l, c.x, c.y)] < 0) return out;
+	while (!same(c, to)) {
+		const at: Pos = c;
+		const next = [0, 2, 4, 6, 1, 3, 5, 7].map(k => ({ x: at.x + DIRS[k][0], y: at.y + DIRS[k][1] }))
+			.find((n, k) => d[idx(l, n.x, n.y)] === d[idx(l, at.x, at.y)] - 1 && canCut(l, at.x, at.y, DIRS[[0, 2, 4, 6, 1, 3, 5, 7][k]][0], DIRS[[0, 2, 4, 6, 1, 3, 5, 7][k]][1]))!;
+		out.push(next);
+		c = next;
+	}
+	return out;
+}

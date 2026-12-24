@@ -1,0 +1,309 @@
+import { CAMERA_ARC, CAMERA_RANGE, TURRET_ARC, TURRET_RANGE, threats, visible, type Shot } from "./core/game.ts";
+import { COLOR_HEX } from "./core/gen.ts";
+import { coverFor, idx, inCone, inside, opaque, same, sees, tile } from "./core/grid.ts";
+import { DIRS, DOOR, LIFT, WALL, type Actor, type Color, type Cover, type Ev, type Game, type Item, type Pos } from "./core/types.ts";
+
+/**
+ * Everything the player sees comes from here. The rules in core/ know nothing about it, so a 3D view
+ * (such as the Void Crew engine from above) can take this file's place.
+ * Layers, dark to bright: floor and walls, dull scenery, glowing items, red-rimmed enemies.
+ */
+const DECKS = [
+	{ floor: ["#2a3849", "#2d3c4e", "#273444"], wall: "#46607d", face: "#33475d", edge: "#6d8fb3" },
+	{ floor: ["#263c36", "#294039", "#233732"], wall: "#477060", face: "#335246", edge: "#6fa58f" },
+	{ floor: ["#373249", "#3b364f", "#322e43"], wall: "#625785", face: "#473f61", edge: "#9284bf" },
+];
+const ENEMY = "#ff5a3c", GLOW = "#ffe9a8";
+export interface View { zoom: number; pan: Pos; left: number; right: number; top: number; bottom: number }
+export interface Overlay { shot: Shot | null; at: Pos | null; route: Pos[]; aiming: boolean }
+interface Live { ev: Ev; start: number }
+const cam = { x: 0, y: 0, set: false };
+let live: Live[] = [];
+const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
+
+export function addEvents(events: Ev[], now: number) {
+	for (const ev of events) { if (ev.type === "deck") { cam.set = false; live = []; } else if (ev.type !== "alarm") live.push({ ev, start: now + ev.delay }); }
+}
+export const busy = () => live.length > 0;
+
+export function toCell(v: View, w: number, h: number, px: number, py: number): Pos {
+	const [ox, oy] = origin(v, w, h);
+	return { x: Math.floor((px - ox) / v.zoom), y: Math.floor((py - oy) / v.zoom) };
+}
+function origin(v: View, w: number, h: number): [number, number] {
+	return [Math.round(v.left + (w - v.left - v.right) / 2 - (cam.x + 0.5) * v.zoom + v.pan.x), Math.round(v.top + (h - v.top - v.bottom) / 2 - (cam.y + 0.5) * v.zoom + v.pan.y)];
+}
+
+export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game, v: View, o: Overlay, now: number) {
+	const l = g.level, p = g.p, T = v.zoom, look = DECKS[g.deck], k = cam.set ? 0.25 : 1;
+	cam.x += (p.x - cam.x) * k; cam.y += (p.y - cam.y) * k; cam.set = true;
+	const [ox, oy] = origin(v, w, h);
+	c.setTransform(1, 0, 0, 1, 0, 0); // the caller scales the canvas; cells are drawn in device pixels
+	c.fillStyle = "#07090d"; c.fillRect(0, 0, w, h);
+	const x0 = Math.max(0, Math.floor(-ox / T)), y0 = Math.max(0, Math.floor(-oy / T)), x1 = Math.min(l.w - 1, Math.ceil((w - ox) / T)), y1 = Math.min(l.h - 1, Math.ceil((h - oy) / T));
+	const X = (x: number) => ox + x * T, Y = (y: number) => oy + y * T, known = (x: number, y: number) => inside(l, x, y) && !!g.explored[idx(l, x, y)];
+	const each = (f: (x: number, y: number) => void) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (g.explored[idx(l, x, y)]) f(x, y); };
+	const at = (q: Pos, f: () => void) => { c.save(); c.translate(X(q.x) + T / 2, Y(q.y) + T / 2); c.scale(T, T); f(); c.restore(); };
+	c.lineCap = "round"; c.lineJoin = "round";
+
+	each((x, y) => {
+		if (tile(l, x, y) === WALL) return;
+		const n = hash(x, y);
+		c.fillStyle = look.floor[n % 3]; c.fillRect(X(x), Y(y), T, T);
+		c.fillStyle = "rgb(0 0 0 / .22)"; c.fillRect(X(x), Y(y) + T - 1, T, 1); c.fillRect(X(x) + T - 1, Y(y), 1, T);
+		if (n % 11 === 0) { c.fillStyle = "rgb(0 0 0 / .18)"; for (let i = 0; i < 3; i++) c.fillRect(X(x) + T * 0.25, Y(y) + T * (0.3 + i * 0.18), T * 0.5, Math.max(1, T * 0.05)); }
+	});
+
+	// guide lines: one lane each, arrows toward the goal
+	l.stripes.forEach((s, lane) => {
+		const off = (lane - 1) * 0.17 * T;
+		c.lineCap = "butt"; c.strokeStyle = c.fillStyle = s.color; c.lineWidth = Math.max(2, T * 0.075);
+		for (let i = 1; i < s.path.length; i++) {
+			const a = s.path[i - 1], b = s.path[i];
+			if (!g.explored[a] || !g.explored[b]) continue;
+			const ax = X(a % l.w) + T / 2 + off, ay = Y(Math.floor(a / l.w)) + T / 2 + off, bx = X(b % l.w) + T / 2 + off, by = Y(Math.floor(b / l.w)) + T / 2 + off;
+			c.globalAlpha = 0.62; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+			if (i % 5 === (lane * 2) % 5) {
+				c.save(); c.globalAlpha = 1; c.translate((ax + bx) / 2, (ay + by) / 2); c.rotate(Math.atan2(by - ay, bx - ax));
+				c.beginPath(); c.moveTo(T * 0.2, 0); c.lineTo(-T * 0.12, -T * 0.17); c.lineTo(-T * 0.12, T * 0.17); c.fill(); c.restore();
+			}
+		}
+	});
+	c.globalAlpha = 1; c.lineCap = "round";
+
+	// room names, painted on the floor
+	c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 ${Math.round(T * 0.36)}px system-ui, sans-serif`;
+	for (const r of l.rooms) if (known(r.x + (r.w >> 1), r.y + r.h - 1)) { c.fillStyle = "rgb(255 255 255 / .42)"; c.fillText(r.name, X(r.x + r.w / 2), Y(r.y + r.h - 0.5)); }
+
+	// what watches the floor
+	for (const a of l.actors) {
+		if ((a.kind !== "camera" && a.kind !== "turret") || a.state === "off" || !visible(g, a)) continue;
+		const [range, arc] = a.kind === "camera" ? [CAMERA_RANGE, CAMERA_ARC] : [TURRET_RANGE, TURRET_ARC];
+		c.fillStyle = a.kind === "camera" ? (g.suspicion ? "rgb(255 170 40 / .34)" : "rgb(255 220 90 / .17)") : a.state === "cool" ? "rgb(90 160 255 / .1)" : a.state === "aim" ? "rgb(255 60 40 / .26)" : "rgb(255 90 60 / .13)";
+		for (let y = a.y - range; y <= a.y + range; y++) for (let x = a.x - range; x <= a.x + range; x++) {
+			const q = { x, y };
+			if (known(x, y) && !opaque(l, x, y) && !same(q, a) && Math.hypot(x - a.x, y - a.y) <= range && inCone(a, a.dir, q, arc) && sees(l, a, q)) c.fillRect(X(x), Y(y), T, T);
+		}
+	}
+
+	each((x, y) => {
+		const t = tile(l, x, y);
+		if (t === WALL) {
+			c.fillStyle = look.wall; c.fillRect(X(x), Y(y), T, T);
+			if (known(x, y + 1) && tile(l, x, y + 1) !== WALL) { // the side you look at
+				c.fillStyle = look.face; c.fillRect(X(x), Y(y) + T * 0.45, T, T * 0.55);
+				c.fillStyle = look.edge; c.fillRect(X(x), Y(y) + T * 0.42, T, Math.max(1, T * 0.06));
+			}
+			c.fillStyle = look.edge;
+			const e = Math.max(1, Math.round(T * 0.05));
+			if (tile(l, x, y - 1) !== WALL && known(x, y - 1)) c.fillRect(X(x), Y(y), T, e);
+			if (tile(l, x - 1, y) !== WALL && known(x - 1, y)) c.fillRect(X(x), Y(y), e, T);
+			if (tile(l, x + 1, y) !== WALL && known(x + 1, y)) c.fillRect(X(x) + T - e, Y(y), e, T);
+		} else if (t === DOOR) {
+			const d = l.doors.find(d => d.x === x && d.y === y)!, across = tile(l, x - 1, y) === WALL && tile(l, x + 1, y) === WALL;
+			at(d, () => {
+				if (!across) c.rotate(Math.PI / 2);
+				const col = d.lock ? COLOR_HEX[d.lock] : "#8ea3b8", gap = d.open ? 0.4 : 0;
+				c.fillStyle = d.lock ? "#10151e" : "#46586b"; c.fillRect(-0.5, -0.2, 0.5 - gap, 0.4); c.fillRect(gap, -0.2, 0.5 - gap, 0.4);
+				c.strokeStyle = col; c.lineWidth = d.lock ? 0.1 : 0.05; c.strokeRect(-0.47, -0.2, 0.47 - gap, 0.4); c.strokeRect(gap, -0.2, 0.47 - gap, 0.4);
+				if (d.lock) { c.fillStyle = "#10151e"; c.beginPath(); c.arc(0, 0, 0.3, 0, 7); c.fill(); c.stroke(); mark(c, d.lock, 0.16); }
+			});
+		} else if (t === LIFT) at({ x, y }, () => lift(c, "#ffc65c", 1, now));
+	});
+	if (known(l.start.x, l.start.y)) at(l.start, () => lift(c, "#6d7c90", -1, 0));
+	if (known(l.terminal.x, l.terminal.y)) at(l.terminal, () => {
+		c.fillStyle = "#4c5c70"; round(c, -0.36, -0.3, 0.72, 0.62, 0.06); c.fill();
+		c.fillStyle = l.terminal.used ? "#141a22" : "#57f0b5"; c.fillRect(-0.27, -0.21, 0.54, 0.3);
+		if (!l.terminal.used) { c.fillStyle = "#0d3a2b"; c.fillRect(-0.21, -0.14, 0.3, 0.05); c.fillRect(-0.21, -0.04, 0.2, 0.05); }
+	});
+	for (const q of l.cover) if (known(q.x, q.y)) at(q, () => cover(c, q));
+	const pulse = 0.5 + 0.5 * Math.sin(now / 330);
+	for (const i of l.items) if (known(i.x, i.y)) at(i, () => item(c, i, pulse));
+
+	// places seen before but not now
+	c.fillStyle = "rgb(4 6 10 / .56)";
+	each((x, y) => { if (!g.vis[idx(l, x, y)]) c.fillRect(X(x), Y(y), T, T); });
+
+	// aim: the cells a shot covers, then what it hits
+	if (o.route.length) { c.fillStyle = "rgb(255 255 255 / .35)"; for (const q of o.route) { c.beginPath(); c.arc(X(q.x) + T / 2, Y(q.y) + T / 2, T * 0.1, 0, 7); c.fill(); } }
+	if (o.shot?.ok) { c.fillStyle = "rgb(120 255 190 / .2)"; for (const q of o.shot.cells) c.fillRect(X(q.x), Y(q.y), T, T); }
+
+	// lines of fire that will hit next turn
+	for (const a of threats(g)) if (a.state === "aim") {
+		c.strokeStyle = `rgb(255 70 50 / ${0.5 + 0.4 * pulse})`; c.lineWidth = Math.max(2, T * 0.06); c.setLineDash([T * 0.25, T * 0.16]); c.lineDashOffset = -now / 25;
+		const goal = a.goal ?? p;
+		c.beginPath(); c.moveTo(X(a.x) + T / 2, Y(a.y) + T / 2); c.lineTo(X(goal.x) + T / 2, Y(goal.y) + T / 2); c.stroke(); c.setLineDash([]);
+	}
+	for (const a of l.actors) if (visible(g, a) || (known(a.x, a.y) && (a.kind === "turret" || a.kind === "camera"))) {
+		c.globalAlpha = visible(g, a) ? 1 : 0.45;
+		at(a, () => actor(c, a, now, l.h));
+		if (a.hp < a.max) { c.fillStyle = "#000a"; c.fillRect(X(a.x) + T * 0.12, Y(a.y) + T * 0.02, T * 0.76, T * 0.09); c.fillStyle = ENEMY; c.fillRect(X(a.x) + T * 0.12, Y(a.y) + T * 0.02, T * 0.76 * a.hp / a.max, T * 0.09); }
+		c.globalAlpha = 1;
+	}
+	at(p, () => player(c, g, now));
+
+	// the pieces of cover that protect you from somebody you can see
+	const shields = new Set<Cover>();
+	for (const a of threats(g)) if (a.kind === "turret" || a.kind === "trooper") { const q = coverFor(l, a, p); if (q) shields.add(q); }
+	for (const q of shields) at(q, () => shieldMark(c));
+
+	if (o.shot?.ok) for (const { a, dmg } of o.shot.hits) tag(c, X(a.x) + T / 2, Y(a.y) - T * 0.2, `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#8dffc0", T);
+	if (o.shot?.ok) for (const { c: q, dmg } of o.shot.covers) if (!o.shot.hits.some(h => same(h.a, q))) tag(c, X(q.x) + T / 2, Y(q.y) + T * 1.05, `-${dmg}`, "#c9d3e2", T * 0.85);
+	if (o.at) {
+		c.strokeStyle = o.aiming ? "#8dffc0" : "rgb(255 255 255 / .5)"; c.lineWidth = Math.max(1.5, T * 0.05); c.strokeRect(X(o.at.x) + 1, Y(o.at.y) + 1, T - 2, T - 2);
+		if (o.aiming && o.shot && !o.shot.ok && o.shot.why) tag(c, X(o.at.x) + T / 2, Y(o.at.y) - T * 0.2, o.shot.why, "#ffc65c", T);
+	}
+
+	// where the lifts go, readable from far away
+	if (known(l.exit.x, l.exit.y)) sign(c, X(l.exit.x) + T / 2, Y(l.exit.y) - T * 0.35, `Lift to ${l.next}`, "#ffc65c", T);
+	if (l.prev && known(l.start.x, l.start.y)) sign(c, X(l.start.x) + T / 2, Y(l.start.y) - T * 0.35, `From ${l.prev}`, "#9fb0c6", T);
+	for (const d of l.doors) if (d.lock && known(d.x, d.y)) sign(c, X(d.x) + T / 2, Y(d.y) - T * 0.45, `${d.lock} card`, COLOR_HEX[d.lock], T);
+
+	const light = c.createRadialGradient(X(p.x) + T / 2, Y(p.y) + T / 2, T * 3, X(p.x) + T / 2, Y(p.y) + T / 2, T * 14);
+	light.addColorStop(0, "rgb(4 6 10 / 0)"); light.addColorStop(1, "rgb(4 6 10 / .4)");
+	c.fillStyle = light; c.fillRect(0, 0, w, h);
+	if (g.alarm) { c.fillStyle = `rgb(255 30 30 / ${0.04 + 0.07 * pulse})`; c.fillRect(0, 0, w, h); }
+
+	live = live.filter(({ ev, start }) => now - start < (ev.type === "float" ? 1000 : ev.type === "boom" ? 380 : 170));
+	const rows = new Map<number, number>();
+	for (const { ev, start } of live) {
+		const t = now - start;
+		if (t < 0) continue;
+		if (ev.type === "shot") {
+			const col = { pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff6a4a" }[ev.by], ax = X(ev.from.x) + T / 2, ay = Y(ev.from.y) + T / 2, bx = X(ev.to.x) + T / 2, by = Y(ev.to.y) + T / 2;
+			c.globalAlpha = 1 - t / 170; c.strokeStyle = col; c.lineWidth = T * (ev.by === "laser" ? 0.2 : 0.09);
+			for (const spread of ev.by === "shotgun" ? [-0.35, -0.12, 0.12, 0.35] : [0]) {
+				const dx = bx - ax, dy = by - ay;
+				c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax + dx * Math.cos(spread) - dy * Math.sin(spread), ay + dx * Math.sin(spread) + dy * Math.cos(spread)); c.stroke();
+			}
+		} else if (ev.type === "boom") {
+			c.globalAlpha = 1 - t / 380; c.fillStyle = "#ff9a3c"; c.beginPath(); c.arc(X(ev.at.x) + T / 2, Y(ev.at.y) + T / 2, T * (0.35 + ev.r) * Math.min(1, t / 160), 0, 7); c.fill();
+		} else if (ev.type === "float") {
+			const cell = idx(l, ev.at.x, ev.at.y), row = rows.get(cell) ?? 0;
+			rows.set(cell, row + 1);
+			c.globalAlpha = Math.min(1, (1000 - t) / 350);
+			tag(c, X(ev.at.x) + T / 2, Y(ev.at.y) - T * (0.1 + 0.5 * row + t / 2200), ev.text, { hurt: "#ff5a6a", shield: "#62c4ff", block: "#ffffff", hit: "#ffe08a", info: "#ffffff" }[ev.tone], T * 1.1);
+		}
+	}
+	c.globalAlpha = 1;
+}
+
+function round(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) { c.beginPath(); c.roundRect(x, y, w, h, r); }
+function tag(c: CanvasRenderingContext2D, x: number, y: number, text: string, color: string, T: number) {
+	c.font = `700 ${Math.max(12, Math.round(T * 0.4))}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
+	c.lineWidth = Math.max(3, T * 0.1); c.strokeStyle = "#05070b"; c.strokeText(text, x, y); c.fillStyle = color; c.fillText(text, x, y);
+}
+function sign(c: CanvasRenderingContext2D, x: number, y: number, text: string, color: string, T: number) {
+	c.font = `700 ${Math.max(11, Math.round(T * 0.32))}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
+	const w = c.measureText(text).width + T * 0.35, h = Math.max(16, T * 0.5);
+	c.fillStyle = "#0a0e15e8"; round(c, x - w / 2, y - h / 2, w, h, 3); c.fill(); c.strokeStyle = color; c.lineWidth = 1.5; c.stroke(); c.fillStyle = color; c.fillText(text, x, y + 1);
+}
+/** Red is a triangle and blue a circle, on cards, doors and in the log: colour is never the only clue. */
+export function mark(c: CanvasRenderingContext2D, color: Color, r: number) {
+	c.fillStyle = COLOR_HEX[color]; c.beginPath();
+	if (color === "red") { c.moveTo(0, -r); c.lineTo(r, r * 0.8); c.lineTo(-r, r * 0.8); } else c.arc(0, 0, r * 0.9, 0, 7);
+	c.fill();
+}
+function lift(c: CanvasRenderingContext2D, color: string, dir: number, now: number) {
+	c.fillStyle = "#0e131b"; round(c, -0.47, -0.47, 0.94, 0.94, 0.1); c.fill(); c.strokeStyle = color; c.lineWidth = 0.07; c.stroke(); c.lineWidth = 0.09;
+	for (let i = 0; i < 2; i++) { const y = (-0.12 + i * 0.24 + (now ? ((now / 1400) % 1) * 0.1 : 0)) * dir; c.beginPath(); c.moveTo(-0.22, y - 0.08 * dir); c.lineTo(0, y + 0.1 * dir); c.lineTo(0.22, y - 0.08 * dir); c.stroke(); }
+}
+function cover(c: CanvasRenderingContext2D, q: Cover) {
+	const left = q.hp / q.max;
+	c.fillStyle = "rgb(0 0 0 / .35)"; c.fillRect(-0.4, 0.3, 0.86, 0.14);
+	if (q.kind === "barrel") {
+		c.fillStyle = "#7d5a2c"; round(c, -0.28, -0.38, 0.56, 0.76, 0.12); c.fill(); c.fillStyle = "#d9a13a"; c.fillRect(-0.28, -0.12, 0.56, 0.22);
+		c.fillStyle = "#231a0c"; c.beginPath(); c.moveTo(0, -0.1); c.lineTo(0.1, 0.08); c.lineTo(-0.1, 0.08); c.fill();
+		return;
+	}
+	c.fillStyle = q.kind === "crate" ? "#6b6048" : "#66717f"; round(c, -0.42, -0.36, 0.84, 0.74, 0.05); c.fill();
+	c.fillStyle = q.kind === "crate" ? "#857757" : "#828f9f"; round(c, -0.42, -0.36, 0.84, 0.3, 0.05); c.fill();
+	c.strokeStyle = "rgb(0 0 0 / .4)"; c.lineWidth = 0.04;
+	if (q.kind === "crate") { c.strokeRect(-0.32, 0, 0.64, 0.3); } else { c.beginPath(); c.moveTo(-0.15, -0.04); c.lineTo(-0.15, 0.36); c.moveTo(0.15, -0.04); c.lineTo(0.15, 0.36); c.stroke(); }
+	// cracks and a bar tell how long it will hold
+	if (left < 1) {
+		c.strokeStyle = "#12151b"; c.lineWidth = 0.05; c.beginPath(); c.moveTo(-0.3, -0.3); c.lineTo(-0.05, -0.02); c.lineTo(-0.18, 0.22);
+		if (left <= 0.5) { c.moveTo(0.32, -0.28); c.lineTo(0.1, -0.05); c.lineTo(0.28, 0.12); c.lineTo(0.08, 0.34); }
+		c.stroke();
+		c.fillStyle = "#05070b"; c.fillRect(-0.36, 0.4, 0.72, 0.08); c.fillStyle = left > 0.5 ? "#cfd8e6" : "#ffb03c"; c.fillRect(-0.36, 0.4, 0.72 * left, 0.08);
+	}
+}
+function item(c: CanvasRenderingContext2D, i: Item, pulse: number) {
+	const color = i.kind === "card" ? COLOR_HEX[i.color] : i.kind === "med" ? "#7dffa0" : i.kind === "log" ? "#c7f0ff" : i.kind === "ware" ? "#d59bff" : i.kind === "cell" ? "#62c4ff" : GLOW;
+	const halo = c.createRadialGradient(0, 0, 0.05, 0, 0, 0.62);
+	halo.addColorStop(0, color); halo.addColorStop(1, "transparent");
+	c.globalAlpha = 0.28 + 0.3 * pulse; c.fillStyle = halo; c.fillRect(-0.62, -0.62, 1.24, 1.24); c.globalAlpha = 1;
+	c.translate(0, -0.04 * pulse); c.fillStyle = "#0c1119"; c.strokeStyle = color; c.lineWidth = 0.07;
+	if (i.kind === "card") { round(c, -0.36, -0.24, 0.72, 0.48, 0.06); c.fill(); c.stroke(); mark(c, i.color, 0.14); }
+	else if (i.kind === "med") { round(c, -0.28, -0.26, 0.56, 0.52, 0.06); c.fill(); c.stroke(); c.fillStyle = color; c.fillRect(-0.05, -0.17, 0.1, 0.34); c.fillRect(-0.17, -0.05, 0.34, 0.1); }
+	else if (i.kind === "log") { round(c, -0.22, -0.3, 0.44, 0.6, 0.04); c.fill(); c.stroke(); c.fillStyle = color; for (let n = 0; n < 3; n++) c.fillRect(-0.13, -0.16 + n * 0.13, n === 2 ? 0.16 : 0.26, 0.05); }
+	else if (i.kind === "weapon") { gun(c, i.id, color); }
+	else if (i.kind === "ware") { c.beginPath(); for (let n = 0; n < 6; n++) c.lineTo(0.32 * Math.cos(n * Math.PI / 3), 0.32 * Math.sin(n * Math.PI / 3)); c.closePath(); c.fill(); c.stroke(); c.fillStyle = color; c.font = "700 .34px system-ui"; c.save(); c.scale(0.01, 0.01); c.font = "700 32px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(i.id === "aegis" ? "A" : "S", 0, 2); c.restore(); }
+	else if (i.kind === "shells") { for (let n = 0; n < 3; n++) { c.fillStyle = "#c8452f"; c.fillRect(-0.25 + n * 0.18, -0.18, 0.13, 0.26); c.fillStyle = color; c.fillRect(-0.25 + n * 0.18, 0.08, 0.13, 0.1); } }
+	else { round(c, -0.18, -0.26, 0.36, 0.56, 0.06); c.fill(); c.stroke(); c.fillStyle = color; c.beginPath(); c.moveTo(0.05, -0.18); c.lineTo(-0.1, 0.06); c.lineTo(0, 0.06); c.lineTo(-0.05, 0.22); c.lineTo(0.1, -0.02); c.lineTo(0, -0.02); c.fill(); }
+}
+function gun(c: CanvasRenderingContext2D, id: string, color: string) {
+	c.strokeStyle = color; c.lineWidth = id === "laser" ? 0.16 : 0.12;
+	c.beginPath(); c.moveTo(id === "pistol" ? -0.15 : -0.36, -0.04); c.lineTo(id === "pistol" ? 0.22 : 0.36, -0.04); c.stroke();
+	c.lineWidth = 0.12; c.beginPath(); c.moveTo(-0.12, 0); c.lineTo(-0.18, 0.2); c.stroke();
+}
+function shieldMark(c: CanvasRenderingContext2D) {
+	c.beginPath(); c.moveTo(0, -0.3); c.lineTo(0.24, -0.2); c.quadraticCurveTo(0.24, 0.16, 0, 0.3); c.quadraticCurveTo(-0.24, 0.16, -0.24, -0.2); c.closePath();
+	c.fillStyle = "#1e7fd0"; c.fill(); c.strokeStyle = "#fff"; c.lineWidth = 0.06; c.stroke();
+}
+function player(c: CanvasRenderingContext2D, g: Game, now: number) {
+	const p = g.p;
+	if (p.shield) { c.strokeStyle = p.on === "aegis" ? "#a9e4ff" : "#62c4ff"; c.globalAlpha = 0.25 + 0.6 * p.shield / p.maxShield; c.lineWidth = p.on === "aegis" ? 0.09 : 0.045; c.beginPath(); c.arc(0, 0, 0.49, 0, 7); c.stroke(); c.globalAlpha = 1; }
+	const [dx, dy] = DIRS[p.dir];
+	if (p.on === "surge") { c.fillStyle = "#d59bff"; for (let i = 1; i < 4; i++) { c.globalAlpha = 0.28 - i * 0.06; c.beginPath(); c.arc(-dx * i * 0.14, -dy * i * 0.14, 0.3, 0, 7); c.fill(); } c.globalAlpha = 1; }
+	c.rotate(Math.atan2(dy, dx));
+	c.fillStyle = "#cfe3ff"; c.fillRect(0.12, 0.1, 0.34, 0.1); // the gun
+	c.fillStyle = "#2f8df0"; c.strokeStyle = "#dcecff"; c.lineWidth = 0.05; c.beginPath(); c.ellipse(-0.02, 0, 0.22, 0.34, 0, 0, 7); c.fill(); c.stroke();
+	c.fillStyle = "#f2f7ff"; c.strokeStyle = "#123"; c.beginPath(); c.arc(0.02, 0, 0.17, 0, 7); c.fill(); c.stroke();
+	c.fillStyle = `rgb(255 150 40 / ${0.7 + 0.3 * Math.sin(now / 400)})`; c.fillRect(-0.12, 0.03, 0.1, 0.06); // the implant, glowing
+}
+/** Shape tells the kind: spider, person, block, gun on a disc, eye. The red rim is the same for all. */
+function actor(c: CanvasRenderingContext2D, a: Actor, now: number, height: number) {
+	const [dx, dy] = DIRS[a.dir], turn = Math.atan2(dy, dx);
+	c.strokeStyle = ENEMY; c.lineWidth = 0.075;
+	if (a.kind === "skitter") {
+		c.rotate(turn);
+		c.lineWidth = 0.07; for (const s of [-1, 1]) for (let n = -1; n < 2; n++) { c.beginPath(); c.moveTo(n * 0.12, s * 0.1); c.lineTo(n * 0.22 + 0.04 * Math.sin(now / 90 + n * 2 + s), s * 0.38); c.stroke(); }
+		c.fillStyle = "#4a1712"; c.beginPath(); c.ellipse(0, 0, 0.26, 0.17, 0, 0, 7); c.fill(); c.stroke();
+		c.fillStyle = "#ffd23c"; c.beginPath(); c.arc(0.16, 0, 0.05, 0, 7); c.fill();
+	} else if (a.kind === "trooper") {
+		c.rotate(turn);
+		c.fillStyle = "#ffb09a"; c.fillRect(0.1, 0.12, 0.38, 0.09);
+		c.fillStyle = "#5b2a26"; c.beginPath(); c.ellipse(-0.02, 0, 0.23, 0.38, 0, 0, 7); c.fill(); c.stroke();
+		c.fillStyle = "#c9a79b"; c.beginPath(); c.arc(0.02, 0, 0.16, 0, 7); c.fill(); c.fillStyle = ENEMY; c.fillRect(0.06, -0.12, 0.07, 0.24);
+	} else if (a.kind === "brute") {
+		c.rotate(turn);
+		c.lineWidth = 0.09; c.fillStyle = "#63271d"; round(c, -0.42, -0.44, 0.74, 0.88, 0.1); c.fill(); c.stroke();
+		c.fillStyle = "#d8a02e"; c.fillRect(0.3, -0.42, 0.17, 0.2); c.fillRect(0.3, 0.22, 0.17, 0.2); c.fillRect(-0.28, -0.12, 0.3, 0.24);
+	} else if (a.kind === "turret") {
+		c.fillStyle = a.state === "off" ? "#2a2f38" : "#3b2320"; c.beginPath(); c.arc(0, 0, 0.42, 0, 7); c.fill(); c.stroke();
+		c.rotate(turn);
+		c.fillStyle = "#b9c3d1"; c.fillRect(-0.08, -0.3, 0.34, 0.6); // the armoured front
+		c.fillStyle = "#e5ebf4"; c.fillRect(0.1, -0.15, 0.45, 0.09); c.fillRect(0.1, 0.06, 0.45, 0.09);
+		c.fillStyle = "#ff3b2a"; c.fillRect(-0.36, -0.09, 0.14, 0.18); // the open back
+		if (a.state === "aim" || a.state === "cool") { c.rotate(-turn); c.fillStyle = a.state === "aim" ? "#ff4a30" : "#62c4ff"; c.beginPath(); c.arc(0, 0, 0.13, 0, 7); c.fill(); }
+	} else {
+		const up = a.y < height / 2 && a.home === 4 ? 0.18 : a.home === 4 ? 0.18 : -0.18;
+		c.translate(0, up); c.rotate(turn);
+		c.fillStyle = a.state === "off" ? "#2a2f38" : "#40211d"; round(c, -0.26, -0.18, 0.42, 0.36, 0.06); c.fill(); c.strokeStyle = a.state === "off" ? "#5c6675" : ENEMY; c.stroke();
+		c.fillStyle = a.state === "off" ? "#11151c" : "#ffd34d"; c.beginPath(); c.arc(0.18, 0, 0.13, 0, 7); c.fill();
+	}
+}
+
+/** The whole deck, small: rooms, locks, cards seen, lift. */
+export function drawMini(canvas: HTMLCanvasElement, g: Game) {
+	const l = g.level, s = 5, c = canvas.getContext("2d")!, look = DECKS[g.deck];
+	canvas.width = l.w * s; canvas.height = l.h * s;
+	for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) if (g.explored[idx(l, x, y)] && tile(l, x, y) !== WALL) { c.fillStyle = g.vis[idx(l, x, y)] ? "#5b7391" : look.edge; c.globalAlpha = g.vis[idx(l, x, y)] ? 1 : 0.55; c.fillRect(x * s, y * s, s, s); }
+	c.globalAlpha = 1;
+	const dot = (p: Pos, color: string, r: number) => { if (g.explored[idx(l, p.x, p.y)]) { c.fillStyle = "#05070b"; c.fillRect(p.x * s - r - 1, p.y * s - r - 1, s + 2 * r + 2, s + 2 * r + 2); c.fillStyle = color; c.fillRect(p.x * s - r, p.y * s - r, s + 2 * r, s + 2 * r); } };
+	for (const i of l.items) if (i.kind === "card") dot(i, COLOR_HEX[i.color], 1); else dot(i, "#d9d2a0", -1);
+	for (const d of l.doors) if (d.lock) dot(d, COLOR_HEX[d.lock], 2);
+	dot(l.exit, "#ffc65c", 2);
+	c.fillStyle = "#fff"; c.beginPath(); c.arc((g.p.x + 0.5) * s, (g.p.y + 0.5) * s, 5, 0, 7); c.fill();
+}
