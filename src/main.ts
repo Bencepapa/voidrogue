@@ -4,6 +4,7 @@ import { actorAt, coverAt, doorAt, idx, inside, path, same, steps, tile } from "
 import { ENEMIES, WARES, WEAPONS } from "./core/text.ts";
 import { WALL, type Action, type Game, type Pos } from "./core/types.ts";
 import { addEvents, draw, drawMini, toCell, type Overlay, type View } from "./render.ts";
+import type { View3D } from "./view3d/index.tsx";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const SAVE = "voidrogue.save.1", canvas = $<HTMLCanvasElement>("map"), ctx = canvas.getContext("2d")!;
@@ -117,6 +118,7 @@ addEventListener("keydown", e => {
 	else if (e.code === "Space" || e.code === "Period" || e.code === "Numpad5") press("wait");
 	else if (e.code === "KeyQ") press("aegis");
 	else if (e.code === "KeyE") press("surge");
+	else if (e.code === "KeyV") toggle3d();
 	else if (e.code === "KeyL") document.body.classList.toggle("log");
 	else if (e.code === "KeyH" || e.key === "?") $<HTMLDialogElement>("help").showModal();
 	else if (e.key === "+" || e.key === "=") setZoom(zoom * 1.2);
@@ -141,7 +143,7 @@ $<HTMLDialogElement>("end").addEventListener("close", restart);
 
 const pointers = new Map<number, Pos>();
 let start: Pos | null = null, dragged = false, pinch = 0;
-const cellAt = (e: PointerEvent | MouseEvent) => toCell(view(), innerWidth, innerHeight, e.clientX, e.clientY);
+const cellAt = (e: PointerEvent | MouseEvent) => shows3d() ? view3d!.toCell(g, e.clientX, e.clientY) : toCell(view(), innerWidth, innerHeight, e.clientX, e.clientY);
 canvas.addEventListener("pointerdown", e => {
 	canvas.setPointerCapture(e.pointerId);
 	pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -178,16 +180,42 @@ canvas.addEventListener("wheel", e => { e.preventDefault(); setZoom(zoom * (e.de
 // ---------------------------------------------------------------- picture
 function view(): View { return { zoom, pan, left: 0, right: small.matches ? 0 : 290, top: 50, bottom: $("bottom").offsetHeight * 0.8 }; }
 let dpr = 0;
+// The 3D view (?view=3d) is loaded only when asked for. Until it has a deck on screen, or if it fails, the 2D one is drawn.
+let want3d = new URLSearchParams(location.search).get("view") === "3d", view3d: View3D | null = null, loading = false;
+const shows3d = () => want3d && !!view3d?.ready(g);
+async function load3d() {
+	if (view3d || loading) return;
+	loading = true;
+	try { view3d = (await import("./view3d/index.tsx")).mount($("stage"), () => { want3d = false; button3d(); }); }
+	catch (e) { console.error("3D view:", e); want3d = false; button3d(); }
+	loading = false;
+}
+function button3d() { const b = $("b-3d"); b.textContent = want3d ? "2D" : "3D"; b.title = `Switch to the ${want3d ? "flat" : "3D"} view (V)`; }
+function toggle3d() {
+	want3d = !want3d; button3d();
+	const url = new URL(location.href);
+	if (want3d) url.searchParams.set("view", "3d"); else url.searchParams.delete("view");
+	history.replaceState(null, "", url);
+	if (want3d) void load3d();
+}
+$("b-3d").onclick = toggle3d;
+button3d();
+if (want3d) void load3d();
 function frame(now: number) {
 	requestAnimationFrame(frame);
 	const r = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * r), h = Math.round(innerHeight * r);
 	if (canvas.width !== w || canvas.height !== h || dpr !== r) { canvas.width = w; canvas.height = h; dpr = r; }
 	const v = view(), at = aiming ? target : hover, foe = at && inside(g.level, at.x, at.y) && visible(g, at) && actorAt(g.level, at.x, at.y);
 	const o: Overlay = { at, aiming, route, shot: at && !walking.length && (aiming || foe) ? aim(g, at) : null };
+	if (view3d) {
+		view3d.show(want3d);
+		if (want3d) view3d.update(g, v);
+	}
+	if (shows3d()) return view3d!.draw(ctx, r, g, o, now);
 	draw(ctx, w, h, g, { zoom: v.zoom * r, pan: { x: pan.x * r, y: pan.y * r }, left: v.left * r, right: v.right * r, top: v.top * r, bottom: v.bottom * r }, o, now);
 }
 hud(); save(); requestAnimationFrame(frame);
 if (!saved) $<HTMLDialogElement>("help").showModal();
 small.addEventListener("change", hud);
 // for tests and tinkering in the console
-Object.assign(window, { voidrogue: { get game() { return g; }, step, goTo, view, startAim } });
+Object.assign(window, { voidrogue: { get game() { return g; }, step, goTo, view, startAim, get view3d() { return shows3d() ? view3d : null; } } });

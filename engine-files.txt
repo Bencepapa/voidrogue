@@ -1,0 +1,26 @@
+# Pictures of the engine (engine/public) that the 3D view needs: a folder with all that is in it, or one file.
+decals/index.json
+actors/alien1
+actors/robot2
+actors/survivor1
+actors/zombie1
+builtin/texture/wall4/r10
+textures/ceiling1
+textures/crate1
+textures/crate1_top
+textures/crewdoor1
+textures/crewdoorframe1
+textures/crewwall1
+textures/door1
+textures/doorframe1
+textures/flat
+textures/floor1
+textures/medceil1
+textures/meddoor1
+textures/meddoorframe1
+textures/medfloor1
+textures/medwall1
+textures/smoke1
+textures/trim_hazard
+textures/trim_paint
+textures/wall5

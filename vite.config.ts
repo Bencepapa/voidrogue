@@ -1,3 +1,40 @@
-import { defineConfig } from "vite";
+import fs from "node:fs";
+import path from "node:path";
+import { defineConfig, type Plugin } from "vite";
+
+const root = import.meta.dirname, engine = path.join(root, "engine"), media = path.join(engine, "public");
+// the 3D view uses the engine's sci-fi half only
+process.env.VITE_WORLD ??= "scifi";
+
+/** The engine's pictures: served from the submodule while developing; a build gets only those in engine-files.txt. */
+function engineFiles(): Plugin {
+	const types: Record<string, string> = { ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".jpg": "image/jpeg" };
+	return {
+		name: "engine-files",
+		configureServer(server) {
+			server.middlewares.use((req, res, next) => {
+				const file = path.join(media, decodeURIComponent((req.url ?? "/").split("?")[0]));
+				const type = types[path.extname(file)];
+				if (!type || !file.startsWith(media + path.sep) || !fs.existsSync(file)) return next();
+				res.setHeader("Content-Type", type);
+				fs.createReadStream(file).pipe(res);
+			});
+		},
+		generateBundle() {
+			for (const name of fs.readFileSync(path.join(root, "engine-files.txt"), "utf8").split("\n").map(s => s.trim()).filter(s => s && !s.startsWith("#")))
+				// (a line may be a folder: all that is in it)
+				for (const file of fs.statSync(path.join(media, name)).isDirectory() ? fs.readdirSync(path.join(media, name)).map(f => `${name}/${f}`) : [name])
+					this.emitFile({ type: "asset", fileName: file, source: fs.readFileSync(path.join(media, file)) });
+		},
+	};
+}
+
 // relative paths: the same build works on GitHub Pages, from a sub-folder or in an app shell
-export default defineConfig({ base: "./" });
+export default defineConfig({
+	base: "./",
+	plugins: [engineFiles()],
+	esbuild: { jsx: "automatic" },
+	resolve: { alias: { "@engine": path.join(engine, "src") }, dedupe: ["react", "react-dom", "three"] },
+	worker: { format: "es" },
+	server: { watch: { ignored: ["**/engine/concept/**", "**/engine/public/**"] } },
+});

@@ -13,6 +13,8 @@ const DECKS = [
 	{ floor: ["#263c36", "#294039", "#233732"], wall: "#477060", face: "#335246", edge: "#6fa58f" },
 	{ floor: ["#373249", "#3b364f", "#322e43"], wall: "#625785", face: "#473f61", edge: "#9284bf" },
 ];
+export const FLOATS = { hurt: "#ff5a6a", shield: "#62c4ff", block: "#ffffff", hit: "#ffe08a", info: "#ffffff" };
+export const SHOTS = { pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff6a4a" };
 const ENEMY = "#ff5a3c", GLOW = "#ffe9a8";
 export interface View { zoom: number; pan: Pos; left: number; right: number; top: number; bottom: number }
 export interface Overlay { shot: Shot | null; at: Pos | null; route: Pos[]; aiming: boolean }
@@ -25,6 +27,11 @@ export function addEvents(events: Ev[], now: number) {
 	for (const ev of events) { if (ev.type === "deck") { cam.set = false; live = []; } else if (ev.type !== "alarm") live.push({ ev, start: now + ev.delay }); }
 }
 export const busy = () => live.length > 0;
+/** The shots, bangs and numbers to show now, with their age in ms. */
+export function liveEvents(now: number): { ev: Ev; t: number }[] {
+	live = live.filter(({ ev, start }) => now - start < (ev.type === "float" ? 1000 : ev.type === "boom" ? 380 : 170));
+	return live.map(({ ev, start }) => ({ ev, t: now - start })).filter(e => e.t >= 0);
+}
 
 export function toCell(v: View, w: number, h: number, px: number, py: number): Pos {
 	const [ox, oy] = origin(v, w, h);
@@ -164,13 +171,10 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 	c.fillStyle = light; c.fillRect(0, 0, w, h);
 	if (g.alarm) { c.fillStyle = `rgb(255 30 30 / ${0.04 + 0.07 * pulse})`; c.fillRect(0, 0, w, h); }
 
-	live = live.filter(({ ev, start }) => now - start < (ev.type === "float" ? 1000 : ev.type === "boom" ? 380 : 170));
 	const rows = new Map<number, number>();
-	for (const { ev, start } of live) {
-		const t = now - start;
-		if (t < 0) continue;
+	for (const { ev, t } of liveEvents(now)) {
 		if (ev.type === "shot") {
-			const col = { pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff6a4a" }[ev.by], ax = X(ev.from.x) + T / 2, ay = Y(ev.from.y) + T / 2, bx = X(ev.to.x) + T / 2, by = Y(ev.to.y) + T / 2;
+			const col = SHOTS[ev.by], ax = X(ev.from.x) + T / 2, ay = Y(ev.from.y) + T / 2, bx = X(ev.to.x) + T / 2, by = Y(ev.to.y) + T / 2;
 			c.globalAlpha = 1 - t / 170; c.strokeStyle = col; c.lineWidth = T * (ev.by === "laser" ? 0.2 : 0.09);
 			for (const spread of ev.by === "shotgun" ? [-0.35, -0.12, 0.12, 0.35] : [0]) {
 				const dx = bx - ax, dy = by - ay;
@@ -182,18 +186,18 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 			const cell = idx(l, ev.at.x, ev.at.y), row = rows.get(cell) ?? 0;
 			rows.set(cell, row + 1);
 			c.globalAlpha = Math.min(1, (1000 - t) / 350);
-			tag(c, X(ev.at.x) + T / 2, Y(ev.at.y) - T * (0.1 + 0.5 * row + t / 2200), ev.text, { hurt: "#ff5a6a", shield: "#62c4ff", block: "#ffffff", hit: "#ffe08a", info: "#ffffff" }[ev.tone], T * 1.1);
+			tag(c, X(ev.at.x) + T / 2, Y(ev.at.y) - T * (0.1 + 0.5 * row + t / 2200), ev.text, FLOATS[ev.tone], T * 1.1);
 		}
 	}
 	c.globalAlpha = 1;
 }
 
 function round(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) { c.beginPath(); c.roundRect(x, y, w, h, r); }
-function tag(c: CanvasRenderingContext2D, x: number, y: number, text: string, color: string, T: number) {
+export function tag(c: CanvasRenderingContext2D, x: number, y: number, text: string, color: string, T: number) {
 	c.font = `700 ${Math.max(12, Math.round(T * 0.4))}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
 	c.lineWidth = Math.max(3, T * 0.1); c.strokeStyle = "#05070b"; c.strokeText(text, x, y); c.fillStyle = color; c.fillText(text, x, y);
 }
-function sign(c: CanvasRenderingContext2D, x: number, y: number, text: string, color: string, T: number) {
+export function sign(c: CanvasRenderingContext2D, x: number, y: number, text: string, color: string, T: number) {
 	c.font = `700 ${Math.max(11, Math.round(T * 0.32))}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
 	const w = c.measureText(text).width + T * 0.35, h = Math.max(16, T * 0.5);
 	c.fillStyle = "#0a0e15e8"; round(c, x - w / 2, y - h / 2, w, h, 3); c.fill(); c.strokeStyle = color; c.lineWidth = 1.5; c.stroke(); c.fillStyle = color; c.fillText(text, x, y + 1);
@@ -204,7 +208,7 @@ export function mark(c: CanvasRenderingContext2D, color: Color, r: number) {
 	if (color === "red") { c.moveTo(0, -r); c.lineTo(r, r * 0.8); c.lineTo(-r, r * 0.8); } else c.arc(0, 0, r * 0.9, 0, 7);
 	c.fill();
 }
-function lift(c: CanvasRenderingContext2D, color: string, dir: number, now: number) {
+export function lift(c: CanvasRenderingContext2D, color: string, dir: number, now: number) {
 	c.fillStyle = "#0e131b"; round(c, -0.47, -0.47, 0.94, 0.94, 0.1); c.fill(); c.strokeStyle = color; c.lineWidth = 0.07; c.stroke(); c.lineWidth = 0.09;
 	for (let i = 0; i < 2; i++) { const y = (-0.12 + i * 0.24 + (now ? ((now / 1400) % 1) * 0.1 : 0)) * dir; c.beginPath(); c.moveTo(-0.22, y - 0.08 * dir); c.lineTo(0, y + 0.1 * dir); c.lineTo(0.22, y - 0.08 * dir); c.stroke(); }
 }
@@ -228,7 +232,7 @@ function cover(c: CanvasRenderingContext2D, q: Cover) {
 		c.fillStyle = "#05070b"; c.fillRect(-0.36, 0.4, 0.72, 0.08); c.fillStyle = left > 0.5 ? "#cfd8e6" : "#ffb03c"; c.fillRect(-0.36, 0.4, 0.72 * left, 0.08);
 	}
 }
-function item(c: CanvasRenderingContext2D, i: Item, pulse: number) {
+export function item(c: CanvasRenderingContext2D, i: Item, pulse: number) {
 	const color = i.kind === "card" ? COLOR_HEX[i.color] : i.kind === "med" ? "#7dffa0" : i.kind === "log" ? "#c7f0ff" : i.kind === "ware" ? "#d59bff" : i.kind === "cell" ? "#62c4ff" : GLOW;
 	const halo = c.createRadialGradient(0, 0, 0.05, 0, 0, 0.62);
 	halo.addColorStop(0, color); halo.addColorStop(1, "transparent");
@@ -247,7 +251,7 @@ function gun(c: CanvasRenderingContext2D, id: string, color: string) {
 	c.beginPath(); c.moveTo(id === "pistol" ? -0.15 : -0.36, -0.04); c.lineTo(id === "pistol" ? 0.22 : 0.36, -0.04); c.stroke();
 	c.lineWidth = 0.12; c.beginPath(); c.moveTo(-0.12, 0); c.lineTo(-0.18, 0.2); c.stroke();
 }
-function shieldMark(c: CanvasRenderingContext2D) {
+export function shieldMark(c: CanvasRenderingContext2D) {
 	c.beginPath(); c.moveTo(0, -0.3); c.lineTo(0.24, -0.2); c.quadraticCurveTo(0.24, 0.16, 0, 0.3); c.quadraticCurveTo(-0.24, 0.16, -0.24, -0.2); c.closePath();
 	c.fillStyle = "#1e7fd0"; c.fill(); c.strokeStyle = "#fff"; c.lineWidth = 0.06; c.stroke();
 }

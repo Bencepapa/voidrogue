@@ -11,6 +11,7 @@ Three generated decks. Each has two coloured locks, their cards, a console, came
 Needs Node.js 24.
 
 ```
+git submodule update --init --depth 1
 npm install
 npm run dev
 ```
@@ -23,7 +24,11 @@ npm run dev
   - `gen.ts`: a graph of rooms gets its locks and cards first, the map is drawn from it afterwards. Guide lines on the floor come from the same graph.
   - `game.ts`: turns, damage, enemies. `aim()` and `hitOnPlayer()` give both the preview and the real result.
   - `grid.ts`: sight, lines of fire, cover, paths. `text.ts`: names, numbers, logs.
-- `src/render.ts` draws a `Game` on a canvas. It is the only file a 3D view has to replace.
+- `src/render.ts` draws a `Game` on a canvas.
+- `src/view3d/` draws the same `Game` from above with the [Void Crew](https://github.com/Bencepapa/voidcrew) engine. It is loaded only when asked for: `?view=3d`, the 3D button or the V key. The flat view stays on screen until the 3D one is ready, and comes back if it fails.
+  - `level.ts`: a deck in the engine's map format, and its fog of war: cells in sight get all their light, remembered ones 80/255 of the baked light and no moving lights, unseen ones are not drawn.
+  - `actors.ts`: figures, their steps, hits and deaths. `scene.ts`: floor marks, pickups, turrets, cameras, barriers. `labels.ts`: words and numbers.
+  - `engine/` is the engine, a git submodule at a fixed commit. `engine-files.txt` lists the pictures a build takes from it.
 - `src/main.ts`: input and panels.
 
-All code, text and graphics were made for this game.
+The 2D graphics, the code and the text were made for this game; the 3D view's engine and pictures are Void Crew's.

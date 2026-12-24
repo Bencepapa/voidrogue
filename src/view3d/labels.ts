@@ -1,0 +1,70 @@
+import { threats, visible } from "../core/game.ts";
+import { COLOR_HEX } from "../core/gen.ts";
+import { coverFor, idx, same } from "../core/grid.ts";
+import type { Cover, Game, Pos } from "../core/types.ts";
+import { FLOATS, liveEvents, SHOTS, shieldMark, sign, tag, type Overlay } from "../render.ts";
+
+/** A place on the deck (x, height, y) to device pixels. */
+export type Project = (x: number, up: number, y: number) => [number, number];
+
+/** The words and numbers over the 3D picture, on the flat canvas in front of it. T: pixels per cell. */
+export function drawLabels(c: CanvasRenderingContext2D, T: number, at: Project, g: Game, o: Overlay, now: number) {
+	const l = g.level, p = g.p, w = c.canvas.width, h = c.canvas.height, known = (q: Pos) => !!g.explored[idx(l, q.x, q.y)], pulse = 0.5 + 0.5 * Math.sin(now / 330);
+	c.setTransform(1, 0, 0, 1, 0, 0);
+	c.clearRect(0, 0, w, h);
+	c.lineCap = "round"; c.lineJoin = "round";
+
+	c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 ${Math.round(T * 0.34)}px system-ui, sans-serif`; c.fillStyle = "rgb(255 255 255 / .5)";
+	for (const r of l.rooms) if (known({ x: r.x + (r.w >> 1), y: r.y + r.h - 1 })) c.fillText(r.name, ...at(r.x + r.w / 2 - 0.5, 0, r.y + r.h - 1));
+
+	// lines of fire that will hit next turn
+	for (const a of threats(g)) if (a.state === "aim") {
+		const to = a.goal ?? p;
+		c.strokeStyle = `rgb(255 70 50 / ${0.5 + 0.4 * pulse})`; c.lineWidth = Math.max(2, T * 0.06); c.setLineDash([T * 0.25, T * 0.16]); c.lineDashOffset = -now / 25;
+		c.beginPath(); c.moveTo(...at(a.x, 0.45, a.y)); c.lineTo(...at(to.x, 0.3, to.y)); c.stroke(); c.setLineDash([]);
+	}
+	const bar = (q: Pos, up: number, part: number, color: string) => { const [x, y] = at(q.x, up, q.y); c.fillStyle = "#000b"; c.fillRect(x - T * 0.38, y, T * 0.76, T * 0.09); c.fillStyle = color; c.fillRect(x - T * 0.38, y, T * 0.76 * part, T * 0.09); };
+	for (const a of l.actors) if (a.hp < a.max && visible(g, a)) bar(a, 1.15, a.hp / a.max, "#ff5a3c");
+	for (const q of l.cover) if (q.hp < q.max && known(q)) bar(q, 0.75, q.hp / q.max, q.hp > q.max / 2 ? "#cfd8e6" : "#ffb03c");
+
+	// the pieces of cover that protect you from somebody you can see
+	const shields = new Set<Cover>();
+	for (const a of threats(g)) if (a.kind === "turret" || a.kind === "trooper") { const q = coverFor(l, a, p); if (q) shields.add(q); }
+	for (const q of shields) { const [x, y] = at(q.x, 0.65, q.y); c.save(); c.translate(x, y); c.scale(T, T); shieldMark(c); c.restore(); }
+
+	if (o.shot?.ok) for (const { a, dmg } of o.shot.hits) tag(c, ...at(a.x, 1.35, a.y), `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#8dffc0", T);
+	if (o.shot?.ok) for (const { c: q, dmg } of o.shot.covers) if (!o.shot.hits.some(h => same(h.a, q))) tag(c, ...at(q.x, 0, q.y + 0.55), `-${dmg}`, "#c9d3e2", T * 0.85);
+	if (o.at) {
+		c.strokeStyle = o.aiming ? "#8dffc0" : "rgb(255 255 255 / .5)"; c.lineWidth = Math.max(1.5, T * 0.05); c.beginPath();
+		for (const [dx, dy] of [[-0.48, -0.48], [0.48, -0.48], [0.48, 0.48], [-0.48, 0.48]]) c.lineTo(...at(o.at.x + dx, 0, o.at.y + dy));
+		c.closePath(); c.stroke();
+		if (o.aiming && o.shot && !o.shot.ok && o.shot.why) tag(c, ...at(o.at.x, 0.8, o.at.y), o.shot.why, "#ffc65c", T);
+	}
+
+	const S = Math.min(T, 60 * (w / innerWidth));
+	if (known(l.exit)) sign(c, ...at(l.exit.x, 1, l.exit.y), `Lift to ${l.next}`, "#ffc65c", S);
+	if (l.prev && known(l.start)) sign(c, ...at(l.start.x, 1, l.start.y), `From ${l.prev}`, "#9fb0c6", S);
+	for (const d of l.doors) if (d.lock && known(d)) sign(c, ...at(d.x, 1.2, d.y), `${d.lock} card`, COLOR_HEX[d.lock], S);
+
+	if (g.alarm) { c.fillStyle = `rgb(255 30 30 / ${0.04 + 0.07 * pulse})`; c.fillRect(0, 0, w, h); }
+
+	const rows = new Map<number, number>();
+	for (const { ev, t } of liveEvents(now)) {
+		if (ev.type === "shot") {
+			const dx = ev.to.x - ev.from.x, dy = ev.to.y - ev.from.y;
+			c.globalAlpha = 1 - t / 170; c.strokeStyle = SHOTS[ev.by]; c.lineWidth = T * (ev.by === "laser" ? 0.2 : 0.09);
+			for (const spread of ev.by === "shotgun" ? [-0.35, -0.12, 0.12, 0.35] : [0]) {
+				c.beginPath(); c.moveTo(...at(ev.from.x, 0.45, ev.from.y));
+				c.lineTo(...at(ev.from.x + dx * Math.cos(spread) - dy * Math.sin(spread), 0.4, ev.from.y + dx * Math.sin(spread) + dy * Math.cos(spread))); c.stroke();
+			}
+		} else if (ev.type === "boom") {
+			c.globalAlpha = 1 - t / 380; c.fillStyle = "#ff9a3c"; c.beginPath(); c.arc(...at(ev.at.x, 0.3, ev.at.y), T * (0.35 + ev.r) * Math.min(1, t / 160), 0, 7); c.fill();
+		} else if (ev.type === "float") {
+			const cell = idx(l, ev.at.x, ev.at.y), row = rows.get(cell) ?? 0, [x, y] = at(ev.at.x, 1.1, ev.at.y);
+			rows.set(cell, row + 1);
+			c.globalAlpha = Math.min(1, (1000 - t) / 350);
+			tag(c, x, y - T * (0.5 * row + t / 2200), ev.text, FLOATS[ev.tone], T * 1.1);
+		}
+	}
+	c.globalAlpha = 1;
+}

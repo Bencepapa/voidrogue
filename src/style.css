@@ -2,6 +2,11 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); overscroll-behavior: none; }
+/* the 3D view: the engine's own page styles are not loaded, only these few of its class names are used */
+#stage { position: fixed; inset: 0; background: #000; }
+#stage .relative { position: relative; width: 100%; height: 100%; overflow: hidden; }
+#stage .absolute { position: absolute; inset: 0; }
+#stage .relative > :not(:first-child) { display: none; }
 #map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
 #top, #side, #info, #bottom, #tools { position: fixed; }
 #top { top: env(safe-area-inset-top); left: env(safe-area-inset-left); right: 300px; padding: 10px 14px; pointer-events: none; text-shadow: 0 1px 3px #000, 0 0 8px #000; }

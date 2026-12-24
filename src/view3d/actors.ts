@@ -1,0 +1,54 @@
+import { gameClock } from "@engine/game/clock";
+import { DIRS, type Actor, type Dir, type Game, type Pos } from "../core/types.ts";
+
+/** Keeps the engine's moving figures in step with the game. Turrets and cameras are drawn by scene.ts. */
+
+const SHEETS: Partial<Record<Actor["kind"], string>> = { skitter: "alien1", trooper: "zombie1", brute: "robot2" };
+const FACING = ["N", "E", "E", "E", "S", "W", "W", "W"] as const, MOVE_MS = 150, NEVER = -1e9;
+export const PLAYER = 0;
+
+export interface Figure {
+	id: number; type: string; cell: Pos; from: Pos; moveStart: number; facing: typeof FACING[number]; lookAt: Pos;
+	hitAt: number; lastAttack: number; diedAt: number | null; [rest: string]: unknown;
+}
+export class Figures {
+	private known = new Map<number, Figure>();
+	private seenEvents: unknown = null;
+
+	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean) {
+		const now = gameClock.now();
+		let f = this.known.get(id);
+		if (!f || f.type !== type || f.diedAt !== null) this.known.set(id, f = {
+			id, type, cell: { x: at.x, y: at.y }, y: 0, from: { x: at.x, y: at.y }, fromY: 0, moveStart: NEVER, moveMs: MOVE_MS, facing: "S", lookAt: at, patrol: [], target: 0, forward: true, waitUntil: 1e12,
+			hp: 1, hostile, lastSeenAt: NEVER, lastSeenCell: null, retreatSteps: 0, advanced: false, volleyLeft: 0, lastAttack: NEVER, stunnedUntil: 0, disarmedUntil: 0, slowedUntil: 0, hitAt: NEVER, diedAt: null, dormant: false, fooled: false,
+		});
+		else if (f.cell.x !== at.x || f.cell.y !== at.y) {
+			const near = Math.max(Math.abs(f.cell.x - at.x), Math.abs(f.cell.y - at.y)) <= 2;
+			f = { ...f, from: near ? f.cell : { x: at.x, y: at.y }, cell: { x: at.x, y: at.y }, moveStart: now };
+		}
+		// (the engine's own headings are the four sides; what it looks at may be anywhere)
+		f = { ...f, facing: FACING[dir], lookAt: { x: at.x + DIRS[dir][0], y: at.y + DIRS[dir][1] } };
+		this.known.set(id, f);
+	}
+
+	/** The figures to draw: the player, the enemies in sight, and those that fell. */
+	sync(g: Game): Figure[] {
+		const now = gameClock.now(), fresh = g.events !== this.seenEvents, seen = (p: Pos) => g.vis[p.y * g.level.w + p.x] > 0;
+		this.seenEvents = g.events;
+		if (fresh && g.events.some(e => e.type === "deck")) this.known.clear();
+		const at = (p: Pos) => [...this.known.values()].find(f => f.diedAt === null && f.cell.x === p.x && f.cell.y === p.y);
+		// (who was hit is told by the cell the number floats over, before anybody moves on)
+		if (fresh) for (const e of g.events) if (e.type === "float" && (e.tone === "hit" || e.tone === "hurt")) { const f = at(e.at); if (f) this.known.set(f.id, { ...f, hitAt: now + e.delay }); }
+		this.set(PLAYER, "survivor1", g.p, g.p.dir, false);
+		const alive = new Set([PLAYER]);
+		for (const a of g.level.actors) {
+			const sheet = SHEETS[a.kind];
+			if (!sheet) continue;
+			alive.add(a.id);
+			this.set(a.id, sheet, a, a.dir, true);
+		}
+		if (fresh) for (const e of g.events) if (e.type === "shot") { const f = at(e.from); if (f) this.known.set(f.id, { ...f, lastAttack: now + e.delay }); }
+		for (const f of this.known.values()) if (f.diedAt === null && (!alive.has(f.id) || (f.id === PLAYER && g.over === "dead"))) this.known.set(f.id, { ...f, diedAt: now + 90 });
+		return [...this.known.values()].filter(f => f.id === PLAYER || (f.diedAt !== null ? g.explored[f.cell.y * g.level.w + f.cell.x] : seen(f.cell)));
+	}
+}

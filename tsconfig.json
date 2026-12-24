@@ -1,8 +1,8 @@
 {
   "compilerOptions": {
     "target": "ES2022", "lib": ["ES2023", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "isolatedModules": true, "noEmit": true, "skipLibCheck": true,
+    "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "isolatedModules": true, "noEmit": true, "jsx": "react-jsx", "skipLibCheck": true,
     "strict": true, "noUnusedParameters": true, "noFallthroughCasesInSwitch": true, "types": ["node", "vite/client"]
   },
-  "include": ["src", "test"]
+  "include": ["src", "test"], "exclude": ["engine"]
 }
