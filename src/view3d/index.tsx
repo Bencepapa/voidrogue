@@ -9,7 +9,7 @@ import type { Game, Pos } from "../core/types.ts";
 import type { Overlay, View } from "../render.ts";
 import { Figures, type Figure } from "./actors.ts";
 import { drawLabels } from "./labels.ts";
-import { levelKey, revealOf, toMapFile } from "./level.ts";
+import { levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
 import { Things } from "./scene.ts";
 
 /** The game seen from above, drawn by the Void Crew engine. The rules stay in core/: this only shows a Game. */
@@ -19,14 +19,18 @@ export interface View3D {
 	show(on: boolean): void;
 	update(g: Game, v: View): void;
 	toCell(g: Game, px: number, py: number): Pos;
+	/** frames a second, draw calls and so on, for the console */
+	readonly stats: object;
 	draw(c: CanvasRenderingContext2D, ratio: number, g: Game, o: Overlay, now: number): void;
 }
 
 /** The camera's tilt from level. Sprites made for this view should be painted from this angle. */
-export const TILT = 58;
+export const TILT = 60;
+/** How far the figures lean back toward it: fully, they would stick into the wall behind them. */
+const LEAN = 30 * Math.PI / 180;
 const FOV = 30, SIN = Math.sin(TILT * Math.PI / 180), COS = Math.cos(TILT * Math.PI / 180);
 const SETTINGS = {
-	...DEFAULT_SETTINGS, fisheye: 0, bobEnabled: false, viewDistance: 120, viewDistanceCap: 120, fogStart: 110, brightness: 2.6, ambientIntensity: 1.8, enemyScanner: true, decalsEnabled: false, playerSunBeams: false, sunBeams: false, roomMaterialReflections: false,
+	...DEFAULT_SETTINGS, fisheye: 0, bobEnabled: false, viewDistance: 120, viewDistanceCap: 120, fogStart: 110, brightness: 2.6, ambientIntensity: 1.8, enemyScanner: true, decalsEnabled: false, playerSunBeams: false, sunBeams: false, roomMaterialReflections: true,
 };
 const NO_OVERLAY: Overlay = { shot: null, at: null, route: [], aiming: false };
 
@@ -39,7 +43,7 @@ class Guard extends Component<{ failed: () => void; children: ReactNode }> {
 
 export function mount(stage: HTMLElement, failed: () => void): View3D {
 	const root = createRoot(stage), figures = new Figures(), eye = { x: 0, z: 0, set: false }, point = new THREE.Vector3();
-	let game: Game | null = null, seen: number[] | null = null, onScreen = "", id = "", key = "", map: object = {}, doors: ReadonlySet<string> = new Set(), doorKey = "", actors: Figure[] = [], reveal: CellReveal;
+	let stats: object = {}, game: Game | null = null, seen: number[] | null = null, onScreen = "", id = "", key = "", map: object = {}, doors: ReadonlySet<string> = new Set(), doorKey = "", actors: Figure[] = [], reveal: CellReveal;
 	let view: View = { zoom: 40, pan: { x: 0, y: 0 }, left: 0, right: 0, top: 0, bottom: 0 }, overlay = NO_OVERLAY, camera: THREE.PerspectiveCamera | null = null, things: Things | null = null;
 	setActiveWorld("scifi");
 	const idOf = (g: Game) => `voidrogue-${g.seed}-${g.deck}`;
@@ -55,7 +59,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			if (game) {
 				const k = eye.set ? 1 - Math.exp(-dt * 9) : 1;
 				eye.x += (game.p.x - eye.x) * k; eye.z += (game.p.y - eye.z) * k; eye.set = true;
-				things?.frame(game, overlay, performance.now());
+				things?.frame(game, overlay, performance.now(), view.zoom);
 			}
 			// as far off as makes a cell `zoom` pixels wide in the middle; a drag moves the floor with the finger
 			const w = innerWidth, h = innerHeight, far = h / (2 * view.zoom * Math.tan(FOV * Math.PI / 360));
@@ -71,7 +75,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	};
 	const render = () => root.render(
 		<Guard failed={failed}>
-			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={actors} externalView={external} cellReveal={reveal} noLoot settings={SETTINGS} onReady={ready => { onScreen = ready; }} />
+			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={actors} externalView={external} cellReveal={reveal} noLoot spriteLean={LEAN} settings={SETTINGS} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
 		</Guard>,
 	);
 	const project = (x: number, up: number, y: number, w = innerWidth, h = innerHeight): [number, number] => {
@@ -81,6 +85,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 
 	return {
 		ready: g => !!camera && onScreen === idOf(g) && id === onScreen,
+		get stats() { return stats; },
 		show(on) { if (stage.hidden === on) stage.hidden = !on; },
 		update(g, v) {
 			view = v;
@@ -94,7 +99,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 				registerMapWorld(id, "scifi");
 				map = parseMap(id, toMapFile(g.level, g.deck));
 			}
-			const open = g.level.doors.filter(d => d.open).map(d => `${d.x},${d.y}`), nextDoors = open.join(";");
+			const open = openDoors(g.level), nextDoors = open.join(";");
 			if (nextDoors !== doorKey) { doorKey = nextDoors; doors = new Set(open); }
 			actors = figures.sync(g);
 			reveal = revealOf(g);

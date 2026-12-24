@@ -1,18 +1,20 @@
-import { sees, tile } from "../core/grid.ts";
-import { DOOR, WALL, type Game, type Level, type Pos } from "../core/types.ts";
+import { doorAt, sees, tile } from "../core/grid.ts";
+import { DIRS, DOOR, WALL, type Dir, type Game, type Level, type Pos } from "../core/types.ts";
 
 /** Turns a deck into the engine's map format. Knows nothing about three.js or the page, so the tests can check it. */
 
 const LOOKS = [
-	{ light: "#d6e4ff", textures: { wall: "medwall1", floor: "medfloor1", ceiling: "medceil1", door: "meddoor1", doorFrame: "meddoorframe1" } },
-	{ light: "#dcffd8", textures: { wall: "crewwall1", floor: "medfloor1", ceiling: "medceil1", door: "crewdoor1", doorFrame: "crewdoorframe1" } },
-	{ light: "#ffd9b0", textures: {} },
+	{ light: "#d6e4ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "medwall1", floor: "medfloor1", ceiling: "medceil1", door: "meddoor1", doorFrame: "meddoorframe1", sky: "starfield" } },
+	{ light: "#dcffd8", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "crewwall1", floor: "medfloor1", ceiling: "medceil1", door: "crewdoor1", doorFrame: "crewdoorframe1", sky: "starfield" } },
+	{ light: "#ffd9b0", star: "#c4bcff", window: "window1", strip: true, textures: { sky: "starfield" } },
 ];
 const LIGHT_STEP = 4;
+const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
 
 /** Lamps so that every floor cell has one near that shines on it. */
 export function lamps(l: Level): Pos[] {
-	const out: Pos[] = l.rooms.flatMap(r => [{ x: r.x + 2, y: r.y + (r.h >> 1) }, { x: r.x + r.w - 3, y: r.y + (r.h >> 1) }]);
+	// (a big room has two, a small one the one in its middle)
+	const out: Pos[] = l.rooms.flatMap(r => r.w >= 7 ? [{ x: r.x + 2, y: r.y + (r.h >> 1) }, { x: r.x + r.w - 3, y: r.y + (r.h >> 1) }] : [{ x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }]);
 	for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) {
 		const c = { x, y }, t = tile(l, x, y);
 		if (t !== WALL && t !== DOOR && !out.some(o => Math.hypot(o.x - x, o.y - y) <= LIGHT_STEP && sees(l, o, c))) out.push(c);
@@ -20,20 +22,83 @@ export function lamps(l: Level): Pos[] {
 	return out;
 }
 
+/** A window: the floor cells along it, and the side it is in (0 north, 2 east, 6 west). */
+export interface Window { cells: Pos[]; side: 0 | 2 | 6 }
+
+/**
+ * Windows in the outer walls: where nothing of the deck lies behind, all the way to its edge. None to the south, as that
+ * wall has its back to the viewer. They only show: no rule knows about them.
+ */
+export function windows(l: Level): Window[] {
+	const out: Window[] = [];
+	const space = (x: number, y: number, [dx, dy]: readonly [number, number]) => { for (x += dx, y += dy; x >= 0 && y >= 0 && x < l.w && y < l.h; x += dx, y += dy) if (tile(l, x, y) !== WALL) return false; return true; };
+	for (const r of l.rooms) for (const side of [0, 2, 6] as const) {
+		const v = DIRS[side], n = side === 0 ? r.w : r.h;
+		const at = (i: number): Pos => side === 0 ? { x: r.x + i, y: r.y } : { x: side === 2 ? r.x + r.w - 1 : r.x, y: r.y + i };
+		const free = (i: number) => {
+			const c = at(i);
+			return space(c.x, c.y, v) && !l.actors.some(a => a.kind === "camera" && Math.abs(a.x - c.x - v[0]) + Math.abs(a.y - c.y - v[1]) <= 1);
+		};
+		// the longest run, short of the corners; three panels of it at most
+		let best = 0, from = 0;
+		for (let i = 1, run = 0; i < n - 1; i++) { run = free(i) ? run + 1 : 0; if (run > best) { best = run; from = i - run + 1; } }
+		if (!best || (side !== 0 && hash(r.x, r.y + side) % 3 === 0)) continue;
+		const size = Math.min(3, best), first = from + ((best - size) >> 1);
+		out.push({ side, cells: Array.from({ length: size }, (_, i) => at(first + i)) });
+	}
+	return out;
+}
+
+const FACE = { 0: "N", 2: "E", 6: "W" } as const;
+function windowParts(l: Level, deck: number) {
+	const look = LOOKS[deck], all = windows(l);
+	return {
+		faceTextures: all.flatMap(({ cells, side }) => cells.map((c, i) => {
+			// (left and right as seen from inside)
+			const k = side === 6 ? cells.length - 1 - i : i, part = !look.strip || cells.length === 1 ? "" : k === 0 ? "_left" : k === cells.length - 1 ? "_right" : "_mid";
+			return { ...c, face: FACE[side], level: 0, texture: look.window + part };
+		})),
+		// the light that falls in, and the dust in it
+		smokes: all.map(({ cells, side }) => {
+			const mid = cells[(cells.length - 1) >> 1], even = cells.length % 2 ? 0 : 0.5, [dx, dy] = DIRS[side];
+			return {
+				...mid, effect: "beam", color: look.star, pos: side === 0 ? [even, 0.62, dy * 0.44] : [dx * 0.44, 0.62, even],
+				beam: { yaw: { 0: 180, 2: 270, 6: 90 }[side], pitch: -32, length: 2.6, width: Math.min(3, cells.length * 0.8), height: 0.34, round: false, flare: 0.25, strength: 0.6, dust: 0.7, swirl: 0.6, light: 0.8 },
+			};
+		}),
+	};
+}
+
 export function toMapFile(l: Level, deck: number) {
-	const wall = (x: number, y: number) => tile(l, x, y) === WALL;
+	const wall = (x: number, y: number) => tile(l, x, y) === WALL, broken = l.broken ?? [];
+	const door = (x: number, y: number) => !!doorAt(l, x, y) || broken.some(b => b.x === x && b.y === y);
 	return {
 		name: l.name, deck, textures: LOOKS[deck].textures, lightColor: LOOKS[deck].light,
 		start: { x: l.start.x, y: l.start.y, facing: "S" },
-		layout: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => wall(x, y) ? "W" : tile(l, x, y) === DOOR ? "D" : ".").join("")),
-		doors: l.doors.map(d => ({ x: d.x, y: d.y, kind: "standard", facing: wall(d.x - 1, d.y) && wall(d.x + 1, d.y) ? "N" : "E" })),
+		layout: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => wall(x, y) ? "W" : door(x, y) ? "D" : ".").join("")),
+		// (a door that was torn out keeps its frame: to the engine it is one that stays open. In one order, whatever broke when)
+		doors: [...l.doors, ...broken].sort((a, b) => a.y - b.y || a.x - b.x).map(d => ({ x: d.x, y: d.y, kind: "standard", facing: wall(d.x - 1, d.y) && wall(d.x + 1, d.y) ? "N" : "E" })),
 		// (barriers and fuel barrels are drawn by scene.ts)
 		props: l.cover.filter(c => c.kind === "crate").map(c => ({ prop: "crate1", x: c.x, y: c.y, scale: 1.5 })),
 		lights: lamps(l).map(p => ({ ...p, range: 5 })),
+		...windowParts(l, deck),
 	};
 }
-/** Changes when the engine has to be given the deck again. */
-export const levelKey = (l: Level) => `${l.tiles.join("")}|${l.doors.length}|${l.cover.filter(c => c.kind === "crate").map(c => c.x + "," + c.y).join(";")}`;
+export const openDoors = (l: Level) => [...l.doors.filter(d => d.open), ...l.broken ?? []].map(d => `${d.x},${d.y}`);
+/** Changes when the engine has to be given the deck again: when a crate goes. */
+export const levelKey = (l: Level) => l.cover.filter(c => c.kind === "crate").map(c => c.x + "," + c.y).join(";");
+
+/** The pieces of a torn out door: where each lies on the floor, how it is turned and how big it is. */
+export function wreck(l: Level, b: Pos & { dir: Dir }): { x: number; y: number; yaw: number; w: number; d: number; tilt: number }[] {
+	const [dx, dy] = DIRS[b.dir], out = [];
+	for (let i = 0; i < 15; i++) {
+		const r = hash(b.x * 31 + i * 7, b.y * 17 + i * 13), f = (k: number) => ((r >>> k) & 255) / 255;
+		const far = 0.35 + 1.1 * f(0), off = (f(8) - 0.5) * (0.3 + far * 0.9), x = b.x + dx * far - dy * off, y = b.y + dy * far + dx * off, c = tile(l, Math.round(x), Math.round(y));
+		if (c === WALL) continue;
+		out.push({ x, y, yaw: f(16) * 6.28, w: i < 2 ? 0.62 : 0.1 + 0.16 * f(4), d: i < 2 ? 0.32 : 0.05 + 0.09 * f(12), tilt: (f(20) - 0.5) * 0.3 });
+	}
+	return out;
+}
 
 export const REMEMBERED = 80;
 /** The engine's fog of war: in sight 255, seen before 80 of 255, never seen 0. */

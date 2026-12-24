@@ -35,6 +35,8 @@ export interface Stripe { to: string; color: string; path: number[] }
 export interface Level {
 	w: number; h: number; name: string; next: string; prev: string;
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
+	/** doors a brute tore out: where, and which way the pieces flew */
+	broken?: (Pos & { dir: Dir })[];
 	stripes: Stripe[]; start: Pos; exit: Pos; terminal: Pos & { used: boolean };
 }
 export interface Weapon { id: WeaponId; mk: number; ammo: number }

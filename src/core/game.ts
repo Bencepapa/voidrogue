@@ -450,6 +450,7 @@ function walker(g: Game, a: Actor) {
 	if (door) {
 		if (a.kind === "brute" && !door.open) {
 			l.doors.splice(l.doors.indexOf(door), 1); l.tiles[idx(l, door.x, door.y)] = 1;
+			(l.broken ??= []).push({ x: door.x, y: door.y, dir: a.dir });
 			if (visible(g, door)) say(g, "The brute tears the door out of its frame.", "warn");
 			g.events.push({ type: "boom", at: { x: door.x, y: door.y }, r: 0, delay: 0 });
 			return;

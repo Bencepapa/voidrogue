@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { newGame, visible } from "../src/core/game.ts";
 import { makeLevel, makeRng } from "../src/core/gen.ts";
 import { sees, tile } from "../src/core/grid.ts";
-import { DOOR, WALL } from "../src/core/types.ts";
-import { lamps, REMEMBERED, revealOf, toMapFile } from "../src/view3d/level.ts";
+import { DIRS, DOOR, WALL } from "../src/core/types.ts";
+import { lamps, levelKey, openDoors, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
 
 const root = new URL("../", import.meta.url), engine = existsSync(new URL("engine/src/game/mapFormat.ts", root));
 
@@ -15,6 +15,29 @@ test("every floor cell has a lamp in sight", () => {
 		for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++)
 			if (tile(l, x, y) !== WALL && tile(l, x, y) !== DOOR) assert.ok(all.some(o => sees(l, o, { x, y })), `dark at ${x},${y}, seed ${seed}`);
 	}
+});
+
+test("windows look out of the deck, clear of doors and cameras", () => {
+	let n = 0;
+	for (let seed = 1; seed <= 300; seed++) {
+		const l = makeLevel(makeRng(seed), seed % 3);
+		for (const w of windows(l)) for (const c of w.cells) {
+			const [dx, dy] = DIRS[w.side];
+			n++;
+			assert.ok(tile(l, c.x, c.y) !== WALL);
+			assert.ok(!l.actors.some(a => a.kind === "camera" && a.x === c.x + dx && a.y === c.y + dy), `camera in a window, seed ${seed}`);
+			for (let x = c.x + dx, y = c.y + dy; x >= 0 && y >= 0 && x < l.w && y < l.h; x += dx, y += dy) assert.equal(tile(l, x, y), WALL, `something behind a window, seed ${seed}`);
+		}
+	}
+	assert.ok(n > 1500, `${n} panels`);
+});
+
+test("a torn out door stays the same to the engine, only open, with its pieces on free floor", () => {
+	const l = makeLevel(makeRng(4), 0), before = toMapFile(l, 0), key = levelKey(l), d = l.doors[3];
+	l.doors.splice(3, 1); l.tiles[d.y * l.w + d.x] = 1; l.broken = [{ x: d.x, y: d.y, dir: 2 }];
+	assert.deepEqual(toMapFile(l, 0), before); assert.equal(levelKey(l), key);
+	assert.ok(openDoors(l).includes(`${d.x},${d.y}`));
+	for (const dir of [0, 2, 4, 6] as const) for (const p of wreck(l, { x: d.x, y: d.y, dir })) assert.ok(tile(l, Math.round(p.x), Math.round(p.y)) !== WALL);
 });
 
 test("the light mask follows what was seen", () => {

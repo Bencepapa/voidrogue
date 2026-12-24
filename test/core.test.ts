@@ -94,3 +94,13 @@ test("a game saved as JSON goes on the same way", () => {
 test("what you see, you can shoot", () => {
 	const g = newGame(4); assert.ok(visible(g, g.p)); assert.ok(sees(g.level, g.p, g.p));
 });
+
+test("a brute tears out a door; the wreck is remembered and saved", () => {
+	const g = hall(), l = g.level;
+	for (let y = 1; y < 10; y++) l.tiles[y * 20 + 10] = y === 5 ? 2 : WALL;
+	l.doors.push({ x: 10, y: 5, open: 0, lock: null });
+	const b = foe(g, "brute", 11, 5); b.state = "hunt"; b.goal = { x: 5, y: 5 };
+	for (let i = 0; i < 4 && l.doors.length; i++) act(g, { type: "wait" });
+	assert.equal(l.doors.length, 0); assert.equal(tile(l, 10, 5), FLOOR);
+	assert.deepEqual(JSON.parse(JSON.stringify(g)).level.broken, [{ x: 10, y: 5, dir: 6 }]);
+});

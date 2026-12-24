@@ -124,6 +124,10 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 		if (!l.terminal.used) { c.fillStyle = "#0d3a2b"; c.fillRect(-0.21, -0.14, 0.3, 0.05); c.fillRect(-0.21, -0.04, 0.2, 0.05); }
 	});
 	for (const q of l.cover) if (known(q.x, q.y)) at(q, () => cover(c, q));
+	for (const b of l.broken ?? []) if (known(b.x, b.y)) at(b, () => { // what is left of a door
+		c.rotate(b.dir * Math.PI / 4); c.fillStyle = "#46586b"; c.strokeStyle = "#8ea3b8"; c.lineWidth = 0.05;
+		for (const [x, y, w, turn] of [[-0.2, -0.7, 0.4, 0.5], [0.2, -1.05, 0.34, -0.7], [0.05, -0.35, 0.18, 1.2]]) { c.save(); c.translate(x, y); c.rotate(turn); c.fillRect(-w / 2, -0.09, w, 0.18); c.strokeRect(-w / 2, -0.09, w, 0.18); c.restore(); }
+	});
 	const pulse = 0.5 + 0.5 * Math.sin(now / 330);
 	for (const i of l.items) if (known(i.x, i.y)) at(i, () => item(c, i, pulse));
 

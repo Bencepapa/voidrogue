@@ -11,7 +11,7 @@ declare module "@engine/components/GameViewport" {
 	export const DEFAULT_SETTINGS: Record<string, unknown>;
 	export const GameViewport: ComponentType<{
 		map: object; pos: { x: number; y: number }; dir: "N" | "E" | "S" | "W"; elevation: number; openDoors: ReadonlySet<string>;
-		actors: readonly object[]; externalView: ExternalView; cellReveal: CellReveal; noLoot: boolean; settings: Record<string, unknown>; onReady: (mapId: string) => void;
+		actors: readonly object[]; externalView: ExternalView; cellReveal: CellReveal; noLoot: boolean; spriteLean: number; settings: Record<string, unknown>; onReady: (mapId: string) => void; onStats?: (stats: object) => void;
 	}>;
 }
 declare module "@engine/game/mapFormat" { export function parseMap(id: string, file: object): { cells: string[][]; doors?: unknown[]; props?: unknown[]; lights?: unknown[] } }

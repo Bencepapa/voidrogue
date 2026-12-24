@@ -26,8 +26,9 @@ npm run dev
   - `grid.ts`: sight, lines of fire, cover, paths. `text.ts`: names, numbers, logs.
 - `src/render.ts` draws a `Game` on a canvas.
 - `src/view3d/` draws the same `Game` from above with the [Void Crew](https://github.com/Bencepapa/voidcrew) engine. It is loaded only when asked for: `?view=3d`, the 3D button or the V key. The flat view stays on screen until the 3D one is ready, and comes back if it fails.
-  - `level.ts`: a deck in the engine's map format, and its fog of war: cells in sight get all their light, remembered ones 80/255 of the baked light and no moving lights, unseen ones are not drawn.
-  - `actors.ts`: figures, their steps, hits and deaths. `scene.ts`: floor marks, pickups, turrets, cameras, barriers. `labels.ts`: words and numbers.
+  - `level.ts`: a deck in the engine's map format, and its fog of war: cells in sight get all their light, remembered ones 80/255 of the baked light and no moving lights, unseen ones are not drawn. Windows go into the walls that face out of the deck. A door that a brute tears out keeps its frame and leaves its pieces on the floor, so the scene is not built again.
+  - `actors.ts`: figures, their steps, hits and deaths. `scene.ts`: floor marks, pickups, turrets, cameras, barriers. `cone.ts`: the security cameras' light in the dust. `labels.ts`: words and numbers.
+  - The camera looks down at 60 degrees: sprites for this view should be painted from that angle.
   - `engine/` is the engine, a git submodule at a fixed commit. `engine-files.txt` lists the pictures a build takes from it.
 - `src/main.ts`: input and panels.
 

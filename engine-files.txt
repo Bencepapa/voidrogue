@@ -11,6 +11,7 @@ textures/crate1_top
 textures/crewdoor1
 textures/crewdoorframe1
 textures/crewwall1
+textures/crewwindow1
 textures/door1
 textures/doorframe1
 textures/flat
@@ -20,7 +21,15 @@ textures/meddoor1
 textures/meddoorframe1
 textures/medfloor1
 textures/medwall1
+textures/medwindow1
+textures/medwindow1_left
+textures/medwindow1_mid
+textures/medwindow1_right
 textures/smoke1
 textures/trim_hazard
 textures/trim_paint
 textures/wall5
+textures/window1
+textures/window1_left
+textures/window1_mid
+textures/window1_right
