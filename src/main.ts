@@ -5,6 +5,7 @@ import { nameOfCover } from "./core/rooms.ts";
 import { DECKS, ENEMIES, WARES, WEAPONS } from "./core/text.ts";
 import { LIFT, WALL, type Action, type Fact, type Game, type Pos } from "./core/types.ts";
 import { addEvents, draw, drawMini, GLYPH, toCell, type Overlay, type View } from "./render.ts";
+import { readSettings, TILTS, type Settings } from "./settings.ts";
 import type { View3D } from "./view3d/index.tsx";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -19,15 +20,24 @@ const saved = asked ? null : load();
 let g = asked ? newGame(asked) : saved ?? fresh();
 
 let zoom = small.matches ? 30 : 40, pan: Pos = { x: 0, y: 0 }, hover: Pos | null = null, aiming = false, target: Pos | null = null, route: Pos[] = [], walking: Pos[] = [], timer = 0;
+/** the camera is on its way back to the hero */
+let home = false;
+/** a long press asks what something is: the panel stays until the next touch */
+let asking = 0;
+const SETTINGS = "voidrogue.settings";
+let set: Settings = (() => { try { return readSettings(localStorage.getItem(SETTINGS)); } catch { return readSettings(null); } })();
+let pointed: Pos | null = null;
 /** the deck the player is walking to, over as many lifts as it takes */
 let bound: number | null = null;
 
 // ---------------------------------------------------------------- turns
 function step(a: Action): boolean {
-	const seen = new Set(threats(g).map(t => t.id)), hp = g.p.hp + g.p.shield, last = g.msgs[g.msgs.length - 1];
+	const seen = new Set(threats(g).map(t => t.id)), hp = g.p.hp + g.p.shield, last = g.msgs[g.msgs.length - 1], deck = g.deck, from = { x: g.p.x, y: g.p.y };
 	const used = act(g, a);
 	addEvents(g.events, performance.now());
-	pan = { x: 0, y: 0 };
+	// the camera stays where you put it while you fight; it comes back when you walk on, or would lose you
+	if (g.deck !== deck) pan = { x: 0, y: 0 };
+	else if (set.camera === "return" || lost() || (!same(g.p, from) && !threats(g).some(t => t.kind !== "camera"))) home = true;
 	if (aiming && target && !(visible(g, target) && (actorAt(g.level, target.x, target.y) || coverAt(g.level, target.x, target.y)))) stopAim();
 	hud();
 	info();
@@ -36,6 +46,8 @@ function step(a: Action): boolean {
 	// walking stops for anything new
 	return used && !g.over && g.p.hp + g.p.shield >= hp && threats(g).every(t => seen.has(t.id)) && g.msgs[g.msgs.length - 1] === last;
 }
+/** The hero is outside of what the panels leave free. */
+function lost() { const v = view(); return Math.abs(pan.x) > (innerWidth - v.left - v.right) / 2 - zoom || Math.abs(pan.y) > (innerHeight - v.top - v.bottom) / 2 - zoom; }
 function halt() { clearTimeout(timer); walking = []; route = []; bound = null; }
 function walk() {
 	const n = walking.shift();
@@ -128,23 +140,29 @@ function hud() {
 	drawMini($<HTMLCanvasElement>("mini"), g);
 }
 function info() {
-	const at = aiming ? target : hover, l = g.level, box = $("info");
-	box.hidden = true;
+	const at = pointed ?? (aiming ? target : hover), l = g.level, box = $("info");
+	box.hidden = true; document.body.classList.remove("asked");
 	if (!at || !inside(l, at.x, at.y) || !g.explored[idx(l, at.x, at.y)]) return;
 	const a = visible(g, at) ? actorAt(l, at.x, at.y) : undefined, c = coverAt(l, at.x, at.y), it = l.items.find(i => same(i, at)), d = doorAt(l, at.x, at.y);
-	const show = (title: string, ...lines: string[]) => { box.innerHTML = `<b>${esc(title)}</b>` + lines.filter(Boolean).join(""); box.hidden = false; };
+	/** `more` is shown when the panel is open */
+	const show = (title: string, line = "", more = "") => {
+		box.innerHTML = `<b>${esc(title)}</b>${more ? `<button id="more" aria-expanded="${set.details}" aria-label="${set.details ? "Less" : "More"}">${set.details ? "&#9652;" : "&#9662;"}</button>` : ""}${line}${set.details ? more : ""}`;
+		box.hidden = false; document.body.classList.add("asked");
+	};
 	const p = (text: string, cls = "") => `<p class="${cls}">${esc(text)}</p>`;
 	if (a) {
 		const def = ENEMIES[a.kind], s = aim(g, a), mine = s.hits.find(h => h.a === a), shots = def.shots > 1 ? `${def.shots}x` : "";
 		const hit = def.dmg ? hitOnPlayer(g, a, damageOf(a), def.reach !== "shot") : null, state = { idle: "Has not noticed you", hunt: "Hunting you", aim: a.kind === "bomb" ? "BEEPING: blows up next turn" : a.mark ? "AIMING at the marked cell" : "AIMING: shoots next turn", move: "Changing place", cool: `Cooling, ${a.t} more turn${a.t === 1 ? "" : "s"}: cannot shoot or turn`, off: "Switched off" }[a.state];
-		show(`${nameOf(a)}, ${a.hp}/${a.max}`, p(state, "dim"), mine && s.ok ? p(`Your ${WEAPONS[g.p.weapons[g.p.hand].id].name.toLowerCase()}: ${mine.dmg}${mine.why.length ? " (" + mine.why.join(", ") + ")" : ""}`, "hit") : s.why ? p(s.why, "dim") : "",
-			hit ? p(`Its hit on you: ${shots}${hit.dmg}${hit.why.length ? " (" + hit.why.join(", ") + ")" : ""}`, "in") : "", p(def.help));
+		const yours = mine && s.ok ? `<span class="hit">You hit ${mine.dmg}</span>` : s.why ? `<span class="dim">${esc(s.why)}</span>` : "", its = hit ? `<span class="in">It hits ${shots}${hit.dmg}</span>` : "";
+		show(`${nameOf(a)}, ${a.hp}/${a.max}`, p(state, "dim") + (yours || its ? `<p>${[yours, its].filter(Boolean).join(" &middot; ")}</p>` : ""),
+			(mine && s.ok && mine.why.length ? p(`Your ${WEAPONS[g.p.weapons[g.p.hand].id].name.toLowerCase()}: ${mine.why.join(", ")}`, "hit") : "") + (hit?.why.length ? p(`Its hit: ${hit.why.join(", ")}`, "in") : "") + p(def.help));
 	} else if (c) show(`${c.kind === "barrel" ? "Fuel barrel" : nameOfCover(c.kind)[0].toUpperCase() + nameOfCover(c.kind).slice(1)}${c.fixed ? "" : `, ${c.hp}/${c.max}`}`, p(c.fixed ? "Bolted down. Beside you, it takes half of each hit, for as long as you like." : c.kind === "wheelchair" ? "Light cover on wheels: walk into it and it rolls ahead of you." : c.kind === "tank" ? "Beside you, it takes half of each hit, but it bursts easily and leaves acid." : c.kind === "barrel" ? "Explodes when shot: 28 damage to everything near, 20 to you." : `Beside you, it takes half of each hit. Holds about ${Math.ceil(c.hp / 18)} more turret burst${c.hp > 18 ? "s" : ""}.`));
 	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : { plate: "Bone plating", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
 		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "cell" ? "Fills shield and energy." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`));
 	else if (d?.lock) show(`Locked door`, p(`Needs the ${d.lock} card.`));
 	else if (liftAt(l, at)) show(`Lift to ${liftAt(l, at)!.name}`, p(g.left[liftAt(l, at)!.to] < 0 ? "You have not been there." : "It leads both ways."));
 	else if (l.pod && same(at, l.pod)) show("Lifeboat", p("The way out."));
+	else if (at === pointed && l.chairs?.some(q => same(q, at))) show("Chair", p("In nobody's way: you can walk over it."));
 	else if (same(at, l.terminal)) show("Camera console", p(l.terminal.used ? "Dead. The cameras are off." : "Walk into it to switch off every camera on this deck."));
 }
 function end() {
@@ -154,14 +172,14 @@ function end() {
 	$("end-text").textContent = g.over === "won" ? `The lifeboat falls away from the station after ${g.turn} turns and ${g.kills} kills. Behind your eyes, the hum goes on. Somebody signed for your implant too.` : `${g.killer} killed you on ${g.level.name}, after ${g.turn} turns and ${g.kills} kills. ${g.msgs.filter(m => m.tone === "bad").at(-2)?.text ?? ""}`;
 	dlg.showModal();
 }
-function restart() { halt(); stopAim(); hover = null; g = fresh(); addEvents(g.events, performance.now()); hud(); save(); }
+function restart() { halt(); stopAim(); hover = null; pan = { x: 0, y: 0 }; g = fresh(); addEvents(g.events, performance.now()); hud(); save(); }
 
 // ---------------------------------------------------------------- input
 const MOVES: Record<string, [number, number]> = {
 	ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0],
 	Numpad8: [0, -1], Numpad2: [0, 1], Numpad4: [-1, 0], Numpad6: [1, 0], Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1],
 };
-const setZoom = (z: number) => { zoom = Math.max(18, Math.min(72, Math.round(z))); };
+const setZoom = (z: number) => { const was = zoom; zoom = Math.max(18, Math.min(72, Math.round(z))); pan = { x: pan.x * zoom / was, y: pan.y * zoom / was }; };
 addEventListener("keydown", e => {
 	if (filming()) { if (!e.repeat) view3d!.skip(); return e.preventDefault(); }
 	if (document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -179,6 +197,9 @@ addEventListener("keydown", e => {
 	else if (e.code === "KeyV") toggle3d();
 	else if (e.code === "KeyL") document.body.classList.toggle("log");
 	else if (e.code === "KeyH" || e.key === "?") $<HTMLDialogElement>("help").showModal();
+	else if (e.code === "KeyI") change({ details: !set.details });
+	else if (e.code === "KeyO") options();
+	else if (e.code === "KeyC") home = true;
 	else if (e.key === "+" || e.key === "=") setZoom(zoom * 1.2);
 	else if (e.key === "-") setZoom(zoom / 1.2);
 	else return;
@@ -201,6 +222,35 @@ $("mini").addEventListener("click", e => { const b = $("mini").getBoundingClient
 $("b-log").onclick = () => document.body.classList.toggle("log");
 $("b-in").onclick = () => setZoom(zoom * 1.2); $("b-out").onclick = () => setZoom(zoom / 1.2);
 $("b-help").onclick = () => $<HTMLDialogElement>("help").showModal();
+$("b-home").onclick = () => { home = true; };
+$("info").addEventListener("click", e => { if ((e.target as HTMLElement).closest("#more")) change({ details: !set.details }); });
+
+// ---------------------------------------------------------------- settings
+function change(s: Partial<Settings>) {
+	set = { ...set, ...s };
+	try { localStorage.setItem(SETTINGS, JSON.stringify(set)); } catch { /* private window: until the page is closed */ }
+	view3d?.look(set);
+	info();
+}
+const form = $<HTMLFormElement>("options"), field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | RadioNodeList;
+function options() {
+	const tilt = field("tilt") as HTMLInputElement;
+	tilt.min = String(TILTS.min); tilt.max = String(TILTS.max); tilt.step = String(TILTS.step); tilt.value = String(set.tilt);
+	(field("view") as RadioNodeList).value = want3d ? "3d" : "2d"; (field("walls") as RadioNodeList).value = set.walls; (field("camera") as RadioNodeList).value = set.camera; (field("details") as HTMLInputElement).checked = set.details;
+	$("tilt-now").textContent = `${set.tilt}\u00b0`; $("o-new").textContent = "New game"; form.classList.toggle("flat", !want3d);
+	$<HTMLDialogElement>("settings").showModal();
+}
+form.addEventListener("input", () => {
+	if (((field("view") as RadioNodeList).value === "3d") !== want3d) { toggle3d(); form.classList.toggle("flat", !want3d); }
+	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], details: (field("details") as HTMLInputElement).checked });
+	$("tilt-now").textContent = `${set.tilt}\u00b0`;
+});
+$("b-set").onclick = options;
+// (while you tilt the camera the panel lets the picture through)
+for (const [name, on] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false]] as const) (field("tilt") as HTMLInputElement).addEventListener(name, () => $("settings").classList.toggle("peek", on));
+$("o-help").onclick = () => { $<HTMLDialogElement>("settings").close(); $<HTMLDialogElement>("help").showModal(); };
+// (the first tap asks, the second does it)
+$("o-new").onclick = () => { if ($("o-new").textContent === "New game") $("o-new").textContent = "Give up this game?"; else { $<HTMLDialogElement>("settings").close(); restart(); } };
 $<HTMLDialogElement>("help").addEventListener("close", e => { const d = e.target as HTMLDialogElement; if (d.returnValue === "new") restart(); d.returnValue = ""; });
 $<HTMLDialogElement>("end").addEventListener("close", restart);
 
@@ -209,6 +259,9 @@ let start: Pos | null = null, dragged = false, pinch = 0;
 const cellAt = (e: PointerEvent | MouseEvent) => shows3d() ? view3d!.toCell(g, e.clientX, e.clientY) : toCell(view(), innerWidth, innerHeight, e.clientX, e.clientY);
 canvas.addEventListener("pointerdown", e => {
 	if (filming()) return view3d!.skip();
+	home = false; clearTimeout(asking);
+	if (pointed) { hover = pointed = null; info(); }
+	if (e.pointerType !== "mouse" && !pointers.size) asking = window.setTimeout(() => { if (dragged || pointers.size !== 1) return; dragged = true; hover = pointed = cellAt(e); info(); }, 450);
 	canvas.setPointerCapture(e.pointerId);
 	pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 	if (pointers.size === 1) { start = { x: e.clientX - pan.x, y: e.clientY - pan.y }; dragged = false; }
@@ -221,13 +274,18 @@ canvas.addEventListener("pointermove", e => {
 	pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 	if (pointers.size > 1) { const [a, b] = [...pointers.values()]; setZoom(Math.hypot(a.x - b.x, a.y - b.y) / pinch); return; }
 	const next = { x: e.clientX - start.x, y: e.clientY - start.y };
-	if (dragged || Math.hypot(next.x - pan.x, next.y - pan.y) > 9) { dragged = true; pan = next; }
+	const far = Math.hypot(next.x - pan.x, next.y - pan.y);
+	// (on a slow device the press can come before the first move: then it was a drag after all)
+	if (pointed) { if (far < 14) return; pointed = hover = null; info(); }
+	if (dragged || far > 9) { clearTimeout(asking); dragged = true; pan = next; }
 });
-canvas.addEventListener("pointerleave", () => { hover = null; info(); });
-canvas.addEventListener("pointercancel", e => { pointers.delete(e.pointerId); dragged = true; });
+canvas.addEventListener("pointerleave", () => { if (pointed) return; hover = null; info(); });
+canvas.addEventListener("pointercancel", e => { clearTimeout(asking); pointers.delete(e.pointerId); dragged = true; });
 canvas.addEventListener("pointerup", e => {
 	const click = pointers.size === 1 && !dragged;
-	pointers.delete(e.pointerId);
+	pointers.delete(e.pointerId); clearTimeout(asking);
+	// (one finger of two is up: the other goes on from here)
+	const rest = [...pointers.values()][0]; if (rest) start = { x: rest.x - pan.x, y: rest.y - pan.y };
 	if (!click || e.button) return;
 	const at = cellAt(e), l = g.level, foe = inside(l, at.x, at.y) && visible(g, at) ? actorAt(l, at.x, at.y) : undefined;
 	document.body.classList.remove("log");
@@ -243,7 +301,7 @@ canvas.addEventListener("wheel", e => { e.preventDefault(); setZoom(zoom * (e.de
 
 // ---------------------------------------------------------------- picture
 function view(): View { return { zoom, pan, left: 0, right: small.matches ? 0 : 290, top: 50, bottom: $("bottom").offsetHeight * 0.8, names: [$("top").offsetHeight, innerHeight - $("bottom").offsetHeight] }; }
-let dpr = 0;
+let dpr = 0, then = 0;
 // The 3D view (?view=3d) is loaded only when asked for. Until it has a deck on screen, or if it fails, the 2D one is drawn.
 let want3d = new URLSearchParams(location.search).get("view") === "3d", view3d: View3D | null = null, loading = false;
 const shows3d = () => want3d && !!view3d?.ready(g);
@@ -252,7 +310,7 @@ const filming = () => want3d && !!view3d?.playing && !document.querySelector("di
 async function load3d() {
 	if (view3d || loading) return;
 	loading = true;
-	try { view3d = (await import("./view3d/index.tsx")).mount($("stage"), () => { want3d = false; button3d(); }); }
+	try { view3d = (await import("./view3d/index.tsx")).mount($("stage"), () => { want3d = false; button3d(); }); view3d.look(set); }
 	catch (e) { console.error("3D view:", e); want3d = false; button3d(); }
 	loading = false;
 }
@@ -271,6 +329,9 @@ function frame(now: number) {
 	requestAnimationFrame(frame);
 	const r = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * r), h = Math.round(innerHeight * r);
 	if (canvas.width !== w || canvas.height !== h || dpr !== r) { canvas.width = w; canvas.height = h; dpr = r; }
+	if (home) { const k = Math.exp(-Math.min(100, now - then) / 110); pan = { x: pan.x * k, y: pan.y * k }; if (Math.hypot(pan.x, pan.y) < 0.5) { pan = { x: 0, y: 0 }; home = false; } }
+	then = now;
+	$("b-home").hidden = home || Math.hypot(pan.x, pan.y) < zoom / 2;
 	const v = view(), at = aiming ? target : hover, foe = at && inside(g.level, at.x, at.y) && visible(g, at) && actorAt(g.level, at.x, at.y);
 	const o: Overlay = { at, aiming, route, shot: at && !walking.length && (aiming || foe) ? aim(g, at) : null };
 	if (view3d) {

@@ -30,7 +30,9 @@
 		<button id="b-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
 		<button id="b-out" title="Zoom out (-)" aria-label="Zoom out">&minus;</button>
 		<button id="b-3d">3D</button>
+		<button id="b-set" title="Settings (O)" aria-label="Settings">&#9881;&#65038;</button>
 		<button id="b-help" title="Help (H)" aria-label="Help">?</button>
+		<button id="b-home" title="Back to the hero (C)" aria-label="Back to the hero" hidden>&#8982;</button>
 	</nav>
 	<dialog id="help">
 		<h1>Voidrogue</h1>
@@ -59,11 +61,24 @@
 		<ul>
 			<li>Move: arrow keys, WASD, number pad (diagonals too), or click a place to walk there. Wait: Space.</li>
 			<li>Shoot: click an enemy, or <kbd>F</kbd> to aim, <kbd>Tab</kbd> for the next target, <kbd>F</kbd> again to fire. Right-click shoots at any cell, such as a barrel.</li>
-			<li>Touch: tap an enemy to aim, tap again to fire. <b>Aim</b> lets you pick any cell.</li>
-			<li>Weapons <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (switching takes a turn), wetware <kbd>Q</kbd> <kbd>E</kbd> (free), log <kbd>L</kbd>, zoom <kbd>+</kbd> <kbd>-</kbd>, lift <kbd>R</kbd> when you stand in one, 3D view <kbd>V</kbd>.</li>
+			<li>Touch: tap an enemy to aim, tap again to fire. <b>Aim</b> lets you pick any cell. <b>Hold a finger</b> on anything to read what it is.</li>
+			<li>Drag to look around, pinch to zoom. The camera stays where you put it while you fight, and comes back when you walk on (<kbd>C</kbd>).</li>
+			<li>Weapons <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (switching takes a turn), wetware <kbd>Q</kbd> <kbd>E</kbd> (free), log <kbd>L</kbd>, zoom <kbd>+</kbd> <kbd>-</kbd>, lift <kbd>R</kbd> when you stand in one, 3D view <kbd>V</kbd>, settings <kbd>O</kbd>, more about an enemy <kbd>I</kbd>.</li>
 		</ul>
 		<p>The game saves itself after every turn.</p>
 		<form method="dialog"><button id="b-new" value="new">New game</button><button value="" autofocus>Play</button></form>
+	</dialog>
+	<dialog id="settings">
+		<h1>Settings</h1>
+		<form method="dialog" id="options">
+			<fieldset><legend>View</legend><label><input type="radio" name="view" value="3d">3D</label><label><input type="radio" name="view" value="2d">Flat</label></fieldset>
+			<label class="only3d row">Camera tilt <input type="range" name="tilt"><output id="tilt-now"></output></label>
+			<fieldset class="only3d"><legend>Walls</legend><label><input type="radio" name="walls" value="low">Low</label><label><input type="radio" name="walls" value="halls">High halls</label><label><input type="radio" name="walls" value="high">High</label></fieldset>
+			<fieldset><legend>Camera in a fight</legend><label><input type="radio" name="camera" value="stay">Stays put</label><label><input type="radio" name="camera" value="return">Back to me</label></fieldset>
+			<label class="row"><input type="checkbox" name="details">Show all about an enemy</label>
+			<p>The game saves itself after every turn, and goes on from there when you come back.</p>
+			<div class="buttons"><button type="button" id="o-new">New game</button><button type="button" id="o-help">How to play</button><button autofocus>Done</button></div>
+		</form>
 	</dialog>
 	<dialog id="end"><h1 id="end-title"></h1><p id="end-text"></p><form method="dialog"><button autofocus>New game</button></form></dialog>
 	<script type="module" src="/src/main.ts"></script>

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { ChairKind, CoverKind, Dir, Game, Pos } from "../core/types.ts";
+import type { ChairKind, CoverKind, Dir, Game, Level, Pos } from "../core/types.ts";
 import { idx } from "../core/grid.ts";
 import { DIRS } from "../core/types.ts";
 import { pillars } from "./level.ts";
@@ -158,6 +158,9 @@ const MODELS: Partial<Record<Kind, (add: Add, r: (k: number) => number) => void>
 	},
 	stool(add) { add("can", [0.3, 0.06, 0.3], [0, 0.27, 0], "#c98f4a"); add("can", [0.06, 0.24, 0.06], [0, 0.13, 0], STEEL); add("can", [0.26, 0.03, 0.26], [0, 0.05, 0], DARK); },
 };
+/** A pillar ends where the room around it does. */
+function capHeight(l: Level, c: Pos, high: number[]) { for (const [dx, dy] of DIRS) { const h = high[l.roomAt[idx(l, c.x + dx, c.y + dy)]]; if (h) return h; } return 1; }
+
 /** How each is drawn: "lit" by the lamps in its own colours, or by its own shine. */
 class Batch {
 	readonly pos: number[] = []; readonly normal: number[] = []; readonly color: number[] = []; readonly index: number[] = [];
@@ -187,13 +190,13 @@ export class Furniture {
 		return m;
 	}
 
-	sync(g: Game) {
+	sync(g: Game, high: number[]) {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
-		const all: { kind: Kind; x: number; y: number; dir?: Dir; worn: boolean }[] = [
+		const all: { kind: Kind; x: number; y: number; dir?: Dir; worn: boolean; up?: number }[] = [
 			...l.cover.filter(c => MODELS[c.kind] && known(c)).map(c => ({ kind: c.kind, x: c.x, y: c.y, dir: c.dir, worn: c.hp <= c.max / 2 })), ...(l.chairs ?? []).filter(known).map(c => ({ ...c, worn: false })),
-			...(this.tops.get(l.tiles) ?? this.tops.set(l.tiles, pillars(l)).get(l.tiles)!).filter(known).map(c => ({ ...c, kind: "cap" as const, worn: false })),
+			...(this.tops.get(l.tiles) ?? this.tops.set(l.tiles, pillars(l)).get(l.tiles)!).filter(c => known(c) && DIRS.some(([dx, dy]) => l.roomAt[idx(l, c.x + dx, c.y + dy)] >= 0 && known({ x: c.x + dx, y: c.y + dy }))).map(c => ({ ...c, kind: "cap" as const, worn: false, up: capHeight(l, c, high) - 1 })),
 		];
-		const key = `${g.deck}|` + all.map(c => `${c.kind[0]}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}`).join(";");
+		const key = `${g.deck}|` + all.map(c => `${c.kind[0]}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}${c.up ?? ""}`).join(";");
 		if (key === this.key) return;
 		this.key = key;
 		this.clear();
@@ -201,7 +204,7 @@ export class Furniture {
 		for (const c of all) {
 			const dir = DIRS[c.dir ?? 4];
 			// (worn ones stand askew and are scorched)
-			m.makeRotationFromEuler(e.set(c.worn ? 0.05 : 0, Math.atan2(-dir[0], -dir[1]) + (c.worn ? 0.12 : 0), c.worn ? 0.06 : 0)).setPosition(c.x, 0.02, c.y);
+			m.makeRotationFromEuler(e.set(c.worn ? 0.05 : 0, Math.atan2(-dir[0], -dir[1]) + (c.worn ? 0.12 : 0), c.worn ? 0.06 : 0)).setPosition(c.x, 0.02 + (c.up ?? 0), c.y);
 			MODELS[c.kind]!((shape, size, at, hex, glow, turn) => {
 				const name = glow ? hex : "", b = batches.get(name) ?? batches.set(name, new Batch()).get(name)!, s = this.shapes[shape], base = b.pos.length / 3;
 				part.compose(v.set(...at), q.setFromEuler(turn ? e.set(...turn) : e.set(0, 0, 0)), new THREE.Vector3(...size)).premultiply(m);

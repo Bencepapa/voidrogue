@@ -57,6 +57,9 @@ export const CHAIR: Partial<Record<FurnitureKind, ChairKind>> = { desk: "swivel"
 
 type Kit = Partial<Record<FurnitureKind, number>>;
 const WARD: Kit = { bed: 5, wheelchair: 2, cabinet: 1 }, OFFICE: Kit = { desk: 1, cabinet: 3, plant: 2 }, LAB: Kit = { bench: 4, tank: 3, desk: 1 }, FREIGHT: Kit = { pallet: 6 }, GREEN: Kit = { planter: 8, locker: 1 }, MACHINES: Kit = { generator: 2, locker: 2, desk: 1 }, SERVERS: Kit = { rack: 8, desk: 1 }, MESS: Kit = { table: 3, kitchen: 3, plant: 1 }, HALL: Kit = { seat: 6, plant: 3 };
+/** The rooms that would be high on a real station. Only the 3D view knows. */
+export const HALLS: ReadonlySet<string> = new Set(["Waiting Hall", "Arrivals", "Ticket Hall", "Promenade", "Chapel", "Fountain Court", "Baggage", "Mist Hall", "Orchard", "Bay 1", "Bay 2", "Bay 3", "Crane Pit", "Loader Garage", "Fume Hall", "Centrifuge", "Turbine Hall", "Coolant Pumps", "Heat Exchange", "Relay Hall", "Server Nave"]);
+
 /** By the name on the door: the furniture tells you where you are. */
 export const KITS: Record<string, Kit> = {
 	"Ward A": WARD, "Ward B": WARD, "Isolation": { bed: 2, tank: 1, wheelchair: 1 }, "Scan Room": { bed: 1, rack: 2, desk: 1 }, "Dispensary": { counter: 1, shelf: 3, cabinet: 2 }, "Cold Store": { locker: 4, tank: 2 },

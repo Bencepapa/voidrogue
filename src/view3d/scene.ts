@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { backOf, CAMERA_ARC, CAMERA_RANGE, danger, TURRET_ARC, TURRET_RANGE, visible } from "../core/game.ts";
 import { COLOR_HEX } from "../core/gen.ts";
-import { idx, inCone, inside, opaque, same, sees } from "../core/grid.ts";
-import { DIRS, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
+import { idx, inCone, inside, opaque, same, sees, tile } from "../core/grid.ts";
+import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
-import { floorOf, guide, wreck } from "./level.ts";
+import { floorOf, glassOf, guide, pillars, starOf, windows, wreck, type Window } from "./level.ts";
 import { Furniture } from "./furniture.ts";
 import { FloorPaint, type Stroke } from "./paint.ts";
 
@@ -43,9 +43,16 @@ export class Things {
 	private cells: THREE.InstancedMesh;
 	private lines: FloorPaint;
 	private furniture: Furniture;
+	/** how high each room of the deck is, see heights() */
+	high: number[] = [];
+	private panes = new WeakMap<number[], Window[]>();
 	private rings: THREE.InstancedMesh;
+	/** the rings of those behind a pillar, seen through it */
+	private through: THREE.InstancedMesh;
+	private shaded = new Set<number>();
 	private box = new THREE.BoxGeometry(1, 1, 1);
 	private can = new THREE.CylinderGeometry(0.5, 0.5, 1, 16);
+	private sheet = new THREE.PlaneGeometry(1, 1);
 	private pad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
 	private scene: THREE.Scene;
@@ -68,6 +75,7 @@ export class Things {
 		this.furniture = new Furniture(light, this.flat);
 		this.root.add(this.furniture.root);
 		this.rings = mark(new THREE.RingGeometry(0.36, 0.45, 28).rotateX(-Math.PI / 2), 64, {});
+		this.through = mark(this.rings.geometry, 64, { depthFunc: THREE.GreaterDepth, opacity: 0.75 });
 		this.root.add(this.built);
 		// (marks and lights are for the player, not for what the walls mirror)
 		this.root.userData.excludeFromReflectionCapture = true;
@@ -79,6 +87,15 @@ export class Things {
 		let m = this.lit.get(color);
 		if (!m) {
 			this.lit.set(color, m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.1 }));
+			this.light(m, 0, this.flat);
+		}
+		return m;
+	}
+	/** The same with a little light of its own: for what hangs near the lamps, which they hardly reach. */
+	private bright(color: string): THREE.Material {
+		let m = this.lit.get("+" + color);
+		if (!m) {
+			this.lit.set("+" + color, m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.1, emissive: color, emissiveIntensity: 0.4 }));
 			this.light(m, 0, this.flat);
 		}
 		return m;
@@ -112,12 +129,44 @@ export class Things {
 		this.turn(a.id, head, a.dir);
 	}
 	private camera(l: Level, a: Actor, now: boolean) {
-		const [dx, dy] = DIRS[a.home], hold = this.at({ x: a.x + dx * 0.62, y: a.y + dy * 0.62 }, 0.85), head = new THREE.Group();
-		hold.add(head);
-		this.part(head, this.box, this.paint("#aab6c6"), [0.16, 0.14, 0.3], [0, 0, 0]);
-		this.part(head, this.box, a.state === "off" || !now ? this.paint("#222831") : this.glow("#ffdc5a"), [0.1, 0.1, 0.05], [0, 0, -0.17]);
+		const [dx, dy] = DIRS[a.home], hold = this.at({ x: a.x + dx * 0.72, y: a.y + dy * 0.72 }, 0.82), head = new THREE.Group(), body = new THREE.Group(), arm = new THREE.Group(), off = a.state === "off";
+		// a plate on the wall and an arm: from above you see what it hangs on
+		hold.add(arm, head); arm.rotation.y = yawOf(a.home); head.add(body);
+		// (on the wall that has its back to you the plate would hide the camera itself)
+		if (a.home) this.part(arm, this.box, this.bright("#5c6878"), [0.34, 0.3, 0.05], [0, 0, 0.2]);
+		this.part(arm, this.box, this.bright("#5c6878"), [0.06, 0.06, 0.22], [0, 0.05, 0.1]);
+		this.part(arm, this.can, this.bright("#39434f"), [0.14, 0.1, 0.14], [0, 0.04, 0]);
+		// the housing, its lens and a lamp on top; a dead one hangs its head
+		body.rotation.x = off ? -0.75 : -0.25;
+		this.part(body, this.box, this.bright(off ? "#8d97a3" : "#e4e9ef"), [0.2, 0.17, 0.36], [0, 0, -0.08]);
+		this.part(body, this.box, this.bright(off ? "#6b747f" : "#c3ccd6"), [0.25, 0.025, 0.46], [0, 0.1, -0.11]);
+		this.part(body, this.can, this.bright("#14181e"), [0.13, 0.07, 0.13], [0, 0, -0.26]).rotation.x = Math.PI / 2;
+		this.part(body, this.can, off || !now ? this.bright("#222831") : this.glow("#ffdc5a"), [0.09, 0.08, 0.09], [0, 0, -0.265]).rotation.x = Math.PI / 2;
+		this.part(body, this.box, off || !now ? this.bright("#2a1512") : this.glow("#ff3c28"), [0.07, 0.04, 0.07], [0, 0.125, 0.04]);
 		this.turn(a.id, head, a.dir);
 		if (!this.cones.has(a.id)) { const cone = new Cone(l, a, hold.position.clone()); this.cones.set(a.id, cone); this.root.add(cone.root); }
+	}
+	/** The light outside a window. Seen from above there would be only the dark below the station, and nothing to say where the light comes from. */
+	private outside({ cells, side }: Window, deck: number, now: boolean) {
+		const color = starOf(deck), [dx, dy] = DIRS[side], [w, low, high] = glassOf(deck);
+		cells.forEach((q, i) => {
+			const sunny = i === cells.length >> 1, key = `out${color}${now}${sunny}`;
+			let m = this.kinds.get(key);
+			if (!m) {
+				const map = picture(128, c => {
+					const sky = c.createLinearGradient(0, -0.65, 0, 0.65);
+					sky.addColorStop(0, color); sky.addColorStop(0.5, "#6b86bd"); sky.addColorStop(1, "#1d2c57"); c.fillStyle = sky; c.fillRect(-1, -1, 2, 2);
+					if (!sunny) return;
+					const sun = c.createRadialGradient(0, -0.4, 0.02, 0, -0.4, 0.95);
+					sun.addColorStop(0, "#ffffff"); sun.addColorStop(0.2, "#ffffff"); sun.addColorStop(0.36, color); sun.addColorStop(1, "transparent"); c.fillStyle = sun; c.fillRect(-1, -1, 2, 2);
+				});
+				this.kinds.set(key, m = new THREE.MeshBasicMaterial({ map, fog: false, toneMapped: false, color: now ? "#ffffff" : "#4a4a4a" }));
+			}
+			// (in the opening of the wall panel, behind its frame)
+			const o = new THREE.Mesh(this.sheet, m);
+			o.scale.set(w, high - low, 1); o.position.set(q.x + dx * 0.497, (low + high) / 2, q.y + dy * 0.497); o.rotation.y = side === 0 ? 0 : side === 2 ? -Math.PI / 2 : Math.PI / 2;
+			this.built.add(o);
+		});
 	}
 	/** What is left of a door. */
 	private debris(l: Level, b: Pos & { dir: Dir }, i: number) {
@@ -160,13 +209,14 @@ export class Things {
 	/** After every turn: everything that stands on the deck. */
 	sync(g: Game) {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
-		if (l !== this.level) { this.level = l; this.yaws.clear(); for (const cone of this.cones.values()) { this.root.remove(cone.root); cone.dispose(); } this.cones.clear(); }
+		if (l !== this.level) { this.level = l; this.shaded = new Set(pillars(l).filter(p => tile(l, p.x, p.y - 1) !== WALL).map(p => idx(l, p.x, p.y - 1))); this.yaws.clear(); for (const cone of this.cones.values()) { this.root.remove(cone.root); cone.dispose(); } this.cones.clear(); }
 		this.built.clear(); this.pulse = []; this.turning = [];
 		for (const a of l.actors) if (known(a)) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "camera") this.camera(l, a, visible(g, a)); }
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
 		for (const c of l.cover) if ((c.kind === "barrel" || c.kind === "barrier") && known(c)) this.block(c);
-		this.furniture.sync(g);
+		this.furniture.sync(g, this.high);
+		for (const w of this.panes.get(l.tiles) ?? this.panes.set(l.tiles, windows(l)).get(l.tiles)!) if (w.cells.some(known)) this.outside(w, g.deck, w.cells.some(c => visible(g, c)));
 		for (const i of l.items) if (known(i)) {
 			const dim = !visible(g, i), what = i.kind + ("color" in i ? i.color : "id" in i ? i.id : "") + dim;
 			this.pulse.push(this.sprite(what, i, 0.42, 0.85, dim, c => item(c, i as Item, 0.6)));
@@ -206,7 +256,7 @@ export class Things {
 	/** Every frame: the cells that are watched, aimed at and walked to; what turns and bobs. */
 	frame(g: Game, o: Overlay, now: number, zoom: number, film: boolean) {
 		// (in the film at a lift there is nothing to play: only the deck itself)
-		this.cells.visible = this.rings.visible = !film;
+		this.cells.visible = this.rings.visible = this.through.visible = !film;
 		const l = g.level, m = new THREE.Matrix4(), color = new THREE.Color();
 		let n = 0;
 		const cell = (p: Pos, hex: string, strength: number, size = 0.96) => {
@@ -232,10 +282,13 @@ export class Things {
 		this.cells.count = n; this.cells.instanceMatrix.needsUpdate = true;
 		if (this.cells.instanceColor) this.cells.instanceColor.needsUpdate = true;
 		// who is who: a ring at the feet, red for enemies
-		let r = 0;
-		const ring = (p: Pos, hex: string) => { if (r >= 64) return; m.makeTranslation(p.x, UP + 0.02, p.y); this.rings.setMatrixAt(r, m); this.rings.setColorAt(r++, color.set(hex)); };
+		let r = 0, t = 0;
+		const behind = (p: Pos, hex: string) => { if (t >= 64 || !this.shaded.has(idx(l, p.x, p.y))) return; m.makeTranslation(p.x, UP + 0.02, p.y); this.through.setMatrixAt(t, m); this.through.setColorAt(t++, color.set(hex)); };
+		const ring = (p: Pos, hex: string) => { behind(p, hex); if (r >= 64) return; m.makeTranslation(p.x, UP + 0.02, p.y); this.rings.setMatrixAt(r, m); this.rings.setColorAt(r++, color.set(hex)); };
 		ring(g.p, "#7fe3ff");
 		for (const a of l.actors) if (a.kind !== "camera" && visible(g, a)) ring(a, a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c");
+		for (const i of l.items) if (g.explored[idx(l, i.x, i.y)]) behind(i, "#ffc65c");
+		this.through.count = t; this.through.instanceMatrix.needsUpdate = true; if (this.through.instanceColor) this.through.instanceColor.needsUpdate = true;
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
 		for (const p of this.pulse) p.position.y = 0.42 + 0.05 * Math.sin(now / 330);
 		for (const { o: head, yaw } of this.turning) {
@@ -254,7 +307,7 @@ export class Things {
 		this.lines.dispose(); this.furniture.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }
-		for (const m of [this.cells, this.rings]) { (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }
-		this.box.dispose(); this.can.dispose(); this.flat.dispose();
+		for (const m of [this.cells, this.rings, this.through]) { (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }
+		this.box.dispose(); this.can.dispose(); this.sheet.dispose(); this.flat.dispose();
 	}
 }

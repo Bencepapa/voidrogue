@@ -5,7 +5,8 @@ import { newGame, visible } from "../src/core/game.ts";
 import { makeRng, makeStation } from "../src/core/gen.ts";
 import { sees, tile } from "../src/core/grid.ts";
 import { DIRS, DOOR, WALL, type Level } from "../src/core/types.ts";
-import { guide, lamps, levelKey, openDoors, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
+import { readSettings } from "../src/settings.ts";
+import { guide, heights, lamps, levelKey, openDoors, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
 
 const root = new URL("../", import.meta.url), engine = existsSync(new URL("engine/src/game/mapFormat.ts", root));
 
@@ -59,9 +60,9 @@ test("the engine reads 300 decks as they are", { skip: !engine && "no engine: gi
 	try {
 		const { parseMap } = await server.ssrLoadModule("/engine/src/game/mapFormat.ts");
 		for (let seed = 1; seed <= 300; seed++) {
-			const l = deckOf(seed), m = parseMap("t", toMapFile(l, seed % 7));
+			const l = deckOf(seed), m = parseMap("t", toMapFile(l, seed % 7, "high"));
 			assert.equal(m.doors.length, l.doors.length, `doors, seed ${seed}`);
-			assert.equal(m.props?.length ?? 0, toMapFile(l, seed % 7).props.length, `props, seed ${seed}`);
+			assert.equal(m.props?.length ?? 0, toMapFile(l, seed % 7, "high").props.length, `props, seed ${seed}`);
 			for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) assert.equal(m.cells[y][x] === "wall", tile(l, x, y) === WALL, `cell ${x},${y}, seed ${seed}`);
 		}
 	} finally { await server.close(); }
@@ -85,4 +86,25 @@ test("floor lines side by side keep their distance, whichever way they run", () 
 		assert.ok(!a.arrow[0] && a.arrow.filter(Boolean).length >= 2);
 	}
 	assert.equal(guide(path([[1, 0, 1], [1, 1, 1], [1, 0, 1]]), w, 0).arrow.some(Boolean), false, "no arrow in a bend");
+});
+test("a high wall hides no floor: behind it lies as much wall as it is high", () => {
+	const n = { low: 0, halls: 0, high: 0 };
+	for (let seed = 1; seed <= 140; seed++) {
+		const l = deckOf(seed);
+		for (const mode of ["low", "halls", "high"] as const) heights(l, mode).forEach((h, id) => {
+			if (h > 1) n[mode]++;
+			if (h > 1) l.roomAt.forEach((r, i) => {
+				if (r !== id || tile(l, i % l.w, Math.floor(i / l.w)) === WALL || l.tiles[i - l.w] === DOOR || l.roomAt[i - l.w] === id) return;
+				for (let k = 1; k <= Math.ceil(h); k++) if (i - k * l.w >= 0) assert.equal(l.tiles[i - k * l.w], WALL, `seed ${seed}, ${l.rooms[id].name}`);
+			});
+		});
+	}
+	assert.equal(n.low, 0); assert.ok(n.halls > 100 && n.high > 2 * n.halls, JSON.stringify(n));
+	console.log(JSON.stringify(n));
+});
+test("settings: what makes no sense falls back", () => {
+	const plain = readSettings(null);
+	assert.deepEqual(readSettings("{"), plain); assert.deepEqual(readSettings('{"tilt":5,"walls":"x","camera":1,"details":"yes"}'), plain);
+	assert.deepEqual(readSettings('{"tilt":60,"walls":"low","camera":"return","details":true}'), { tilt: 60, walls: "low", camera: "return", details: true });
+	assert.deepEqual(readSettings("null"), plain);
 });

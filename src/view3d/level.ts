@@ -1,4 +1,6 @@
 import { doorAt, sees, tile } from "../core/grid.ts";
+import { HALLS } from "../core/rooms.ts";
+import type { Settings } from "../settings.ts";
 import { DIRS, DOOR, WALL, type Cover, type Dir, type Game, type Level, type Pos } from "../core/types.ts";
 
 /** Turns a deck into the engine's map format. Knows nothing about three.js or the page, so the tests can check it. */
@@ -16,7 +18,30 @@ const LOOKS: { light: string; star: string; window: string; strip: boolean; text
 const LIGHT_STEP = 4;
 /** The texture set of a deck's floor ("floor1" is the engine's own default). */
 export const floorOf = (deck: number): string => LOOKS[deck].textures.floor ?? "floor1";
+/** The colour of the light that falls in from outside. */
+export const starOf = (deck: number): string => LOOKS[deck].star;
+/** The opening in a deck's window panel: how wide, from what height to what. */
+export const glassOf = (deck: number): [number, number, number] => LOOKS[deck].strip ? [0.9, 0.34, 0.74] : [0.74, 0.34, 0.77];
 const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
+
+/**
+ * How high each room is, in wall panels. From above, a wall hides what lies north of it: at the flattest useful tilt as
+ * many cells as it is high. So a room is high only where the wall behind it is as thick as that.
+ */
+export function heights(l: Level, walls: Settings["walls"]): number[] {
+	return l.rooms.map(r => {
+		const want = walls === "low" ? 1 : HALLS.has(r.name) ? 2 : walls === "high" ? 1.5 : 1;
+		let most = want;
+		if (want > 1) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+			if (l.roomAt[y * l.w + x] !== r.id || tile(l, x, y) === WALL || l.roomAt[(y - 1) * l.w + x] === r.id) continue;
+			let thick = 0;
+			while (thick < 2 && y - 1 - thick >= 0 && tile(l, x, y - 1 - thick) === WALL) thick++;
+			// (a door is one panel high: the wall above it hides a bit of the passage, no more)
+			if (thick || !doorAt(l, x, y - 1)) most = Math.min(most, Math.max(1, y - 1 - thick < 0 ? 2 : thick));
+		}
+		return most;
+	});
+}
 
 /** Lamps so that every floor cell has one near that shines on it. */
 export function lamps(l: Level): Pos[] {
@@ -105,18 +130,20 @@ export function slants(l: Level): { x: number; y: number; at: string }[] {
 	return out;
 }
 
-export function toMapFile(l: Level, deck: number) {
+export function toMapFile(l: Level, deck: number, walls: Settings["walls"] = "low") {
+	const high = heights(l, walls), up = (x: number, y: number) => high[l.roomAt[y * l.w + x]] ?? 1;
 	const wall = (x: number, y: number) => tile(l, x, y) === WALL, broken = l.broken ?? [];
 	const door = (x: number, y: number) => !!doorAt(l, x, y) || broken.some(b => b.x === x && b.y === y);
 	return {
 		name: l.name, deck, textures: LOOKS[deck].textures, lightColor: LOOKS[deck].light,
 		start: { x: l.start.x, y: l.start.y, facing: "S" },
 		layout: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => wall(x, y) ? "W" : door(x, y) ? "D" : ".").join("")),
+		layers: { ceiling: { legend: { a: 1, b: 1.5, c: 2 }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => ({ 1: "a", 1.5: "b", 2: "c" })[up(x, y)]).join("")) } },
 		// (a door that was torn out keeps its frame: to the engine it is one that stays open. In one order, whatever broke when)
 		doors: [...l.doors, ...broken].sort((a, b) => a.y - b.y || a.x - b.x).map(d => ({ x: d.x, y: d.y, kind: "standard", facing: wall(d.x - 1, d.y) && wall(d.x + 1, d.y) ? "N" : "E", ...("lift" in d && d.lift ? { leafTexture: LOOKS[deck].textures.door?.replace("door", "liftdoor") ?? "liftdoor1" } : {}) })),
 		// (barriers and fuel barrels are drawn by scene.ts)
 		props: [...l.cover.filter(c => PROPS[c.kind]).map(c => ({ x: c.x, y: c.y, ...PROPS[c.kind]!(c) })), ...slants(l).map(c => ({ prop: "chamfer1", ...c }))],
-		lights: lamps(l).map(p => ({ ...p, range: 5 })),
+		lights: lamps(l).map(p => ({ ...p, range: 5 + up(p.x, p.y) - 1 })),
 		...windowParts(l, deck),
 	};
 }

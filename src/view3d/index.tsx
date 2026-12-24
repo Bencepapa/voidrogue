@@ -8,10 +8,11 @@ import { visible } from "../core/game.ts";
 import { coverAt, doorAt, path } from "../core/grid.ts";
 import type { Game, Pos } from "../core/types.ts";
 import type { Overlay, View } from "../render.ts";
+import type { Settings } from "../settings.ts";
 import { Figures, PLAYER, type Figure } from "./actors.ts";
 import { Cut } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
-import { floorOf, levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
+import { floorOf, heights, levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
 import { Things } from "./scene.ts";
 
 /** The game seen from above, drawn by the Void Crew engine. The rules stay in core/: this only shows a Game. */
@@ -23,21 +24,22 @@ export interface View3D {
 	readonly playing: boolean;
 	skip(): void;
 	update(g: Game, v: View): void;
+	/** what the player has set about the picture */
+	look(s: Pick<Settings, "tilt" | "walls">): void;
 	toCell(g: Game, px: number, py: number): Pos;
 	/** frames a second, draw calls and so on, for the console */
 	readonly stats: object;
 	draw(c: CanvasRenderingContext2D, ratio: number, g: Game, o: Overlay, now: number): void;
 }
 
-/** The camera's tilt from level. Sprites made for this view should be painted from this angle. */
-export const TILT = 60;
-/** How far the figures lean back toward it: fully, they would stick into the wall behind them. */
-const LEAN = 30 * Math.PI / 180;
+const RAD = Math.PI / 180;
+/** How far the figures lean back toward the camera, of its tilt: fully, they would stick into the wall behind them. */
+const LEAN = 0.5;
 /** The engine's shadows are made for eyes near the floor: from above a hint is enough. */
 const SHADOW = { opacity: 0.4, size: 0.75 };
 /** A little light of their own, so dark figures stand out from a dark floor; those that fell need more of it. */
 const GLOW = { alive: 0.9, fallen: 1.5 };
-const FOV = 30, SIN = Math.sin(TILT * Math.PI / 180), COS = Math.cos(TILT * Math.PI / 180);
+const FOV = 30;
 const SETTINGS = {
 	...DEFAULT_SETTINGS, fisheye: 0, bobEnabled: false, viewDistance: 120, viewDistanceCap: 120, fogStart: 110, wallBacking: false, brightness: 2.6, ambientIntensity: 1.8, enemyScanner: true, decalsEnabled: false, playerSunBeams: false, sunBeams: false, roomMaterialReflections: true,
 };
@@ -57,6 +59,7 @@ class Guard extends Component<{ failed: () => void; children: ReactNode }> {
 
 export function mount(stage: HTMLElement, failed: () => void): View3D {
 	const root = createRoot(stage), figures = new Figures(), eye = { x: 0, z: 0, set: false }, point = new THREE.Vector3();
+	let tilt = 55, walls: Settings["walls"] = "halls";
 	let stats: object = {}, game: Game | null = null, seen: number[] | null = null, onScreen = "", id = "", key = "", map: object = {}, doors: ReadonlySet<string> = new Set(), open: string[] = [], doorKey = "", actors: Figure[] = [], reveal: CellReveal;
 	// what is on screen: a copy, as the rules change the game in place while the film still shows the deck it left
 	let cut: Cut | null = null, last = 0, near = false;
@@ -76,7 +79,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	const external: ExternalView = {
 		attach(scene, light) {
 			things = new Things(scene, light);
-			if (game) things.sync(game);
+			if (game) { things.high = heights(game.level, walls); things.sync(game); }
 			return () => { things?.dispose(); things = null; };
 		},
 		apply(cam, dt) {
@@ -88,7 +91,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			}
 			// as far off as makes a cell `zoom` pixels wide in the middle; a drag moves the floor with the finger
 			const w = innerWidth, h = innerHeight, far = h / (2 * view.zoom * Math.tan(FOV * Math.PI / 360));
-			const x = eye.x - view.pan.x / view.zoom, z = eye.z - view.pan.y / (view.zoom * SIN);
+			const x = eye.x - view.pan.x / view.zoom, SIN = Math.sin(tilt * RAD), COS = Math.cos(tilt * RAD), z = eye.z - view.pan.y / (view.zoom * SIN);
 			cam.fov = FOV; cam.aspect = w / h; cam.up.set(0, 1, 0);
 			cam.position.set(x, far * SIN, z + far * COS);
 			cam.lookAt(x, 0, z);
@@ -110,7 +113,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	};
 	const render = () => root.render(
 		<Guard failed={failed}>
-			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN} actorShadow={SHADOW} actorGlow={GLOW} settings={settingsFor(game!.deck, near)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
+			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={GLOW} settings={settingsFor(game!.deck, near)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
 		</Guard>,
 	);
 	const project = (x: number, up: number, y: number, w = innerWidth, h = innerHeight): [number, number] => {
@@ -128,16 +131,16 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	const take = (g: Game) => {
 		if (id !== idOf(g)) eye.set = false;
 		game = { ...g, p: { ...g.p } }; seen = g.vis;
-		const nextKey = idOf(g) + levelKey(g.level);
+		const nextKey = idOf(g) + levelKey(g.level) + walls;
 		if (nextKey !== key) {
 			key = nextKey; id = idOf(g);
 			registerMapWorld(id, "scifi");
-			map = parseMap(id, toMapFile(g.level, g.deck));
+			map = parseMap(id, toMapFile(g.level, g.deck, walls));
 		}
 		open = openDoors(g.level); swing();
 		actors = figures.sync(game);
 		reveal = revealOf(g);
-		things?.sync(game);
+		if (things) { things.high = heights(g.level, walls); things.sync(game); }
 		render();
 	};
 	/** The hero steps into the lift; the camera turns to look back into the room. */
@@ -169,6 +172,11 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 		get playing() { return !!cut && !!camera && (!cut.alone || onScreen === id); },
 		skip() { cut?.skip(); },
 		get stats() { return stats; },
+		look(s) {
+			if (s.tilt === tilt && s.walls === walls) return;
+			tilt = s.tilt; if (s.walls !== walls) { walls = s.walls; seen = null; }
+			if (game) render();
+		},
 		show(on) { if (stage.hidden === on) stage.hidden = !on; },
 		update(g, v) {
 			view = v;
