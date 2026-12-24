@@ -5,13 +5,13 @@ import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import { visible } from "../core/game.ts";
-import { coverAt, path } from "../core/grid.ts";
+import { coverAt, doorAt, path } from "../core/grid.ts";
 import type { Game, Pos } from "../core/types.ts";
 import type { Overlay, View } from "../render.ts";
 import { Figures, PLAYER, type Figure } from "./actors.ts";
 import { Cut } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
-import { levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
+import { floorOf, levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
 import { Things } from "./scene.ts";
 
 /** The game seen from above, drawn by the Void Crew engine. The rules stay in core/: this only shows a Game. */
@@ -43,6 +43,9 @@ const SETTINGS = {
 };
 // (the black sheet behind the walls would hide half a cell of floor from above; near the ground it closes their seams)
 const EYE_SETTINGS = { ...SETTINGS, wallBacking: true };
+/** The tread plate swallows light: decks with that floor get more. */
+const BRIGHTER = { brightness: 3.9, ambientIntensity: 2.6 }, DARK_FLOOR = { ...SETTINGS, ...BRIGHTER }, DARK_FLOOR_EYES = { ...EYE_SETTINGS, ...BRIGHTER };
+const settingsFor = (deck: number, eyes: boolean) => floorOf(deck) === "floor2" ? eyes ? DARK_FLOOR_EYES : DARK_FLOOR : eyes ? EYE_SETTINGS : SETTINGS;
 const NO_OVERLAY: Overlay = { shot: null, at: null, route: [], aiming: false };
 
 class Guard extends Component<{ failed: () => void; children: ReactNode }> {
@@ -54,13 +57,14 @@ class Guard extends Component<{ failed: () => void; children: ReactNode }> {
 
 export function mount(stage: HTMLElement, failed: () => void): View3D {
 	const root = createRoot(stage), figures = new Figures(), eye = { x: 0, z: 0, set: false }, point = new THREE.Vector3();
-	let stats: object = {}, game: Game | null = null, seen: number[] | null = null, onScreen = "", id = "", key = "", map: object = {}, doors: ReadonlySet<string> = new Set(), doorKey = "", actors: Figure[] = [], reveal: CellReveal;
+	let stats: object = {}, game: Game | null = null, seen: number[] | null = null, onScreen = "", id = "", key = "", map: object = {}, doors: ReadonlySet<string> = new Set(), open: string[] = [], doorKey = "", actors: Figure[] = [], reveal: CellReveal;
 	// what is on screen: a copy, as the rules change the game in place while the film still shows the deck it left
 	let cut: Cut | null = null, last = 0, near = false;
 	const quiet = matchMedia("(prefers-reduced-motion: reduce)");
 	const yawTo = (dx: number, dy: number) => dx || dy ? Math.atan2(dx, -dy) : 0;
 	/** Toward the nearest door, as somebody looks who has just arrived. */
 	const wayOut = (g: Game) => {
+		if (doorAt(g.level, g.p.x, g.p.y + 1)?.lift) return Math.PI;
 		const ways = g.level.doors.map(d => path(g.level, g.p, d, (x, y) => !coverAt(g.level, x, y))).filter(w => w.length).sort((a, b) => a.length - b.length), at = ways[0]?.[Math.min(3, ways[0].length - 1)];
 		return at ? yawTo(at.x - g.p.x, at.y - g.p.y) : 0;
 	};
@@ -106,12 +110,19 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	};
 	const render = () => root.render(
 		<Guard failed={failed}>
-			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN} actorShadow={SHADOW} actorGlow={GLOW} settings={near ? EYE_SETTINGS : SETTINGS} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
+			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN} actorShadow={SHADOW} actorGlow={GLOW} settings={settingsFor(game!.deck, near)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
 		</Guard>,
 	);
 	const project = (x: number, up: number, y: number, w = innerWidth, h = innerHeight): [number, number] => {
 		point.set(x, up, y).project(camera!);
 		return [(point.x + 1) / 2 * w, (1 - point.y) / 2 * h];
+	};
+	/** Which doors stand open: as the rules have it, but in the film the lift's own door shuts and opens in time with it. */
+	const swing = () => {
+		const p = game!.p, own = cut && doorAt(game!.level, p.x, p.y + 1)?.lift ? `${p.x},${p.y + 1}` : "", now = own ? [...open.filter(d => d !== own), ...cut!.shut ? [] : [own]] : open, next = now.join(";");
+		if (next === doorKey) return false;
+		doorKey = next; doors = new Set(now);
+		return true;
 	};
 	/** Gives the engine the game as it is now. */
 	const take = (g: Game) => {
@@ -123,8 +134,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			registerMapWorld(id, "scifi");
 			map = parseMap(id, toMapFile(g.level, g.deck));
 		}
-		const open = openDoors(g.level), nextDoors = open.join(";");
-		if (nextDoors !== doorKey) { doorKey = nextDoors; doors = new Set(open); }
+		open = openDoors(g.level); swing();
 		actors = figures.sync(game);
 		reveal = revealOf(g);
 		things?.sync(game);
@@ -145,7 +155,9 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 		c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
 		c.clearRect(0, 0, w, h);
 		c.fillStyle = "#000"; c.fillRect(0, 0, w, bar); c.fillRect(0, h - bar, w, bar);
-		c.globalAlpha = cut!.dark; c.fillRect(0, 0, w, h);
+		const inLift = !!game && !!doorAt(game.level, game.p.x, game.p.y + 1)?.lift;
+		c.globalAlpha = Math.max(cut!.dark, inLift ? cut!.roof : 0); c.fillRect(0, 0, w, h);
+		c.globalAlpha = cut!.dark;
 		c.textAlign = "center"; c.textBaseline = "middle"; c.font = `650 ${size}px system-ui, sans-serif`; c.fillStyle = "#ffc65c";
 		c.fillText(g.over === "won" ? "" : g.level.name, w / 2, h / 2);
 		c.globalAlpha = 1;
@@ -164,7 +176,8 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			last = now;
 			// close to the eyes the hero's own figure would only be in the way
 			const close = !!cut && cut.height < 0.65;
-			if (close !== near) { near = close; if (game) render(); }
+			const moved = !!cut && !!game && swing();
+			if (close !== near || moved) { near = close; if (game) render(); }
 			if (cut) {
 				if (game!.seed !== g.seed) cut = null; // a new game
 				else if (cut.phase === "leave") {

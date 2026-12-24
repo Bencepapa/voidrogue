@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { makeRng, makeStation } from "../src/core/gen.ts";
 import { coverAt, doorAt, flood, idx, same } from "../src/core/grid.ts";
 import { CHAIN, DECK_COUNT, HUB, QUARANTINE } from "../src/core/station.ts";
-import { DECKS } from "../src/core/text.ts";
+import { DECKS, PACKS } from "../src/core/text.ts";
 import { DIRS, type Color, type Level, type Pos } from "../src/core/types.ts";
 
 /**
@@ -23,7 +23,7 @@ export function reach(levels: Level[], have: readonly Color[]) {
 }
 
 export const stations = (from: number, to: number) => test(`stations ${from} to ${to} can be finished, and no card lies behind its own lock`, () => {
-	let elsewhere = 0, back = 0, chain = 0;
+	let turrets = 0, elsewhere = 0, back = 0, chain = 0;
 	for (let seed = from; seed <= to; seed++) {
 		const { levels, station } = makeStation(makeRng(seed * 7919)), msg = `seed ${seed}`, colors: Color[] = [...CHAIN, "orange"];
 		assert.equal(levels.length, DECK_COUNT);
@@ -68,6 +68,15 @@ export const stations = (from: number, to: number) => test(`stations ${from} to 
 			assert.ok(l.actors.some(a => a.kind === "turret") && l.actors.some(a => a.kind === "camera"), m + " turret and camera");
 			assert.equal(new Set([...l.items, ...l.cover, ...l.actors, l.terminal].map(at)).size, l.items.length + l.cover.length + l.actors.length + 1, m + " two things on one cell");
 			for (const x of [...l.lifts, ...(l.pod ? [l.pod] : [])]) assert.ok(![...l.items, ...l.cover, ...l.actors, l.terminal].some(o => same(o, x)), m + " something in the lift");
+			// each lift (and the lifeboat) is a closet of its own: one door, in the upper wall of a room, and nothing else beside it
+			for (const x of [...l.lifts, ...(l.pod ? [l.pod] : [])]) {
+				const door = doorAt(l, x.x, x.y + 1);
+				assert.ok(door?.lift && !door.lock, m + " lift door"); assert.ok(l.tiles[idx(l, x.x, x.y + 2)] === 1, m + " in front of the lift");
+				for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [-1, 1], [1, 1], [-1, -1], [1, -1]]) assert.equal(l.tiles[idx(l, x.x + dx, x.y + dy)], 0, m + " lift wall");
+			}
+			// a turret can be reached from behind, and does not look at the door you come in by
+			for (const a of l.actors) if (a.kind === "turret" && l.tiles[idx(l, a.x - 1, a.y)] === 1) { const [dx, dy] = DIRS[a.dir]; assert.ok(all(deck, { x: a.x - dx, y: a.y - dy }), m + " behind the turret"); turrets++; }
+			assert.ok(PACKS[deck][0][1].every(k => l.actors.some(a => a.kind === k)), m + " what lives here");
 			for (const s of l.stripes) { assert.ok(s.path.length > 1, `${m} stripe ${s.to}`); assert.ok(s.lane < 3); }
 			assert.ok(l.stripes.length > 0 || deck !== QUARANTINE, m + " no stripes");
 			assert.equal(new Set(l.rooms.map(r => r.name)).size, l.rooms.length, m + " room names");
@@ -77,5 +86,6 @@ export const stations = (from: number, to: number) => test(`stations ${from} to 
 	}
 	const n = to - from + 1;
 	console.log(`${n} stations: ${Math.round(100 * elsewhere / chain)}% of the cards on another deck than their lock, ${(back / n).toFixed(1)} lift rides at least`);
+	assert.ok(turrets > n * 7, "turrets");
 	assert.ok(elsewhere / chain > 0.6, "too few cards on other decks");
 });

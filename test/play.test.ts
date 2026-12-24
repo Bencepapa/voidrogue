@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, levelOf, newGame, threats, visible } from "../src/core/game.ts";
+import { act, aim, backOf, danger, levelOf, newGame, threats, visible } from "../src/core/game.ts";
 import { makeRng } from "../src/core/gen.ts";
-import { canCut, coverAt, doorAt, flood, idx, path, same, sees, steps, tile } from "../src/core/grid.ts";
+import { canCut, coverAt, doorAt, flood, idx, inCone, path, same, sees, steps, tile } from "../src/core/grid.ts";
 import { DIRS, FLOOR, WALL, type Action, type Actor, type Color, type Game, type Level, type Pos } from "../src/core/types.ts";
 
 function check(g: Game, seed: number) {
@@ -28,6 +28,14 @@ const pos = (a: Pos) => ({ x: a.x, y: a.y });
 /** A plain player: shoots what it sees, steps behind cover, follows the cards. Shows whether the game can be won and how hard it is. */
 function bot(g: Game): Action {
 	const l = g.level, p = g.p, foes = threats(g).filter(a => a.kind !== "camera"), pass = (x: number, y: number) => !coverAt(l, x, y) && !same(l.terminal, { x, y }) && !l.actors.some(a => a.x === x && a.y === y && visible(g, a)) && !(doorAt(l, x, y)?.lock && !p.cards.includes(doorAt(l, x, y)!.lock!));
+	// off the cells that are about to hurt, and behind a turret that cannot turn in time
+	const bad = danger(g), hot = (c: Pos) => bad.some(q => same(q, c)), ways = DIRS.map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy, dx, dy })).filter(c => pass(c.x, c.y) && tile(l, c.x, c.y) !== WALL && !l.lifts.some(q => same(q, c)) && canCut(l, p.x, p.y, c.dx, c.dy));
+	if (hot(p)) { const c = ways.filter(c => !hot(c)).sort((a, b) => Math.min(9, ...foes.map(f => steps(f, b))) - Math.min(9, ...foes.map(f => steps(f, a))))[0]; if (c) return { type: "move", dx: c.dx, dy: c.dy }; }
+	for (const t of foes) if (t.kind === "turret" && foes.length === 1 && (t.state === "cool" || !inCone(t, t.dir, p, Math.PI / 4))) {
+		const b = backOf(t), way = path(l, p, b, pass);
+		if (same(b, p)) return { type: "move", dx: t.x - p.x, dy: t.y - p.y };
+		if (way.length && way.length <= Math.max(2, t.t)) return { type: "move", dx: way[0].x - p.x, dy: way[0].y - p.y };
+	}
 	if (foes.length) {
 		// out of the line of a sentry that aims, and of everybody when the shield is down
 		const dodge = foes.filter(a => (a.kind === "turret" && a.state === "aim") || (p.shield < 12 && a.kind !== "turret" && a.kind !== "skitter" && a.state === "aim"));
@@ -36,7 +44,7 @@ function bot(g: Game): Action {
 			if (spot) return { type: "move", dx: spot.dx, dy: spot.dy };
 		}
 		if (!p.on && p.wares.includes("aegis") && p.energy > 5) return { type: "ware", id: "aegis" };
-		const near = foes.filter(a => aim(g, a).ok).sort((a, b) => steps(a, p) - steps(b, p))[0], sg = p.weapons.findIndex(w => w.id === "shotgun"), want = sg > 0 && p.weapons[sg].ammo && near && steps(near, p) <= 3 ? sg : 0;
+		const first = (a: Actor) => steps(a, p) - (a.kind === "cantor" || a.kind === "bomb" || a.kind === "mender" ? 4 : 0), near = foes.filter(a => aim(g, a).ok).sort((a, b) => first(a) - first(b))[0], sg = p.weapons.findIndex(w => w.id === "shotgun"), want = sg > 0 && p.weapons[sg].ammo && near && steps(near, p) <= 3 ? sg : 0;
 		if (p.hand !== want) return { type: "weapon", i: want };
 		if (near) return { type: "fire", ...pos(near) };
 	} else if (p.on) return { type: "ware", id: p.on };

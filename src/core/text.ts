@@ -1,4 +1,4 @@
-import type { WareId, WeaponId } from "./types.ts";
+import type { ActorKind, WareId, WeaponId } from "./types.ts";
 
 export const DECKS = ["Quarantine", "Concourse", "Hydroponics", "Cargo Hold", "Laboratories", "Reactor", "Signal Deck"];
 export const ROOMS = [
@@ -19,13 +19,41 @@ export const WARES: Record<WareId, { name: string; drain: number; help: string }
 	aegis: { name: "Aegis", drain: 1, help: "Hits drain only half as much shield. Uses 1 energy a turn." },
 	surge: { name: "Surge", drain: 2, help: "You act twice each turn, and moving halves the damage you take (normally -25%). Uses 2 energy a turn." },
 };
-export const ENEMIES = {
-	skitter: { name: "Skitter", hp: 16, dmg: 11, help: "Fast claws, only bites next to you. Cannot open doors: let one shut between you." },
-	trooper: { name: "Husk trooper", hp: 30, dmg: 15, help: "A crew member the implant kept walking. Aims for one turn, then shoots. Uses cover and opens doors." },
-	brute: { name: "Loader brute", hp: 70, dmg: 24, help: "Slow. Smashes cover and doors. Keep your distance." },
-	turret: { name: "Sentry turret", hp: 60, dmg: 12, help: "Aims, fires three shots, then cools for two turns. Armoured in front (half damage), open at the back (double damage)." },
-	camera: { name: "Camera", hp: 5, dmg: 0, help: "Sweeps the floor. Two turns in its light raise the alarm and bring a patrol." },
-} as const;
+export interface Foe {
+	name: string; /** what a stronger one is called */ elite: string; hp: number; dmg: number; shots: number;
+	/** melee: from the next cell · shot: cover helps · area: a marked cell or blast, cover does not help · none: it does harm in other ways */
+	reach: "melee" | "shot" | "area" | "none";
+	/** opens doors; moves only every second turn; menders repair it */
+	opens?: true; slow?: true; machine?: true; help: string;
+}
+export const ELITE = { hp: 1.7, dmg: 1.35 };
+export const ENEMIES: Record<ActorKind, Foe> = {
+	crawler: { name: "Crawler", elite: "Brood crawler", hp: 8, dmg: 5, shots: 1, reach: "melee", help: "Weak alone, but they come five at a time. Cannot open doors. Fight them in a doorway, or use the shotgun." },
+	skitter: { name: "Skitter", elite: "Alpha skitter", hp: 16, dmg: 11, shots: 1, reach: "melee", help: "Fast claws, only bites next to you. Cannot open doors: let one shut between you." },
+	stalker: { name: "Stalker", elite: "Specimen Six", hp: 42, dmg: 20, shots: 1, reach: "melee", help: "Crouches for one turn, then leaps at the marked cell, over cover too. Step off that cell and it misses." },
+	spitter: { name: "Spitter", elite: "Old spitter", hp: 22, dmg: 14, shots: 1, reach: "area", help: "Marks your cell, spits a turn later. Cover does not help: step aside. The acid stays on the floor for a while." },
+	trooper: { name: "Husk trooper", elite: "Husk sergeant", hp: 30, dmg: 15, shots: 1, reach: "shot", opens: true, help: "A crew member the implant kept walking. Aims for one turn, then shoots. Uses cover and opens doors." },
+	cantor: { name: "Cantor", elite: "First cantor", hp: 24, dmg: 0, shots: 0, reach: "none", opens: true, help: "It hums. While it sees you, your energy drains, your shield does not recharge, and all others near know where you are. Shoot it first." },
+	brute: { name: "Loader brute", elite: "Siege loader", hp: 70, dmg: 24, shots: 1, reach: "melee", opens: true, slow: true, machine: true, help: "Slow. Smashes cover and doors. Keep your distance." },
+	robot: { name: "Security robot", elite: "Riot robot", hp: 40, dmg: 9, shots: 2, reach: "shot", opens: true, slow: true, machine: true, help: "Aims, fires twice, then cools for a turn. Slow, and does not look for cover." },
+	bomb: { name: "Rolling charge", elite: "Heavy charge", hp: 8, dmg: 24, shots: 1, reach: "area", machine: true, help: "Rolls up to you, beeps for a turn, then blows up. Step away when it beeps, or shoot it early: the blast hurts the others too." },
+	mender: { name: "Repair drone", elite: "Master drone", hp: 14, dmg: 0, shots: 0, reach: "none", opens: true, help: "Harmless, but it repairs machines, with parts of its own, and switches turrets on again. Shoot it first." },
+	turret: { name: "Sentry turret", elite: "Sentry turret", hp: 60, dmg: 12, shots: 3, reach: "shot", help: "Sees only what is in its red cone. Aims for a turn, fires three shots, then cools for three turns and cannot turn: go around it. Strike it from behind (green cell) and it is off for good. Front armour halves shots, the back takes double." },
+	camera: { name: "Camera", elite: "Camera", hp: 5, dmg: 0, shots: 0, reach: "none", help: "Sweeps the floor. Two turns in its light raise the alarm and bring a patrol." },
+};
+const many = (kind: ActorKind, n: number): ActorKind[] => new Array(n).fill(kind);
+/** Who lives on each deck: how often, and in what company. The first is what the deck is known for: there is always one. */
+export const PACKS: [number, ActorKind[]][][] = [
+	/* Quarantine */ [[3, ["trooper"]], [3, ["skitter"]], [1.5, ["skitter", "skitter"]], [2, many("crawler", 3)], [3, []]],
+	/* Concourse */ [[2, many("crawler", 4)], [2, ["trooper"]], [2, ["skitter", "skitter"]], [1.5, ["robot"]], [1, ["bomb", "bomb"]], [1.5, []]],
+	/* Hydroponics */ [[2.5, ["spitter"]], [3, many("crawler", 5)], [1.5, ["spitter", ...many("crawler", 3)]], [1.5, ["skitter", "skitter"]], [1, ["trooper"]], [1, []]],
+	/* Cargo Hold */ [[2, many("bomb", 3)], [2.5, ["brute"]], [1.5, ["robot", "robot"]], [1.5, ["trooper", "trooper"]], [1, many("crawler", 4)], [1, []]],
+	/* Laboratories */ [[2.5, ["stalker"]], [2, many("crawler", 5)], [1.5, many("skitter", 3)], [1, ["spitter"]], [1.5, ["trooper", "trooper"]], [1, []]],
+	/* Reactor */ [[3, ["robot", "mender"]], [2, ["robot", "robot"]], [1.5, ["brute", "mender"]], [1.5, many("bomb", 3)], [1, many("crawler", 4)], [1, []]],
+	/* Signal Deck */ [[3, ["trooper", "cantor", "trooper"]], [1.5, many("trooper", 3)], [1.5, ["robot", "robot"]], [1, ["stalker"]], [1.5, many("crawler", 5)], [1, ["brute"]], [1, []]],
+];
+/** Who comes up in the lifts when a camera raises the alarm. */
+export const PATROL: ActorKind[][] = [["trooper", "skitter"], ["trooper", "skitter"], ["trooper", "skitter"], ["robot", "bomb"], ["trooper", "skitter"], ["robot", "bomb"], ["trooper", "robot"]];
 
 /** {card} and {door} are places, {c} the colour. Each one becomes a card in the crew log. */
 export const CLUE_LOGS: [string, string][] = [

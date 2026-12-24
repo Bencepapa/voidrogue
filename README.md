@@ -4,7 +4,7 @@ A turn-based sci-fi roguelike about cover, sentry turrets and finding your way t
 
 **Play it here: https://bencepapa.github.io/voidrogue/**
 
-One station of seven decks, all made when the game starts and joined by lifts that lead both ways. Five coloured locks stand between you and the last lifeboat, each card mostly on another deck than its lock, so the way leads back through known places; an orange card opens vaults on several decks. No card ever lies behind its own lock. Cameras, a console and at least one sentry turret on every deck. Works with keyboard, mouse and touch; the run is saved in the browser after every turn. `?seed=12` starts a fixed station.
+One station of seven decks, all made when the game starts and joined by lifts that lead both ways. Five coloured locks stand between you and the last lifeboat, each card mostly on another deck than its lock, so the way leads back through known places; an orange card opens vaults on several decks. No card ever lies behind its own lock. Cameras, a console and at least one sentry turret on every deck. Ten kinds of moving enemies, each deck with its own mix (`PACKS` in `text.ts`), swarms and stronger ones among them. Works with keyboard, mouse and touch; the run is saved in the browser after every turn. `?seed=12` starts a fixed station.
 
 ## Run locally
 
@@ -28,7 +28,7 @@ npm run dev
 - `src/render.ts` draws a `Game` on a canvas.
 - `src/view3d/` draws the same `Game` from above with the [Void Crew](https://github.com/Bencepapa/voidcrew) engine. It is loaded only when asked for: `?view=3d`, the 3D button or the V key. The flat view stays on screen until the 3D one is ready, and comes back if it fails.
   - `level.ts`: a deck in the engine's map format, and its fog of war: cells in sight get all their light, remembered ones 80/255 of the baked light and no moving lights, unseen ones are not drawn. Windows go into the walls that face out of the deck. A door that a brute tears out keeps its frame and leaves its pieces on the floor, so the scene is not built again.
-  - `actors.ts`: figures, their steps, hits and deaths. `scene.ts`: floor marks, pickups, turrets, cameras, barriers. `paint.ts`: the guide lines as worn paint that follows the floor's depth map. `cone.ts`: the security cameras' light in the dust. `cut.ts`: the timing of the film at a lift, where the camera goes down to the hero's eyes and up again on the next deck (any key or tap skips it; only dark and light for a deck you know; no flight with "reduce motion"). `labels.ts`: words and numbers.
+  - `actors.ts`: figures, their steps, hits and deaths. `scene.ts`: floor marks, pickups, turrets, cameras, barriers. `paint.ts`: the guide lines as worn paint that follows the floor's depth map. `cone.ts`: the security cameras' light in the dust. `cut.ts`: the timing of the film at a lift, where the camera goes down to the hero's eyes, the door shuts, opens on the next deck, and it goes up again (any key or tap skips it; only dark and light for a deck you know; no flight with "reduce motion"). `labels.ts`: words and numbers.
   - The camera looks down at 60 degrees: sprites for this view should be painted from that angle.
   - `engine/` is the engine, a git submodule at a fixed commit. `engine-files.txt` lists the pictures a build takes from it.
 - `src/main.ts`: input and panels.

@@ -2,7 +2,8 @@ import { threats, visible } from "../core/game.ts";
 import { COLOR_HEX } from "../core/gen.ts";
 import { coverFor, idx, same } from "../core/grid.ts";
 import type { Cover, Game, Pos } from "../core/types.ts";
-import { FLOATS, liveEvents, SHOTS, shieldMark, sign, tag, type Overlay } from "../render.ts";
+import { ENEMIES } from "../core/text.ts";
+import { FLOATS, liveEvents, SHOTS, shieldMark, sign, stateOf, tag, type Overlay } from "../render.ts";
 
 /** A place on the deck (x, height, y) to device pixels. */
 export type Project = (x: number, up: number, y: number) => [number, number];
@@ -18,18 +19,19 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	for (const r of l.rooms) if (known({ x: r.x + (r.w >> 1), y: r.y + r.h - 1 })) { const [x, y] = at(r.x + r.w / 2 - 0.5, 0, r.y + r.h - 1); if (y > top + T * 0.2 && y < bottom - T * 0.2) c.fillText(r.name, x, y); }
 
 	// lines of fire that will hit next turn
-	for (const a of threats(g)) if (a.state === "aim") {
-		const to = a.goal ?? p;
+	for (const a of threats(g)) if (a.state === "aim" && a.kind !== "bomb") {
+		const to = a.mark ?? a.goal ?? p;
 		c.strokeStyle = `rgb(255 70 50 / ${0.5 + 0.4 * pulse})`; c.lineWidth = Math.max(2, T * 0.06); c.setLineDash([T * 0.25, T * 0.16]); c.lineDashOffset = -now / 25;
 		c.beginPath(); c.moveTo(...at(a.x, 0.45, a.y)); c.lineTo(...at(to.x, 0.3, to.y)); c.stroke(); c.setLineDash([]);
 	}
 	const bar = (q: Pos, up: number, part: number, color: string) => { const [x, y] = at(q.x, up, q.y); c.fillStyle = "#000b"; c.fillRect(x - T * 0.38, y, T * 0.76, T * 0.09); c.fillStyle = color; c.fillRect(x - T * 0.38, y, T * 0.76 * part, T * 0.09); };
 	for (const a of l.actors) if (a.hp < a.max && visible(g, a)) bar(a, 1.15, a.hp / a.max, "#ff5a3c");
+	for (const a of threats(g)) if (stateOf(a)) tag(c, ...at(a.x, 1.1, a.y), stateOf(a), a.state === "cool" ? "#8dc8ff" : "#ff8a70", T * 0.85);
 	for (const q of l.cover) if (q.hp < q.max && known(q)) bar(q, 0.75, q.hp / q.max, q.hp > q.max / 2 ? "#cfd8e6" : "#ffb03c");
 
 	// the pieces of cover that protect you from somebody you can see
 	const shields = new Set<Cover>();
-	for (const a of threats(g)) if (a.kind === "turret" || a.kind === "trooper") { const q = coverFor(l, a, p); if (q) shields.add(q); }
+	for (const a of threats(g)) if (ENEMIES[a.kind].reach === "shot") { const q = coverFor(l, a, p); if (q) shields.add(q); }
 	for (const q of shields) { const [x, y] = at(q.x, 0.65, q.y); c.save(); c.translate(x, y); c.scale(T, T); shieldMark(c); c.restore(); }
 
 	if (o.shot?.ok) for (const { a, dmg } of o.shot.hits) tag(c, ...at(a.x, 1.35, a.y), `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#8dffc0", T);

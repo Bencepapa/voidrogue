@@ -1,6 +1,6 @@
-import { flood, idx, path, same, tile } from "./grid.ts";
+import { dirTo, flood, idx, path, same, tile } from "./grid.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Station } from "./station.ts";
-import { CLUE_LOGS, DECKS, ENEMIES, ORANGE_LOG, ROOMS, STORY_LOGS, WHITE_LOG } from "./text.ts";
+import { CLUE_LOGS, DECKS, ELITE, ENEMIES, ORANGE_LOG, PACKS, ROOMS, STORY_LOGS, WHITE_LOG } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type CoverKind, type Dir, type Item, type Level, type Place, type Pos, type Room } from "./types.ts";
 
 export interface Rng { next(): number; int(n: number): number; pick<T>(a: readonly T[]): T; shuffle<T>(a: readonly T[]): T[]; state(): number }
@@ -23,6 +23,11 @@ const SW = 13, SH = 11;
 export const COVER_HP: Record<CoverKind, number> = { crate: 30, barrier: 60, barrel: 8 };
 export const COLOR_HEX: Record<Color, string> = { red: "#ff4d5e", blue: "#4aa8ff", green: "#5fe08a", violet: "#c58bff", white: "#f2f5ff", orange: "#ff7f2a" };
 export const LIFT_HEX = "#ffc65c";
+
+export function makeActor(id: number, kind: ActorKind, at: Pos, dir: Dir, elite = false): Actor {
+	const hp = Math.round(ENEMIES[kind].hp * (elite ? ELITE.hp : 1));
+	return { id, kind, x: at.x, y: at.y, hp, max: hp, dir, home: dir, state: "idle", t: 0, goal: null, ...(elite ? { elite: true as const } : {}) };
+}
 
 /** What lies on a deck, by the slot of its room (see planStation and stock). */
 export interface Stock { slot: number; item: Record<string, unknown> }
@@ -72,12 +77,14 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		doors: [], cover: [], items: [], actors: [], stripes: [], start: { x: 0, y: 0 }, lifts: [], pod: null, terminal: { x: 0, y: 0, used: false },
 	};
 	const bySlot = new Map<number, Room>(), wide = [g.root, ...g.lifts.map(x => x.slot), g.pod, ...g.cards.map(c => c.slot)];
+	// a lift (and the lifeboat) stands behind a door in the upper wall, near a corner: its room leaves space for that
+	const cabins = [...(g.deck > 0 ? [g.root] : []), ...g.lifts.map(x => x.slot), ...(g.pod === null ? [] : [g.pod])];
 	for (const s of g.slots) {
 		// some are closets and narrow passages: never where you arrive, leave, or fight for a card
 		const small = !wide.includes(s) && rng.next() < 0.45, tall = rng.next() < 0.5;
-		const rw = small ? (tall ? 4 : 6) + rng.int(2) : 7 + rng.int(4), rh = small ? (tall ? 6 : 4) + rng.int(2) : 6 + rng.int(3);
+		const rw = small ? (tall ? 4 : 6) + rng.int(2) : 7 + rng.int(4), rh = cabins.includes(s) ? 6 : small ? (tall ? 6 : 4) + rng.int(2) : 6 + rng.int(3);
 		const room: Room = {
-			id: l.rooms.length, w: rw, h: rh, x: (s % COLS) * SW + 2 + rng.int(SW - 3 - rw + 1), y: Math.floor(s / COLS) * SH + 2 + rng.int(SH - 3 - rh + 1),
+			id: l.rooms.length, w: rw, h: rh, x: (s % COLS) * SW + 2 + rng.int(SW - 3 - rw + 1), y: Math.floor(s / COLS) * SH + (cabins.includes(s) ? 4 : 2 + rng.int(SH - 3 - rh + 1)),
 			name: names[l.rooms.length], zone: g.order.get(s)!,
 		};
 		l.rooms.push(room); bySlot.set(s, room);
@@ -108,10 +115,16 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 
 	const start = bySlot.get(g.root)!, calm = new Set(g.special.map(s => bySlot.get(s)!)), keyRooms = g.cards.map(c => bySlot.get(c.slot)!);
 	const center = (r: Room): Pos => ({ x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) });
-	l.start = center(start);
+	const cabin = (slot: number): Pos => {
+		const r = bySlot.get(slot)!, up = l.doors.filter(d => d.y === r.y - 1 && d.x >= r.x && d.x < r.x + r.w), room = (x: number) => Math.min(9, ...up.map(d => Math.abs(d.x - x)));
+		const x = rng.shuffle([r.x + 1, r.x + r.w - 2]).sort((a, b) => room(b) - room(a))[0];
+		l.tiles[idx(l, x, r.y - 1)] = DOOR; l.doors.push({ x, y: r.y - 1, open: 0, lock: null, lift: true });
+		return { x, y: r.y - 2 };
+	};
+	l.start = g.deck > 0 ? cabin(g.root) : center(start);
 	if (g.deck > 0) l.lifts.push({ ...l.start, to: g.up, name: DECKS[g.up] });
-	for (const x of g.lifts) l.lifts.push({ ...center(bySlot.get(x.slot)!), to: x.to, name: DECKS[x.to] });
-	if (g.pod !== null) l.pod = center(bySlot.get(g.pod)!);
+	for (const x of g.lifts) l.lifts.push({ ...cabin(x.slot), to: x.to, name: DECKS[x.to] });
+	if (g.pod !== null) l.pod = cabin(g.pod);
 	const taken = new Set<number>([idx(l, l.start.x, l.start.y)]);
 	for (const p of [...l.lifts, ...(l.pod ? [l.pod] : [])]) { l.tiles[idx(l, p.x, p.y)] = LIFT; taken.add(idx(l, p.x, p.y)); }
 	const nearDoor = (x: number, y: number) => l.doors.some(d => Math.abs(d.x - x) + Math.abs(d.y - y) <= 2);
@@ -131,8 +144,8 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	const lived = l.rooms.filter(r => !calm.has(r));
 	for (const { slot, item } of items) l.items.push({ ...item, ...claim(bySlot.get(slot)!) } as Item);
 
-	const enemy = (kind: ActorKind, at: Pos, dir: Dir): Actor => {
-		const a: Actor = { id: l.actors.length + 1, kind, ...at, hp: ENEMIES[kind].hp, max: ENEMIES[kind].hp, dir, home: dir, state: "idle", t: 0, goal: null };
+	const enemy = (kind: ActorKind, at: Pos, dir: Dir, elite = false): Actor => {
+		const a = makeActor(l.actors.length + 1, kind, at, dir, elite);
 		l.actors.push(a);
 		return a;
 	};
@@ -143,8 +156,12 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	if (g.deck === 0) big.sort((a, b) => b.zone - a.zone);
 	for (const r of [...(g.deck > 0 && keyRooms.length ? keyRooms : big.slice(0, 1)), ...(deck > 1 && keyRooms.length ? big.slice(0, 1) : [])]) {
 		guarded.add(r);
-		const at = claim(r, (x, y) => (x === r.x || x === r.x + r.w - 1) && y > r.y && y < r.y + r.h - 1);
-		enemy("turret", at, at.x < r.x + r.w / 2 ? 2 : 6);
+		// free on all sides, so you can get behind it, and not looking at the door you come in by
+		const at = claim(r, (x, y) => x > r.x + 1 && x < r.x + r.w - 2 && y > r.y + 1 && y < r.y + r.h - 2), far = flood(l, l.start, () => true);
+		const entry = l.doors.filter(d => d.x >= r.x - 1 && d.x <= r.x + r.w && d.y >= r.y - 1 && d.y <= r.y + r.h).sort((a, b) => far[idx(l, a.x, a.y)] - far[idx(l, b.x, b.y)])[0];
+		const off = (d: number) => { const n = Math.abs(d - dirTo(at, entry)); return Math.min(n, 8 - n); }, dir = rng.pick([0, 1, 2, 3, 4, 5, 6, 7].filter(d => off(d) === 2 || off(d) === 3).map(d => ({ d, back: l.roomAt[idx(l, at.x - DIRS[d][0], at.y - DIRS[d][1])] === r.id })).filter((o, _, all) => o.back || !all.some(o => o.back))).d as Dir;
+		enemy("turret", at, dir);
+		taken.add(idx(l, at.x - DIRS[dir][0], at.y - DIRS[dir][1]));
 	}
 
 	// a console that cuts the cameras, near the start
@@ -166,14 +183,22 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		}
 	}
 
-	for (const r of l.rooms) {
-		if (calm.has(r)) continue;
-		const roll = rng.next(), at = () => claim(r), any = () => rng.int(8) as Dir;
-		if (guarded.has(r)) { if (deck > 1) enemy("trooper", at(), any()); continue; }
-		if (deck && roll < 0.2) enemy("brute", at(), any());
-		else if (roll < 0.55) { for (let n = 1 + rng.int(2) + (deck > 1 ? 1 : 0); n > 0; n--) enemy("skitter", at(), any()); }
-		else if (roll < 0.9) { for (let n = deck > 1 ? 2 : 1; n > 0; n--) enemy("trooper", at(), any()); }
-	}
+	// who lives here (see PACKS): what the deck is known for first, then as it comes; on the deeper decks some are stronger
+	const packs = PACKS[g.deck], homes = rng.shuffle(lived.filter(r => !guarded.has(r))).sort((a, b) => (g.deck ? 0 : b.zone - a.zone) || Number(isSmall(a)) - Number(isSmall(b)));
+	let elites = 0;
+	const settle = (r: Room, pack: ActorKind[]) => {
+		const stronger = deck > 1 && pack.length && (!elites || rng.next() < 0.1 * deck) ? (pack.length > 3 ? 2 : 1) : 0;
+		elites += stronger;
+		pack.slice(0, isSmall(r) ? 3 : 5).forEach((kind, i) => enemy(kind, claim(r), rng.int(8) as Dir, i < stronger));
+	};
+	homes.forEach((r, i) => {
+		if (!i) return settle(r, packs[0][1]);
+		// (the first rooms of all teach the game: nothing in numbers there)
+		const some = packs.filter(([, who]) => g.deck > 0 || r.zone > 0 || who.length < 2);
+		let roll = rng.next() * some.reduce((n, [w]) => n + w, 0);
+		settle(r, some.find(([w]) => (roll -= w) < 0)?.[1] ?? []);
+	});
+	for (const r of guarded) if (deck > 1) enemy(g.deck === 5 ? "mender" : "trooper", claim(r), rng.int(8) as Dir);
 
 	// cover last: a piece that would close off anything is taken away again
 	const goals = () => [...l.doors, ...l.items, ...l.rooms.map(center), ...l.actors.filter(a => a.kind !== "camera")];

@@ -3,7 +3,14 @@ import { DIRS, type Actor, type Dir, type Game, type Pos } from "../core/types.t
 
 /** Keeps the engine's moving figures in step with the game. Turrets and cameras are drawn by scene.ts. */
 
-const SHEETS: Partial<Record<Actor["kind"], string>> = { skitter: "alien1", trooper: "zombie1", brute: "robot2" };
+/** The engine's picture for each kind, and how it is told from others that use the same: size, and a colour over its own. */
+interface Look { size?: number; color?: string; floor?: boolean }
+const SHEETS: Partial<Record<Actor["kind"], [sheet: string, look: Look]>> = {
+	crawler: ["alien2", { size: 2.5, floor: true }], skitter: ["alien1", { size: 0.9 }], stalker: ["alien1", { size: 1.25, color: "#c4a8ff" }], spitter: ["alien1", { color: "#c2ff5e" }],
+	trooper: ["zombie1", {}], cantor: ["zombie1", { size: 1.05, color: "#b98aff" }],
+	brute: ["robot2", {}], robot: ["robot1", {}], bomb: ["vacuum2", { size: 1.3 }], mender: ["vacuum1", { size: 1.2 }],
+};
+const lookOf = (a: Actor, look: Look): Look => a.elite ? { ...look, size: (look.size ?? 1) * 1.25, color: look.color ?? "#ff9c80" } : look;
 const FACING = ["N", "E", "E", "E", "S", "W", "W", "W"] as const, MOVE_MS = 150, NEVER = -1e9;
 export const PLAYER = 0;
 
@@ -16,15 +23,15 @@ export class Figures {
 	private seenEvents: unknown = null;
 	private level: unknown = null;
 
-	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean) {
+	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean, look?: Look) {
 		const now = gameClock.now();
 		let f = this.known.get(id);
 		if (!f || f.type !== type || f.diedAt !== null) this.known.set(id, f = {
 			id, type, cell: { x: at.x, y: at.y }, y: 0, from: { x: at.x, y: at.y }, fromY: 0, moveStart: NEVER, moveMs: MOVE_MS, facing: "S", lookAt: at, patrol: [], target: 0, forward: true, waitUntil: 1e12,
-			hp: 1, hostile, lastSeenAt: NEVER, lastSeenCell: null, retreatSteps: 0, advanced: false, volleyLeft: 0, lastAttack: NEVER, stunnedUntil: 0, disarmedUntil: 0, slowedUntil: 0, hitAt: NEVER, diedAt: null, dormant: false, fooled: false,
+			hp: 1, hostile, lastSeenAt: NEVER, lastSeenCell: null, retreatSteps: 0, advanced: false, volleyLeft: 0, lastAttack: NEVER, stunnedUntil: 0, disarmedUntil: 0, slowedUntil: 0, hitAt: NEVER, diedAt: null, dormant: false, fooled: false, look,
 		});
 		else if (f.cell.x !== at.x || f.cell.y !== at.y) {
-			const near = Math.max(Math.abs(f.cell.x - at.x), Math.abs(f.cell.y - at.y)) <= 2;
+			const near = Math.max(Math.abs(f.cell.x - at.x), Math.abs(f.cell.y - at.y)) <= 6;
 			f = { ...f, from: near ? f.cell : { x: at.x, y: at.y }, cell: { x: at.x, y: at.y }, moveStart: now };
 		}
 		// (the engine's own headings are the four sides; what it looks at may be anywhere)
@@ -46,7 +53,7 @@ export class Figures {
 			const sheet = SHEETS[a.kind];
 			if (!sheet) continue;
 			alive.add(a.id);
-			this.set(a.id, sheet, a, a.dir, true);
+			this.set(a.id, sheet[0], a, a.dir, true, lookOf(a, sheet[1]));
 		}
 		if (fresh) for (const e of g.events) if (e.type === "shot") { const f = at(e.from); if (f) this.known.set(f.id, { ...f, lastAttack: now + e.delay }); }
 		for (const f of this.known.values()) if (f.diedAt === null && (!alive.has(f.id) || (f.id === PLAYER && g.over === "dead"))) this.known.set(f.id, { ...f, diedAt: now + 90 });

@@ -1,5 +1,6 @@
-import { CAMERA_ARC, CAMERA_RANGE, TURRET_ARC, TURRET_RANGE, threats, visible, type Shot } from "./core/game.ts";
+import { backOf, CAMERA_ARC, CAMERA_RANGE, danger, TURRET_ARC, TURRET_RANGE, threats, visible, type Shot } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
+import { ENEMIES } from "./core/text.ts";
 import { coverFor, idx, inCone, inside, opaque, same, sees, tile } from "./core/grid.ts";
 import { DIRS, DOOR, LIFT, WALL, type Actor, type Color, type Cover, type Ev, type Game, type Item, type Pos } from "./core/types.ts";
 
@@ -18,7 +19,7 @@ const DECKS = [
 	{ floor: ["#373249", "#3b364f", "#322e43"], wall: "#625785", face: "#473f61", edge: "#9284bf" },
 ];
 export const FLOATS = { hurt: "#ff5a6a", shield: "#62c4ff", block: "#ffffff", hit: "#ffe08a", info: "#ffffff" };
-export const SHOTS = { pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff6a4a" };
+export const SHOTS = { pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff6a4a", acid: "#a8f04a" };
 const ENEMY = "#ff5a3c", GLOW = "#ffe9a8";
 export interface View { zoom: number; pan: Pos; left: number; right: number; top: number; bottom: number; /** where names may stand, in pixels down the screen: clear of the panels */ names?: [number, number] }
 export interface Overlay { shot: Shot | null; at: Pos | null; route: Pos[]; aiming: boolean }
@@ -146,9 +147,11 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 	if (o.shot?.ok) { c.fillStyle = "rgb(120 255 190 / .2)"; for (const q of o.shot.cells) c.fillRect(X(q.x), Y(q.y), T, T); }
 
 	// lines of fire that will hit next turn
-	for (const a of threats(g)) if (a.state === "aim") {
+	for (const q of danger(g)) { c.fillStyle = q.acid ? "rgb(168 240 74 / .4)" : `rgb(255 60 40 / ${0.35 + 0.25 * pulse})`; c.fillRect(X(q.x), Y(q.y), T, T); }
+	for (const a of threats(g)) if (a.kind === "turret") { const b = backOf(a); c.fillStyle = `rgb(77 255 160 / ${a.state === "cool" ? 0.5 : 0.25})`; c.fillRect(X(b.x), Y(b.y), T, T); }
+	for (const a of threats(g)) if (a.state === "aim" && a.kind !== "bomb") {
 		c.strokeStyle = `rgb(255 70 50 / ${0.5 + 0.4 * pulse})`; c.lineWidth = Math.max(2, T * 0.06); c.setLineDash([T * 0.25, T * 0.16]); c.lineDashOffset = -now / 25;
-		const goal = a.goal ?? p;
+		const goal = a.mark ?? a.goal ?? p;
 		c.beginPath(); c.moveTo(X(a.x) + T / 2, Y(a.y) + T / 2); c.lineTo(X(goal.x) + T / 2, Y(goal.y) + T / 2); c.stroke(); c.setLineDash([]);
 	}
 	for (const a of l.actors) if (visible(g, a) || (known(a.x, a.y) && (a.kind === "turret" || a.kind === "camera"))) {
@@ -157,11 +160,12 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 		if (a.hp < a.max) { c.fillStyle = "#000a"; c.fillRect(X(a.x) + T * 0.12, Y(a.y) + T * 0.02, T * 0.76, T * 0.09); c.fillStyle = ENEMY; c.fillRect(X(a.x) + T * 0.12, Y(a.y) + T * 0.02, T * 0.76 * a.hp / a.max, T * 0.09); }
 		c.globalAlpha = 1;
 	}
+	for (const a of threats(g)) if (stateOf(a)) tag(c, X(a.x) + T / 2, Y(a.y) - T * 0.15, stateOf(a), a.state === "cool" ? "#8dc8ff" : "#ff8a70", T * 0.85);
 	at(p, () => player(c, g, now));
 
 	// the pieces of cover that protect you from somebody you can see
 	const shields = new Set<Cover>();
-	for (const a of threats(g)) if (a.kind === "turret" || a.kind === "trooper") { const q = coverFor(l, a, p); if (q) shields.add(q); }
+	for (const a of threats(g)) if (ENEMIES[a.kind].reach === "shot") { const q = coverFor(l, a, p); if (q) shields.add(q); }
 	for (const q of shields) at(q, () => shieldMark(c));
 
 	if (o.shot?.ok) for (const { a, dmg } of o.shot.hits) tag(c, X(a.x) + T / 2, Y(a.y) - T * 0.2, `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#8dffc0", T);
@@ -284,19 +288,33 @@ function player(c: CanvasRenderingContext2D, g: Game, now: number) {
 	c.fillStyle = "#f2f7ff"; c.strokeStyle = "#123"; c.beginPath(); c.arc(0.02, 0, 0.17, 0, 7); c.fill(); c.stroke();
 	c.fillStyle = `rgb(255 150 40 / ${0.7 + 0.3 * Math.sin(now / 400)})`; c.fillRect(-0.12, 0.03, 0.1, 0.06); // the implant, glowing
 }
-/** Shape tells the kind: spider, person, block, gun on a disc, eye. The red rim is the same for all. */
+/** What is written over an enemy: what a turret or a charge is about to do. */
+export const stateOf = (a: Actor): string => a.kind === "turret" ? a.state === "cool" ? `cools ${a.t}` : a.state === "aim" ? "aims" : "" : a.kind === "bomb" && a.state === "aim" ? "beeps" : "";
+/** Shape tells the kind: spider, person, block, gun on a disc, eye, drone. The rim is red for all, gold and wider for the stronger ones. */
 function actor(c: CanvasRenderingContext2D, a: Actor, now: number, height: number) {
 	const [dx, dy] = DIRS[a.dir], turn = Math.atan2(dy, dx);
-	c.strokeStyle = ENEMY; c.lineWidth = 0.075;
-	if (a.kind === "skitter") {
-		c.rotate(turn);
+	if (a.elite) c.scale(1.2, 1.2);
+	c.strokeStyle = a.elite ? "#ffc23c" : ENEMY; c.lineWidth = 0.075;
+	if (a.kind === "skitter" || a.kind === "crawler" || a.kind === "stalker" || a.kind === "spitter") {
+		c.rotate(turn); const size = { skitter: 1, crawler: 0.68, stalker: 1.25, spitter: 1.1 }[a.kind]; c.scale(size, size);
 		c.lineWidth = 0.07; for (const s of [-1, 1]) for (let n = -1; n < 2; n++) { c.beginPath(); c.moveTo(n * 0.12, s * 0.1); c.lineTo(n * 0.22 + 0.04 * Math.sin(now / 90 + n * 2 + s), s * 0.38); c.stroke(); }
-		c.fillStyle = "#4a1712"; c.beginPath(); c.ellipse(0, 0, 0.26, 0.17, 0, 0, 7); c.fill(); c.stroke();
+		c.fillStyle = { skitter: "#4a1712", crawler: "#7a5a54", stalker: "#4a2a78", spitter: "#4f7a18" }[a.kind]; c.beginPath(); c.ellipse(0, 0, 0.26, 0.17, 0, 0, 7); c.fill(); c.stroke();
 		c.fillStyle = "#ffd23c"; c.beginPath(); c.arc(0.16, 0, 0.05, 0, 7); c.fill();
-	} else if (a.kind === "trooper") {
+	} else if (a.kind === "bomb" || a.kind === "mender") {
+		const bomb = a.kind === "bomb", lit = bomb && a.state === "aim" && Math.sin(now / 60) > 0;
+		c.fillStyle = bomb ? "#5a1a16" : "#c9d6df"; c.beginPath(); c.arc(0, 0, 0.3, 0, 7); c.fill(); c.stroke();
+		c.rotate(turn); c.fillStyle = bomb ? lit ? "#fff" : "#ff4a30" : "#35c8e8"; c.beginPath(); c.arc(bomb ? 0 : 0.1, 0, bomb ? 0.13 : 0.1, 0, 7); c.fill();
+		if (!bomb) { c.fillRect(-0.18, -0.03, 0.18, 0.06); c.fillRect(-0.12, -0.09, 0.06, 0.18); }
+	} else if (a.kind === "robot") {
 		c.rotate(turn);
-		c.fillStyle = "#ffb09a"; c.fillRect(0.1, 0.12, 0.38, 0.09);
-		c.fillStyle = "#5b2a26"; c.beginPath(); c.ellipse(-0.02, 0, 0.23, 0.38, 0, 0, 7); c.fill(); c.stroke();
+		c.fillStyle = "#e5ebf4"; c.fillRect(0.1, -0.33, 0.38, 0.09); c.fillRect(0.1, 0.24, 0.38, 0.09);
+		c.fillStyle = "#59616e"; round(c, -0.2, -0.4, 0.4, 0.8, 0.06); c.fill(); c.stroke();
+		c.fillStyle = "#aab6c6"; c.fillRect(-0.1, -0.13, 0.24, 0.26); c.fillStyle = ENEMY; c.fillRect(0.07, -0.1, 0.07, 0.2);
+	} else if (a.kind === "trooper" || a.kind === "cantor") {
+		c.rotate(turn);
+		if (a.kind === "cantor") { c.save(); c.strokeStyle = "#b98aff"; c.lineWidth = 0.04; for (let n = 0; n < 2; n++) { const r = (now / 900 + n / 2) % 1; c.globalAlpha *= 1 - r; c.beginPath(); c.arc(0, 0, 0.3 + r * 0.6, 0, 7); c.stroke(); } c.restore(); }
+		else { c.fillStyle = "#ffb09a"; c.fillRect(0.1, 0.12, 0.38, 0.09); }
+		c.fillStyle = a.kind === "cantor" ? "#4a2f78" : "#5b2a26"; c.beginPath(); c.ellipse(-0.02, 0, 0.23, 0.38, 0, 0, 7); c.fill(); c.stroke();
 		c.fillStyle = "#c9a79b"; c.beginPath(); c.arc(0.02, 0, 0.16, 0, 7); c.fill(); c.fillStyle = ENEMY; c.fillRect(0.06, -0.12, 0.07, 0.24);
 	} else if (a.kind === "brute") {
 		c.rotate(turn);

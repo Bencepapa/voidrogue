@@ -1,4 +1,4 @@
-import { act, aim, COLOR_NAME, hitOnPlayer, label, levelOf, liftAt, liftTo, newGame, objective, threats, unseen, visible, weaponDamage, where } from "./core/game.ts";
+import { act, aim, COLOR_NAME, damageOf, danger, hitOnPlayer, label, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, coverAt, doorAt, idx, inside, path, same, steps, tile } from "./core/grid.ts";
 import { DECKS, ENEMIES, WARES, WEAPONS } from "./core/text.ts";
@@ -7,7 +7,7 @@ import { addEvents, draw, drawMini, GLYPH, toCell, type Overlay, type View } fro
 import type { View3D } from "./view3d/index.tsx";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const SAVE = "voidrogue.save.2", canvas = $<HTMLCanvasElement>("map"), ctx = canvas.getContext("2d")!;
+const SAVE = "voidrogue.save.3", canvas = $<HTMLCanvasElement>("map"), ctx = canvas.getContext("2d")!;
 const small = matchMedia("(max-width: 820px)");
 const esc = (s: string) => s.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
 
@@ -75,10 +75,13 @@ function canTravel(deck: number) {
 /** The way to a place over what you know of the deck. It goes around lifts: they would take you away. */
 function way(to: Pos): Pos[] {
 	const l = g.level, blocked = (x: number, y: number) => !!coverAt(l, x, y) || same(l.terminal, { x, y }) || (visible(g, { x, y }) && !!actorAt(l, x, y)) || (tile(l, x, y) === LIFT && !same(to, { x, y }) && !same(g.p, { x, y }));
-	return path(l, g.p, to, (x, y) => !!g.explored[idx(l, x, y)] && !blocked(x, y) && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!)));
+	const hot = danger(g);
+	return path(l, g.p, to, (x, y) => !hot.some(q => q.x === x && q.y === y) && !!g.explored[idx(l, x, y)] && !blocked(x, y) && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!)));
 }
 function goTo(to: Pos, deck: number | null = null) {
 	halt();
+	// (a tap on a lift's door means the lift, unless you are in it)
+	if (doorAt(g.level, to.x, to.y)?.lift && !same(g.p, { x: to.x, y: to.y - 1 })) to = { x: to.x, y: to.y - 1 };
 	bound = deck;
 	if (steps(g.p, to) === 1 && deck === null) { step({ type: "move", dx: to.x - g.p.x, dy: to.y - g.p.y }); return; }
 	walking = way(to);
@@ -131,9 +134,9 @@ function info() {
 	const show = (title: string, ...lines: string[]) => { box.innerHTML = `<b>${esc(title)}</b>` + lines.filter(Boolean).join(""); box.hidden = false; };
 	const p = (text: string, cls = "") => `<p class="${cls}">${esc(text)}</p>`;
 	if (a) {
-		const def = ENEMIES[a.kind], s = aim(g, a), mine = s.hits.find(h => h.a === a), shots = a.kind === "turret" ? "3x" : "";
-		const hit = def.dmg ? hitOnPlayer(g, a, def.dmg, a.kind === "skitter" || a.kind === "brute") : null, state = { idle: "Has not noticed you", hunt: "Hunting you", aim: "AIMING: shoots next turn", move: "Changing place", cool: "Cooling: cannot shoot or turn", off: "Switched off" }[a.state];
-		show(`${def.name}, ${a.hp}/${a.max}`, p(state, "dim"), mine && s.ok ? p(`Your ${WEAPONS[g.p.weapons[g.p.hand].id].name.toLowerCase()}: ${mine.dmg}${mine.why.length ? " (" + mine.why.join(", ") + ")" : ""}`, "hit") : s.why ? p(s.why, "dim") : "",
+		const def = ENEMIES[a.kind], s = aim(g, a), mine = s.hits.find(h => h.a === a), shots = def.shots > 1 ? `${def.shots}x` : "";
+		const hit = def.dmg ? hitOnPlayer(g, a, damageOf(a), def.reach !== "shot") : null, state = { idle: "Has not noticed you", hunt: "Hunting you", aim: a.kind === "bomb" ? "BEEPING: blows up next turn" : a.mark ? "AIMING at the marked cell" : "AIMING: shoots next turn", move: "Changing place", cool: `Cooling, ${a.t} more turn${a.t === 1 ? "" : "s"}: cannot shoot or turn`, off: "Switched off" }[a.state];
+		show(`${nameOf(a)}, ${a.hp}/${a.max}`, p(state, "dim"), mine && s.ok ? p(`Your ${WEAPONS[g.p.weapons[g.p.hand].id].name.toLowerCase()}: ${mine.dmg}${mine.why.length ? " (" + mine.why.join(", ") + ")" : ""}`, "hit") : s.why ? p(s.why, "dim") : "",
 			hit ? p(`Its hit on you: ${shots}${hit.dmg}${hit.why.length ? " (" + hit.why.join(", ") + ")" : ""}`, "in") : "", p(def.help));
 	} else if (c) show(`${{ crate: "Crate", barrier: "Barrier", barrel: "Fuel barrel" }[c.kind]}, ${c.hp}/${c.max}`, p(c.kind === "barrel" ? "Explodes when shot: 28 damage to everything near, 20 to you." : `Beside you, it takes half of each hit. Holds about ${Math.ceil(c.hp / 18)} more turret burst${c.hp > 18 ? "s" : ""}.`));
 	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : { plate: "Bone plating", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],

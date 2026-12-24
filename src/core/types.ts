@@ -8,7 +8,7 @@ export const WALL = 0, FLOOR = 1, DOOR = 2, LIFT = 3;
 export interface Pos { x: number; y: number }
 export interface Room extends Pos { id: number; w: number; h: number; name: string; zone: number }
 /** open: turns until the door shuts by itself (0 = shut) */
-export interface Door extends Pos { open: number; lock: Color | null }
+export interface Door extends Pos { open: number; lock: Color | null; /** of a lift or the lifeboat: nobody tears it out */ lift?: true }
 export type CoverKind = "crate" | "barrier" | "barrel";
 export interface Cover extends Pos { kind: CoverKind; hp: number; max: number }
 
@@ -21,12 +21,14 @@ export type Item = Pos & (
 	| { kind: "plate" } | { kind: "med" } | { kind: "shells" } | { kind: "cell" }
 	| { kind: "log"; title: string; text: string; clue: Clue | null });
 
-export type ActorKind = "skitter" | "trooper" | "brute" | "turret" | "camera";
+export type ActorKind = "crawler" | "skitter" | "stalker" | "spitter" | "trooper" | "cantor" | "brute" | "robot" | "bomb" | "mender" | "turret" | "camera";
 export interface Actor extends Pos {
 	id: number; kind: ActorKind; hp: number; max: number; dir: Dir;
 	/** idle: unaware · hunt: knows where you were · aim: shoots next turn · move: takes a new position · cool: overheated · off */
 	state: "idle" | "hunt" | "aim" | "move" | "cool" | "off";
 	t: number; goal: Pos | null; home: Dir;
+	/** a stronger one of its kind; the cell it is about to spit at or leap to */
+	elite?: true; mark?: Pos;
 }
 export interface Place { room: string; deck: number }
 export interface Clue { color: Color; card: Place; door: Place }
@@ -38,7 +40,7 @@ export interface Level {
 	w: number; h: number; name: string; danger: number;
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
 	/** doors a brute tore out: where, and which way the pieces flew */
-	broken?: (Pos & { dir: Dir })[]; alarms?: number;
+	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number })[];
 	stripes: Stripe[]; start: Pos; lifts: Lift[]; pod: Pos | null; terminal: Pos & { used: boolean };
 }
 export interface Weapon { id: WeaponId; mk: number; ammo: number }
@@ -51,7 +53,7 @@ export interface Player extends Pos {
 }
 export interface Msg { turn: number; text: string; tone: "info" | "good" | "bad" | "warn" }
 export type Ev =
-	| { type: "shot"; from: Pos; to: Pos; by: "pistol" | "shotgun" | "laser" | "enemy"; delay: number }
+	| { type: "shot"; from: Pos; to: Pos; by: "pistol" | "shotgun" | "laser" | "enemy" | "acid"; delay: number }
 	| { type: "float"; at: Pos; text: string; tone: "hurt" | "shield" | "block" | "hit" | "info"; delay: number }
 	| { type: "boom"; at: Pos; r: number; delay: number }
 	| { type: "alarm" } | { type: "deck" };

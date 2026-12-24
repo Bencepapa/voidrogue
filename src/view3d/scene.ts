@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CAMERA_ARC, CAMERA_RANGE, TURRET_ARC, TURRET_RANGE, visible } from "../core/game.ts";
+import { backOf, CAMERA_ARC, CAMERA_RANGE, danger, TURRET_ARC, TURRET_RANGE, visible } from "../core/game.ts";
 import { COLOR_HEX } from "../core/gen.ts";
 import { idx, inCone, inside, opaque, same, sees } from "../core/grid.ts";
 import { DIRS, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
@@ -171,6 +171,12 @@ export class Things {
 			this.part(o, this.box, this.paint("#5b6c82"), [0.7, 0.5, 0.45], [0, 0.25, 0]);
 			this.part(o, this.box, l.terminal.used || !visible(g, l.terminal) ? this.paint(l.terminal.used ? "#141a22" : "#1f7a5a") : this.glow("#57f0b5"), [0.54, 0.02, 0.3], [0, 0.51, 0]).rotation.x = 0.15;
 		}
+		for (const x of [...l.lifts, ...(l.pod ? [l.pod] : [])]) if (known(x)) {
+			// a lit bar over the door and one down each side
+			const o = this.at({ x: x.x, y: x.y + 1 }), m = this.glow(x === l.pod ? "#ffffff" : "#ffc65c");
+			this.part(o, this.box, m, [0.86, 0.05, 0.05], [0, 0.97, 0.5]);
+			for (const s of [-0.47, 0.47]) this.part(o, this.box, m, [0.035, 0.9, 0.05], [s, 0.5, 0.5]);
+		}
 		for (const x of l.lifts) if (known(x)) this.disc("lift" + !visible(g, x), x, !visible(g, x), c => lift(c, "#ffc65c", 1, 0));
 		if (l.pod && known(l.pod)) this.disc("pod" + !visible(g, l.pod), l.pod, !visible(g, l.pod), c => lift(c, "#ffffff", 1, 0));
 		this.guides(g);
@@ -212,6 +218,8 @@ export class Things {
 				if (inside(l, x, y) && g.explored[idx(l, x, y)] && !opaque(l, x, y) && !same(q, a) && Math.hypot(x - a.x, y - a.y) <= range && inCone(a, a.dir, q, arc) && sees(l, a, q)) cell(q, hex, strength);
 			}
 		}
+		for (const q of danger(g)) cell(q, q.acid ? "#a8f04a" : "#ff3c28", q.acid ? 0.55 : 0.68);
+		for (const a of l.actors) if (a.kind === "turret" && a.state !== "off" && visible(g, a)) cell(backOf(a), "#4dffa0", a.state === "cool" ? 0.75 : 0.5);
 		for (const d of l.doors) if (d.lock && g.explored[idx(l, d.x, d.y)]) cell(d, COLOR_HEX[d.lock], 0.75);
 		for (const q of o.route) cell(q, "#ffffff", 0.7, 0.3);
 		if (o.shot?.ok) for (const q of o.shot.cells) cell(q, "#78ffbe", 0.36);
@@ -222,7 +230,7 @@ export class Things {
 		let r = 0;
 		const ring = (p: Pos, hex: string) => { if (r >= 64) return; m.makeTranslation(p.x, UP + 0.02, p.y); this.rings.setMatrixAt(r, m); this.rings.setColorAt(r++, color.set(hex)); };
 		ring(g.p, "#7fe3ff");
-		for (const a of l.actors) if (a.kind !== "camera" && visible(g, a)) ring(a, a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c");
+		for (const a of l.actors) if (a.kind !== "camera" && visible(g, a)) ring(a, a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c");
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
 		for (const p of this.pulse) p.position.y = 0.42 + 0.05 * Math.sin(now / 330);
 		for (const { o: head, yaw } of this.turning) {

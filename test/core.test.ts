@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, hitOnPlayer, liftTo, look, newGame, objective, threats, visible } from "../src/core/game.ts";
-import { makeRng } from "../src/core/gen.ts";
+import { act, aim, damageOf, danger, hitOnPlayer, liftTo, look, nameOf, newGame, objective, threats, visible } from "../src/core/game.ts";
+import { makeActor, makeRng } from "../src/core/gen.ts";
+import { ENEMIES } from "../src/core/text.ts";
 import { coverAt, doorAt, flood, idx, line, path, same, sees, steps, tile } from "../src/core/grid.ts";
 import { DIRS, FLOOR, WALL, type Action, type Actor, type Color, type Game, type Level, type Pos } from "../src/core/types.ts";
 
@@ -33,7 +34,7 @@ test("a turret aims, fires three shots and cools; cover halves the hits and wear
 	act(g, { type: "wait" }); assert.equal(t.state, "aim"); assert.equal(g.p.shield, 36);
 	act(g, { type: "wait" }); assert.equal(t.state, "cool");
 	assert.equal(g.p.shield, 36 - 3 * 6); assert.equal(g.level.cover[0].hp, 30 - 3 * 6);
-	act(g, { type: "wait" }); act(g, { type: "wait" }); act(g, { type: "wait" }); act(g, { type: "wait" });
+	for (let i = 0; i < 5; i++) act(g, { type: "wait" });
 	assert.equal(g.level.cover.length, 0, "the crate holds for exactly two bursts");
 });
 
@@ -108,14 +109,14 @@ test("a brute tears out a door; the wreck is remembered and saved", () => {
 /** the lift that leads to another deck, and the player put beside it */
 function beside(g: Game, to: number) {
 	const x = g.level.lifts.find(x => x.to === to)!; g.level.actors = []; g.level.cover = [];
-	g.p.x = x.x - 1; g.p.y = x.y; look(g);
+	g.p.x = x.x; g.p.y = x.y + 1; look(g);
 	return x;
 }
 test("lifts lead both ways, and a deck stays as you left it", () => {
 	const g = newGame(12); beside(g, 1);
 	const item = g.level.items[0], n = g.level.items.length; g.level.items.shift(); assert.ok(item);
 	const seen = g.explored.filter(Boolean).length;
-	act(g, { type: "move", dx: 1, dy: 0 });
+	act(g, { type: "move", dx: 0, dy: -1 });
 	assert.equal(g.deck, 1); assert.equal(g.decks[1], null); assert.ok(g.decks[0]);
 	assert.ok(same(g.p, g.level.lifts.find(x => x.to === 0)!), "you stand in the lift you came with");
 	act(g, { type: "lift" });
@@ -125,14 +126,14 @@ test("lifts lead both ways, and a deck stays as you left it", () => {
 	assert.ok(g.level.actors.length > 0, "but after a long time somebody does");
 });
 test("whoever stands in the lift makes room", () => {
-	const g = newGame(12); beside(g, 1); act(g, { type: "move", dx: 1, dy: 0 }); act(g, { type: "lift" });
+	const g = newGame(12); beside(g, 1); act(g, { type: "move", dx: 0, dy: -1 }); act(g, { type: "lift" });
 	const there = g.decks[1]!.level, x = there.lifts.find(x => x.to === 0)!;
 	there.actors.push({ id: 900, kind: "trooper", x: x.x, y: x.y, hp: 9, max: 9, dir: 0, home: 0, state: "idle", t: 0, goal: null });
 	act(g, { type: "lift" });
 	const a = g.level.actors.find(a => a.id === 900)!; assert.ok(!same(a, g.p) && tile(g.level, a.x, a.y) !== WALL);
 });
 test("cards are kept from deck to deck, and one orange card opens every vault", () => {
-	const g = newGame(12); g.p.cards = ["orange"]; beside(g, 1); act(g, { type: "move", dx: 1, dy: 0 });
+	const g = newGame(12); g.p.cards = ["orange"]; beside(g, 1); act(g, { type: "move", dx: 0, dy: -1 });
 	assert.deepEqual(g.p.cards, ["orange"]);
 	const h = hall(); h.p.cards = ["orange"]; h.level.tiles[idx(h.level, 6, 5)] = 2; h.level.doors.push({ x: 6, y: 5, open: 0, lock: "orange" }); look(h);
 	assert.equal(h.facts.find(f => f.color === "orange")!.doors.length, 1);
@@ -142,4 +143,39 @@ test("cards are kept from deck to deck, and one orange card opens every vault", 
 test("the objective names the lift to take", () => {
 	const g = newGame(12); g.facts[0].opened = true; g.facts[1].card = { room: "X", deck: 6 };
 	assert.equal(objective(g).deck, 6); assert.equal(liftTo(g, 6)!.to, 1); assert.match(objective(g).text, /lift to Concourse/);
+});
+
+test("a turret sees only its cone, cannot turn while it cools, and one strike from behind ends it", () => {
+	const g = hall(), t = foe(g, "turret", 12, 5, 2);
+	for (let i = 0; i < 12; i++) act(g, { type: "wait" });
+	assert.equal(g.p.shield, 36, "it never looks this way");
+	t.state = "cool"; t.t = 3; t.dir = 2;
+	act(g, { type: "wait" }); act(g, { type: "wait" }); assert.equal(t.dir, 2);
+	g.p.x = 11; act(g, { type: "move", dx: 1, dy: 0 });
+	assert.equal(t.state, "off"); for (let i = 0; i < 5; i++) act(g, { type: "wait" });
+	assert.equal(g.p.shield, 36);
+	// a repair drone brings it back
+	foe(g, "mender", 14, 5); for (let i = 0; i < 3; i++) act(g, { type: "wait" });
+	assert.notEqual(t.state, "off");
+});
+test("spit and leaps hit the marked cell only", () => {
+	for (const kind of ["spitter", "stalker"] as const) for (const stay of [true, false]) {
+		const g = hall(), a = foe(g, kind, 9, 5); a.state = "hunt"; a.goal = { x: 5, y: 5 };
+		act(g, { type: "wait" }); assert.equal(a.state, "aim"); assert.deepEqual(a.mark, { x: 5, y: 5 }); assert.ok(danger(g).some(c => same(c, g.p)));
+		act(g, stay ? { type: "wait" } : { type: "move", dx: 0, dy: 1 });
+		assert.equal(g.p.shield < 36, stay, kind);
+		if (kind === "spitter") assert.ok(g.level.pools!.length); else assert.ok(steps(a, g.p) <= 1);
+	}
+});
+test("a rolling charge beeps for a turn, and takes its friends along", () => {
+	const g = hall(), b = foe(g, "bomb", 6, 5); b.state = "hunt"; b.goal = { x: 5, y: 5 }; foe(g, "crawler", 7, 5);
+	act(g, { type: "wait" }); assert.equal(b.state, "aim");
+	act(g, { type: "move", dx: -1, dy: 0 });
+	assert.deepEqual(g.level.actors.map(a => a.hp), [50 - 28]); assert.equal(g.p.shield, 36);
+});
+test("a cantor stops the shield from recharging, and a strong one of a kind is stronger", () => {
+	const g = hall(), c = foe(g, "cantor", 11, 5); c.state = "hunt"; g.p.shield = 10; g.p.calm = 9;
+	for (let i = 0; i < 8; i++) act(g, { type: "wait" });
+	assert.equal(g.p.shield, 10); assert.ok(g.p.energy < 20);
+	const e = makeActor(1, "crawler", { x: 1, y: 1 }, 0, true); assert.ok(e.hp > ENEMIES.crawler.hp && damageOf(e) > ENEMIES.crawler.dmg && nameOf(e) !== ENEMIES.crawler.name);
 });
