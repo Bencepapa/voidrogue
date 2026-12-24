@@ -36,5 +36,7 @@ export default defineConfig({
 	esbuild: { jsx: "automatic" },
 	resolve: { alias: { "@engine": path.join(engine, "src") }, dedupe: ["react", "react-dom", "three"] },
 	worker: { format: "es" },
+	// known ahead: found only when the 3D view opens, they would make the dev server reload the page
+	optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/client", "three", "three-mesh-bvh", "howler", "three/examples/jsm/geometries/DecalGeometry.js", ...["EffectComposer", "OutputPass", "Pass", "RenderPass", "ShaderPass"].map(n => `three/addons/postprocessing/${n}.js`)] },
 	server: { watch: { ignored: ["**/engine/concept/**", "**/engine/public/**"] } },
 });
