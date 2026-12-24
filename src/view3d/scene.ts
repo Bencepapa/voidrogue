@@ -5,12 +5,13 @@ import { idx, inCone, inside, opaque, same, sees } from "../core/grid.ts";
 import { DIRS, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
-import { guide, REMEMBERED, wreck } from "./level.ts";
+import { floorOf, guide, wreck } from "./level.ts";
+import { FloorPaint, type Stroke } from "./paint.ts";
 
 /** What the engine does not have: the marks on the floor, pickups, turrets, cameras, barriers, the console and the lifts. */
 
 export type Light = (material: THREE.Material, normalStrength: number, normalMap: THREE.Texture) => void;
-const UP = 0.03, MAX_CELLS = 1600, MAX_LINES = 900;
+const UP = 0.036, MAX_CELLS = 1600;
 const yawOf = (dir: Dir) => Math.atan2(-DIRS[dir][0], -DIRS[dir][1]);
 
 function picture(size: number, paint: (c: CanvasRenderingContext2D) => void) {
@@ -24,17 +25,8 @@ function picture(size: number, paint: (c: CanvasRenderingContext2D) => void) {
 	return t;
 }
 
-/** The floor lines: a cell long, cut by a gap shaped like ">" that points the way. Along x, 1 wide in z (scaled). */
-function chevron(): THREE.BufferGeometry {
-	const tip = 0.12, back = -0.03, gap = 0.2; // where the gap starts in the middle and at the sides, and how long it is
-	const left = [[-0.5, -0.5], [back, -0.5], [tip, 0], [back, 0.5], [-0.5, 0.5]], right = [[0.5, -0.5], [0.5, 0.5], [back + gap, 0.5], [tip + gap, 0], [back + gap, -0.5]];
-	const g = new THREE.BufferGeometry();
-	g.setAttribute("position", new THREE.Float32BufferAttribute([...left, ...right].flatMap(([x, z]) => [x, 0, z]), 3));
-	// (the second piece is notched: fanned out from the notch)
-	g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 8, 9, 5, 8, 5, 6, 8, 6, 7]);
-	return g;
-}
-const LINE = 0.13, LANE = 0.2;
+/** From line to line. The middle of a cell lies between two of them: most floors have a gap there, which takes no paint. */
+const LANE = 0.2;
 
 export class Things {
 	private root = new THREE.Group();
@@ -48,8 +40,7 @@ export class Things {
 	private cones = new Map<number, Cone>();
 	private yaws = new Map<number, number>();
 	private cells: THREE.InstancedMesh;
-	private lines: THREE.InstancedMesh;
-	private arrows: THREE.InstancedMesh;
+	private lines: FloorPaint;
 	private rings: THREE.InstancedMesh;
 	private box = new THREE.BoxGeometry(1, 1, 1);
 	private can = new THREE.CylinderGeometry(0.5, 0.5, 1, 16);
@@ -70,8 +61,8 @@ export class Things {
 		};
 		// (added light: a cell's colour is also how strong it is)
 		this.cells = mark(this.pad, MAX_CELLS, { blending: THREE.AdditiveBlending });
-		this.lines = mark(this.pad, MAX_LINES, { transparent: false });
-		this.arrows = mark(chevron(), MAX_LINES, { transparent: false, side: THREE.DoubleSide });
+		this.lines = new FloorPaint(m => light(m, 0, this.flat));
+		this.root.add(this.lines.mesh);
 		this.rings = mark(new THREE.RingGeometry(0.36, 0.45, 28).rotateX(-Math.PI / 2), 64, {});
 		this.root.add(this.built);
 		// (marks and lights are for the player, not for what the walls mirror)
@@ -187,21 +178,12 @@ export class Things {
 
 	/** The lines on the floor. */
 	private guides(g: Game) {
-		const l = g.level, o = new THREE.Object3D(), color = new THREE.Color();
-		let n = 0, tips = 0;
+		const l = g.level, strokes: Stroke[] = [];
 		l.stripes.forEach((s, lane) => {
-			const { points, arrow } = guide(s.path, l.w, (lane - (l.stripes.length - 1) / 2) * LANE);
-			for (let i = 1; i < s.path.length && n < MAX_LINES; i++) {
-				const a = s.path[i - 1], b = s.path[i];
-				if (!g.explored[a] || !g.explored[b]) continue;
-				const { x: ax, y: ay } = points[i - 1], { x: bx, y: by } = points[i], yaw = -Math.atan2(by - ay, bx - ax);
-				color.set(s.color).multiplyScalar(g.vis[a] || g.vis[b] ? 0.8 : 0.8 * REMEMBERED / 255);
-				o.position.set((ax + bx) / 2, UP + 0.002 * lane, (ay + by) / 2); o.rotation.set(0, yaw, 0); o.scale.set(Math.hypot(bx - ax, by - ay) + LINE, 1, LINE); o.updateMatrix();
-				if (arrow[i]) { this.arrows.setMatrixAt(tips, o.matrix); this.arrows.setColorAt(tips++, color); }
-				else { this.lines.setMatrixAt(n, o.matrix); this.lines.setColorAt(n++, color); }
-			}
+			const { points, arrow } = guide(s.path, l.w, (lane - l.stripes.length / 2) * LANE);
+			for (let i = 1; i < s.path.length; i++) if (g.explored[s.path[i - 1]] && g.explored[s.path[i]]) strokes.push({ a: points[i - 1], b: points[i], arrow: arrow[i], color: s.color });
 		});
-		for (const [m, count] of [[this.lines, n], [this.arrows, tips]] as const) { m.count = count; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+		this.lines.draw(strokes, floorOf(g.deck));
 	}
 
 	/** Every frame: the cells that are watched, aimed at and walked to; what turns and bobs. */
@@ -250,9 +232,10 @@ export class Things {
 
 	dispose() {
 		this.scene.remove(this.root);
+		this.lines.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }
-		for (const m of [this.cells, this.lines, this.arrows, this.rings]) { (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }
+		for (const m of [this.cells, this.rings]) { (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }
 		this.box.dispose(); this.can.dispose(); this.flat.dispose();
 	}
 }

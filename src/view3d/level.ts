@@ -9,6 +9,8 @@ const LOOKS = [
 	{ light: "#ffd9b0", star: "#c4bcff", window: "window1", strip: true, textures: { sky: "starfield" } },
 ];
 const LIGHT_STEP = 4;
+/** The texture set of a deck's floor (the engine's own default on the last). */
+export const floorOf = (deck: number): string => (LOOKS[deck].textures as { floor?: string }).floor ?? "floor1";
 const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
 
 /** Lamps so that every floor cell has one near that shines on it. */
