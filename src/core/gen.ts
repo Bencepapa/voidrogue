@@ -71,7 +71,9 @@ export function makeLevel(rng: Rng, deck: number): Level {
 	};
 	const bySlot = new Map<number, Room>();
 	for (const s of g.used) {
-		const rw = 7 + rng.int(4), rh = 6 + rng.int(3);
+		// some are closets and narrow passages: never where you arrive, leave, or fight for a card
+		const small = ![g.start, g.exit, g.redRoom, g.blueRoom].includes(s) && rng.next() < 0.45, tall = rng.next() < 0.5;
+		const rw = small ? (tall ? 4 : 6) + rng.int(2) : 7 + rng.int(4), rh = small ? (tall ? 6 : 4) + rng.int(2) : 6 + rng.int(3);
 		const room: Room = {
 			id: l.rooms.length, w: rw, h: rh, x: (s % COLS) * SW + 2 + rng.int(SW - 3 - rw + 1), y: Math.floor(s / COLS) * SH + 2 + rng.int(SH - 3 - rh + 1),
 			name: names[l.rooms.length], zone: g.zone(s),
@@ -114,8 +116,11 @@ export function makeLevel(rng: Rng, deck: number): Level {
 		for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (!taken.has(idx(l, x, y)) && !nearDoor(x, y) && test(x, y)) out.push({ x, y });
 		return rng.shuffle(out);
 	};
+	// (in a small room every cell may be near a door)
+	const anyCell = (r: Room) => rng.shuffle([...Array(r.w * r.h).keys()].map(i => ({ x: r.x + i % r.w, y: r.y + Math.floor(i / r.w) }))).find(c => !taken.has(idx(l, c.x, c.y)));
+	const isSmall = (r: Room) => r.w * r.h < 42;
 	const claim = (r: Room, test?: (x: number, y: number) => boolean): Pos => {
-		const c = cells(r, test)[0] ?? cells(r)[0] ?? center(r);
+		const c = cells(r, test)[0] ?? cells(r)[0] ?? anyCell(r) ?? center(r);
 		taken.add(idx(l, c.x, c.y));
 		return { x: c.x, y: c.y };
 	};
@@ -151,7 +156,7 @@ export function makeLevel(rng: Rng, deck: number): Level {
 	};
 	const guarded = new Set<Room>();
 	for (const z of deck ? [1, 0] : [1]) {
-		const r = z === 1 && cardRoom.blue.zone === 1 ? cardRoom.blue : rng.pick(zoneRooms(z));
+		const r = z === 1 && cardRoom.blue.zone === 1 ? cardRoom.blue : rng.pick([zoneRooms(z).filter(r => !isSmall(r)), zoneRooms(z)].find(a => a.length)!);
 		guarded.add(r);
 		const at = claim(r, (x, y) => (x === r.x || x === r.x + r.w - 1) && y > r.y && y < r.y + r.h - 1);
 		enemy("turret", at, at.x < r.x + r.w / 2 ? 2 : 6);
@@ -162,10 +167,18 @@ export function makeLevel(rng: Rng, deck: number): Level {
 	l.terminal = { ...claim(console_, (_x, y) => y === console_.y), used: false };
 
 	// cameras hang in the upper or lower wall of a room and sweep it
-	for (const r of rng.shuffle(l.rooms.filter(r => r !== start && r !== exit && !guarded.has(r))).slice(0, 2 + deck)) {
-		const top = rng.next() < 0.5, y = top ? r.y - 1 : r.y + r.h;
-		const xs = rng.shuffle([...Array(r.w - 2).keys()].map(i => r.x + 1 + i)).filter(x => tile(l, x, y) === WALL && !l.doors.some(d => Math.abs(d.x - x) + Math.abs(d.y - y) <= 1));
-		if (xs.length) enemy("camera", { x: xs[0], y }, top ? 4 : 0);
+	let cameras = 2 + deck;
+	for (const r of rng.shuffle(l.rooms.filter(r => r !== start && r !== exit && !guarded.has(r)))) {
+		if (!cameras) break;
+		const first = rng.next() < 0.5;
+		for (const top of [first, !first]) {
+			const y = top ? r.y - 1 : r.y + r.h;
+			const xs = rng.shuffle([...Array(r.w - 2).keys()].map(i => r.x + 1 + i)).filter(x => tile(l, x, y) === WALL && !l.doors.some(d => Math.abs(d.x - x) + Math.abs(d.y - y) <= 1));
+			if (!xs.length) continue; // a small room may have no wall free: the other one, or the next room
+			enemy("camera", { x: xs[0], y }, top ? 4 : 0);
+			cameras--;
+			break;
+		}
 	}
 
 	for (const r of l.rooms) {
@@ -188,7 +201,7 @@ export function makeLevel(rng: Rng, deck: number): Level {
 	for (const r of l.rooms) taken.add(idx(l, center(r).x, center(r).y));
 	for (const r of l.rooms) {
 		if (r === exit) continue;
-		const groups = guarded.has(r) ? 5 : r === start ? 1 : 2 + rng.int(3);
+		const groups = guarded.has(r) ? 5 : r === start || isSmall(r) ? 1 : 2 + rng.int(3);
 		for (let n = 0; n < groups; n++) {
 			const clearOfGun = (x: number, y: number) => !l.actors.some(a => a.kind === "turret" && Math.max(Math.abs(a.x - x), Math.abs(a.y - y)) < 2); // cover is for you, not for the turret
 			const c = cells(r, (x, y) => clearOfGun(x, y) && x > r.x && x < r.x + r.w - 1 && y > r.y && y < r.y + r.h - 1)[0];
