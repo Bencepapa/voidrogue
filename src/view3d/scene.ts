@@ -5,7 +5,7 @@ import { idx, inCone, inside, opaque, same, sees } from "../core/grid.ts";
 import { DIRS, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
-import { REMEMBERED, wreck } from "./level.ts";
+import { guide, REMEMBERED, wreck } from "./level.ts";
 
 /** What the engine does not have: the marks on the floor, pickups, turrets, cameras, barriers, the console and the lifts. */
 
@@ -190,15 +190,14 @@ export class Things {
 		const l = g.level, o = new THREE.Object3D(), color = new THREE.Color();
 		let n = 0, tips = 0;
 		l.stripes.forEach((s, lane) => {
-			const off = (lane - (l.stripes.length - 1) / 2) * LANE;
+			const { points, arrow } = guide(s.path, l.w, (lane - (l.stripes.length - 1) / 2) * LANE);
 			for (let i = 1; i < s.path.length && n < MAX_LINES; i++) {
 				const a = s.path[i - 1], b = s.path[i];
 				if (!g.explored[a] || !g.explored[b]) continue;
-				const ax = a % l.w + off, ay = Math.floor(a / l.w) + off, bx = b % l.w + off, by = Math.floor(b / l.w) + off;
-				const yaw = -Math.atan2(by - ay, bx - ax), points = i % 3 === lane % 3;
+				const { x: ax, y: ay } = points[i - 1], { x: bx, y: by } = points[i], yaw = -Math.atan2(by - ay, bx - ax);
 				color.set(s.color).multiplyScalar(g.vis[a] || g.vis[b] ? 0.8 : 0.8 * REMEMBERED / 255);
 				o.position.set((ax + bx) / 2, UP + 0.002 * lane, (ay + by) / 2); o.rotation.set(0, yaw, 0); o.scale.set(Math.hypot(bx - ax, by - ay) + LINE, 1, LINE); o.updateMatrix();
-				if (points) { this.arrows.setMatrixAt(tips, o.matrix); this.arrows.setColorAt(tips++, color); }
+				if (arrow[i]) { this.arrows.setMatrixAt(tips, o.matrix); this.arrows.setColorAt(tips++, color); }
 				else { this.lines.setMatrixAt(n, o.matrix); this.lines.setColorAt(n++, color); }
 			}
 		});
@@ -206,7 +205,9 @@ export class Things {
 	}
 
 	/** Every frame: the cells that are watched, aimed at and walked to; what turns and bobs. */
-	frame(g: Game, o: Overlay, now: number, zoom: number) {
+	frame(g: Game, o: Overlay, now: number, zoom: number, film: boolean) {
+		// (in the film at a lift there is nothing to play: only the deck itself)
+		this.cells.visible = this.rings.visible = !film;
 		const l = g.level, m = new THREE.Matrix4(), color = new THREE.Color();
 		let n = 0;
 		const cell = (p: Pos, hex: string, strength: number, size = 0.96) => {
@@ -242,7 +243,7 @@ export class Things {
 			this.yaws.set(head.userData.id as number, head.rotation.y);
 		}
 		for (const [id, cone] of this.cones) {
-			const a = l.actors.find(a => a.id === id), on = !!a && a.state !== "off" && visible(g, a);
+			const a = l.actors.find(a => a.id === id), on = !film && !!a && a.state !== "off" && visible(g, a);
 			cone.frame(-(this.yaws.get(id) ?? 0), g.alarm ? "#ff4a30" : g.suspicion ? "#ff9a28" : "#ffd870", on ? (g.suspicion ? 0.55 : 0.5) : 0, now, Math.max(2, zoom * 0.07) * Math.min(devicePixelRatio || 1, 2));
 		}
 	}

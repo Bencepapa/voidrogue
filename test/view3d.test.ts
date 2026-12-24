@@ -5,7 +5,7 @@ import { newGame, visible } from "../src/core/game.ts";
 import { makeLevel, makeRng } from "../src/core/gen.ts";
 import { sees, tile } from "../src/core/grid.ts";
 import { DIRS, DOOR, WALL } from "../src/core/types.ts";
-import { lamps, levelKey, openDoors, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
+import { guide, lamps, levelKey, openDoors, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
 
 const root = new URL("../", import.meta.url), engine = existsSync(new URL("engine/src/game/mapFormat.ts", root));
 
@@ -65,4 +65,20 @@ test("the engine reads 300 decks as they are", { skip: !engine && "no engine: gi
 
 test("the listed engine pictures exist", { skip: !engine }, () => {
 	for (const name of readFileSync(new URL("engine-files.txt", root), "utf8").split("\n").filter(s => s && !s.startsWith("#"))) assert.ok(existsSync(new URL("engine/public/" + name, root)), name);
+});
+
+test("floor lines side by side keep their distance, whichever way they run", () => {
+	const w = 40, path = (steps: [number, number, number][]) => { let x = 20, y = 20; const out = [y * w + x]; for (const [dx, dy, n] of steps) for (let i = 0; i < n; i++) { x += dx; y += dy; out.push(y * w + x); } return out; };
+	for (const bend of DIRS) {
+		const p = path([[1, 0, 5], [bend[0], bend[1], 5]].filter(s => s[0] !== -1 || s[1]) as [number, number, number][]), a = guide(p, w, 0), b = guide(p, w, 0.2);
+		for (let i = 1; i < p.length; i++) {
+			const [q, r, o] = [a.points[i - 1], a.points[i], b.points[i]], n = Math.hypot(r.x - q.x, r.y - q.y);
+			// (how far the line is from the one in the middle, across it)
+			const d = ((r.x - q.x) * (o.y - q.y) - (r.y - q.y) * (o.x - q.x)) / n;
+			assert.ok(d > 0.1 && d < 0.34, `${bend}: ${d}`);
+			if (i !== 5 && i !== p.length - 1) assert.ok(Math.abs(d - 0.2) < 1e-9);
+		}
+		assert.ok(!a.arrow[0] && a.arrow.filter(Boolean).length >= 2);
+	}
+	assert.equal(guide(path([[1, 0, 1], [1, 1, 1], [1, 0, 1]]), w, 0).arrow.some(Boolean), false, "no arrow in a bend");
 });

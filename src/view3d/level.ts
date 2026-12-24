@@ -103,3 +103,29 @@ export function wreck(l: Level, b: Pos & { dir: Dir }): { x: number; y: number; 
 export const REMEMBERED = 80;
 /** The engine's fog of war: in sight 255, seen before 80 of 255, never seen 0. */
 export const revealOf = (g: Game) => ({ width: g.level.w, height: g.level.h, levels: Uint8Array.from(g.explored, (e, i) => g.vis[i] ? 255 : e ? REMEMBERED : 0) });
+
+/**
+ * A floor line, `off` to the right of its path all along (so lines side by side stay apart on diagonals and in bends).
+ * points[i] belongs to path[i]; arrow[i]: the stretch that ends there has a gap that shows the way. Those are on
+ * straight stretches only, three cells apart.
+ */
+export function guide(path: readonly number[], w: number, off: number): { points: Pos[]; arrow: boolean[] } {
+	const at = path.map(i => ({ x: i % w, y: Math.floor(i / w) })), arrow = path.map(() => false);
+	const way = (i: number) => { const a = at[i - 1], b = at[i], n = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / n, y: (b.y - a.y) / n }; };
+	const points = at.map((p, i) => {
+		const a = way(Math.max(1, i)), b = way(Math.min(at.length - 1, i + 1)), x = -(a.y + b.y), y = a.x + b.x, n = Math.hypot(x, y);
+		if (n < 0.1) return { x: p.x - a.y * off, y: p.y + a.x * off };
+		// (the corner of the two shifted stretches; not too far out in a sharp bend)
+		const far = off * Math.min(1.6, 2 / n);
+		return { x: p.x + x / n * far, y: p.y + y / n * far };
+	});
+	for (let from = 1; from < at.length;) {
+		let to = from + 1;
+		while (to < at.length && way(to).x === way(from).x && way(to).y === way(from).y) to++;
+		const n = to - from;
+		// (not on the last cell before a bend: the two shapes would run together)
+		if (n > 1) for (let i = from + ((n - 2) % 3 >> 1); i < to - 1; i += 3) arrow[i] = true;
+		from = to;
+	}
+	return { points, arrow };
+}
