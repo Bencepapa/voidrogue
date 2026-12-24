@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, hitOnPlayer, look, newGame, threats, visible } from "../src/core/game.ts";
+import { act, aim, hitOnPlayer, liftTo, look, newGame, objective, threats, visible } from "../src/core/game.ts";
 import { makeRng } from "../src/core/gen.ts";
 import { coverAt, doorAt, flood, idx, line, path, same, sees, steps, tile } from "../src/core/grid.ts";
 import { DIRS, FLOOR, WALL, type Action, type Actor, type Color, type Game, type Level, type Pos } from "../src/core/types.ts";
@@ -18,7 +18,7 @@ test("sight and cover lines are the same both ways", () => {
 function hall(): Game {
 	const g = newGame(1), l: Level = g.level;
 	l.w = 20; l.h = 11; l.tiles = Array.from({ length: 220 }, (_, i) => i % 20 === 0 || i % 20 === 19 || i < 20 || i >= 200 ? WALL : FLOOR);
-	Object.assign(l, { cover: [], items: [], actors: [], doors: [], stripes: [], exit: { x: 18, y: 9 }, terminal: { x: 1, y: 1, used: false } });
+	Object.assign(l, { cover: [], items: [], actors: [], doors: [], stripes: [], lifts: [], pod: null, terminal: { x: 1, y: 1, used: false } });
 	g.explored = new Array(220).fill(0); g.p.x = 5; g.p.y = 5; look(g);
 	return g;
 }
@@ -103,4 +103,43 @@ test("a brute tears out a door; the wreck is remembered and saved", () => {
 	for (let i = 0; i < 4 && l.doors.length; i++) act(g, { type: "wait" });
 	assert.equal(l.doors.length, 0); assert.equal(tile(l, 10, 5), FLOOR);
 	assert.deepEqual(JSON.parse(JSON.stringify(g)).level.broken, [{ x: 10, y: 5, dir: 6 }]);
+});
+
+/** the lift that leads to another deck, and the player put beside it */
+function beside(g: Game, to: number) {
+	const x = g.level.lifts.find(x => x.to === to)!; g.level.actors = []; g.level.cover = [];
+	g.p.x = x.x - 1; g.p.y = x.y; look(g);
+	return x;
+}
+test("lifts lead both ways, and a deck stays as you left it", () => {
+	const g = newGame(12); beside(g, 1);
+	const item = g.level.items[0], n = g.level.items.length; g.level.items.shift(); assert.ok(item);
+	const seen = g.explored.filter(Boolean).length;
+	act(g, { type: "move", dx: 1, dy: 0 });
+	assert.equal(g.deck, 1); assert.equal(g.decks[1], null); assert.ok(g.decks[0]);
+	assert.ok(same(g.p, g.level.lifts.find(x => x.to === 0)!), "you stand in the lift you came with");
+	act(g, { type: "lift" });
+	assert.equal(g.deck, 0); assert.equal(g.level.items.length, n - 1); assert.ok(g.explored.filter(Boolean).length >= seen);
+	assert.equal(g.level.actors.length, 0, "nobody moves in at once");
+	act(g, { type: "lift" }); g.turn += 200; act(g, { type: "lift" });
+	assert.ok(g.level.actors.length > 0, "but after a long time somebody does");
+});
+test("whoever stands in the lift makes room", () => {
+	const g = newGame(12); beside(g, 1); act(g, { type: "move", dx: 1, dy: 0 }); act(g, { type: "lift" });
+	const there = g.decks[1]!.level, x = there.lifts.find(x => x.to === 0)!;
+	there.actors.push({ id: 900, kind: "trooper", x: x.x, y: x.y, hp: 9, max: 9, dir: 0, home: 0, state: "idle", t: 0, goal: null });
+	act(g, { type: "lift" });
+	const a = g.level.actors.find(a => a.id === 900)!; assert.ok(!same(a, g.p) && tile(g.level, a.x, a.y) !== WALL);
+});
+test("cards are kept from deck to deck, and one orange card opens every vault", () => {
+	const g = newGame(12); g.p.cards = ["orange"]; beside(g, 1); act(g, { type: "move", dx: 1, dy: 0 });
+	assert.deepEqual(g.p.cards, ["orange"]);
+	const h = hall(); h.p.cards = ["orange"]; h.level.tiles[idx(h.level, 6, 5)] = 2; h.level.doors.push({ x: 6, y: 5, open: 0, lock: "orange" }); look(h);
+	assert.equal(h.facts.find(f => f.color === "orange")!.doors.length, 1);
+	act(h, { type: "move", dx: 1, dy: 0 });
+	assert.equal(h.p.x, 6); assert.deepEqual(h.facts.find(f => f.color === "orange")!.doors, []); assert.ok(!h.facts.find(f => f.color === "orange")!.opened);
+});
+test("the objective names the lift to take", () => {
+	const g = newGame(12); g.facts[0].opened = true; g.facts[1].card = { room: "X", deck: 6 };
+	assert.equal(objective(g).deck, 6); assert.equal(liftTo(g, 6)!.to, 1); assert.match(objective(g).text, /lift to Concourse/);
 });

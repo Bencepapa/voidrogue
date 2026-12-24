@@ -1,4 +1,4 @@
-export type Color = "red" | "blue";
+export type Color = "red" | "blue" | "green" | "violet" | "white" | "orange";
 export type Dir = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 /** N, NE, E, SE, S, SW, W, NW */
 export const DIRS: readonly (readonly [number, number])[] = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
@@ -18,7 +18,7 @@ export type Item = Pos & (
 	| { kind: "card"; color: Color }
 	| { kind: "weapon"; id: WeaponId; mk: number }
 	| { kind: "ware"; id: WareId }
-	| { kind: "med" } | { kind: "shells" } | { kind: "cell" }
+	| { kind: "plate" } | { kind: "med" } | { kind: "shells" } | { kind: "cell" }
 	| { kind: "log"; title: string; text: string; clue: Clue | null });
 
 export type ActorKind = "skitter" | "trooper" | "brute" | "turret" | "camera";
@@ -28,16 +28,18 @@ export interface Actor extends Pos {
 	state: "idle" | "hunt" | "aim" | "move" | "cool" | "off";
 	t: number; goal: Pos | null; home: Dir;
 }
-export interface Clue { color: Color; card: string; door: string }
+export interface Place { room: string; deck: number }
+export interface Clue { color: Color; card: Place; door: Place }
 /** what the crew log knows about one lock, from logs and from your own eyes */
-export interface Fact { color: Color; card: string | null; door: string | null; have: boolean; opened: boolean }
-export interface Stripe { to: string; color: string; path: number[] }
+export interface Fact { color: Color; card: Place | null; doors: Place[]; have: boolean; opened: boolean }
+export interface Stripe { to: string; color: string; path: number[]; /** its place beside the others; all the ways to lifts share one */ lane: number }
+export interface Lift extends Pos { to: number; name: string }
 export interface Level {
-	w: number; h: number; name: string; next: string; prev: string;
+	w: number; h: number; name: string; danger: number;
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
 	/** doors a brute tore out: where, and which way the pieces flew */
-	broken?: (Pos & { dir: Dir })[];
-	stripes: Stripe[]; start: Pos; exit: Pos; terminal: Pos & { used: boolean };
+	broken?: (Pos & { dir: Dir })[]; alarms?: number;
+	stripes: Stripe[]; start: Pos; lifts: Lift[]; pod: Pos | null; terminal: Pos & { used: boolean };
 }
 export interface Weapon { id: WeaponId; mk: number; ammo: number }
 export interface Player extends Pos {
@@ -54,10 +56,12 @@ export type Ev =
 	| { type: "boom"; at: Pos; r: number; delay: number }
 	| { type: "alarm" } | { type: "deck" };
 export interface Game {
-	seed: number; rng: number; deck: number; turn: number; level: Level; p: Player; facts: Fact[]; logs: { title: string; text: string; deck: string }[];
-	explored: number[]; vis: number[]; alarm: number; alarms: number; suspicion: number; half: boolean; nextId: number;
+	seed: number; rng: number; deck: number; turn: number; level: Level;
+	/** the other decks as you left them (null: the one you are on), and when that was (-1: never seen) */
+	decks: ({ level: Level; explored: number[] } | null)[]; left: number[]; p: Player; facts: Fact[]; logs: { title: string; text: string; deck: string }[];
+	explored: number[]; vis: number[]; alarm: number; suspicion: number; half: boolean; nextId: number;
 	msgs: Msg[]; events: Ev[]; over: "" | "dead" | "won"; killer: string; kills: number;
 }
 export type Action =
 	| { type: "move"; dx: number; dy: number } | { type: "wait" } | { type: "fire"; x: number; y: number }
-	| { type: "weapon"; i: number } | { type: "ware"; id: WareId };
+	| { type: "lift" } | { type: "weapon"; i: number } | { type: "ware"; id: WareId };

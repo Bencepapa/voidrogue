@@ -11,6 +11,8 @@ export interface Stroke { a: Pos; b: Pos; arrow: boolean; color: string }
 /** The engine's floors stand out this far (its FLOOR_BASE_DEPTH), and the sheet lies just above. */
 const DEPTH = 0.04, SHEET = DEPTH + 0.004;
 export const LINE = 0.13;
+/** Below the first there is a gap and no paint, above the second all of it. (The tread plate lies lower than the other floors.) */
+const GAP: Record<string, [number, number]> = { floor2: [0.17, 0.25] };
 const PAD = 0.08;
 
 const VERTEX_HEAD = `
@@ -29,6 +31,7 @@ vEnds = aEnds; vPaint = aPaint; vSheet = transformed;`;
 
 const FRAGMENT_HEAD = `
 uniform sampler2D uFloorDepth, uFloorNormal;
+uniform vec2 uGap;
 varying vec4 vEnds;
 varying vec4 vPaint;
 varying vec3 vSheet;
@@ -71,7 +74,7 @@ float fpBroad = patches(fpS * 2.3 + 7.0), fpMid = patches(fpS * 9.0), fpFine = p
 fpInner -= 0.013 * smoothstep(0.45, 0.9, fpMid) + 0.007 * fpFine;
 float fpPaint = smoothstep(-fpSoft, fpSoft, fpInner);
 // none in the gaps between the plates, nor through a grate
-fpPaint *= smoothstep(0.32, 0.46, fpHigh);
+fpPaint *= smoothstep(uGap.x, uGap.y, fpHigh);
 // rubbed off what stands out: rims, bolt heads
 fpPaint *= 1.0 - 0.8 * smoothstep(0.1, 0.26, fpHigh - fpAround) * smoothstep(0.15, 0.55, fpFine + 0.3 * fpMid);
 // trodden patches, thin at first and then gone
@@ -82,14 +85,14 @@ fpPaint *= 1.0 - 0.75 * step(0.93, hash21(floor(fpS * 128.0))) * smoothstep(0.35
 if (fpPaint < 0.01) discard;
 diffuseColor = vec4(vPaint.rgb * (0.6 + 0.22 * fpMid), 0.95 * fpPaint);
 // (a little light of its own: the way has to be readable in a dark room too)
-totalEmissiveRadiance = vPaint.rgb * 0.16;`;
+totalEmissiveRadiance = vPaint.rgb * 0.22;`;
 // the floor's own bumps, so lamps glint on the paint as they do beside it
 const NORMAL = `vec3 fpBump = texture2D(uFloorNormal, fpFloorAt).xyz * 2.0 - 1.0;
 normal = normalize(mat3(viewMatrix) * vec3(fpBump.x, fpBump.z, -fpBump.y));`;
 
 export class FloorPaint {
 	readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>;
-	private uniforms = { uFloorDepth: { value: null as THREE.Texture | null }, uFloorNormal: { value: null as THREE.Texture | null } };
+	private uniforms = { uFloorDepth: { value: null as THREE.Texture | null }, uFloorNormal: { value: null as THREE.Texture | null }, uGap: { value: new THREE.Vector2() } };
 	private set = "";
 
 	constructor(light: (m: THREE.Material) => void) {
@@ -116,6 +119,7 @@ export class FloorPaint {
 	draw(strokes: readonly Stroke[], floor: string) {
 		if (floor !== this.set) {
 			this.set = floor;
+			this.uniforms.uGap.value.set(...GAP[floor] ?? [0.32, 0.46]);
 			const load = (kind: string) => {
 				const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${floor}/${kind}.png`);
 				t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.anisotropy = 4;

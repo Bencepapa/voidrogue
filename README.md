@@ -4,7 +4,7 @@ A turn-based sci-fi roguelike about cover, sentry turrets and finding your way t
 
 **Play it here: https://bencepapa.github.io/voidrogue/**
 
-Three generated decks. Each has two coloured locks, their cards, a console, cameras, at least one sentry turret and a lift to the next deck. Works with keyboard, mouse and touch; the run is saved in the browser after every turn. `?seed=12` starts a fixed station.
+One station of seven decks, all made when the game starts and joined by lifts that lead both ways. Five coloured locks stand between you and the last lifeboat, each card mostly on another deck than its lock, so the way leads back through known places; an orange card opens vaults on several decks. No card ever lies behind its own lock. Cameras, a console and at least one sentry turret on every deck. Works with keyboard, mouse and touch; the run is saved in the browser after every turn. `?seed=12` starts a fixed station.
 
 ## Run locally
 
@@ -16,18 +16,19 @@ npm install
 npm run dev
 ```
 
-`npm run check` type-checks and runs the tests: 3000 generated decks must be solvable in the right order, and a simple bot plays 40 games. `npm run build` writes `dist/`. A push to `main` tests, builds and publishes the page.
+`npm run check` type-checks and runs the tests: 1200 generated stations are walked cell by cell over all decks (every card without its own lock, every lock needed, a way out), and a simple bot plays 16 games (`GAMES=40` for more). `npm run build` writes `dist/`. A push to `main` tests, builds and publishes the page.
 
 ## How it is built
 
 - `src/core/` holds the rules and knows nothing about the screen. The whole game is one JSON object, so saving is `JSON.stringify`, and the same seed and actions always give the same run.
-  - `gen.ts`: a graph of rooms gets its locks and cards first, the map is drawn from it afterwards. Guide lines on the floor come from the same graph.
+  - `station.ts`: the plan of the whole station, before a wall is drawn: a tree of decks and lifts, the rooms of each, and on that one graph the locks and cards, laid from the lifeboat back to the first room (an idea of [TraumaRL](https://github.com/Bencepapa/traumaRL), with code of its own).
+  - `gen.ts`: what lies where, and the map of every deck drawn from the plan. Guide lines on the floor come from the same graph.
   - `game.ts`: turns, damage, enemies. `aim()` and `hitOnPlayer()` give both the preview and the real result.
   - `grid.ts`: sight, lines of fire, cover, paths. `text.ts`: names, numbers, logs.
 - `src/render.ts` draws a `Game` on a canvas.
 - `src/view3d/` draws the same `Game` from above with the [Void Crew](https://github.com/Bencepapa/voidcrew) engine. It is loaded only when asked for: `?view=3d`, the 3D button or the V key. The flat view stays on screen until the 3D one is ready, and comes back if it fails.
   - `level.ts`: a deck in the engine's map format, and its fog of war: cells in sight get all their light, remembered ones 80/255 of the baked light and no moving lights, unseen ones are not drawn. Windows go into the walls that face out of the deck. A door that a brute tears out keeps its frame and leaves its pieces on the floor, so the scene is not built again.
-  - `actors.ts`: figures, their steps, hits and deaths. `scene.ts`: floor marks, pickups, turrets, cameras, barriers. `paint.ts`: the guide lines as worn paint that follows the floor's depth map. `cone.ts`: the security cameras' light in the dust. `cut.ts`: the timing of the film at a lift, where the camera goes down to the hero's eyes and up again on the next deck (any key or tap skips it; no flight with "reduce motion"). `labels.ts`: words and numbers.
+  - `actors.ts`: figures, their steps, hits and deaths. `scene.ts`: floor marks, pickups, turrets, cameras, barriers. `paint.ts`: the guide lines as worn paint that follows the floor's depth map. `cone.ts`: the security cameras' light in the dust. `cut.ts`: the timing of the film at a lift, where the camera goes down to the hero's eyes and up again on the next deck (any key or tap skips it; only dark and light for a deck you know; no flight with "reduce motion"). `labels.ts`: words and numbers.
   - The camera looks down at 60 degrees: sprites for this view should be painted from that angle.
   - `engine/` is the engine, a git submodule at a fixed commit. `engine-files.txt` lists the pictures a build takes from it.
 - `src/main.ts`: input and panels.

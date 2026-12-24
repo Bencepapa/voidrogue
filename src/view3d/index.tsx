@@ -5,6 +5,7 @@ import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import { visible } from "../core/game.ts";
+import { coverAt, path } from "../core/grid.ts";
 import type { Game, Pos } from "../core/types.ts";
 import type { Overlay, View } from "../render.ts";
 import { Figures, PLAYER, type Figure } from "./actors.ts";
@@ -34,6 +35,8 @@ export const TILT = 60;
 const LEAN = 30 * Math.PI / 180;
 /** The engine's shadows are made for eyes near the floor: from above a hint is enough. */
 const SHADOW = { opacity: 0.4, size: 0.75 };
+/** A little light of their own, so dark figures stand out from a dark floor; those that fell need more of it. */
+const GLOW = { alive: 0.9, fallen: 1.5 };
 const FOV = 30, SIN = Math.sin(TILT * Math.PI / 180), COS = Math.cos(TILT * Math.PI / 180);
 const SETTINGS = {
 	...DEFAULT_SETTINGS, fisheye: 0, bobEnabled: false, viewDistance: 120, viewDistanceCap: 120, fogStart: 110, wallBacking: false, brightness: 2.6, ambientIntensity: 1.8, enemyScanner: true, decalsEnabled: false, playerSunBeams: false, sunBeams: false, roomMaterialReflections: true,
@@ -56,8 +59,11 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	let cut: Cut | null = null, last = 0, near = false;
 	const quiet = matchMedia("(prefers-reduced-motion: reduce)");
 	const yawTo = (dx: number, dy: number) => dx || dy ? Math.atan2(dx, -dy) : 0;
-	/** Along the way to the next lift, as somebody looks who has just arrived. */
-	const wayOut = (g: Game) => { const p = g.level.stripes[0].path, w = g.level.w, a = p[0], b = p[Math.min(4, p.length - 1)]; return yawTo(b % w - a % w, Math.floor(b / w) - Math.floor(a / w)); };
+	/** Toward the nearest door, as somebody looks who has just arrived. */
+	const wayOut = (g: Game) => {
+		const ways = g.level.doors.map(d => path(g.level, g.p, d, (x, y) => !coverAt(g.level, x, y))).filter(w => w.length).sort((a, b) => a.length - b.length), at = ways[0]?.[Math.min(3, ways[0].length - 1)];
+		return at ? yawTo(at.x - g.p.x, at.y - g.p.y) : 0;
+	};
 	const over = { at: new THREE.Vector3(), look: new THREE.Quaternion() }, eyes = { at: new THREE.Vector3(), look: new THREE.Quaternion() }, turn = new THREE.Euler(0, 0, 0, "YXZ");
 	let view: View = { zoom: 40, pan: { x: 0, y: 0 }, left: 0, right: 0, top: 0, bottom: 0 }, overlay = NO_OVERLAY, camera: THREE.PerspectiveCamera | null = null, things: Things | null = null;
 	setActiveWorld("scifi");
@@ -100,7 +106,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	};
 	const render = () => root.render(
 		<Guard failed={failed}>
-			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN} actorShadow={SHADOW} settings={near ? EYE_SETTINGS : SETTINGS} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
+			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN} actorShadow={SHADOW} actorGlow={GLOW} settings={near ? EYE_SETTINGS : SETTINGS} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
 		</Guard>,
 	);
 	const project = (x: number, up: number, y: number, w = innerWidth, h = innerHeight): [number, number] => {
@@ -125,10 +131,11 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 		render();
 	};
 	/** The hero steps into the lift; the camera turns to look back into the room. */
-	const leave = (alone: boolean) => {
-		const { p, level } = game!, dx = level.exit.x - p.x, dy = level.exit.y - p.y;
-		cut = new Cut("leave", yawTo(-dx, -dy), alone, quiet.matches);
-		game = { ...game!, p: { ...p, x: level.exit.x, y: level.exit.y } };
+	const leave = (g: Game) => {
+		const { p, level } = game!, alone = g.over === "won", at = alone ? level.pod! : level.lifts.find(x => x.to === g.deck) ?? p, dx = at.x - p.x, dy = at.y - p.y;
+		// (the whole film only for a deck you have never seen)
+		cut = new Cut("leave", dx || dy ? yawTo(-dx, -dy) : wayOut(game!), alone, quiet.matches || (!alone && g.left[g.deck] >= 0));
+		game = { ...game!, p: { ...p, x: at.x, y: at.y } };
 		actors = figures.sync(game);
 		render();
 	};
@@ -167,8 +174,8 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 				} else if (cut.phase === "load" && isReady(g)) cut.go("arrive");
 				else if (cut.done) cut = null;
 			} else if (game && watched && isReady(game) && game.seed === g.seed && !game.over) {
-				if (g.deck === game.deck + 1) return leave(false);
-				if (g.over === "won") { leave(true); game!.over = "won"; return; }
+				if (g.deck !== game.deck) return leave(g);
+				if (g.over === "won") { leave(g); game!.over = "won"; return; }
 			}
 			// (the list of cells in sight is made anew by everything that takes a turn)
 			if (game && id === idOf(g) && g.vis === seen) return;
@@ -190,7 +197,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 		draw(c, ratio, g, o, now) {
 			overlay = cut ? NO_OVERLAY : o;
 			if (cut) return film(c, g);
-			drawLabels(c, view.zoom * ratio, (x, up, y) => project(x, up, y, c.canvas.width, c.canvas.height), g, o, now);
+			drawLabels(c, view.zoom * ratio, (view.names ?? [0, innerHeight]).map(y => y * ratio), (x, up, y) => project(x, up, y, c.canvas.width, c.canvas.height), g, o, now);
 		},
 	};
 }

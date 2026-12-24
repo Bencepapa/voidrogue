@@ -17,11 +17,11 @@ export class Cut {
 	readonly alone: boolean;
 	private calm: boolean;
 
-	/** calm: for those who asked for less motion, it only goes dark and light. */
-	constructor(phase: Phase, yaw: number, alone = false, calm = false) { this.phase = phase; this.yaw = yaw; this.alone = alone; this.calm = calm; }
+	/** calm: only dark and light, at once. For a deck you know already, and for those who asked for less motion. */
+	constructor(phase: Phase, yaw: number, alone = false, calm = false) { this.phase = phase; this.yaw = yaw; this.alone = alone; this.calm = calm; if (calm && phase === "leave") this.t = DOWN + HOLD_DOWN; }
 
 	/** Moves on by `dt` seconds. A slow frame does not swallow the picture: at most a tenth counts. */
-	step(dt: number) { this.t += Math.min(0.1, Math.max(0, dt)); if (this.phase === "arrive" && this.t >= LENGTH.arrive) this.done = true; }
+	step(dt: number) { this.t += Math.min(0.1, Math.max(0, dt)); if (this.phase === "arrive" && this.t >= (this.calm ? LIGHTEN : LENGTH.arrive)) this.done = true; }
 	/** The old deck is dark: the next one may be built. */
 	get left() { return this.phase === "leave" && this.t >= LENGTH.leave; }
 	go(phase: Phase, yaw = this.yaw) { this.phase = phase; this.t = 0; this.yaw = yaw; }

@@ -10,13 +10,17 @@ import { DIRS, DOOR, LIFT, WALL, type Actor, type Color, type Cover, type Ev, ty
  */
 const DECKS = [
 	{ floor: ["#2a3849", "#2d3c4e", "#273444"], wall: "#46607d", face: "#33475d", edge: "#6d8fb3" },
+	{ floor: ["#3a352c", "#3e392f", "#363128"], wall: "#74664c", face: "#544a38", edge: "#a8946c" },
 	{ floor: ["#263c36", "#294039", "#233732"], wall: "#477060", face: "#335246", edge: "#6fa58f" },
+	{ floor: ["#33353a", "#37393f", "#2f3136"], wall: "#5d626c", face: "#43474f", edge: "#8d94a2" },
+	{ floor: ["#273a42", "#2a3e47", "#24363d"], wall: "#42707c", face: "#31525b", edge: "#6aa9b8" },
+	{ floor: ["#3b2d2a", "#40312d", "#362926"], wall: "#7a5146", face: "#583b33", edge: "#b57a69" },
 	{ floor: ["#373249", "#3b364f", "#322e43"], wall: "#625785", face: "#473f61", edge: "#9284bf" },
 ];
 export const FLOATS = { hurt: "#ff5a6a", shield: "#62c4ff", block: "#ffffff", hit: "#ffe08a", info: "#ffffff" };
 export const SHOTS = { pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff6a4a" };
 const ENEMY = "#ff5a3c", GLOW = "#ffe9a8";
-export interface View { zoom: number; pan: Pos; left: number; right: number; top: number; bottom: number }
+export interface View { zoom: number; pan: Pos; left: number; right: number; top: number; bottom: number; /** where names may stand, in pixels down the screen: clear of the panels */ names?: [number, number] }
 export interface Overlay { shot: Shot | null; at: Pos | null; route: Pos[]; aiming: boolean }
 interface Live { ev: Ev; start: number }
 const cam = { x: 0, y: 0, set: false };
@@ -61,13 +65,16 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 		if (n % 11 === 0) { c.fillStyle = "rgb(0 0 0 / .18)"; for (let i = 0; i < 3; i++) c.fillRect(X(x) + T * 0.25, Y(y) + T * (0.3 + i * 0.18), T * 0.5, Math.max(1, T * 0.05)); }
 	});
 
-	// guide lines: one lane each, arrows toward the goal
-	l.stripes.forEach((s, lane) => {
+	// guide lines: arrows toward the goal
+	const drawn = new Set<string>(), [top, bottom] = v.names ?? [0, h];
+	for (const { path: way, color, lane } of l.stripes) {
+		const s = { path: way, color };
 		const off = (lane - 1) * 0.17 * T;
 		c.lineCap = "butt"; c.strokeStyle = c.fillStyle = s.color; c.lineWidth = Math.max(2, T * 0.075);
 		for (let i = 1; i < s.path.length; i++) {
 			const a = s.path[i - 1], b = s.path[i];
-			if (!g.explored[a] || !g.explored[b]) continue;
+			if (!g.explored[a] || !g.explored[b] || drawn.has(`${lane}:${a}>${b}`)) continue;
+			drawn.add(`${lane}:${a}>${b}`); // (the ways to all lifts share a lane as far as they go together)
 			const ax = X(a % l.w) + T / 2 + off, ay = Y(Math.floor(a / l.w)) + T / 2 + off, bx = X(b % l.w) + T / 2 + off, by = Y(Math.floor(b / l.w)) + T / 2 + off;
 			c.globalAlpha = 0.62; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
 			if (i % 5 === (lane * 2) % 5) {
@@ -75,12 +82,12 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 				c.beginPath(); c.moveTo(T * 0.2, 0); c.lineTo(-T * 0.12, -T * 0.17); c.lineTo(-T * 0.12, T * 0.17); c.fill(); c.restore();
 			}
 		}
-	});
+	}
 	c.globalAlpha = 1; c.lineCap = "round";
 
 	// room names, painted on the floor
 	c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 ${Math.round(T * 0.36)}px system-ui, sans-serif`;
-	for (const r of l.rooms) if (known(r.x + (r.w >> 1), r.y + r.h - 1)) { c.fillStyle = "rgb(255 255 255 / .42)"; c.fillText(r.name, X(r.x + r.w / 2), Y(r.y + r.h - 0.5)); }
+	for (const r of l.rooms) if (known(r.x + (r.w >> 1), r.y + r.h - 1) && Y(r.y + r.h - 0.5) > top + T * 0.2 && Y(r.y + r.h - 0.5) < bottom - T * 0.2) { c.fillStyle = "rgb(255 255 255 / .42)"; c.fillText(r.name, X(r.x + r.w / 2), Y(r.y + r.h - 0.5)); }
 
 	// what watches the floor
 	for (const a of l.actors) {
@@ -115,9 +122,8 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 				c.strokeStyle = col; c.lineWidth = d.lock ? 0.1 : 0.05; c.strokeRect(-0.47, -0.2, 0.47 - gap, 0.4); c.strokeRect(gap, -0.2, 0.47 - gap, 0.4);
 				if (d.lock) { c.fillStyle = "#10151e"; c.beginPath(); c.arc(0, 0, 0.3, 0, 7); c.fill(); c.stroke(); mark(c, d.lock, 0.16); }
 			});
-		} else if (t === LIFT) at({ x, y }, () => lift(c, "#ffc65c", 1, now));
+		} else if (t === LIFT) at({ x, y }, () => lift(c, l.pod && same(l.pod, { x, y }) ? "#ffffff" : "#ffc65c", 1, now));
 	});
-	if (known(l.start.x, l.start.y)) at(l.start, () => lift(c, "#6d7c90", -1, 0));
 	if (known(l.terminal.x, l.terminal.y)) at(l.terminal, () => {
 		c.fillStyle = "#4c5c70"; round(c, -0.36, -0.3, 0.72, 0.62, 0.06); c.fill();
 		c.fillStyle = l.terminal.used ? "#141a22" : "#57f0b5"; c.fillRect(-0.27, -0.21, 0.54, 0.3);
@@ -166,9 +172,10 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 	}
 
 	// where the lifts go, readable from far away
-	if (known(l.exit.x, l.exit.y)) sign(c, X(l.exit.x) + T / 2, Y(l.exit.y) - T * 0.35, `Lift to ${l.next}`, "#ffc65c", T);
-	if (l.prev && known(l.start.x, l.start.y)) sign(c, X(l.start.x) + T / 2, Y(l.start.y) - T * 0.35, `From ${l.prev}`, "#9fb0c6", T);
-	for (const d of l.doors) if (d.lock && known(d.x, d.y)) sign(c, X(d.x) + T / 2, Y(d.y) - T * 0.45, `${d.lock} card`, COLOR_HEX[d.lock], T);
+	const plate = (q: Pos, up: number, text: string, color: string) => { const y = Y(q.y) - T * up; if (known(q.x, q.y) && y > top + T * 0.3 && y < bottom - T * 0.3) sign(c, X(q.x) + T / 2, y, text, color, T); };
+	for (const x of l.lifts) if (!same(x, p)) plate(x, 0.35, `Lift to ${x.name}`, "#ffc65c");
+	if (l.pod) plate(l.pod, 0.35, "Lifeboat", "#ffffff");
+	for (const d of l.doors) if (d.lock) plate(d, 0.45, `${d.lock} card`, COLOR_HEX[d.lock]);
 
 	const light = c.createRadialGradient(X(p.x) + T / 2, Y(p.y) + T / 2, T * 3, X(p.x) + T / 2, Y(p.y) + T / 2, T * 14);
 	light.addColorStop(0, "rgb(4 6 10 / 0)"); light.addColorStop(1, "rgb(4 6 10 / .4)");
@@ -206,10 +213,16 @@ export function sign(c: CanvasRenderingContext2D, x: number, y: number, text: st
 	const w = c.measureText(text).width + T * 0.35, h = Math.max(16, T * 0.5);
 	c.fillStyle = "#0a0e15e8"; round(c, x - w / 2, y - h / 2, w, h, 3); c.fill(); c.strokeStyle = color; c.lineWidth = 1.5; c.stroke(); c.fillStyle = color; c.fillText(text, x, y + 1);
 }
-/** Red is a triangle and blue a circle, on cards, doors and in the log: colour is never the only clue. */
+/** Every colour has its own shape, on cards, doors and in the log (see GLYPH): colour is never the only clue. */
+export const GLYPH: Record<Color, string> = { red: "\u25b2", blue: "\u25cf", green: "\u25a0", violet: "\u25c6", white: "\u2605", orange: "\u271a" };
 export function mark(c: CanvasRenderingContext2D, color: Color, r: number) {
 	c.fillStyle = COLOR_HEX[color]; c.beginPath();
-	if (color === "red") { c.moveTo(0, -r); c.lineTo(r, r * 0.8); c.lineTo(-r, r * 0.8); } else c.arc(0, 0, r * 0.9, 0, 7);
+	if (color === "red") { c.moveTo(0, -r); c.lineTo(r, r * 0.8); c.lineTo(-r, r * 0.8); }
+	else if (color === "blue") c.arc(0, 0, r * 0.9, 0, 7);
+	else if (color === "green") c.rect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
+	else if (color === "violet") { c.moveTo(0, -r * 1.15); c.lineTo(r * 0.95, 0); c.lineTo(0, r * 1.15); c.lineTo(-r * 0.95, 0); }
+	else if (color === "white") for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, d = i % 2 ? r * 0.5 : r * 1.2; c.lineTo(d * Math.sin(a), -d * Math.cos(a)); }
+	else { c.rect(-r * 0.35, -r, r * 0.7, r * 2); c.rect(-r, -r * 0.35, r * 2, r * 0.7); }
 	c.fill();
 }
 export function lift(c: CanvasRenderingContext2D, color: string, dir: number, now: number) {
@@ -237,13 +250,14 @@ function cover(c: CanvasRenderingContext2D, q: Cover) {
 	}
 }
 export function item(c: CanvasRenderingContext2D, i: Item, pulse: number) {
-	const color = i.kind === "card" ? COLOR_HEX[i.color] : i.kind === "med" ? "#7dffa0" : i.kind === "log" ? "#c7f0ff" : i.kind === "ware" ? "#d59bff" : i.kind === "cell" ? "#62c4ff" : GLOW;
+	const color = i.kind === "card" ? COLOR_HEX[i.color] : i.kind === "med" ? "#7dffa0" : i.kind === "log" ? "#c7f0ff" : i.kind === "ware" ? "#d59bff" : i.kind === "cell" ? "#62c4ff" : i.kind === "plate" ? "#ffd0c0" : GLOW;
 	const halo = c.createRadialGradient(0, 0, 0.05, 0, 0, 0.62);
 	halo.addColorStop(0, color); halo.addColorStop(1, "transparent");
 	c.globalAlpha = 0.28 + 0.3 * pulse; c.fillStyle = halo; c.fillRect(-0.62, -0.62, 1.24, 1.24); c.globalAlpha = 1;
 	c.translate(0, -0.04 * pulse); c.fillStyle = "#0c1119"; c.strokeStyle = color; c.lineWidth = 0.07;
 	if (i.kind === "card") { round(c, -0.36, -0.24, 0.72, 0.48, 0.06); c.fill(); c.stroke(); mark(c, i.color, 0.14); }
 	else if (i.kind === "med") { round(c, -0.28, -0.26, 0.56, 0.52, 0.06); c.fill(); c.stroke(); c.fillStyle = color; c.fillRect(-0.05, -0.17, 0.1, 0.34); c.fillRect(-0.17, -0.05, 0.34, 0.1); }
+	else if (i.kind === "plate") { c.beginPath(); c.moveTo(-0.26, -0.28); c.lineTo(0.26, -0.28); c.lineTo(0.26, 0.06); c.lineTo(0, 0.32); c.lineTo(-0.26, 0.06); c.closePath(); c.fill(); c.stroke(); c.fillStyle = color; c.fillRect(-0.05, -0.18, 0.1, 0.3); c.fillRect(-0.15, -0.08, 0.3, 0.1); }
 	else if (i.kind === "log") { round(c, -0.22, -0.3, 0.44, 0.6, 0.04); c.fill(); c.stroke(); c.fillStyle = color; for (let n = 0; n < 3; n++) c.fillRect(-0.13, -0.16 + n * 0.13, n === 2 ? 0.16 : 0.26, 0.05); }
 	else if (i.kind === "weapon") { gun(c, i.id, color); }
 	else if (i.kind === "ware") { c.beginPath(); for (let n = 0; n < 6; n++) c.lineTo(0.32 * Math.cos(n * Math.PI / 3), 0.32 * Math.sin(n * Math.PI / 3)); c.closePath(); c.fill(); c.stroke(); c.fillStyle = color; c.font = "700 .34px system-ui"; c.save(); c.scale(0.01, 0.01); c.font = "700 32px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(i.id === "aegis" ? "A" : "S", 0, 2); c.restore(); }
@@ -312,6 +326,7 @@ export function drawMini(canvas: HTMLCanvasElement, g: Game) {
 	const dot = (p: Pos, color: string, r: number) => { if (g.explored[idx(l, p.x, p.y)]) { c.fillStyle = "#05070b"; c.fillRect(p.x * s - r - 1, p.y * s - r - 1, s + 2 * r + 2, s + 2 * r + 2); c.fillStyle = color; c.fillRect(p.x * s - r, p.y * s - r, s + 2 * r, s + 2 * r); } };
 	for (const i of l.items) if (i.kind === "card") dot(i, COLOR_HEX[i.color], 1); else dot(i, "#d9d2a0", -1);
 	for (const d of l.doors) if (d.lock) dot(d, COLOR_HEX[d.lock], 2);
-	dot(l.exit, "#ffc65c", 2);
+	for (const x of l.lifts) dot(x, "#ffc65c", 2);
+	if (l.pod) dot(l.pod, "#ffffff", 2);
 	c.fillStyle = "#fff"; c.beginPath(); c.arc((g.p.x + 0.5) * s, (g.p.y + 0.5) * s, 5, 0, 7); c.fill();
 }

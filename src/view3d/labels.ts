@@ -7,15 +7,15 @@ import { FLOATS, liveEvents, SHOTS, shieldMark, sign, tag, type Overlay } from "
 /** A place on the deck (x, height, y) to device pixels. */
 export type Project = (x: number, up: number, y: number) => [number, number];
 
-/** The words and numbers over the 3D picture, on the flat canvas in front of it. T: pixels per cell. */
-export function drawLabels(c: CanvasRenderingContext2D, T: number, at: Project, g: Game, o: Overlay, now: number) {
+/** The words and numbers over the 3D picture, on the flat canvas in front of it. T: pixels per cell; names stay between `top` and `bottom`, clear of the panels. */
+export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]: number[], at: Project, g: Game, o: Overlay, now: number) {
 	const l = g.level, p = g.p, w = c.canvas.width, h = c.canvas.height, known = (q: Pos) => !!g.explored[idx(l, q.x, q.y)], pulse = 0.5 + 0.5 * Math.sin(now / 330);
 	c.setTransform(1, 0, 0, 1, 0, 0);
 	c.clearRect(0, 0, w, h);
 	c.lineCap = "round"; c.lineJoin = "round";
 
 	c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 ${Math.round(T * 0.34)}px system-ui, sans-serif`; c.fillStyle = "rgb(255 255 255 / .5)";
-	for (const r of l.rooms) if (known({ x: r.x + (r.w >> 1), y: r.y + r.h - 1 })) c.fillText(r.name, ...at(r.x + r.w / 2 - 0.5, 0, r.y + r.h - 1));
+	for (const r of l.rooms) if (known({ x: r.x + (r.w >> 1), y: r.y + r.h - 1 })) { const [x, y] = at(r.x + r.w / 2 - 0.5, 0, r.y + r.h - 1); if (y > top + T * 0.2 && y < bottom - T * 0.2) c.fillText(r.name, x, y); }
 
 	// lines of fire that will hit next turn
 	for (const a of threats(g)) if (a.state === "aim") {
@@ -42,9 +42,10 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, at: Project, 
 	}
 
 	const S = Math.min(T, 60 * (w / innerWidth));
-	if (known(l.exit)) sign(c, ...at(l.exit.x, 1, l.exit.y), `Lift to ${l.next}`, "#ffc65c", S);
-	if (l.prev && known(l.start)) sign(c, ...at(l.start.x, 1, l.start.y), `From ${l.prev}`, "#9fb0c6", S);
-	for (const d of l.doors) if (d.lock && known(d)) sign(c, ...at(d.x, 1.2, d.y), `${d.lock} card`, COLOR_HEX[d.lock], S);
+	const plate = (q: Pos, up: number, text: string, color: string) => { const [x, y] = at(q.x, up, q.y); if (known(q) && y > top + S * 0.3 && y < bottom - S * 0.3) sign(c, x, y, text, color, S); };
+	for (const x of l.lifts) if (!same(x, p)) plate(x, 1, `Lift to ${x.name}`, "#ffc65c");
+	if (l.pod) plate(l.pod, 1, "Lifeboat", "#ffffff");
+	for (const d of l.doors) if (d.lock) plate(d, 1.2, `${d.lock} card`, COLOR_HEX[d.lock]);
 
 	if (g.alarm) { c.fillStyle = `rgb(255 30 30 / ${0.04 + 0.07 * pulse})`; c.fillRect(0, 0, w, h); }
 

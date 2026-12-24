@@ -1,13 +1,13 @@
-import { act, aim, hitOnPlayer, label, newGame, objective, threats, visible, weaponDamage } from "./core/game.ts";
+import { act, aim, COLOR_NAME, hitOnPlayer, label, levelOf, liftAt, liftTo, newGame, objective, threats, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, coverAt, doorAt, idx, inside, path, same, steps, tile } from "./core/grid.ts";
-import { ENEMIES, WARES, WEAPONS } from "./core/text.ts";
-import { WALL, type Action, type Game, type Pos } from "./core/types.ts";
-import { addEvents, draw, drawMini, toCell, type Overlay, type View } from "./render.ts";
+import { DECKS, ENEMIES, WARES, WEAPONS } from "./core/text.ts";
+import { LIFT, WALL, type Action, type Fact, type Game, type Pos } from "./core/types.ts";
+import { addEvents, draw, drawMini, GLYPH, toCell, type Overlay, type View } from "./render.ts";
 import type { View3D } from "./view3d/index.tsx";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const SAVE = "voidrogue.save.1", canvas = $<HTMLCanvasElement>("map"), ctx = canvas.getContext("2d")!;
+const SAVE = "voidrogue.save.2", canvas = $<HTMLCanvasElement>("map"), ctx = canvas.getContext("2d")!;
 const small = matchMedia("(max-width: 820px)");
 const esc = (s: string) => s.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
 
@@ -18,6 +18,8 @@ const saved = asked ? null : load();
 let g = asked ? newGame(asked) : saved ?? fresh();
 
 let zoom = small.matches ? 30 : 40, pan: Pos = { x: 0, y: 0 }, hover: Pos | null = null, aiming = false, target: Pos | null = null, route: Pos[] = [], walking: Pos[] = [], timer = 0;
+/** the deck the player is walking to, over as many lifts as it takes */
+let bound: number | null = null;
 
 // ---------------------------------------------------------------- turns
 function step(a: Action): boolean {
@@ -33,18 +35,53 @@ function step(a: Action): boolean {
 	// walking stops for anything new
 	return used && !g.over && g.p.hp + g.p.shield >= hp && threats(g).every(t => seen.has(t.id)) && g.msgs[g.msgs.length - 1] === last;
 }
-function halt() { clearTimeout(timer); walking = []; route = []; }
+function halt() { clearTimeout(timer); walking = []; route = []; bound = null; }
 function walk() {
 	const n = walking.shift();
 	if (!n) return halt();
 	route = walking;
-	if (step({ type: "move", dx: n.x - g.p.x, dy: n.y - g.p.y }) && walking.length) timer = window.setTimeout(walk, 75); else halt();
+	const deck = g.deck, goal = bound, was = { x: g.p.x, y: g.p.y }, logs = g.logs.length, health = g.p.hp + g.p.shield, on = step({ type: "move", dx: n.x - g.p.x, dy: n.y - g.p.y });
+	if (on && walking.length) timer = window.setTimeout(walk, 75);
+	else {
+		halt();
+		if (goal === null || g.over) return;
+		if (g.deck !== deck) onward(goal);
+		// a lock that opens or a medkit left lying is no reason to stop on a long way; a log, a foe or a hit is
+		else if (!same(g.p, was) && g.logs.length === logs && !threats(g).length && g.p.hp + g.p.shield >= health) { bound = goal; timer = window.setTimeout(() => travel(goal), 75); }
+	}
 }
-function goTo(to: Pos) {
+/** After a ride: to the next lift, unless somebody is waiting here. */
+function onward(deck: number) {
+	if (g.deck === deck || g.over || threats(g).length) return;
+	bound = deck;
+	timer = window.setTimeout(() => filming() || (want3d && !shows3d()) ? onward(deck) : travel(deck), 150);
+}
+/** Walks to the lift that leads to a deck, and rides it. */
+function travel(deck: number) {
 	halt();
-	const l = g.level, blocked = (x: number, y: number) => !!coverAt(l, x, y) || same(l.terminal, { x, y }) || (visible(g, { x, y }) && !!actorAt(l, x, y));
-	if (steps(g.p, to) === 1) { step({ type: "move", dx: to.x - g.p.x, dy: to.y - g.p.y }); return; }
-	walking = path(l, g.p, to, (x, y) => !!g.explored[idx(l, x, y)] && !blocked(x, y) && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!)));
+	const x = liftTo(g, deck);
+	if (!x || g.over || filming()) return;
+	document.body.classList.remove("log");
+	if (same(x, g.p)) { step({ type: "lift" }); return onward(deck); }
+	const to = { x: x.x, y: x.y };
+	bound = deck;
+	goTo(to, deck);
+}
+/** Whether the way to the lift for a deck is known and open. */
+function canTravel(deck: number) {
+	const x = liftTo(g, deck);
+	return !!x && (same(x, g.p) || way(x).length > 0);
+}
+/** The way to a place over what you know of the deck. It goes around lifts: they would take you away. */
+function way(to: Pos): Pos[] {
+	const l = g.level, blocked = (x: number, y: number) => !!coverAt(l, x, y) || same(l.terminal, { x, y }) || (visible(g, { x, y }) && !!actorAt(l, x, y)) || (tile(l, x, y) === LIFT && !same(to, { x, y }) && !same(g.p, { x, y }));
+	return path(l, g.p, to, (x, y) => !!g.explored[idx(l, x, y)] && !blocked(x, y) && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!)));
+}
+function goTo(to: Pos, deck: number | null = null) {
+	halt();
+	bound = deck;
+	if (steps(g.p, to) === 1 && deck === null) { step({ type: "move", dx: to.x - g.p.x, dy: to.y - g.p.y }); return; }
+	walking = way(to);
 	walk();
 }
 const clear = () => { target = null; };
@@ -57,8 +94,10 @@ function shoot(at: Pos) { halt(); step({ type: "fire", x: at.x, y: at.y }); info
 // ---------------------------------------------------------------- panels
 function hud() {
 	const p = g.p, l = g.level, goal = objective(g);
-	$("deck").innerHTML = `Deck ${g.deck + 1} of 3: <b>${esc(l.name)}</b>${g.alarm ? ` <span class="alarm">ALARM ${g.alarm}</span>` : ""}`;
-	$("goal").textContent = goal.text; $("goal").style.color = goal.color ? COLOR_HEX[goal.color] : "#ffc65c";
+	const held = g.facts.filter(f => f.have && !f.opened).map(f => `<span class="card" style="color:${COLOR_HEX[f.color]}" title="${f.color} card">${GLYPH[f.color]}</span>`).join(""), on = liftAt(l, p);
+	$("deck").innerHTML = `<b>${esc(l.name)}</b>, ${g.left.filter((t, d) => t >= 0 || d === g.deck).length} of ${DECKS.length} decks seen${held ? ` ${held}` : ""}${g.alarm ? ` <span class="alarm">ALARM ${g.alarm}</span>` : ""}`;
+	$("goal-text").textContent = goal.text; $("goal").style.color = goal.color ? COLOR_HEX[goal.color] : "#ffc65c";
+	const go = $<HTMLButtonElement>("go"); go.hidden = goal.deck === g.deck || !canTravel(goal.deck); go.dataset.deck = String(goal.deck);
 	const bar = (name: string, v: number, max: number, color: string, note = "") => `<div class="bar" style="--v:${100 * v / max}%;--c:${color}">${name} ${v}/${max}${note}<i></i></div>`;
 	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, "#62c4ff", p.shield < p.maxShield && p.calm < 6 ? ` (${6 - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#d59bff");
 	const n = small.matches ? 3 : 6, first = g.msgs.findLastIndex(m => m.turn < g.turn - 1);
@@ -66,9 +105,21 @@ function hud() {
 	const active = document.activeElement?.id;
 	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}" aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${i + 1} ${label(w)}<small>${weaponDamage(w)} dmg${WEAPONS[w.id].max ? `, ${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${p.calmLaser})` : ""}</small></button>`).join("")
 		+ p.wares.map(id => `<button id="${id}" aria-pressed="${p.on === id}" title="${esc(WARES[id].help)}">${id === "aegis" ? "Q" : "E"} ${WARES[id].name}<small>${id === "aegis" ? "shield loss 1/2" : g.half ? "1 more action" : "2 actions a turn"}</small></button>`).join("")
-		+ `<button id="aim" aria-pressed="${aiming}">F ${aiming ? "Fire" : "Aim"}<small>${aiming ? "Esc: cancel" : "any cell"}</small></button><button id="wait">Wait<small>Space</small></button>`;
+		+ `<button id="aim" aria-pressed="${aiming}">F ${aiming ? "Fire" : "Aim"}<small>${aiming ? "Esc: cancel" : "any cell"}</small></button><button id="wait">Wait<small>Space</small></button>${on ? `<button id="ride">R Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
 	if (active) document.getElementById(active)?.focus();
-	$("facts").innerHTML = g.facts.map(f => `<div class="fact${f.opened ? " done" : ""}" style="--c:${COLOR_HEX[f.color]}"><b>${f.color === "red" ? "&#9650; Red" : "&#9679; Blue"} card</b>: ${f.opened ? "used, lock open" : f.have ? "you have it" : f.card ? "in " + esc(f.card) : "place unknown"}<br><b>Door</b>: ${f.door ? "at " + esc(f.door) : "not found yet"}</div>`).join("");
+	// the station as far as you know it, as a tree of lifts
+	const know = (d: number) => d === g.deck || g.left[d] >= 0, rows: string[] = [];
+	const row = (d: number, from: number, depth: number) => {
+		const u = unseen(g, d), locks = know(d) ? levelOf(g, d).doors.filter(q => q.lock && g.facts.some(f => f.color === q.lock && f.doors.some(p => p.deck === d))).map(q => `<span class="card" style="color:${COLOR_HEX[q.lock!]}" title="${q.lock} lock">${GLYPH[q.lock!]}</span>`).join("") : "";
+		rows.push(`<button class="deck" data-deck="${d}" style="margin-left:${depth * 12}px" ${d === g.deck ? 'aria-current="true"' : canTravel(d) ? "" : "disabled"}>${esc(DECKS[d])} ${locks}<small>${d === g.deck ? "you are here. " : ""}${!know(d) ? "not visited" : u.rooms ? `${u.rooms} room${u.rooms > 1 ? "s" : ""} unseen` : "all open rooms seen"}</small></button>`);
+		if (!know(d)) return;
+		const o = levelOf(g, d), seen = d === g.deck ? g.explored : g.decks[d]!.explored;
+		for (const x of o.lifts) if (x.to !== from && (know(x.to) || seen[idx(o, x.x, x.y)])) row(x.to, d, depth + 1);
+	};
+	row(0, -1, 0);
+	$("decks").innerHTML = rows.join("");
+	const doorsOf = (f: Fact) => f.doors.map(d => esc(where(g, d))).join("; ");
+	$("facts").innerHTML = g.facts.filter(f => f.card || f.doors.length || f.have || f.opened).map(f => `<div class="fact${f.opened ? " done" : ""}" style="--c:${COLOR_HEX[f.color]}"><b>${GLYPH[f.color]} ${COLOR_NAME[f.color]}</b>${f.opened ? ": lock open" : `<br>Card: ${f.have ? "you have it" : f.card ? esc(where(g, f.card)) : "place unknown"}<br>${f.color === "orange" ? "Vaults" : "Lock"}: ${doorsOf(f) || "not found yet"}`}</div>`).join("") || `<p style="color:var(--dim)">You know of no locks yet.</p>`;
 	$("logs").innerHTML = g.logs.length ? g.logs.map((e, i) => `<details class="log"${i === g.logs.length - 1 ? " open" : ""}><summary>${esc(e.title)}, ${esc(e.deck)}</summary><p>${esc(e.text)}</p></details>`).reverse().join("") : `<p style="color:var(--dim)">None yet. Look for the pale glowing pages.</p>`;
 	drawMini($<HTMLCanvasElement>("mini"), g);
 }
@@ -85,10 +136,11 @@ function info() {
 		show(`${def.name}, ${a.hp}/${a.max}`, p(state, "dim"), mine && s.ok ? p(`Your ${WEAPONS[g.p.weapons[g.p.hand].id].name.toLowerCase()}: ${mine.dmg}${mine.why.length ? " (" + mine.why.join(", ") + ")" : ""}`, "hit") : s.why ? p(s.why, "dim") : "",
 			hit ? p(`Its hit on you: ${shots}${hit.dmg}${hit.why.length ? " (" + hit.why.join(", ") + ")" : ""}`, "in") : "", p(def.help));
 	} else if (c) show(`${{ crate: "Crate", barrier: "Barrier", barrel: "Fuel barrel" }[c.kind]}, ${c.hp}/${c.max}`, p(c.kind === "barrel" ? "Explodes when shot: 28 damage to everything near, 20 to you." : `Beside you, it takes half of each hit. Holds about ${Math.ceil(c.hp / 18)} more turret burst${c.hp > 18 ? "s" : ""}.`));
-	else if (it) show(it.kind === "card" ? `${it.color === "red" ? "Red" : "Blue"} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk II" : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : { med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
-		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "cell" ? "Fills shield and energy." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : `Opens the ${it.color} door.`));
+	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : { plate: "Bone plating", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
+		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "cell" ? "Fills shield and energy." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`));
 	else if (d?.lock) show(`Locked door`, p(`Needs the ${d.lock} card.`));
-	else if (same(at, l.exit)) show(`Lift to ${l.next}`);
+	else if (liftAt(l, at)) show(`Lift to ${liftAt(l, at)!.name}`, p(g.left[liftAt(l, at)!.to] < 0 ? "You have not been there." : "It leads both ways."));
+	else if (l.pod && same(at, l.pod)) show("Lifeboat", p("The way out."));
 	else if (same(at, l.terminal)) show("Camera console", p(l.terminal.used ? "Dead. The cameras are off." : "Walk into it to switch off every camera on this deck."));
 }
 function end() {
@@ -119,6 +171,7 @@ addEventListener("keydown", e => {
 	else if (e.code === "Space" || e.code === "Period" || e.code === "Numpad5") press("wait");
 	else if (e.code === "KeyQ") press("aegis");
 	else if (e.code === "KeyE") press("surge");
+	else if (e.code === "KeyR") press("ride");
 	else if (e.code === "KeyV") toggle3d();
 	else if (e.code === "KeyL") document.body.classList.toggle("log");
 	else if (e.code === "KeyH" || e.key === "?") $<HTMLDialogElement>("help").showModal();
@@ -131,11 +184,16 @@ function press(id: string) {
 	halt();
 	if (id === "aim") { if (aiming && target) shoot(target); else startAim(); }
 	else if (id === "wait") step({ type: "wait" });
+	else if (id === "ride") step({ type: "lift" });
 	else if (id === "aegis" || id === "surge") step({ type: "ware", id });
 	else if (/^w\d$/.test(id)) step({ type: "weapon", i: Number(id[1]) });
 	info(); hud();
 }
 $("slots").addEventListener("click", e => { const b = (e.target as HTMLElement).closest("button"); if (b) press(b.id); });
+$("decks").addEventListener("click", e => { const b = (e.target as HTMLElement).closest("button"); if (b && Number(b.dataset.deck) !== g.deck) travel(Number(b.dataset.deck)); });
+$("go").onclick = () => travel(Number($("go").dataset.deck));
+// a tap on the small map walks there
+$("mini").addEventListener("click", e => { const b = $("mini").getBoundingClientRect(), l = g.level, at = { x: Math.floor((e.clientX - b.left) / b.width * l.w), y: Math.floor((e.clientY - b.top) / b.height * l.h) }; if (tile(l, at.x, at.y) !== WALL && g.explored[idx(l, at.x, at.y)]) { document.body.classList.remove("log"); goTo(at); } });
 $("b-log").onclick = () => document.body.classList.toggle("log");
 $("b-in").onclick = () => setZoom(zoom * 1.2); $("b-out").onclick = () => setZoom(zoom / 1.2);
 $("b-help").onclick = () => $<HTMLDialogElement>("help").showModal();
@@ -180,7 +238,7 @@ canvas.addEventListener("contextmenu", e => { e.preventDefault(); if (!filming()
 canvas.addEventListener("wheel", e => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)); }, { passive: false });
 
 // ---------------------------------------------------------------- picture
-function view(): View { return { zoom, pan, left: 0, right: small.matches ? 0 : 290, top: 50, bottom: $("bottom").offsetHeight * 0.8 }; }
+function view(): View { return { zoom, pan, left: 0, right: small.matches ? 0 : 290, top: 50, bottom: $("bottom").offsetHeight * 0.8, names: [$("top").offsetHeight, innerHeight - $("bottom").offsetHeight] }; }
 let dpr = 0;
 // The 3D view (?view=3d) is loaded only when asked for. Until it has a deck on screen, or if it fails, the 2D one is drawn.
 let want3d = new URLSearchParams(location.search).get("view") === "3d", view3d: View3D | null = null, loading = false;
@@ -217,10 +275,10 @@ function frame(now: number) {
 		document.body.classList.toggle("film", filming());
 	}
 	if (shows3d()) return view3d!.draw(ctx, r, g, o, now);
-	draw(ctx, w, h, g, { zoom: v.zoom * r, pan: { x: pan.x * r, y: pan.y * r }, left: v.left * r, right: v.right * r, top: v.top * r, bottom: v.bottom * r }, o, now);
+	draw(ctx, w, h, g, { zoom: v.zoom * r, pan: { x: pan.x * r, y: pan.y * r }, left: v.left * r, right: v.right * r, top: v.top * r, bottom: v.bottom * r, names: v.names!.map(y => y * r) as [number, number] }, o, now);
 }
 hud(); save(); requestAnimationFrame(frame);
 if (!saved) $<HTMLDialogElement>("help").showModal();
 small.addEventListener("change", hud);
 // for tests and tinkering in the console
-Object.assign(window, { voidrogue: { get game() { return g; }, step, goTo, view, startAim, get view3d() { return shows3d() ? view3d : null; } } });
+Object.assign(window, { voidrogue: { get game() { return g; }, step, goTo, travel, view, startAim, get view3d() { return shows3d() ? view3d : null; } } });

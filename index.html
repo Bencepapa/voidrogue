@@ -12,9 +12,10 @@
 <body>
 	<div id="stage" hidden></div>
 	<canvas id="map" aria-label="Station map"></canvas>
-	<header id="top"><div id="deck"></div><div id="goal" role="status"></div></header>
+	<header id="top"><div id="deck"></div><div id="goal"><span id="goal-text" role="status"></span> <button id="go" hidden>Go</button></div></header>
 	<aside id="side">
 		<canvas id="mini" aria-label="Deck overview"></canvas>
+		<h2>Station (tap a deck to go there)</h2><div id="decks"></div>
 		<h2>Locks and cards</h2><div id="facts"></div>
 		<h2>Logs</h2><div id="logs"></div>
 	</aside>
@@ -33,12 +34,15 @@
 	</nav>
 	<dialog id="help">
 		<h1>Voidrogue</h1>
-		<p>You wake in quarantine with an implant you never agreed to. Find the cards, open the locks, take the lift. Three decks to the lifeboats.</p>
+		<p>You wake in quarantine with an implant you never agreed to. Seven decks, joined by lifts. The last lifeboat is on the Concourse, behind a white lock. Find the cards, open the locks, get out.</p>
 		<h2>Reading the station</h2>
 		<ul>
-			<li><b>Lines on the floor</b> lead somewhere: yellow to the next lift, red and blue to the door of that colour. The arrows point the way.</li>
+			<li><b>Lines on the floor</b> lead somewhere: yellow to the lifts, the other colours to the lock of that colour. The arrows point the way.</li>
 			<li><b>Bright outline</b>: something to pick up. <b>Red outline</b>: an enemy. Dull colours are scenery.</li>
-			<li>Logs add what they know about a lock to the crew log.</li>
+			<li><b>Cards</b> stay with you. A card is often on another deck than its lock, so you will come back to places. No card ever lies behind its own lock.</li>
+			<li><b>Lifts</b> lead both ways, and a deck stays as you left it. If you stay away for long, somebody new may move in.</li>
+			<li>The <b>orange card</b> opens vaults on several decks. You can get out without them, but not as well armed.</li>
+			<li>Logs add what they know about a lock to the crew log. There the station map shows what you have not seen yet: choose a deck to walk there.</li>
 		</ul>
 		<h2>Fighting</h2>
 		<ul>
@@ -53,7 +57,7 @@
 			<li>Move: arrow keys, WASD, number pad (diagonals too), or click a place to walk there. Wait: Space.</li>
 			<li>Shoot: click an enemy, or <kbd>F</kbd> to aim, <kbd>Tab</kbd> for the next target, <kbd>F</kbd> again to fire. Right-click shoots at any cell, such as a barrel.</li>
 			<li>Touch: tap an enemy to aim, tap again to fire. <b>Aim</b> lets you pick any cell.</li>
-			<li>Weapons <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (switching takes a turn), wetware <kbd>Q</kbd> <kbd>E</kbd> (free), log <kbd>L</kbd>, zoom <kbd>+</kbd> <kbd>-</kbd>, 3D view <kbd>V</kbd>.</li>
+			<li>Weapons <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (switching takes a turn), wetware <kbd>Q</kbd> <kbd>E</kbd> (free), log <kbd>L</kbd>, zoom <kbd>+</kbd> <kbd>-</kbd>, lift <kbd>R</kbd> when you stand in one, 3D view <kbd>V</kbd>.</li>
 		</ul>
 		<p>The game saves itself after every turn.</p>
 		<form method="dialog"><button id="b-new" value="new">New game</button><button value="" autofocus>Play</button></form>

@@ -1,7 +1,8 @@
-import { makeLevel, makeRng, type Rng } from "./gen.ts";
+import { makeRng, makeStation, type Rng } from "./gen.ts";
+import { CHAIN } from "./station.ts";
 import { actorAt, canCut, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, opaque, ray, same, sees, steps, tile } from "./grid.ts";
 import { DECKS, ENEMIES, WARES, WEAPONS } from "./text.ts";
-import { DIRS, DOOR, WALL, type Action, type Actor, type Color, type Cover, type Dir, type Game, type Msg, type Pos, type Weapon } from "./types.ts";
+import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type Color, type Cover, type Dir, type Fact, type Game, type Level, type Lift, type Msg, type Place, type Pos, type Weapon } from "./types.ts";
 
 export const SIGHT = 11, TURRET_RANGE = 9, CAMERA_RANGE = 7, TROOPER_RANGE = 9;
 export const TURRET_ARC = Math.PI / 4, CAMERA_ARC = Math.PI / 5;
@@ -9,10 +10,11 @@ const SHOTGUN_ARC = Math.PI / 6, SHIELD_WAIT = 6, LASER_TURNS = 12;
 
 export function newGame(seed: number): Game {
 	const g: Game = {
-		seed, rng: seed | 0, deck: 0, turn: 0, level: undefined as never, facts: [], logs: [], explored: [], vis: [], alarm: 0, alarms: 0, suspicion: 0, half: false, nextId: 1000,
+		seed, rng: seed | 0, deck: 0, turn: 0, level: undefined as never, decks: [], left: DECKS.map(() => -1), facts: [CHAIN.map(fact), fact("orange")].flat(), logs: [], explored: [], vis: [], alarm: 0, suspicion: 0, half: false, nextId: 1000,
 		msgs: [], events: [], over: "", killer: "", kills: 0,
 		p: { x: 0, y: 0, hp: 50, maxHp: 50, shield: 36, maxShield: 36, energy: 20, maxEnergy: 20, weapons: [{ id: "pistol", mk: 1, ammo: 0 }], hand: 0, wares: [], on: null, cards: [], moved: false, calm: 9, calmLaser: 0, dir: 4 },
 	};
+	g.decks = withRng(g, r => makeStation(r).levels).map(level => ({ level, explored: new Array(level.w * level.h).fill(0) }));
 	enterDeck(g, 0);
 	say(g, "You wake on a trolley. The ward is dark, and something hums behind your eyes.");
 	return g;
@@ -22,15 +24,56 @@ function withRng<T>(g: Game, f: (r: Rng) => T): T { const r = makeRng(g.rng), ou
 function say(g: Game, text: string, tone: Msg["tone"] = "info") { g.msgs.push({ turn: g.turn, text, tone }); if (g.msgs.length > 60) g.msgs.shift(); }
 function float(g: Game, at: Pos, text: string, tone: "hurt" | "shield" | "block" | "hit" | "info", delay = 0) { g.events.push({ type: "float", at: { x: at.x, y: at.y }, text, tone, delay }); }
 
+function fact(color: Color): Fact { return { color, card: null, doors: [], have: false, opened: false }; }
+
+/** A deck as it is now, whether you are on it or not. */
+export const levelOf = (g: Game, deck: number): Level => g.decks[deck]?.level ?? g.level;
+export const liftAt = (l: Level, at: Pos): Lift | undefined => l.lifts.find(x => same(x, at));
+
+/** Everything stays on the deck you leave as it is, but not for ever. */
 function enterDeck(g: Game, deck: number) {
-	g.deck = deck;
-	g.level = withRng(g, r => makeLevel(r, deck));
-	Object.assign(g.p, g.level.start, { cards: [], moved: false });
-	g.facts = (["red", "blue"] as const).map(color => ({ color, card: null, door: null, have: false, opened: false }));
-	g.explored = new Array(g.level.w * g.level.h).fill(0);
-	g.alarm = g.alarms = g.suspicion = 0; g.half = false;
+	const next = g.decks[deck]!, from = g.deck, first = g.left[deck] < 0, away = g.turn - g.left[deck];
+	if (g.level) { g.decks[from] = { level: g.level, explored: g.explored }; g.left[from] = g.turn; }
+	g.decks[deck] = null; g.deck = deck; g.level = next.level; g.explored = next.explored;
+	const l = g.level, p = g.p, at = l.lifts.find(x => x.to === from) ?? l.start;
+	Object.assign(p, { x: at.x, y: at.y, moved: false });
+	g.alarm = g.suspicion = 0; g.half = false;
+	// whoever stands in the lift steps aside
+	const inLift = actorAt(l, p.x, p.y);
+	if (inLift) {
+		const d = flood(l, p, (x, y) => tile(l, x, y) !== WALL && !coverAt(l, x, y) && !doorAt(l, x, y));
+		let best = -1;
+		d.forEach((n, i) => { const x = i % l.w, y = Math.floor(i / l.w); if (n > 0 && (best < 0 || n < d[best]) && free(g, x, y) && tile(l, x, y) !== DOOR) best = i; });
+		if (best < 0) l.actors.splice(l.actors.indexOf(inLift), 1); else { inLift.x = best % l.w; inLift.y = Math.floor(best / l.w); }
+	}
+	for (const a of l.actors) if (a.kind !== "camera") { a.goal = null; if (a.state !== "off") a.state = "idle"; }
 	g.events.push({ type: "deck" });
+	if (!first && away > 150) patrol(g);
 	look(g);
+	return first;
+}
+/** Come back after a long time and somebody new walks the rooms you emptied: one or two, never near the lift. */
+function patrol(g: Game) {
+	const l = g.level, walkers = l.actors.filter(a => ENEMIES[a.kind].dmg && a.kind !== "turret").length;
+	if (walkers > 2) return;
+	const spots = l.rooms.map(r => ({ x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) })).filter(c => free(g, c.x, c.y) && tile(l, c.x, c.y) === FLOOR && steps(c, g.p) > SIGHT + 2);
+	for (const kind of l.danger > 1 ? ["trooper", "skitter"] as const : ["skitter"] as const) {
+		if (!spots.length) return;
+		const at = spots.splice(withRng(g, r => r.int(spots.length)), 1)[0];
+		add(g, kind, at, null);
+	}
+	say(g, "Something has moved in here while you were away.", "warn");
+}
+function add(g: Game, kind: "trooper" | "skitter", at: Pos, goal: Pos | null) {
+	g.level.actors.push({ id: g.nextId++, kind, x: at.x, y: at.y, hp: ENEMIES[kind].hp, max: ENEMIES[kind].hp, dir: 4, home: 4, state: goal ? "hunt" : "idle", t: 0, goal });
+}
+function ride(g: Game, lift: Lift) {
+	const p = g.p, first = enterDeck(g, lift.to);
+	if (first) {
+		p.shield = p.maxShield; p.energy = p.maxEnergy; p.on = null;
+		for (const w of p.weapons) if (w.id === "laser") w.ammo = WEAPONS.laser.max;
+	}
+	say(g, first ? `The lift opens on ${g.level.name}. Your shield is charged again.` : `Back on ${g.level.name}.`, first ? "good" : "info");
 }
 
 /** What the player sees now; also notes locks for the crew log. */
@@ -43,10 +86,13 @@ export function look(g: Game) {
 	for (let y = p.y - SIGHT - 1; y <= p.y + SIGHT + 1; y++) for (let x = p.x - SIGHT - 1; x <= p.x + SIGHT + 1; x++)
 		if (inside(l, x, y) && opaque(l, x, y) && DIRS.some(([dx, dy]) => inside(l, x + dx, y + dy) && g.vis[idx(l, x + dx, y + dy)] === 1)) g.vis[idx(l, x, y)] = 2;
 	g.vis.forEach((v, i) => { if (v) g.explored[i] = 1; });
-	for (const f of g.facts) if (!f.door) {
-		const d = l.doors.find(d => d.lock === f.color && g.vis[idx(l, d.x, d.y)]);
-		if (d) f.door = l.rooms.find(r => d.x >= r.x - 1 && d.x <= r.x + r.w && d.y >= r.y - 1 && d.y <= r.y + r.h)?.name ?? "a corridor";
-	}
+	for (const d of l.doors) if (d.lock && g.vis[idx(l, d.x, d.y)])
+		noteDoor(g, d.lock, { room: l.rooms.find(r => d.x >= r.x - 1 && d.x <= r.x + r.w && d.y >= r.y - 1 && d.y <= r.y + r.h)?.name ?? "a corridor", deck: g.deck });
+}
+/** No deck has two locks of one colour, so the deck tells whether we know this one. */
+function noteDoor(g: Game, color: Color, at: Place) {
+	const f = g.facts.find(f => f.color === color)!;
+	if (!f.doors.some(d => d.deck === at.deck) && levelOf(g, at.deck).doors.some(d => d.lock === color)) f.doors.push(at);
 }
 export const visible = (g: Game, at: Pos) => !!g.vis[idx(g.level, at.x, at.y)];
 export const threats = (g: Game) => g.level.actors.filter(a => a.state !== "off" && visible(g, a));
@@ -203,6 +249,7 @@ export function act(g: Game, a: Action): boolean {
 	g.events = [];
 	if (g.over) return false;
 	const p = g.p;
+	if (a.type === "lift") { const x = liftAt(g.level, p); if (x) ride(g, x); return false; }
 	let used = false, moved = false;
 	if (a.type === "move") { const r = move(g, a.dx, a.dy); used = r !== "no"; moved = r === "moved"; }
 	else if (a.type === "wait") used = true;
@@ -245,11 +292,12 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	if (door?.lock) {
 		const f = g.facts.find(f => f.color === door.lock)!;
 		if (!p.cards.includes(door.lock)) {
-			say(g, `Locked. You need the ${door.lock} card${f.card ? `: it should be in ${f.card}` : ""}.`, "warn");
+			say(g, `Locked. You need the ${door.lock} card${f.card ? `: it should be in ${where(g, f.card)}` : ""}.`, "warn");
 			return "no";
 		}
 		say(g, `The ${door.lock} card opens the lock.`, "good");
-		f.opened = true; door.lock = null;
+		// the orange card opens every vault, the others one lock each
+		f.opened = door.lock !== "orange"; f.doors = f.doors.filter(d => d.deck !== g.deck); door.lock = null;
 	}
 	if (same(l.terminal, to)) {
 		if (l.terminal.used) { say(g, "The console is dead. The cameras stay dark."); return "no"; }
@@ -264,16 +312,9 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	if (door) door.open = 3;
 	p.x = to.x; p.y = to.y;
 	pickUp(g);
-	if (same(p, l.exit)) {
-		if (g.deck === DECKS.length - 2) { g.over = "won"; say(g, "The lifeboat drops away from the station. Behind your eyes, the hum goes on.", "good"); }
-		else {
-			enterDeck(g, g.deck + 1);
-			p.shield = p.maxShield; p.energy = p.maxEnergy; p.on = null;
-			for (const w of p.weapons) if (w.id === "laser") w.ammo = WEAPONS.laser.max;
-			say(g, `The lift opens on ${g.level.name}. Your shield is charged again.`, "good");
-			return "no"; // the new deck starts with your turn
-		}
-	}
+	if (l.pod && same(p, l.pod)) { g.over = "won"; say(g, "The lifeboat drops away from the station. Behind your eyes, the hum goes on.", "good"); }
+	const lift = liftAt(l, p);
+	if (lift) { ride(g, lift); return "no"; } // the other deck starts with your turn
 	return "moved";
 }
 
@@ -283,21 +324,24 @@ function pickUp(g: Game) {
 		let left = "";
 		if (it.kind === "card") {
 			p.cards.push(it.color);
-			g.facts.find(f => f.color === it.color)!.have = true;
-			say(g, `${it.color === "red" ? "Red" : "Blue"} card. Follow the ${it.color} line on the floor to its door.`, "good");
+			const f = g.facts.find(f => f.color === it.color)!, door = f.doors[0];
+			f.have = true;
+			say(g, `${COLOR_NAME[it.color]} card. ${it.color === "orange" ? "It opens the vaults" : "Its lock"}${door ? `${it.color === "orange" ? ", one of them" : " is"} at ${where(g, door)}` : it.color === "orange" ? "" : " is somewhere you have not been"}.`, "good");
 		} else if (it.kind === "weapon") {
 			const old = p.weapons.find(w => w.id === it.id), def = WEAPONS[it.id];
 			if (old) {
 				const before = weaponDamage(old);
 				old.mk = Math.max(old.mk, it.mk); old.ammo = def.max;
-				say(g, `${label(old)}: damage ${before} -> ${weaponDamage(old)}.`, "good");
+				say(g, weaponDamage(old) > before ? `${label(old)}: damage ${before} -> ${weaponDamage(old)}.` : `${def.name}: no better than yours, but full.`, "good");
 			} else {
 				p.weapons.push({ id: it.id, mk: it.mk, ammo: def.max });
-				say(g, `${def.name}. ${def.help} Key ${p.weapons.length}.`, "good");
+				say(g, `${label(p.weapons[p.weapons.length - 1])}. ${def.help} Key ${p.weapons.length}.`, "good");
 			}
 		} else if (it.kind === "ware") {
 			p.wares.push(it.id);
 			say(g, `Wetware: ${WARES[it.id].name}. ${WARES[it.id].help} Key ${it.id === "aegis" ? "Q" : "E"}.`, "good");
+		} else if (it.kind === "plate") {
+			p.maxHp += 10; p.hp += 10; float(g, p, "+10", "info"); say(g, "Bone plating: 10 more health, for good.", "good");
 		} else if (it.kind === "med") {
 			if (p.hp === p.maxHp) left = "You are in full health. The medkit stays here.";
 			else { const n = Math.min(20, p.maxHp - p.hp); p.hp += n; float(g, p, `+${n}`, "info"); say(g, `Medkit: health +${n}.`, "good"); }
@@ -310,7 +354,7 @@ function pickUp(g: Game) {
 			else { p.shield = p.maxShield; p.energy = p.maxEnergy; float(g, p, "CHARGED", "info"); say(g, "Power cell: shield and energy full.", "good"); }
 		} else {
 			g.logs.push({ title: it.title, text: it.text, deck: l.name });
-			if (it.clue) { const f = g.facts.find(f => f.color === it.clue!.color)!; f.card = it.clue.card; f.door = it.clue.door; }
+			if (it.clue) { const f = g.facts.find(f => f.color === it.clue!.color)!; f.card = it.clue.card; noteDoor(g, it.clue.color, it.clue.door); }
 			say(g, `${it.title}: "${it.text}"`);
 		}
 		if (left) say(g, left); else l.items.splice(l.items.indexOf(it), 1);
@@ -360,9 +404,10 @@ function alarm(g: Game) {
 	g.events.push({ type: "alarm" });
 	say(g, "ALARM! Everything on this deck knows where you are.", "bad");
 	for (const a of l.actors) if (a.kind !== "camera" && a.kind !== "turret") { a.goal = { x: g.p.x, y: g.p.y }; if (a.state === "idle") a.state = "hunt"; }
-	if (g.alarms++ < 2) for (const kind of ["trooper", "skitter"] as const) {
-		const at = [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: l.start.x + dx, y: l.start.y + dy })).find(c => free(g, c.x, c.y) && steps(c, g.p) > 3);
-		if (at) l.actors.push({ id: g.nextId++, kind, ...at, hp: ENEMIES[kind].hp, max: ENEMIES[kind].hp, dir: 4, home: 4, state: "hunt", t: 0, goal: { x: g.p.x, y: g.p.y } });
+	if ((l.alarms = (l.alarms ?? 0) + 1) <= 2) for (const kind of ["trooper", "skitter"] as const) {
+		// they come up in a lift (in quarantine, out of the ward), but not in one beside you
+		const at = [l.start, ...l.lifts].flatMap(s => [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: s.x + dx, y: s.y + dy }))).find(c => free(g, c.x, c.y) && steps(c, g.p) > 5);
+		if (at) add(g, kind, at, { x: g.p.x, y: g.p.y });
 	}
 }
 
@@ -460,15 +505,43 @@ function walker(g: Game, a: Actor) {
 	a.x = best.x; a.y = best.y;
 }
 
-/** The one thing to do next, for the top of the screen. */
-export function objective(g: Game): { text: string; color: Color | null } {
-	const l = g.level;
-	for (const f of g.facts) {
-		if (f.opened) continue;
-		if (f.have) return { text: `Take the ${f.color} card to the ${f.color} door${f.door ? ` at ${f.door}` : ""}`, color: f.color };
-		if (f.card) return { text: `Find the ${f.color} card in ${f.card}`, color: f.color };
-		if (f.door) return { text: `Find the ${f.color} card for the door at ${f.door}`, color: f.color };
-		break;
-	}
-	return { text: `Reach the lift to ${l.next}: follow the yellow line`, color: null };
+export const COLOR_NAME: Record<Color, string> = { red: "Red", blue: "Blue", green: "Green", violet: "Violet", white: "White", orange: "Orange" };
+/** A place in words: the deck only when it is another one. */
+export const where = (g: Game, at: Place) => at.deck === g.deck ? at.room : `${at.room}, ${DECKS[at.deck]}`;
+
+/** The lift to take first on the way to another deck. (The decks form a tree: there is one way.) */
+export function liftTo(g: Game, deck: number): Lift | undefined {
+	const leads = (to: number, from: number): boolean => to === deck || levelOf(g, to).lifts.some(x => x.to !== from && leads(x.to, to));
+	return deck === g.deck ? undefined : g.level.lifts.find(x => leads(x.to, g.deck));
+}
+
+/** What a deck you have been on still has to show: rooms you could walk to with your cards and have not, and new lifts. */
+export function unseen(g: Game, deck: number): { rooms: number; lifts: Lift[] } {
+	const here = deck === g.deck, l = levelOf(g, deck), explored = here ? g.explored : g.decks[deck]!.explored;
+	if (!here && g.left[deck] < 0) return { rooms: 0, lifts: [] };
+	const d = flood(l, l.start, (x, y) => tile(l, x, y) !== WALL && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!)));
+	return {
+		rooms: l.rooms.filter(r => d[idx(l, r.x + (r.w >> 1), r.y + (r.h >> 1))] >= 0 && !explored[idx(l, r.x + (r.w >> 1), r.y + (r.h >> 1))]).length,
+		lifts: l.lifts.filter(x => d[idx(l, x.x, x.y)] >= 0 && x.to !== g.deck && g.left[x.to] < 0),
+	};
+}
+
+/** The one thing to do next, for the top of the screen, and the deck to do it on. */
+export function objective(g: Game): { text: string; color: Color | null; deck: number } {
+	const chain = g.facts.filter(f => !f.opened && f.color !== "orange"), go = (text: string, color: Color | null, deck: number) => {
+		const x = liftTo(g, deck);
+		return { text: text + (x && !text.endsWith(`explore ${x.name}`) ? `. Take the lift to ${x.name}` : ""), color, deck };
+	};
+	const use = chain.find(f => f.have && f.doors.length), get = chain.find(f => !f.have && f.card);
+	if (!chain.length) return go("The lifeboat is open. Get in", "white", 1);
+	if (use) return go(`${use.color === "white" ? "To the lifeboat! " : ""}Take the ${use.color} card to ${where(g, use.doors[0])}`, use.color, use.doors[0].deck);
+	if (get) return go(`Find the ${get.color} card in ${where(g, get.card!)}`, get.color, get.card!.deck);
+	// nothing certain: look where you have not been, here first
+	const been = DECKS.map((_, d) => d).filter(d => d === g.deck || g.left[d] >= 0).sort((a, b) => Number(b === g.deck) - Number(a === g.deck)).map(d => ({ d, ...unseen(g, d) }));
+	const door = chain.find(f => f.doors.length && !f.have), why = door ? `Find the ${door.color} card for ${where(g, door.doors[0])}` : "Find a way off this station", color = door?.color ?? null;
+	// (this deck first, then new ones, then what was left behind)
+	const more = [been.find(b => b.rooms && b.d === g.deck), been.find(b => b.lifts.length), been.find(b => b.rooms)].find(b => b);
+	if (more?.rooms && (more.d === g.deck || !more.lifts.length)) return go(`${why}: ${more.rooms} room${more.rooms > 1 ? "s" : ""} unseen ${more.d === g.deck ? "here" : `on ${DECKS[more.d]}`}`, color, more.d);
+	if (more) return go(`${why}: explore ${more.lifts[0].name}`, color, more.lifts[0].to);
+	return go(why, color, g.deck);
 }

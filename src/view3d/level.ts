@@ -3,14 +3,19 @@ import { DIRS, DOOR, WALL, type Dir, type Game, type Level, type Pos } from "../
 
 /** Turns a deck into the engine's map format. Knows nothing about three.js or the page, so the tests can check it. */
 
-const LOOKS = [
-	{ light: "#d6e4ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "medwall1", floor: "medfloor1", ceiling: "medceil1", door: "meddoor1", doorFrame: "meddoorframe1", sky: "starfield" } },
-	{ light: "#dcffd8", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "crewwall1", floor: "medfloor1", ceiling: "medceil1", door: "crewdoor1", doorFrame: "crewdoorframe1", sky: "starfield" } },
-	{ light: "#ffd9b0", star: "#c4bcff", window: "window1", strip: true, textures: { sky: "starfield" } },
+const MED = { ceiling: "medceil1", door: "meddoor1", doorFrame: "meddoorframe1", sky: "starfield" }, CREW = { ceiling: "medceil1", door: "crewdoor1", doorFrame: "crewdoorframe1", sky: "starfield" };
+const LOOKS: { light: string; star: string; window: string; strip: boolean; textures: { wall?: string; floor?: string; sky: string } }[] = [
+	/* Quarantine */ { light: "#d6e4ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "medwall1", floor: "medfloor1", ...MED } },
+	/* Concourse */ { light: "#fff0d6", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "crewwall1", floor: "floor2", ...CREW } },
+	/* Hydroponics */ { light: "#ccffc4", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "crewwall1", floor: "medfloor1", ...CREW } },
+	/* Cargo Hold */ { light: "#ffd9b0", star: "#c4bcff", window: "window1", strip: true, textures: { wall: "wall5", floor: "floor2", sky: "starfield" } },
+	/* Laboratories */ { light: "#dcd8ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "bridgewall1", floor: "medfloor1", ...MED } },
+	/* Reactor */ { light: "#ffb88a", star: "#c4bcff", window: "window1", strip: true, textures: { sky: "starfield" } },
+	/* Signal Deck */ { light: "#b8ccff", star: "#c4bcff", window: "window1", strip: true, textures: { wall: "bridgewall3", floor: "floor1", sky: "starfield" } },
 ];
 const LIGHT_STEP = 4;
-/** The texture set of a deck's floor (the engine's own default on the last). */
-export const floorOf = (deck: number): string => (LOOKS[deck].textures as { floor?: string }).floor ?? "floor1";
+/** The texture set of a deck's floor ("floor1" is the engine's own default). */
+export const floorOf = (deck: number): string => LOOKS[deck].textures.floor ?? "floor1";
 const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
 
 /** Lamps so that every floor cell has one near that shines on it. */

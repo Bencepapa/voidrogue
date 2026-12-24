@@ -5,6 +5,8 @@ actors/robot2
 actors/survivor1
 actors/zombie1
 builtin/texture/wall4/r10
+textures/bridgewall1
+textures/bridgewall3
 textures/ceiling1
 textures/crate1
 textures/crate1_top
@@ -16,6 +18,7 @@ textures/door1
 textures/doorframe1
 textures/flat
 textures/floor1
+textures/floor2
 textures/medceil1
 textures/meddoor1
 textures/meddoorframe1

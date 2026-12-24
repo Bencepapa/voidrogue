@@ -2,16 +2,20 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { newGame, visible } from "../src/core/game.ts";
-import { makeLevel, makeRng } from "../src/core/gen.ts";
+import { makeRng, makeStation } from "../src/core/gen.ts";
 import { sees, tile } from "../src/core/grid.ts";
-import { DIRS, DOOR, WALL } from "../src/core/types.ts";
+import { DIRS, DOOR, WALL, type Level } from "../src/core/types.ts";
 import { guide, lamps, levelKey, openDoors, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
 
 const root = new URL("../", import.meta.url), engine = existsSync(new URL("engine/src/game/mapFormat.ts", root));
 
+let made = -1, all: Level[] = [];
+/** deck seed % 7 of a station (each is made once) */
+const deckOf = (seed: number) => { const n = Math.floor(seed / 7); if (n !== made) { made = n; all = makeStation(makeRng(n + 1)).levels; } return all[seed % 7]; };
+
 test("every floor cell has a lamp in sight", () => {
-	for (let seed = 1; seed <= 60; seed++) {
-		const l = makeLevel(makeRng(seed), seed % 3), all = lamps(l);
+	for (let seed = 1; seed <= 140; seed++) {
+		const l = deckOf(seed), all = lamps(l);
 		for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++)
 			if (tile(l, x, y) !== WALL && tile(l, x, y) !== DOOR) assert.ok(all.some(o => sees(l, o, { x, y })), `dark at ${x},${y}, seed ${seed}`);
 	}
@@ -20,7 +24,7 @@ test("every floor cell has a lamp in sight", () => {
 test("windows look out of the deck, clear of doors and cameras", () => {
 	let n = 0;
 	for (let seed = 1; seed <= 300; seed++) {
-		const l = makeLevel(makeRng(seed), seed % 3);
+		const l = deckOf(seed);
 		for (const w of windows(l)) for (const c of w.cells) {
 			const [dx, dy] = DIRS[w.side];
 			n++;
@@ -33,7 +37,7 @@ test("windows look out of the deck, clear of doors and cameras", () => {
 });
 
 test("a torn out door stays the same to the engine, only open, with its pieces on free floor", () => {
-	const l = makeLevel(makeRng(4), 0), before = toMapFile(l, 0), key = levelKey(l), d = l.doors[3];
+	const l = deckOf(7), before = toMapFile(l, 0), key = levelKey(l), d = l.doors[3];
 	l.doors.splice(3, 1); l.tiles[d.y * l.w + d.x] = 1; l.broken = [{ x: d.x, y: d.y, dir: 2 }];
 	assert.deepEqual(toMapFile(l, 0), before); assert.equal(levelKey(l), key);
 	assert.ok(openDoors(l).includes(`${d.x},${d.y}`));
@@ -55,7 +59,7 @@ test("the engine reads 300 decks as they are", { skip: !engine && "no engine: gi
 	try {
 		const { parseMap } = await server.ssrLoadModule("/engine/src/game/mapFormat.ts");
 		for (let seed = 1; seed <= 300; seed++) {
-			const l = makeLevel(makeRng(seed), seed % 3), m = parseMap("t", toMapFile(l, seed % 3));
+			const l = deckOf(seed), m = parseMap("t", toMapFile(l, seed % 7));
 			assert.equal(m.doors.length, l.doors.length, `doors, seed ${seed}`);
 			assert.equal(m.props?.length ?? 0, l.cover.filter(c => c.kind === "crate").length, `crates, seed ${seed}`);
 			for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) assert.equal(m.cells[y][x] === "wall", tile(l, x, y) === WALL, `cell ${x},${y}, seed ${seed}`);

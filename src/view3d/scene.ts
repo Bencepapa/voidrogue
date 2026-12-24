@@ -171,18 +171,24 @@ export class Things {
 			this.part(o, this.box, this.paint("#5b6c82"), [0.7, 0.5, 0.45], [0, 0.25, 0]);
 			this.part(o, this.box, l.terminal.used || !visible(g, l.terminal) ? this.paint(l.terminal.used ? "#141a22" : "#1f7a5a") : this.glow("#57f0b5"), [0.54, 0.02, 0.3], [0, 0.51, 0]).rotation.x = 0.15;
 		}
-		if (known(l.exit)) this.disc("exit" + !visible(g, l.exit), l.exit, !visible(g, l.exit), c => lift(c, "#ffc65c", 1, 0));
-		if (known(l.start)) this.disc("start" + !visible(g, l.start), l.start, !visible(g, l.start), c => lift(c, "#6d7c90", -1, 0));
+		for (const x of l.lifts) if (known(x)) this.disc("lift" + !visible(g, x), x, !visible(g, x), c => lift(c, "#ffc65c", 1, 0));
+		if (l.pod && known(l.pod)) this.disc("pod" + !visible(g, l.pod), l.pod, !visible(g, l.pod), c => lift(c, "#ffffff", 1, 0));
 		this.guides(g);
 	}
 
 	/** The lines on the floor. */
 	private guides(g: Game) {
-		const l = g.level, strokes: Stroke[] = [];
-		l.stripes.forEach((s, lane) => {
-			const { points, arrow } = guide(s.path, l.w, (lane - l.stripes.length / 2) * LANE);
-			for (let i = 1; i < s.path.length; i++) if (g.explored[s.path[i - 1]] && g.explored[s.path[i]]) strokes.push({ a: points[i - 1], b: points[i], arrow: arrow[i], color: s.color });
-		});
+		const l = g.level, strokes: Stroke[] = [], lanes = 1 + Math.max(0, ...l.stripes.map(s => s.lane)), drawn = new Set<string>();
+		for (const s of l.stripes) {
+			const { points, arrow } = guide(s.path, l.w, (s.lane - lanes / 2) * LANE);
+			for (let i = 1; i < s.path.length; i++) {
+				// (the ways to all lifts share a lane as far as they go together)
+				const key = `${s.lane}:${s.path[i - 1]}>${s.path[i]}`;
+				if (drawn.has(key) || !g.explored[s.path[i - 1]] || !g.explored[s.path[i]]) continue;
+				drawn.add(key);
+				strokes.push({ a: points[i - 1], b: points[i], arrow: arrow[i], color: s.color });
+			}
+		}
 		this.lines.draw(strokes, floorOf(g.deck));
 	}
 
