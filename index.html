@@ -12,7 +12,7 @@
 <body>
 	<div id="stage" hidden></div>
 	<canvas id="map" aria-label="Station map"></canvas>
-	<header id="top"><div id="deck"></div><div id="goal"><span id="goal-text" role="status"></span> <button id="go" hidden>Go</button></div></header>
+	<header id="top"><div id="deck"></div><div id="goal"><span id="goal-text" role="status"></span> <button id="go" hidden>Go</button></div><div id="cards"></div></header>
 	<aside id="side">
 		<canvas id="mini" aria-label="Deck overview"></canvas>
 		<h2>Station (tap a deck to go there)</h2><div id="decks"></div>
@@ -41,7 +41,7 @@
 		<ul>
 			<li><b>Lines on the floor</b> lead somewhere: yellow to the lifts, the other colours to the lock of that colour. The arrows point the way.</li>
 			<li><b>Bright outline</b>: something to pick up. <b>Red outline</b>: an enemy. Dull colours are scenery.</li>
-			<li><b>Cards</b> stay with you. A card is often on another deck than its lock, so you will come back to places. No card ever lies behind its own lock.</li>
+			<li><b>Cards</b> stay with you: the ones you can still use are listed under the goal. A locked door shows the shape of its card. A card is often on another deck than its lock, so you will come back to places. No card ever lies behind its own lock.</li>
 			<li><b>Lifts</b> lead both ways, and a deck stays as you left it. If you stay away for long, somebody new may move in.</li>
 			<li>The <b>orange card</b> opens vaults on several decks. You can get out without them, but not as well armed.</li>
 			<li>Logs add what they know about a lock to the crew log. There the station map shows what you have not seen yet: choose a deck to walk there.</li>

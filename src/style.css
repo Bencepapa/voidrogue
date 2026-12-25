@@ -15,7 +15,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 #deck .alarm { color: var(--red); font-weight: 700; }
 #goal { display: flex; align-items: center; gap: 8px; padding-right: 206px; font-size: 18px; font-weight: 650; line-height: 1.25; }
 #go { padding: 2px 14px; min-height: 36px; font-size: 14px; border-color: currentColor; color: inherit; }
-.card { font-size: 1.15em; line-height: 1; }
 #decks { display: grid; gap: 4px; }
 #decks button { text-align: left; padding: 5px 9px; }
 #decks [aria-current] { border-color: var(--yellow); background: #3a3018; cursor: default; }
@@ -23,8 +22,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 #mini { width: 100%; display: block; border-radius: 4px; background: #06080c; }
 h2 { font-size: 13px; margin: 16px 0 6px; color: var(--dim); }
 .fact { border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 4px; padding: 7px 9px; margin-bottom: 6px; }
-.fact b { color: var(--c); }
-.fact.done { opacity: .5; }
+#facts h3 { margin: 10px 0 5px; font-size: 13px; font-weight: 600; } .fact p { margin: 5px 0 0; color: var(--dim); font-size: 14px; } .fact b { color: var(--text); font-weight: 600; }
+/* a card: its shape, its colour and its name together */
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 5px; border: 1.5px solid var(--c); border-radius: 4px; background: #0a0e15; color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.5; white-space: nowrap; } .chip i { color: var(--c); font-style: normal; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 0; } #cards { color: var(--dim); font-size: 13px; line-height: 2; } #cards:empty { display: none; }
 .log summary { cursor: pointer; padding: 5px 0; }
 .log p { margin: 2px 0 10px; color: var(--dim); }
 #info { left: 14px; top: 78px; width: 270px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; pointer-events: none; font-size: 14px; }
@@ -66,7 +67,7 @@ kbd { border: 1px solid #38455d; border-radius: 3px; padding: 0 5px; background:
 	#tools { right: 8px; top: 62px; flex-direction: column; z-index: 3; } #b-log { display: block; } #b-in, #b-out { display: none; }
 	#bottom { right: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); gap: 6px; } #msgs { font-size: 13px; }
 	/* every button has its place, whatever else you carry: a thumb that fires must not find Wait there. The words keep their height too, or the picture would shift */
-	#slots { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); } #slots button { grid-column: span 4; padding: 5px 4px; font-size: 14px; white-space: nowrap; overflow: hidden; }
+	#slots { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); } #slots button { grid-column: span 4; min-width: 0; padding: 5px 4px; font-size: 14px; white-space: nowrap; overflow: hidden; }
 	#w0 { grid-area: 1 / 1; } #w1 { grid-area: 1 / 5; } #w2 { grid-area: 1 / 9; }
 	#slots #aegis { grid-area: 2 / 1 / auto / span 3; } #slots #surge { grid-area: 2 / 4 / auto / span 3; } #slots #aim { grid-area: 2 / 7 / auto / span 3; } #slots #wait { grid-area: 2 / 10 / auto / span 3; }
 	#slots small { font-size: 11px; }
@@ -76,6 +77,8 @@ kbd { border: 1px solid #38455d; border-radius: 3px; padding: 0 5px; background:
 	#info { top: calc(6px + env(safe-area-inset-top)); left: 8px; right: 66px; width: auto; padding: 7px 10px; font-size: 13px; line-height: 1.3; } #info p { margin-top: 2px; }
 	#more { min-height: 38px; min-width: 48px; }
 	.asked #top { opacity: 0; }
+	/* (the open log has only its own button over it) */
+	.log #tools { top: 6px; } .log :is(#b-set, #b-home) { display: none; }
 	#settings { margin-bottom: 8px; width: calc(100vw - 16px); max-width: none; padding: 14px 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .bar i::before { transition: none; } }

@@ -3,7 +3,7 @@ import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, coverAt, doorAt, idx, inside, path, same, steps, tile } from "./core/grid.ts";
 import { nameOfCover } from "./core/rooms.ts";
 import { DECKS, ENEMIES, REMAINS_TEXT, WARES, WEAPONS } from "./core/text.ts";
-import { LIFT, WALL, type Action, type Fact, type Game, type Pos } from "./core/types.ts";
+import { LIFT, WALL, type Action, type Color, type Fact, type Game, type Pos } from "./core/types.ts";
 import { drawMarkers, type Mark } from "./markers.ts";
 import { addEvents, draw, drawMini, GLYPH, toCell, toScreen, type Overlay, type View } from "./render.ts";
 import { readSettings, TILTS, type Settings } from "./settings.ts";
@@ -95,11 +95,11 @@ function canTravel(deck: number) {
 	const x = liftTo(g, deck);
 	return !!x && (same(x, g.p) || way(x).length > 0);
 }
-/** The way to a place over what you know of the deck. It goes around lifts: they would take you away. */
+/** The way to a place over what you know of the deck. It goes around lifts: they would take you away. (To a lock you cannot open it leads as well: there you read what it needs.) */
 function way(to: Pos): Pos[] {
 	const l = g.level, blocked = (x: number, y: number) => !!coverAt(l, x, y) || same(l.terminal, { x, y }) || (visible(g, { x, y }) && !!actorAt(l, x, y)) || (tile(l, x, y) === LIFT && !same(to, { x, y }) && !same(g.p, { x, y }));
 	const hot = danger(g);
-	return path(l, g.p, to, (x, y) => !hot.some(q => q.x === x && q.y === y) && !!g.explored[idx(l, x, y)] && !blocked(x, y) && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!)));
+	return path(l, g.p, to, (x, y) => !hot.some(q => q.x === x && q.y === y) && !!g.explored[idx(l, x, y)] && !blocked(x, y) && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!) && !same(to, { x, y })));
 }
 function goTo(to: Pos, deck: number | null = null) {
 	halt();
@@ -120,9 +120,10 @@ function shoot(at: Pos) { halt(); step({ type: "fire", x: at.x, y: at.y }); info
 // ---------------------------------------------------------------- panels
 function hud() {
 	const p = g.p, l = g.level, goal = objective(g);
-	const held = g.facts.filter(f => f.have && !f.opened).map(f => `<span class="card" style="color:${COLOR_HEX[f.color]}" title="${f.color} card">${GLYPH[f.color]}</span>`).join(""), on = liftAt(l, p);
-	$("deck").innerHTML = `<b>${esc(l.name)}</b>, ${g.left.filter((t, d) => t >= 0 || d === g.deck).length} of ${DECKS.length} decks seen${held ? ` ${held}` : ""}${g.alarm ? ` <span class="alarm">ALARM ${g.alarm}</span>` : ""}`;
+	const chip = (c: Color, text = COLOR_NAME[c]) => `<span class="chip" style="--c:${COLOR_HEX[c]}"><i>${GLYPH[c]}</i>${text}</span>`, held = g.facts.filter(f => f.have && !f.opened).map(f => f.color), on = liftAt(l, p);
+	$("deck").innerHTML = `<b>${esc(l.name)}</b>, ${g.left.filter((t, d) => t >= 0 || d === g.deck).length} of ${DECKS.length} decks seen${g.alarm ? ` <span class="alarm">ALARM ${g.alarm}</span>` : ""}`;
 	$("goal-text").textContent = goal.text; $("goal").style.color = goal.color ? COLOR_HEX[goal.color] : "#ffc65c";
+	$("cards").innerHTML = held.length ? `Cards you carry: ${held.map(c => chip(c)).join(" ")}` : "";
 	const go = $<HTMLButtonElement>("go"); go.hidden = goal.deck === g.deck || !canTravel(goal.deck); go.dataset.deck = String(goal.deck);
 	const bar = (name: string, v: number, max: number, color: string, note = "") => `<div class="bar" style="--v:${100 * v / max}%;--c:${color}">${name} ${v}/${max}${note}<i></i></div>`;
 	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, "#62c4ff", p.shield < p.maxShield && p.calm < 6 ? ` (${6 - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#d59bff");
@@ -136,16 +137,21 @@ function hud() {
 	// the station as far as you know it, as a tree of lifts
 	const know = (d: number) => d === g.deck || g.left[d] >= 0, rows: string[] = [];
 	const row = (d: number, from: number, depth: number) => {
-		const u = unseen(g, d), locks = know(d) ? levelOf(g, d).doors.filter(q => q.lock && g.facts.some(f => f.color === q.lock && f.doors.some(p => p.deck === d))).map(q => `<span class="card" style="color:${COLOR_HEX[q.lock!]}" title="${q.lock} lock">${GLYPH[q.lock!]}</span>`).join("") : "";
-		rows.push(`<button class="deck" data-deck="${d}" style="margin-left:${depth * 12}px" ${d === g.deck ? 'aria-current="true"' : canTravel(d) ? "" : "disabled"}>${esc(DECKS[d])} ${locks}<small>${d === g.deck ? "you are here. " : ""}${!know(d) ? "not visited" : u.rooms ? `${u.rooms} room${u.rooms > 1 ? "s" : ""} unseen` : "all open rooms seen"}</small></button>`);
+		const u = unseen(g, d), locks = know(d) ? [...new Set(levelOf(g, d).doors.flatMap(q => q.lock && g.facts.some(f => f.color === q.lock && f.doors.some(p => p.deck === d)) ? [q.lock] : []))].map(c => chip(c, `${COLOR_NAME[c]} lock`)).join(" ") : "";
+		rows.push(`<button class="deck" data-deck="${d}" style="margin-left:${depth * 12}px" ${d === g.deck ? 'aria-current="true"' : canTravel(d) ? "" : "disabled"}>${esc(DECKS[d])}<small>${d === g.deck ? "you are here. " : ""}${!know(d) ? "not visited" : u.rooms ? `${u.rooms} room${u.rooms > 1 ? "s" : ""} unseen`   : "all open rooms seen"}</small>${locks ? `<span class="chips">${locks}</span>` : ""}</button>`);
 		if (!know(d)) return;
 		const o = levelOf(g, d), seen = d === g.deck ? g.explored : g.decks[d]!.explored;
 		for (const x of o.lifts) if (x.to !== from && (know(x.to) || seen[idx(o, x.x, x.y)])) row(x.to, d, depth + 1);
 	};
 	row(0, -1, 0);
 	$("decks").innerHTML = rows.join("");
-	const doorsOf = (f: Fact) => f.doors.map(d => esc(where(g, d))).join("; ");
-	$("facts").innerHTML = g.facts.filter(f => f.card || f.doors.length || f.have || f.opened).map(f => `<div class="fact${f.opened ? " done" : ""}" style="--c:${COLOR_HEX[f.color]}"><b>${GLYPH[f.color]} ${COLOR_NAME[f.color]}</b>${f.opened ? ": lock open" : `<br>Card: ${f.have ? "you have it" : f.card ? esc(where(g, f.card)) : "place unknown"}<br>${f.color === "orange" ? "Vaults" : "Lock"}: ${doorsOf(f) || "not found yet"}`}</div>`).join("") || `<p style="color:var(--dim)">You know of no locks yet.</p>`;
+	// what you can use now, what is still to find, and what is done with
+	const doorsOf = (f: Fact) => f.doors.map(d => `<b>${esc(where(g, d))}</b>`).join(", "), what = (f: Fact) => f.color === "orange" ? "vaults" : "a door";
+	const group = (title: string, all: Fact[], line: (f: Fact) => string) => all.length ? `<h3>${title}</h3>${all.map(f => `<div class="fact" style="--c:${COLOR_HEX[f.color]}">${chip(f.color, `${COLOR_NAME[f.color]} card`)}<p>${line(f)}</p></div>`).join("")}` : "";
+	const facts = g.facts.filter(f => f.card || f.doors.length || f.have || f.opened), done = facts.filter(f => f.opened);
+	$("facts").innerHTML = group("You carry", facts.filter(f => f.have && !f.opened), f => f.doors.length ? `Opens ${what(f)} at ${doorsOf(f)}.` : `Opens ${what(f)} you have not found yet.`)
+		+ group("Still to find", facts.filter(f => !f.have && !f.opened), f => `${f.card ? `Lies in <b>${esc(where(g, f.card))}</b>.` : "You do not know where it is."} ${f.doors.length ? `Opens ${what(f)} at ${doorsOf(f)}.` : ""}`)
+		+ (done.length ? `<h3>Already opened</h3><p class="chips">${done.map(f => chip(f.color)).join(" ")}</p>` : "") || `<p style="color:var(--dim)">You know of no locks yet.</p>`;
 	$("logs").innerHTML = g.logs.length ? g.logs.map((e, i) => `<details class="log"${i === g.logs.length - 1 ? " open" : ""}><summary>${esc(e.title)}, ${esc(e.deck)}</summary><p>${esc(e.text)}</p></details>`).reverse().join("") : `<p style="color:var(--dim)">None yet. Look for the pale glowing pages.</p>`;
 	drawMini($<HTMLCanvasElement>("mini"), g);
 }

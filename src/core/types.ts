@@ -66,7 +66,7 @@ export interface Player extends Pos {
 export interface Msg { turn: number; text: string; tone: "info" | "good" | "bad" | "warn" }
 export type Ev =
 	| { type: "shot"; from: Pos; to: Pos; by: "pistol" | "shotgun" | "laser" | "enemy" | "acid"; delay: number }
-	| { type: "float"; at: Pos; text: string; tone: "hurt" | "shield" | "block" | "hit" | "info"; delay: number }
+	| { type: "float"; at: Pos; text: string; tone: "hurt" | "shield" | "block" | "hit" | "info"; delay: number; /** ms it stays, if longer than usual */ hold?: number }
 	| { type: "boom"; at: Pos; r: number; delay: number }
 	| { type: "alarm" } | { type: "deck" }
 	/** only to be heard */

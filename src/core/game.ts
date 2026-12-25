@@ -339,6 +339,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		const f = g.facts.find(f => f.color === door.lock)!;
 		if (!p.cards.includes(door.lock)) {
 			say(g, `Locked. You need the ${door.lock} card${f.card ? `: it should be in ${where(g, f.card)}` : ""}.`, "warn"); cue(g, "locked", to);
+			g.events.push({ type: "float", at: { x: to.x, y: to.y }, text: `Needs the ${door.lock} card`, tone: "info", delay: 0, hold: 2600 });
 			return "no";
 		}
 		say(g, `The ${door.lock} card opens the lock.`, "good"); cue(g, "unlock", to);

@@ -34,7 +34,7 @@ export function addEvents(events: Ev[], now: number) {
 export const busy = () => live.length > 0;
 /** The shots, bangs and numbers to show now, with their age in ms. */
 export function liveEvents(now: number): { ev: Ev; t: number }[] {
-	live = live.filter(({ ev, start }) => now - start < (ev.type === "float" ? 1000 : ev.type === "boom" ? 380 : 170));
+	live = live.filter(({ ev, start }) => now - start < (ev.type === "float" ? ev.hold ?? 1000 : ev.type === "boom" ? 380 : 170));
 	return live.map(({ ev, start }) => ({ ev, t: now - start })).filter(e => e.t >= 0);
 }
 
@@ -186,7 +186,6 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 	const plate = (q: Pos, up: number, text: string, color: string) => { const y = Y(q.y) - T * up; if (known(q.x, q.y) && y > top + T * 0.3 && y < bottom - T * 0.3) sign(c, X(q.x) + T / 2, y, text, color, T); };
 	for (const x of l.lifts) if (!same(x, p)) plate(x, 0.35, `Lift to ${x.name}`, "#ffc65c");
 	if (l.pod) plate(l.pod, 0.35, "Lifeboat", "#ffffff");
-	for (const d of l.doors) if (d.lock) plate(d, 0.45, `${d.lock} card`, COLOR_HEX[d.lock]);
 
 	const light = c.createRadialGradient(X(p.x) + T / 2, Y(p.y) + T / 2, T * 3, X(p.x) + T / 2, Y(p.y) + T / 2, T * 14);
 	light.addColorStop(0, "rgb(4 6 10 / 0)"); light.addColorStop(1, "rgb(4 6 10 / .4)");
@@ -207,8 +206,8 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 		} else if (ev.type === "float") {
 			const cell = idx(l, ev.at.x, ev.at.y), row = rows.get(cell) ?? 0;
 			rows.set(cell, row + 1);
-			c.globalAlpha = Math.min(1, (1000 - t) / 350);
-			tag(c, X(ev.at.x) + T / 2, Y(ev.at.y) - T * (0.1 + 0.5 * row + t / 2200), ev.text, FLOATS[ev.tone], T * 1.1);
+			c.globalAlpha = Math.min(1, ((ev.hold ?? 1000) - t) / 350);
+			tag(c, X(ev.at.x) + T / 2, Y(ev.at.y) - T * (0.1 + 0.5 * row + Math.min(t, 1000) / 2200), ev.text, FLOATS[ev.tone], T * 1.1);
 		}
 	}
 	c.globalAlpha = 1;
@@ -223,6 +222,11 @@ export function sign(c: CanvasRenderingContext2D, x: number, y: number, text: st
 	c.font = `700 ${Math.max(11, Math.round(T * 0.32))}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
 	const w = c.measureText(text).width + T * 0.35, h = Math.max(16, T * 0.5);
 	c.fillStyle = "#0a0e15e8"; round(c, x - w / 2, y - h / 2, w, h, 3); c.fill(); c.strokeStyle = color; c.lineWidth = 1.5; c.stroke(); c.fillStyle = color; c.fillText(text, x, y + 1);
+}
+/** What a lock wants, without words: a dark disc with the shape of its card. */
+export function lockMark(c: CanvasRenderingContext2D, x: number, y: number, color: Color, T: number) {
+	c.save(); c.translate(x, y); c.scale(T, T); c.fillStyle = "#0a0e15e8"; c.strokeStyle = COLOR_HEX[color]; c.lineWidth = 0.06;
+	c.beginPath(); c.arc(0, 0, 0.27, 0, 7); c.fill(); c.stroke(); mark(c, color, 0.14); c.restore();
 }
 /** Every colour has its own shape, on cards, doors and in the log (see GLYPH): colour is never the only clue. */
 export const GLYPH: Record<Color, string> = { red: "\u25b2", blue: "\u25cf", green: "\u25a0", violet: "\u25c6", white: "\u2605", orange: "\u271a" };

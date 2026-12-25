@@ -1,5 +1,6 @@
 import { air, mood } from "./air.ts";
 import { doorAt, sees, tile } from "../core/grid.ts";
+import { doorTypeId, doorTypeOf } from "./doors.ts";
 import { HALLS } from "../core/rooms.ts";
 import type { Settings } from "../settings.ts";
 import { DIRS, DOOR, WALL, type Cover, type Dir, type Game, type Level, type Pos } from "../core/types.ts";
@@ -7,7 +8,7 @@ import { DIRS, DOOR, WALL, type Cover, type Dir, type Game, type Level, type Pos
 /** Turns a deck into the engine's map format. Knows nothing about three.js or the page, so the tests can check it. */
 
 const MED = { ceiling: "medceil1", door: "meddoor1", doorFrame: "meddoorframe1", sky: "starfield" }, CREW = { ceiling: "medceil1", door: "crewdoor1", doorFrame: "crewdoorframe1", sky: "starfield" };
-const LOOKS: { light: string; star: string; window: string; strip: boolean; textures: { wall?: string; floor?: string; ceiling?: string; door?: string; sky: string } }[] = [
+const LOOKS: { light: string; star: string; window: string; strip: boolean; textures: { wall?: string; floor?: string; ceiling?: string; door?: string; doorFrame?: string; sky: string } }[] = [
 	/* Quarantine */ { light: "#d6e4ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "medwall1", floor: "medfloor1", ...MED } },
 	/* Concourse */ { light: "#fff0d6", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "crewwall1", floor: "floor2", ...CREW } },
 	/* Hydroponics */ { light: "#ccffc4", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "crewwall1", floor: "medfloor1", ...CREW } },
@@ -17,6 +18,9 @@ const LOOKS: { light: string; star: string; window: string; strip: boolean; text
 	/* Signal Deck */ { light: "#b8ccff", star: "#c4bcff", window: "window1", strip: true, textures: { wall: "bridgewall3", floor: "floor1", sky: "starfield" } },
 ];
 const LIGHT_STEP = 4;
+/** (the engine's shape of a door type) */
+export interface DoorType { name: string; leaf: string; frame: string; motion: "slide" | "swing" | "rise" | "split"; hinge: "left"; swingTo: "front"; angle: number; tuck: true }
+export const doorTypes = (): Record<string, DoorType> => Object.fromEntries(LOOKS.map((look, deck) => [doorTypeId(deck), doorTypeOf(deck, look.textures)]));
 /** The texture set of a deck's floor ("floor1" is the engine's own default). */
 export const floorOf = (deck: number): string => LOOKS[deck].textures.floor ?? "floor1";
 /** The colour of the light that falls in from outside. */
@@ -146,7 +150,7 @@ export function toMapFile(l: Level, deck: number, walls: Settings["walls"] = "lo
 			// (another plate on top, so that it does not look like floor)
 			floorTexture: { legend: { b: LOOKS[deck].textures.ceiling ?? "ceiling1" }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => low.has(y * l.w + x) ? "b" : ".").join("")) }, ceiling: { legend: { a: 1, b: 1.5, c: 2 }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => ({ 1: "a", 1.5: "b", 2: "c" })[up(x, y)]).join("")) } },
 		// (a door that was torn out keeps its frame: to the engine it is one that stays open. In one order, whatever broke when)
-		doors: [...l.doors, ...broken].sort((a, b) => a.y - b.y || a.x - b.x).map(d => ({ x: d.x, y: d.y, kind: "standard", facing: wall(d.x - 1, d.y) && wall(d.x + 1, d.y) ? "N" : "E", ...("lift" in d && d.lift ? { leafTexture: LOOKS[deck].textures.door?.replace("door", "liftdoor") ?? "liftdoor1" } : {}) })),
+		doors: [...l.doors, ...broken].sort((a, b) => a.y - b.y || a.x - b.x).map(d => ({ x: d.x, y: d.y, kind: "standard", type: doorTypeId(deck), facing: wall(d.x - 1, d.y) && wall(d.x + 1, d.y) ? "N" : "E", ...("lift" in d && d.lift ? { leafTexture: LOOKS[deck].textures.door?.replace("door", "liftdoor") ?? "liftdoor1" } : {}) })),
 		// (barriers and fuel barrels are drawn by scene.ts)
 		props: [...l.cover.filter(c => PROPS[c.kind]).map(c => ({ x: c.x, y: c.y, ...PROPS[c.kind]!(c) })), ...slants(l).map(c => ({ prop: "chamfer1", ...c }))],
 		lights: [...(l.dark ? [] : lamps(l).map(p => ({ ...p, range: 5 + up(p.x, p.y) - 1 }))), ...more.lights], smokes: more.smokes,

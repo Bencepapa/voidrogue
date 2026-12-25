@@ -8,7 +8,7 @@ import { readSettings } from "../src/settings.ts";
 import { air, isClear, mood } from "../src/view3d/air.ts";
 import { edgeOf } from "../src/markers.ts";
 import { makeRng, makeStation } from "../src/core/gen.ts";
-import { guide, heights, lamps, levelKey, openDoors, pillars, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
+import { doorTypes, guide, heights, lamps, levelKey, openDoors, pillars, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
 
 const root = new URL("../", import.meta.url), engine = existsSync(new URL("engine/src/game/mapFormat.ts", root));
 
@@ -138,4 +138,10 @@ test("arrows stand on the edge, toward what is off the screen", () => {
 	assert.equal(edgeOf({ x: 100, y: 200 }, free), null);
 	const e = edgeOf({ x: 900, y: 300 }, free)!; assert.ok(Math.abs(e.at.x - 338) < 1 && Math.abs(e.at.y - 300) < 1 && Math.abs(e.turn) < 0.01);
 	const up = edgeOf({ x: 180, y: -400 }, free)!; assert.ok(Math.abs(up.at.y - 122) < 1 && up.turn < 0);
+});
+
+test("every door has a type the engine is given, and they open to the side", () => {
+	const types = doorTypes();
+	for (let deck = 0; deck < 7; deck++) for (const d of toMapFile(deckOf(deck + 1), deck).doors) assert.ok(types[d.type]);
+	assert.ok(Object.values(types).every(t => (t.motion === "slide" || t.motion === "split") && t.tuck));
 });

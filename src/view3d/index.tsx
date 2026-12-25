@@ -1,5 +1,7 @@
 import { DEFAULT_SETTINGS, GameViewport, type CellReveal, type ExternalView } from "@engine/components/GameViewport";
 import { parseMap } from "@engine/game/mapFormat";
+import { installBundledDoors } from "@engine/editor/sharedDoorTypes";
+import { bundledDefinitions } from "@engine/game/sharedBuiltins";
 import { registerMapWorld, setActiveWorld } from "@engine/game/worlds";
 import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -12,7 +14,7 @@ import type { Settings } from "../settings.ts";
 import { Figures, PLAYER, type Figure } from "./actors.ts";
 import { Cut } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
-import { floorOf, levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
+import { doorTypes, floorOf, levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
 import { Things } from "./scene.ts";
 
 /** The game seen from above, drawn by the Void Crew engine. The rules stay in core/: this only shows a Game. */
@@ -78,6 +80,9 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	const over = { at: new THREE.Vector3(), look: new THREE.Quaternion() }, eyes = { at: new THREE.Vector3(), look: new THREE.Quaternion() }, turn = new THREE.Euler(0, 0, 0, "YXZ");
 	let view: View = { zoom: 40, pan: { x: 0, y: 0 }, left: 0, right: 0, top: 0, bottom: 0 }, overlay = NO_OVERLAY, camera: THREE.PerspectiveCamera | null = null, things: Things | null = null;
 	setActiveWorld("scifi");
+	// (as if they had come with the engine)
+	for (const [id, definition] of Object.entries(doorTypes())) bundledDefinitions.door[id] = { rev: 1, definition };
+	installBundledDoors();
 	const idOf = (g: Game) => `voidrogue-${g.seed}-${g.deck}`;
 
 	const external: ExternalView = {

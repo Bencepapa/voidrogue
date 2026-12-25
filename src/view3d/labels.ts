@@ -1,9 +1,8 @@
 import { threats, visible } from "../core/game.ts";
-import { COLOR_HEX } from "../core/gen.ts";
 import { coverFor, idx, same } from "../core/grid.ts";
 import type { Cover, Game, Pos } from "../core/types.ts";
 import { ENEMIES } from "../core/text.ts";
-import { FLOATS, liveEvents, SHOTS, shieldMark, sign, stateOf, tag, type Overlay } from "../render.ts";
+import { FLOATS, liveEvents, lockMark, SHOTS, shieldMark, sign, stateOf, tag, type Overlay } from "../render.ts";
 
 /** A place on the deck (x, height, y) to device pixels. */
 export type Project = (x: number, up: number, y: number) => [number, number];
@@ -47,7 +46,7 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	const plate = (q: Pos, up: number, text: string, color: string) => { const [x, y] = at(q.x, up, q.y); if (known(q) && y > top + S * 0.3 && y < bottom - S * 0.3) sign(c, x, y, text, color, S); };
 	for (const x of l.lifts) if (!same(x, p)) plate(x, 1, `Lift to ${x.name}`, "#ffc65c");
 	if (l.pod) plate(l.pod, 1, "Lifeboat", "#ffffff");
-	for (const d of l.doors) if (d.lock) plate(d, 1.2, `${d.lock} card`, COLOR_HEX[d.lock]);
+	for (const d of l.doors) if (d.lock && known(d)) lockMark(c, ...at(d.x, 0.62, d.y), d.lock, S);
 
 	if (g.alarm) { c.fillStyle = `rgb(255 30 30 / ${0.04 + 0.07 * pulse})`; c.fillRect(0, 0, w, h); }
 
@@ -65,8 +64,8 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 		} else if (ev.type === "float") {
 			const cell = idx(l, ev.at.x, ev.at.y), row = rows.get(cell) ?? 0, [x, y] = at(ev.at.x, 1.1, ev.at.y);
 			rows.set(cell, row + 1);
-			c.globalAlpha = Math.min(1, (1000 - t) / 350);
-			tag(c, x, y - T * (0.5 * row + t / 2200), ev.text, FLOATS[ev.tone], T * 1.1);
+			c.globalAlpha = Math.min(1, ((ev.hold ?? 1000) - t) / 350);
+			tag(c, x, y - T * (0.5 * row + Math.min(t, 1000) / 2200), ev.text, FLOATS[ev.tone], T * 1.1);
 		}
 	}
 	c.globalAlpha = 1;

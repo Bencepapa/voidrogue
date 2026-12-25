@@ -17,3 +17,5 @@ declare module "@engine/components/GameViewport" {
 declare module "@engine/game/mapFormat" { export function parseMap(id: string, file: object): { cells: string[][]; doors?: unknown[]; props?: unknown[]; lights?: unknown[] } }
 declare module "@engine/game/worlds" { export function registerMapWorld(id: string, world: "scifi" | "fantasy"): void; export function setActiveWorld(world: "scifi" | "fantasy"): void }
 declare module "@engine/game/clock" { export const gameClock: { now(): number } }
+declare module "@engine/game/sharedBuiltins" { export const bundledDefinitions: { door: Record<string, { rev: number; definition: unknown }> } }
+declare module "@engine/editor/sharedDoorTypes" { export function installBundledDoors(): void }
