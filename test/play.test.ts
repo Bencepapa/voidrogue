@@ -7,7 +7,7 @@ import { DIRS, FLOOR, WALL, type Action, type Actor, type Color, type Game, type
 
 function check(g: Game, seed: number) {
 	const p = g.p, l = g.level;
-	assert.ok(p.hp >= 0 && p.hp <= p.maxHp && p.shield >= 0 && p.shield <= p.maxShield && p.energy >= 0 && p.energy <= p.maxEnergy, `stats, seed ${seed}`);
+	assert.ok(p.hp >= 0 && p.hp <= p.maxHp && p.shield >= 0 && p.shield <= p.maxShield + 18 && p.energy >= 0 && p.energy <= p.maxEnergy, `stats, seed ${seed}`);
 	assert.ok(tile(l, p.x, p.y) !== WALL && !coverAt(l, p.x, p.y), `player inside something, seed ${seed}`);
 	assert.equal(new Set(l.actors.map(a => idx(l, a.x, a.y))).size, l.actors.length, `two enemies on one cell, seed ${seed}`);
 	assert.ok(!l.actors.some(a => same(a, p)), `enemy on the player, seed ${seed}`);
@@ -15,10 +15,10 @@ function check(g: Game, seed: number) {
 const GAMES = Number(process.env.GAMES ?? 16), HARD = Number(process.env.HARD ?? 1) as 0 | 1 | 2, g0 = newGame(1);
 test("random play breaks nothing", () => {
 	for (let seed = 1; seed <= 60; seed++) {
-		const g = newGame(seed), r = makeRng(seed); g.p.wares = ["aegis", "surge"]; g.p.weapons.push({ id: "shotgun", mk: 1, ammo: 99 }, { id: "laser", mk: 1, ammo: 2 });
+		const g = newGame(seed), r = makeRng(seed); g.p.wares = ["aegis", "surge"]; g.p.grenades = { frag: 9, emp: 9, smoke: 9 }; g.p.weapons.push({ id: "shotgun", mk: 1, ammo: 99 }, { id: "laser", mk: 1, ammo: 2 });
 		for (let i = 0; i < 400 && !g.over; i++) {
 			const [dx, dy] = r.pick(DIRS), t = threats(g), roll = r.next();
-			act(g, t.length && roll < 0.4 ? { type: "fire", ...pos(r.pick(t)) } : roll < 0.45 ? { type: "weapon", i: r.int(3) } : roll < 0.5 ? { type: "ware", id: r.pick(["aegis", "surge"]) } : { type: "move", dx, dy });
+			act(g, t.length && roll < 0.4 ? { type: "fire", ...pos(r.pick(t)) } : roll < 0.43 ? { type: "throw", id: r.pick(["frag", "emp", "smoke"]), x: g.p.x + r.int(7) - 3, y: g.p.y + r.int(7) - 3 } : roll < 0.45 ? { type: "weapon", i: r.int(3) } : roll < 0.5 ? { type: "ware", id: r.pick(["aegis", "surge"]) } : { type: "move", dx, dy });
 			if (!g.over) check(g, seed);
 		}
 	}

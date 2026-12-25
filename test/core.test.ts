@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, threats, visible } from "../src/core/game.ts";
+import { act, aim, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, threats, toss, visible } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation } from "../src/core/gen.ts";
 import { ENEMIES } from "../src/core/text.ts";
 import { coverAt, doorAt, flood, idx, line, low, path, same, sees, steps, tile } from "../src/core/grid.ts";
@@ -330,4 +330,55 @@ test("the Overseer: his signal misses who steps off, he calls twice, holds the c
 	assert.ok(!g.level.actors.some(a => a.kind === "overseer" || a.kind === "rewired"));
 	g.p.x = 4; g.p.y = 6; g.level.actors = []; act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(g.p.cards.includes("white"));
 	for (let seed = 1; seed <= 30; seed++) { const { levels } = makeStation(makeRng(seed)), at = levels.filter(l => l.actors.some(a => a.kind === "overseer")); assert.equal(at.length, 1); assert.ok(at[0].items.some(i => i.kind === "card" && i.color === "white")); }
+});
+
+const give = (g: Game, n: number) => { g.p.grenades = { frag: n, emp: n, smoke: n }; };
+test("a frag: 75, 55, 35, cover halves it, and what is shown is what happens", () => {
+	const g = hall(), [a, b, c, d] = [[10, 5], [11, 5], [12, 5], [13, 5]].map(([x, y], i) => { const f = foe(g, "brute", x, y); f.id = i + 1; f.hp = f.max = 500; return f; }); give(g, 2);
+	const s = toss(g, "frag", a); assert.deepEqual(s.hits.map(h => h.dmg), [75, 55, 35]); assert.ok(!s.self);
+	act(g, { type: "throw", id: "frag", x: 10, y: 5 }); assert.deepEqual([a, b, c, d].map(f => 500 - f.hp), [75, 55, 35, 0]); assert.equal(g.p.grenades!.frag, 1);
+	const h = hall(), e = foe(h, "brute", 12, 5); e.hp = e.max = 500; h.level.cover = [{ x: 11, y: 5, kind: "crate", hp: 60, max: 60 }]; give(h, 1);
+	act(h, { type: "throw", id: "frag", x: 10, y: 5 }); assert.equal(500 - e.hp, 18);
+	assert.equal(act(h, { type: "throw", id: "frag", x: 10, y: 5 }), false, "none left");
+	const k = hall(); give(k, 1); assert.ok(toss(k, "frag", { x: 7, y: 5 }).self); act(k, { type: "throw", id: "frag", x: 7, y: 5 }); assert.equal(k.p.shield, 1);
+	assert.equal(toss(k, "emp", { x: 13, y: 5 }).why, "Too far");
+});
+test("an EMP stops machines for 6 turns, husks for 2, ends a husk on the floor, and costs you your shield", () => {
+	const g = hall(), t = foe(g, "turret", 10, 5, 6), r = hunting(foe(g, "robot", 11, 7)), h = hunting(foe(g, "trooper", 12, 4)), d = foe(g, "rewired", 9, 7); [t, r, h, d].forEach((x, i) => { x.id = i + 1; }); Object.assign(d, { again: true, down: 5, state: "off", hp: 1 }); give(g, 2);
+	t.state = "aim"; t.goal = { x: 5, y: 5 };
+	act(g, { type: "throw", id: "emp", x: 11, y: 5 });
+	assert.ok(!g.level.actors.includes(d)); assert.equal(g.p.shield, 36); assert.equal(t.stun, 6); assert.equal(h.stun, 2);
+	g.level.actors = [t, r];
+	for (let i = 0; i < 6; i++) { act(g, { type: "wait" }); assert.equal(g.p.shield, 36, `turn ${i}`); }
+	assert.ok(!t.stun); act(g, { type: "wait" }); assert.ok(g.level.actors.some(a => a.state === "aim"));
+	act(g, { type: "throw", id: "emp", x: 6, y: 5 }); assert.equal(g.p.shield, 0); assert.ok(g.p.energy <= 1);
+});
+test("smoke: one step of sight, for everybody, and then it is gone", () => {
+	const g = hall(), a = hunting(foe(g, "trooper", 12, 5)); give(g, 1);
+	act(g, { type: "throw", id: "smoke", x: 8, y: 5 }); assert.equal(g.level.clouds!.length, 9); assert.ok(!visible(g, a) && !sees(g.level, a, g.p));
+	assert.ok(sees(g.level, { x: 7, y: 5 }, { x: 8, y: 5 }) && !sees(g.level, { x: 7, y: 5 }, { x: 9, y: 5 }));
+	g.level.actors = []; for (let i = 0; i < 8; i++) act(g, { type: "wait" }); assert.equal(g.level.clouds!.length, 0);
+});
+test("a trap waits for them, adds up, goes off with other blasts, and can be taken up again", () => {
+	const g = hall(), l = g.level; give(g, 4);
+	for (let i = 0; i < 3; i++) act(g, { type: "throw", id: "frag", x: 5, y: 5 });
+	assert.deepEqual(l.mines!.map(m => m.ids.length), [3]); assert.equal(g.p.shield, 36);
+	for (const x of [4, 3, 2]) act(g, { type: "move", dx: -1, dy: 0 }) || assert.fail(String(x));
+	const b = hunting(foe(g, "brute", 7, 5)); b.hp = b.max = 900; g.p.shield = 36; g.p.hp = 900;
+	for (let i = 0; i < 9 && l.mines!.length; i++) act(g, { type: "wait" });
+	assert.equal(l.mines!.length, 0); assert.equal(900 - b.hp, 3 * 55, "three at once, one cell away");
+	// one blast sets off the next, and a shot does too
+	const h = hall(); h.level.mines = [{ x: 10, y: 5, ids: ["frag"], t: 0 }, { x: 12, y: 5, ids: ["frag", "frag"], t: 0 }]; const c = foe(h, "turret", 14, 5); c.hp = c.max = 900;
+	act(h, { type: "fire", x: 10, y: 5 }); assert.equal(h.level.mines.length, 0); assert.equal(900 - c.hp, 70);
+	const k = hall(); k.level.mines = [{ x: 6, y: 5, ids: ["emp", "smoke"], t: 0 }]; act(k, { type: "move", dx: 1, dy: 0 }); assert.deepEqual(k.p.grenades, { emp: 1, smoke: 1 }); assert.equal(k.level.mines.length, 0);
+});
+test("a power cell gives more shield than there is room for, until it is shot away", () => {
+	const g = hall(); g.level.items.push({ kind: "cell", x: 6, y: 5 }); act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(g.p.shield, 54);
+	for (let i = 0; i < 9; i++) act(g, { type: "wait" }); assert.equal(g.p.shield, 54);
+});
+test("hard: two decks are dark, two in smoke; every station has frags for a trap", () => {
+	for (let seed = 1; seed <= 25; seed++) for (const hard of [1, 2] as const) {
+		const { levels } = makeStation(makeRng(seed), hard), n = levels.flatMap(l => l.items).reduce((n, i) => n + (i.kind === "grenade" && i.id === "frag" ? i.n : 0), 0);
+		assert.ok(n >= 8, `${n}`); assert.equal(levels.filter(l => l.dark).length, hard); if (hard === 2) assert.equal(levels.filter(l => l.smoke).length, 2);
+	}
 });

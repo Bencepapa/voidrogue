@@ -23,11 +23,15 @@ export interface Remains extends Pos { kind: RemainsKind; dir: Dir }
 export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true; /** one loose grating: you never know (n may be 0) */ duct?: true }
 
 export type WeaponId = "pistol" | "shotgun" | "laser";
+export type GrenadeId = "frag" | "emp" | "smoke";
+/** Grenades set on the floor of one cell. They go off together. t: turns until they are armed */
+export interface Mine extends Pos { ids: GrenadeId[]; t: number }
 export type WareId = "aegis" | "surge";
 export type Item = Pos & (
 	| { kind: "card"; color: Color }
 	| { kind: "weapon"; id: WeaponId; mk: number }
 	| { kind: "ware"; id: WareId }
+	| { kind: "grenade"; id: GrenadeId; n: number }
 	| { kind: "plate" } | { kind: "override" } | { kind: "med" } | { kind: "shells" } | { kind: "cell" }
 	| { kind: "log"; title: string; text: string; clue: Clue | null });
 
@@ -49,6 +53,8 @@ export interface Actor extends Pos {
 	down?: number; again?: true;
 	/** how often the Overseer has called for help */
 	calls?: number;
+	/** turns it stands still, after an EMP */
+	stun?: number;
 }
 export interface Place { room: string; deck: number }
 export interface Clue { color: Color; card: Place; door: Place }
@@ -62,13 +68,14 @@ export interface Level {
 	/** the lamps are out */ dark?: true; /** smoke: nobody sees far */ smoke?: true; /** its doors shut you in with what is alien */ seal?: true; /** floor that burns, for good */ fires?: Pos[]; pit?: Pit;
 	/** doors a brute tore out: where, and which way the pieces flew */
 	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number; /** burning, not acid */ fire?: true })[];
+	/** smoke of a grenade, cell by cell */ clouds?: (Pos & { t: number })[]; mines?: Mine[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];
 	stripes: Stripe[]; start: Pos; lifts: Lift[]; pod: Pos | null; terminal: Pos & { used: boolean };
 }
 export interface Weapon { id: WeaponId; mk: number; ammo: number }
 export interface Player extends Pos {
 	hp: number; maxHp: number; shield: number; maxShield: number; energy: number; maxEnergy: number;
-	weapons: Weapon[]; hand: number; wares: WareId[]; on: WareId | null; cards: Color[]; /** boxes that turn a sentry round */ overrides?: number;
+	weapons: Weapon[]; hand: number; wares: WareId[]; on: WareId | null; cards: Color[]; /** boxes that turn a sentry round */ overrides?: number; grenades?: Partial<Record<GrenadeId, number>>;
 	moved: boolean; dir: Dir;
 	/** turns since the last hit; turns until the laser gets a charge back */
 	calm: number; calmLaser: number;
@@ -77,11 +84,12 @@ export interface Msg { turn: number; text: string; tone: "info" | "good" | "bad"
 export type Ev =
 	| { type: "shot"; from: Pos; to: Pos; by: "pistol" | "shotgun" | "laser" | "enemy" | "acid"; delay: number }
 	| { type: "float"; at: Pos; text: string; tone: "hurt" | "shield" | "block" | "hit" | "info"; delay: number; /** ms it stays, if longer than usual */ hold?: number }
-	| { type: "boom"; at: Pos; r: number; delay: number }
+	| { type: "toss"; id: GrenadeId; from: Pos; to: Pos; delay: number }
+	| { type: "boom"; at: Pos; r: number; delay: number; /** a grenade that is not one of fire */ hue?: "emp" | "smoke" }
 	| { type: "alarm" } | { type: "deck" }
 	/** only to be heard */
 	| { type: "cue"; what: Cue; at: Pos; kind?: ActorKind };
-export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally";
+export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally" | "set";
 export type Hardness = 0 | 1 | 2;
 export interface Game {
 	seed: number; rng: number; deck: number; turn: number; level: Level;
@@ -92,4 +100,6 @@ export interface Game {
 }
 export type Action =
 	| { type: "move"; dx: number; dy: number } | { type: "wait" } | { type: "fire"; x: number; y: number }
-	| { type: "lift" } | { type: "weapon"; i: number } | { type: "ware"; id: WareId };
+	| { type: "lift" } | { type: "weapon"; i: number } | { type: "ware"; id: WareId }
+	/** at your own feet: set as a trap */
+	| { type: "throw"; id: GrenadeId; x: number; y: number };

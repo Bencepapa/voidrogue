@@ -1,4 +1,4 @@
-import type { ActorKind, RemainsKind, WareId, WeaponId } from "./types.ts";
+import type { ActorKind, GrenadeId, RemainsKind, WareId, WeaponId } from "./types.ts";
 
 export const DECKS = ["Quarantine", "Concourse", "Hydroponics", "Cargo Hold", "Laboratories", "Reactor", "Signal Deck"];
 export const ROOMS = [
@@ -15,6 +15,12 @@ export const WEAPONS: Record<WeaponId, { name: string; dmg: number; range: numbe
 	shotgun: { name: "Shotgun", dmg: 26, range: 5, noise: 13, max: 6, help: "Hits everything in a cone, weaker with distance. Double damage to cover." },
 	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, help: "Burns through everything in line and ignores cover. Two charges, one returns every 12 turns." },
 };
+export const GRENADES: Record<GrenadeId, { name: string; noise: number; help: string }> = {
+	frag: { name: "Frag", noise: 13, help: "75 damage in the middle, 20 less with each cell outward, two cells far. Cover halves it. It hurts you as well." },
+	emp: { name: "EMP", noise: 5, help: "7 by 7 cells, through walls: machines, sentries and cameras stand still for 6 turns, husks for 2, and a husk that lies down never gets up. In it, you lose your shield and your energy." },
+	smoke: { name: "Smoke", noise: 3, help: "3 by 3 cells for 8 turns. Nobody sees farther than one step into it, out of it or through it." },
+};
+export const TRAP_HELP = "At your feet it is a trap: armed after 2 turns, it goes off when an enemy comes beside it, when it is shot, or when anything else blows up near it. Set several on one cell and their force adds up.";
 export const WARES: Record<WareId, { name: string; drain: number; help: string }> = {
 	aegis: { name: "Aegis", drain: 1, help: "Hits drain only half as much shield. Uses 1 energy a turn." },
 	surge: { name: "Surge", drain: 2, help: "You act twice each turn, and moving halves the damage you take (normally -25%). Uses 2 energy a turn." },

@@ -37,7 +37,7 @@ export interface Stock { slot: number; item: Record<string, unknown> }
 
 /** What is special about one deck of this station, drawn anew for each. */
 export interface Traits { /** a queen and her eggs */ nest?: boolean; /** loose gratings in many rooms */ ducts?: boolean; /** rooms full of robots that are off */ store?: boolean; seal?: boolean; smoke?: boolean; hard?: Hardness }
-function traits(rng: Rng, n: number, dark: number, hard: Hardness): Traits[] {
+function traits(rng: Rng, n: number, dark: number[], hard: Hardness): Traits[] {
 	const out: Traits[] = Array.from({ length: n }, () => ({ hard })), taken = new Set<number>();
 	const give = (what: "nest" | "ducts" | "store" | "seal" | "smoke", decks: number[]) => {
 		const d = decks.filter(d => !taken.has(d));
@@ -46,8 +46,9 @@ function traits(rng: Rng, n: number, dark: number, hard: Hardness): Traits[] {
 	// (the labs lock their doors more often than others)
 	give("seal", [4, 4, 4, 2, 1]); give("nest", [2, 4, 1]); give("store", [3, 5, 6]); give("ducts", [1, 2, 5, 6]);
 	// (smoke goes with anything but the dark)
-	taken.clear(); taken.add(dark);
+	taken.clear(); for (const d of dark) taken.add(d);
 	if (hard === 2 || (hard === 1 && rng.next() < 0.6)) give("smoke", [1, 2, 3, 5, 6]);
+	if (hard === 2) give("smoke", [1, 2, 3, 4, 5, 6]);
 	return out;
 }
 
@@ -60,13 +61,13 @@ export function makeStation(rng: Rng, hard: Hardness = 1): { station: Station; l
 	const station = planStation(rng), names = station.decks.map((_, d) => rng.shuffle(ROOMS[d])), room = (deck: number, slot: number) => names[deck][station.decks[deck].slots.indexOf(slot)];
 	const pits = pitSlots(station.decks[PIT_DECK]), called = names[PIT_DECK];
 	if (pits.length) { const i = station.decks[PIT_DECK].slots.indexOf(rng.pick(pits)), j = called.indexOf(PIT_ROOM); [called[i], called[j]] = [called[j], called[i]]; }
-	const stocks = stock(rng, station, room);
+	const stocks = stock(rng, station, room, hard);
 	// one room of each deck tells its own story, another one of these (nothing jumps at you in quarantine)
 	const more = rng.shuffle<Extra>([["vents", 0], ["vents", 1], ["squad", 0], ["squad", 1], ["window", 1], null]), hoard = station.decks.find(d => d.vault !== null)!.deck;
-	// the lights are out on one deck, never on the first or the last
-	const dark = 1 + rng.int(station.decks.length - 2), special = traits(rng, station.decks.length, dark, hard);
+	// the lights are out on one deck (on two, if it is to be hard), never on the first or the last
+	const inner = rng.shuffle(station.decks.slice(1, -1).map(d => d.deck)), dark = inner.slice(0, hard === 2 ? 2 : 1), special = traits(rng, station.decks.length, dark, hard);
 	const levels = station.decks.map((d, i) => makeLevel(rng, d, names[i], stocks[i], i ? more[i - 1] : ["window", 0], i === hoard, special[i]));
-	darken(rng, levels[dark]);
+	for (const d of dark) darken(rng, levels[d]);
 	return { station, levels };
 }
 
@@ -86,7 +87,7 @@ function darken(rng: Rng, l: Level) {
 }
 
 /** Cards, hints, stories and equipment, over all decks. */
-function stock(rng: Rng, st: Station, room: (deck: number, slot: number) => string): Stock[][] {
+function stock(rng: Rng, st: Station, room: (deck: number, slot: number) => string, hard: Hardness): Stock[][] {
 	const out: Stock[][] = st.decks.map(() => []), put = (deck: number, slot: number, item: Record<string, unknown>) => { out[deck].push({ slot, item }); };
 	const plain = st.decks.map(d => d.slots.filter(s => !d.special.includes(s) || (s === d.root && d.deck > 0)));
 	const colors: Color[] = [...CHAIN, "orange"], logs = rng.shuffle(CLUE_LOGS), card = new Map<Color, Place>(), doors = new Map<Color, Place[]>();
@@ -124,8 +125,11 @@ function stock(rng: Rng, st: Station, room: (deck: number, slot: number) => stri
 	];
 	for (const [from, to, item] of toys) { const p = early(from, to); put(p.deck, p.slot, item); }
 	const prizes = rng.shuffle([{ kind: "weapon", id: "shotgun", mk: 2 }, { kind: "weapon", id: "laser", mk: 2 }, { kind: "weapon", id: "pistol", mk: 3 }, { kind: "plate" }]);
-	st.decks.filter(d => d.vault !== null).forEach((d, i) => { for (const item of [prizes[i], { kind: "cell" }, { kind: "med" }]) put(d.deck, d.vault!, item); });
-	for (const d of st.decks) for (const kind of ["med", "med", "shells", "cell", ...(d.danger > 1 ? ["med", "shells"] : [])]) put(d.deck, rng.pick(plain[d.deck]), { kind });
+	st.decks.filter(d => d.vault !== null).forEach((d, i) => { for (const item of [prizes[i], { kind: "cell" }, { kind: "med" }, { kind: "grenade", id: "frag", n: 2 }]) put(d.deck, d.vault!, item); });
+	for (const d of st.decks) for (const kind of ["med", ...(hard < 2 ? ["med"] : []), "shells", ...(d.deck % 2 ? ["cell"] : []), ...(d.danger > 1 ? ["med", "shells"] : [])]) put(d.deck, rng.pick(plain[d.deck]), { kind });
+	// (the first ones are frags)
+	const thrown = [["frag", 2], ...rng.shuffle([["frag", 2], ["frag", 2], ["emp", 2], ["emp", 1], ["smoke", 2], ["smoke", 2]])];
+	for (const d of st.decks) put(d.deck, rng.pick(plain[d.deck]), { kind: "grenade", id: thrown[d.deck][0], n: thrown[d.deck][1] });
 	return out;
 }
 
@@ -394,7 +398,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		(l.traps ??= []).push({ ...v, room: r.id, vents: [v], kind: "crawler", n: rng.next() < 0.5 ? 0 : 1 + rng.int(1 + hard), duct: true });
 	}
 	// floor that burns: never where you have to walk
-	let fires = [0, 0, 0, 1, 0, 2, 0][g.deck] + (special.smoke ? 2 : 0) + (g.deck ? hard - 1 : 0);
+	let fires = [0, 0, 0, 1, 0, 2, 0][g.deck] + (special.smoke ? 2 : 0) + (g.deck ? [-1, 0, 2][hard] : 0);
 	for (const r of rng.shuffle(l.rooms.filter(r => !calm.has(r)))) {
 		if (fires <= 0) break;
 		const c = cells(r)[0];

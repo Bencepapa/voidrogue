@@ -93,6 +93,10 @@ export class Synth {
 			case "seal": for (let i = 0; i < 3; i++) this.tone(out, t + i * 0.26, 0.2, 0.22, "square", 440, 440, 0.005); this.tone(out, t + 0.1, 0.5, 0.5, "sine", 90, 38); this.hiss(out, t + 0.1, 0.25, 0.5, "lowpass", 900, 200, 1); break;
 			case "shriek": this.tone(out, t, 1.1, 0.34, "sawtooth", 520, 1500, 0.08, [160, 41]); this.tone(out, t + 0.2, 0.9, 0.2, "sawtooth", 1300, 380, 0.05, [90, 23]); this.hiss(out, t, 1, 0.3, "bandpass", 2400, 900, 2, 0.1); break;
 			case "ally": for (const [i, f] of [330, 440, 660].entries()) this.tone(out, t + i * 0.09, 0.22, 0.24, "triangle", f, f, 0.005); break;
+			case "toss": this.hiss(out, t, 0.26, 0.16, "bandpass", 700, 1900, 2, 0.08); this.tone(out, t + 0.22, 0.06, 0.2, "triangle", 900 * r, 500); break;
+			case "set": this.tone(out, t, 0.05, 0.25, "triangle", 420, 200); for (const d of [0.12, 0.24]) this.tone(out, t + d, 0.05, 0.14, "square", 1480); break;
+			case "emp": this.tone(out, t, 0.9, 0.35, "sawtooth", 1900, 40, 0.004, [220, 63]); this.tone(out, t, 1, 0.5, "sine", 70, 28); this.hiss(out, t, 0.5, 0.35, "highpass", 6000, 1800); break;
+			case "smoke": this.tone(out, t, 0.08, 0.3, "triangle", 300, 90); this.hiss(out, t, 1.5, 0.45, "bandpass", 3600, 900, 0.7, 0.05); break;
 			case "vent": this.hiss(out, t, 0.7, 0.9, "bandpass", 1700, 260, 0.6); for (let i = 0; i < 4; i++) { this.tone(out, t + i * 0.11, 0.35, 0.16, "square", 340 - i * 37, 300 - i * 40, 0.003, [30, 61]); this.play("notice", out, t + 0.25 + i * 0.14, "crawler"); } break;
 			case "mend": this.hiss(out, t, 0.35, 0.2, "highpass", 5200, 3500, 1, 0.03); this.tone(out, t, 0.35, 0.06, "sawtooth", 118, 122, 0.03, [40, 50]); break;
 			// a note with no breath in it, a little off
@@ -110,7 +114,7 @@ export class Synth {
 }
 
 /** The names Synth.play knows, for tests. */
-export const NAMES = ["step", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "vent", "mend", "hum", "wake", "notice"];
+export const NAMES = ["step", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "wake", "notice"];
 
 /** What has to be heard over the shots although it is a small sound (measured: these came out faint). */
 const LOUDER: Record<string, number> = { hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, break: 1.8, locked: 1.5, acid: 1.5 };
@@ -125,7 +129,8 @@ export function heard(p: Pos, at: Pos, inSight: boolean): { gain: number; pan: n
 export function soundOf(ev: Ev, p: Pos): { name: string; at: Pos; delay: number; kind?: ActorKind } | null {
 	switch (ev.type) {
 		case "shot": return { name: ev.by, at: ev.from, delay: ev.delay };
-		case "boom": return { name: ev.r ? "boom" : "break", at: ev.at, delay: ev.delay };
+		case "toss": return { name: "toss", at: ev.from, delay: ev.delay };
+		case "boom": return { name: ev.hue === "emp" ? "emp" : ev.hue === "smoke" ? "smoke" : ev.r ? "boom" : "break", at: ev.at, delay: ev.delay };
 		case "float": return ev.tone === "hit" ? { name: "hit", at: ev.at, delay: ev.delay } : ev.tone === "hurt" ? { name: "hurt", at: ev.at, delay: ev.delay } : ev.tone === "shield" ? { name: "shielded", at: ev.at, delay: ev.delay } : null;
 		case "alarm": return { name: "alarm", at: p, delay: 0 };
 		case "deck": return { name: "lift", at: p, delay: 0 };
@@ -173,6 +178,8 @@ export class Sound {
 		this.music.gain.setTargetAtTime((set.music / 10) ** 2 * 1.2, this.c.currentTime, 0.1);
 		this.turn();
 	}
+	/** The music of the title, until a deck has its own again. */
+	theme() { this.deck = MUSIC.length - 1; this.turn(); }
 	/** Each deck has its music; from one to the next they cross. Turned off, nothing is loaded. */
 	private turn() {
 		if (!this.c || this.deck < 0) return;

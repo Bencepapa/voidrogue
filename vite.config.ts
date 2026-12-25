@@ -49,6 +49,7 @@ function ownWall4(): Plugin {
 export default defineConfig({
 	base: "./",
 	plugins: [ownWall4(), engineFiles()],
+	define: { __VERSION__: JSON.stringify(`${JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version}${process.env.GITHUB_SHA ? ` ${process.env.GITHUB_SHA.slice(0, 7)}` : ""}`) },
 	esbuild: { jsx: "automatic" },
 	resolve: { alias: { "@engine": path.join(engine, "src") }, dedupe: ["react", "react-dom", "three"] },
 	worker: { format: "es" },

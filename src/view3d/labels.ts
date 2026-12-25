@@ -3,7 +3,7 @@ import { coverFor, idx, same } from "../core/grid.ts";
 import type { Cover, Game, Pos } from "../core/types.ts";
 import { ENEMIES } from "../core/text.ts";
 import { floorAt } from "./level.ts";
-import { FLOATS, liveEvents, lockMark, SHOTS, shieldMark, sign, LEADS, links, stateOf, tag, type Overlay } from "../render.ts";
+import { FLOATS, GRENADE, liveEvents, lockMark, SHOTS, shieldMark, sign, LEADS, links, stateOf, tag, type Overlay } from "../render.ts";
 
 /** A place on the deck (x, height, y) to device pixels. */
 export type Project = (x: number, up: number, y: number) => [number, number];
@@ -28,19 +28,25 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 			puff.addColorStop(0, "rgb(158 164 172 / .24)"); puff.addColorStop(1, "transparent"); c.fillStyle = puff; c.fillRect(bx - r, by - r, 2 * r, 2 * r);
 		}
 	}
+	for (const q of l.clouds ?? []) if (known(q)) for (let i = 0; i < 3; i++) {
+		// (thins out in its last turns)
+		const a = now / (1300 + i * 400) + q.x * 2.1 + q.y * 1.3 + i * 2, [x, y] = at(q.x + 0.2 * Math.cos(a), 0.25 + 0.3 * i, q.y + 0.2 * Math.sin(a)), r = T * (0.72 + 0.1 * i), puff = c.createRadialGradient(x, y, 0, x, y, r), thick = Math.min(1, q.t / 3) * 0.5;
+		puff.addColorStop(0, `rgb(188 194 202 / ${thick})`); puff.addColorStop(0.6, `rgb(150 157 167 / ${thick * 0.75})`); puff.addColorStop(1, "transparent"); c.fillStyle = puff; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+	}
 	c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 ${Math.round(T * 0.34)}px system-ui, sans-serif`; c.fillStyle = "rgb(255 255 255 / .5)";
 	for (const r of l.rooms) if (known({ x: r.x + (r.w >> 1), y: r.y + r.h - 1 })) { const [x, y] = at(r.x + r.w / 2 - 0.5, 0, r.y + r.h - 1); if (y > top + T * 0.2 && y < bottom - T * 0.2) c.fillText(r.name, x, y); }
 
 	// lines of fire that will hit next turn
 	for (const [a, b] of links(g)) { c.strokeStyle = LEADS; c.globalAlpha = 0.4 + 0.3 * pulse; c.lineWidth = Math.max(1.5, T * 0.045); c.beginPath(); c.moveTo(...at(a.x, 0.75, a.y)); c.lineTo(...at(b.x, 0.6, b.y)); c.stroke(); c.globalAlpha = 1; }
-	for (const a of threats(g)) if (a.state === "aim" && a.kind !== "bomb" && a.kind !== "egg") {
+	for (const a of threats(g)) if (a.state === "aim" && a.kind !== "bomb" && a.kind !== "egg" && !a.stun) {
 		const to = a.mark ?? a.goal ?? p;
 		c.strokeStyle = `rgb(255 70 50 / ${0.5 + 0.4 * pulse})`; c.lineWidth = Math.max(2, T * 0.06); c.setLineDash([T * 0.25, T * 0.16]); c.lineDashOffset = -now / 25;
 		c.beginPath(); c.moveTo(...at(a.x, 0.45, a.y)); c.lineTo(...at(to.x, 0.3, to.y)); c.stroke(); c.setLineDash([]);
 	}
 	const bar = (q: Pos, up: number, part: number, color: string) => { const [x, y] = at(q.x, up, q.y); c.fillStyle = "#000b"; c.fillRect(x - T * 0.38, y, T * 0.76, T * 0.09); c.fillStyle = color; c.fillRect(x - T * 0.38, y, T * 0.76 * part, T * 0.09); };
 	for (const a of l.actors) if (a.hp < a.max && visible(g, a)) bar(a, 1.15, a.hp / a.max, "#ff5a3c");
-	for (const a of threats(g)) if (stateOf(a)) tag(c, ...at(a.x, 1.1, a.y), stateOf(a), a.state === "cool" ? "#8dc8ff" : "#ff8a70", T * 0.85);
+	for (const a of threats(g)) if (stateOf(a)) tag(c, ...at(a.x, 1.1, a.y), stateOf(a), a.state === "cool" || a.stun ? "#8dc8ff" : "#ff8a70", T * 0.85);
+	for (const m of l.mines ?? []) if (known(m)) tag(c, ...at(m.x, 0.62, m.y), m.t > 0 ? `arms ${m.t}` : m.ids.length > 1 ? `x${m.ids.length}` : "", "#ffc65c", T * 0.85);
 	for (const q of l.cover) if (q.hp < q.max && known(q)) bar(q, 0.75, q.hp / q.max, q.hp > q.max / 2 ? "#cfd8e6" : "#ffb03c");
 
 	// the pieces of cover that protect you from somebody you can see
@@ -48,8 +54,9 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	for (const a of threats(g)) if (ENEMIES[a.kind].reach === "shot") { const q = coverFor(l, a, p); if (q) shields.add(q); }
 	for (const q of shields) { const [x, y] = at(q.x, 0.65, q.y); c.save(); c.translate(x, y); c.scale(T, T); shieldMark(c); c.restore(); }
 
-	if (o.shot?.ok) for (const { a, dmg } of o.shot.hits) tag(c, ...at(a.x, 1.35, a.y), `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#8dffc0", T);
+	if (o.shot?.ok) for (const { a, dmg, note } of o.shot.hits) tag(c, ...at(a.x, 1.35, a.y), note ?? `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#8dffc0", T);
 	if (o.shot?.ok) for (const { c: q, dmg } of o.shot.covers) if (!o.shot.hits.some(h => same(h.a, q))) tag(c, ...at(q.x, 0, q.y + 0.55), `-${dmg}`, "#c9d3e2", T * 0.85);
+	if (o.shot?.ok && o.shot.self) tag(c, ...at(p.x, 1.35, p.y), o.shot.self, "#ff8a70", T);
 	if (o.at) {
 		c.strokeStyle = o.aiming ? "#8dffc0" : "rgb(255 255 255 / .5)"; c.lineWidth = Math.max(1.5, T * 0.05); c.beginPath();
 		for (const [dx, dy] of [[-0.48, -0.48], [0.48, -0.48], [0.48, 0.48], [-0.48, 0.48]]) c.lineTo(...at(o.at.x + dx, 0, o.at.y + dy));
@@ -74,8 +81,11 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 				c.beginPath(); c.moveTo(...at(ev.from.x, 0.45, ev.from.y));
 				c.lineTo(...at(ev.from.x + dx * Math.cos(spread) - dy * Math.sin(spread), 0.4, ev.from.y + dx * Math.sin(spread) + dy * Math.cos(spread))); c.stroke();
 			}
+		} else if (ev.type === "toss") {
+			const k = Math.min(1, t / 260), [x, y] = at(ev.from.x + (ev.to.x - ev.from.x) * k, 0.4 + 1.3 * Math.sin(Math.PI * k), ev.from.y + (ev.to.y - ev.from.y) * k);
+			c.globalAlpha = 1; c.fillStyle = GRENADE[ev.id]; c.strokeStyle = "#05070b"; c.lineWidth = T * 0.05; c.beginPath(); c.arc(x, y, T * 0.12, 0, 7); c.fill(); c.stroke();
 		} else if (ev.type === "boom") {
-			c.globalAlpha = 1 - t / 380; c.fillStyle = "#ff9a3c"; c.beginPath(); c.arc(...at(ev.at.x, 0.3, ev.at.y), T * (0.35 + ev.r) * Math.min(1, t / 160), 0, 7); c.fill();
+			c.globalAlpha = 1 - t / 380; c.fillStyle = ev.hue === "emp" ? "#6fd0ff" : ev.hue === "smoke" ? "#aab2bd" : "#ff9a3c"; c.beginPath(); c.arc(...at(ev.at.x, 0.3, ev.at.y), T * (0.35 + ev.r) * Math.min(1, t / 160), 0, 7); c.fill();
 		} else if (ev.type === "float") {
 			const cell = idx(l, ev.at.x, ev.at.y), row = rows.get(cell) ?? 0, [x, y] = at(ev.at.x, 1.1, ev.at.y);
 			rows.set(cell, row + 1);

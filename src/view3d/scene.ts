@@ -264,6 +264,7 @@ export class Things {
 			this.part(o, this.box, this.paint("#5b6c82"), [0.7, 0.5, 0.45], [0, 0.25, 0]);
 			this.part(o, this.box, l.terminal.used || !visible(g, l.terminal) ? this.paint(l.terminal.used ? "#141a22" : "#1f7a5a") : this.glow("#57f0b5"), [0.54, 0.02, 0.3], [0, 0.51, 0]).rotation.x = 0.15;
 		}
+		for (const m of l.mines ?? []) if (known(m)) m.ids.slice(0, 4).forEach((id, i, all) => { this.sprite("grenade " + id, { x: m.x + (i - (all.length - 1) / 2) * 0.24, y: m.y }, 0.24, 0.55, false, c => item(c, { kind: "grenade", id, n: 1, x: 0, y: 0 }, 0)); });
 		// what burns for a while (the fires that stay are the engine's), and doors the deck has shut
 		for (const [q, up, size] of [...(l.pools ?? []).filter(q => q.fire).map(q => [q, 0.42, 1.15] as const), ...(l.fires ?? []).map(q => [q, 0.46, 1.35] as const), ...alight(l, g.deck).map(q => [q, 0.98, 0.95] as const)])
 			if (visible(g, q)) this.flames.push({ s: this.sprite("flame0", q, up, size, false, c => flame(c, 0, false)), at: q.x * 5 + q.y * 3 });
@@ -307,7 +308,7 @@ export class Things {
 			this.cells.setMatrixAt(n, m); this.cells.setColorAt(n++, color.set(hex).multiplyScalar(strength ** 2));
 		};
 		for (const a of l.actors) {
-			if ((a.kind !== "camera" && a.kind !== "turret") || a.state === "off" || !visible(g, a)) continue;
+			if ((a.kind !== "camera" && a.kind !== "turret") || a.state === "off" || a.stun || !visible(g, a)) continue;
 			const [range, arc] = [rangeOf(l, a), a.kind === "camera" ? CAMERA_ARC : TURRET_ARC];
 			const [hex, strength] = a.kind === "camera" ? g.suspicion ? ["#ff9a28", 0.28] as const : ["#ffdc5a", 0.22] as const : a.ally ? ["#4ab8ff", 0.26] as const : a.state === "cool" ? ["#5aa0ff", 0.25] as const : a.state === "aim" ? ["#ff3c28", 0.36] as const : ["#ff5a3c", 0.24] as const;
 			for (let y = a.y - range; y <= a.y + range; y++) for (let x = a.x - range; x <= a.x + range; x++) {
@@ -319,6 +320,7 @@ export class Things {
 		for (const a of l.actors) if (a.kind === "turret" && a.state !== "off" && !a.ally && visible(g, a)) cell(backOf(a), "#4dffa0", a.state === "cool" ? 0.75 : 0.5);
 		for (const d of l.doors) if (d.lock && g.explored[idx(l, d.x, d.y)]) cell(d, COLOR_HEX[d.lock], 0.75);
 		for (const q of o.route) cell(q, "#ffffff", 0.7, 0.3);
+		for (const m of l.mines ?? []) for (let y = m.y - 1; y <= m.y + 1; y++) for (let x = m.x - 1; x <= m.x + 1; x++) if (tile(l, x, y) !== WALL && g.explored[idx(l, x, y)]) cell({ x, y }, m.t > 0 ? "#8d9ab0" : "#ffc65c", 0.22);
 		if (o.shot?.ok) for (const q of o.shot.cells) cell(q, "#78ffbe", 0.36);
 		if (o.at && inside(l, o.at.x, o.at.y)) cell(o.at, o.aiming ? "#8dffc0" : "#ffffff", 0.25);
 		this.cells.count = n; this.cells.instanceMatrix.needsUpdate = true;
@@ -328,7 +330,7 @@ export class Things {
 		const behind = (p: Pos, hex: string) => { if (t >= 64 || !this.shaded.has(idx(l, p.x, p.y))) return; m.makeTranslation(p.x, UP + 0.02 + floorAt(l, p), p.y); this.through.setMatrixAt(t, m); this.through.setColorAt(t++, color.set(hex)); };
 		const ring = (p: Pos, hex: string) => { behind(p, hex); if (r >= 64) return; m.makeTranslation(p.x, UP + 0.02 + floorAt(l, p), p.y); this.rings.setMatrixAt(r, m); this.rings.setColorAt(r++, color.set(hex)); };
 		ring(g.p, "#7fe3ff");
-		for (const a of l.actors) if (a.kind !== "camera" && a.kind !== "egg" && visible(g, a) && (this.marks || a.ally)) ring(a, a.ally ? "#4ab8ff" : a.down ? "#ff9628" : a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c");
+		for (const a of l.actors) if (a.kind !== "camera" && a.kind !== "egg" && visible(g, a) && (this.marks || a.ally)) ring(a, a.ally ? "#4ab8ff" : a.stun ? "#8dc8ff" : a.down ? "#ff9628" : a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c");
 		for (const i of l.items) if (g.explored[idx(l, i.x, i.y)]) behind(i, "#ffc65c");
 		this.through.count = t; this.through.instanceMatrix.needsUpdate = true; if (this.through.instanceColor) this.through.instanceColor.needsUpdate = true;
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
