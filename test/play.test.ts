@@ -10,7 +10,7 @@ function check(g: Game, seed: number) {
 	assert.ok(p.hp >= 0 && p.hp <= p.maxHp && p.shield >= 0 && p.shield <= p.maxShield + 18 && p.energy >= 0 && p.energy <= p.maxEnergy, `stats, seed ${seed}`);
 	assert.ok(tile(l, p.x, p.y) !== WALL && !coverAt(l, p.x, p.y), `player inside something, seed ${seed}`);
 	assert.equal(new Set(l.actors.map(a => idx(l, a.x, a.y))).size, l.actors.length, `two enemies on one cell, seed ${seed}`);
-	assert.ok(!l.actors.some(a => same(a, p)), `enemy on the player, seed ${seed}`);
+	assert.ok(!l.actors.some(a => !a.down && same(a, p)), `enemy on the player, seed ${seed}`);
 }
 const GAMES = Number(process.env.GAMES ?? 16), HARD = Number(process.env.HARD ?? 1) as 0 | 1 | 2, g0 = newGame(1);
 test("random play breaks nothing", () => {
@@ -27,7 +27,7 @@ const pos = (a: Pos) => ({ x: a.x, y: a.y });
 
 /** A plain player: shoots what it sees, steps behind cover, follows the cards. Shows whether the game can be won and how hard it is. */
 function bot(g: Game): Action {
-	const l = g.level, p = g.p, foes = threats(g).filter(a => a.kind !== "camera"), pass = (x: number, y: number) => !l.fires?.some(q => q.x === x && q.y === y) && !doorAt(l, x, y)?.sealed && !coverAt(l, x, y) && !same(l.terminal, { x, y }) && !l.actors.some(a => a.x === x && a.y === y && visible(g, a)) && !(doorAt(l, x, y)?.lock && !p.cards.includes(doorAt(l, x, y)!.lock!));
+	const l = g.level, p = g.p, foes = threats(g).filter(a => a.kind !== "camera"), pass = (x: number, y: number) => !l.fires?.some(q => q.x === x && q.y === y) && !doorAt(l, x, y)?.sealed && !coverAt(l, x, y) && !same(l.terminal, { x, y }) && !l.actors.some(a => a.x === x && a.y === y && !a.down && (visible(g, a) || !!a.dormant || !!a.ally)) && !(doorAt(l, x, y)?.lock && !p.cards.includes(doorAt(l, x, y)!.lock!));
 	// off the cells that are about to hurt, and behind a turret that cannot turn in time
 	const bad = danger(g), hot = (c: Pos) => bad.some(q => same(q, c)), ways = DIRS.map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy, dx, dy })).filter(c => pass(c.x, c.y) && tile(l, c.x, c.y) !== WALL && !l.lifts.some(q => same(q, c)) && canCut(l, p.x, p.y, c.dx, c.dy));
 	if (hot(p)) { const c = ways.filter(c => !hot(c)).sort((a, b) => Math.min(9, ...foes.map(f => steps(f, b))) - Math.min(9, ...foes.map(f => steps(f, a))))[0]; if (c) return { type: "move", dx: c.dx, dy: c.dy }; }

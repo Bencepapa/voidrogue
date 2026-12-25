@@ -17,8 +17,8 @@ export function mood(l: Level, deck: number): Mood {
 	return { shafts: next() < 0.7 || !!l.dark, swirl: Math.round(next() * 10) / 10, dust: 0.2 + Math.round(next() * 12) / 10, hue: hues[Math.floor(next() * hues.length)] };
 }
 
-/** How the shafts come down. */
-const PITCH = 36;
+/** How steeply the shafts come down, in degrees: another angle on each side of each deck, as the light comes from one place. */
+const pitchOf = (l: Level, side: number) => 22 + ((l.tiles.length * 7 + l.start.x * 31 + l.start.y * 17 + l.rooms.length * 13 + side * 23) % 37);
 /** (the engine's shaft fades toward its edges: this much of its width is seen) */
 const SEEN = 0.8;
 /** Nothing stands where the light of a window comes down. */
@@ -27,10 +27,10 @@ export const isClear = (l: Level, w: Window) => { const [dx, dy] = DIRS[w.side];
 function shafts(l: Level, deck: number, m: Mood) {
 	const { star, glass: [wide, low, high] } = deckOf(deck);
 	return m.shafts ? windows(l).filter(w => isClear(l, w)).map(({ cells, side }) => {
-		const mid = cells[(cells.length - 1) >> 1], even = cells.length % 2 ? 0 : 0.5, [dx, dy] = DIRS[side], up = (low + high) / 2;
+		const mid = cells[(cells.length - 1) >> 1], even = cells.length % 2 ? 0 : 0.5, [dx, dy] = DIRS[side], up = (low + high) / 2, pitch = pitchOf(l, side);
 		return {
 			...mid, effect: "beam", color: star, pos: side === 0 ? [even, up, dy * 0.5] : [dx * 0.5, up, even],
-			beam: { yaw: { 0: 180, 2: 270, 6: 90 }[side], pitch: -PITCH, length: 2.2, width: (cells.length - 1 + wide) / SEEN, height: (high - low) * Math.cos(PITCH * Math.PI / 180) / SEEN, round: false, flare: 0.04, strength: l.dark ? 0.75 : 0.6, dust: m.dust, swirl: m.swirl, light: 0.8 },
+			beam: { yaw: { 0: 180, 2: 270, 6: 90 }[side], pitch: -pitch, length: 2.2, width: (cells.length - 1 + wide) / SEEN, height: (high - low) * Math.cos(pitch * Math.PI / 180) / SEEN, round: false, flare: 0.04, strength: l.dark ? 0.75 : 0.6, dust: m.dust, swirl: m.swirl, light: 0.8 },
 		};
 	}) : [];
 }

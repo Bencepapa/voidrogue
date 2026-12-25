@@ -46,10 +46,17 @@ export const PLACE: Record<FurnitureKind, "wall" | "row" | "mid" | "line" | "any
 };
 /** What a hit has to get through. Those not listed are bolted down and take no harm. */
 export const COVER_HP: Partial<Record<CoverKind, number>> = {
-	crate: 30, barrier: 60, barrel: 8, wheelchair: 14, counter: 50, cabinet: 34, locker: 34, tank: 12, desk: 28, bench: 34, rack: 40, planter: 24, seat: 20, pallet: 44, generator: 80, plant: 6,
+	crate: 30, barrier: 60, barrel: 8, wheelchair: 14, counter: 50, cabinet: 34, locker: 34, tank: 12, desk: 28, bench: 34, rack: 40, planter: 24, seat: 20, pallet: 44, generator: 50, kitchen: 34, plant: 6,
 };
 export const COVER_NAME: Partial<Record<CoverKind, string>> = {
 	bunk: "bunk bed", kitchen: "galley", cabinet: "filing cabinet", tank: "specimen tank", bench: "lab bench", rack: "server rack", seat: "bench", pallet: "stack of freight", plant: "potted plant",
+};
+/** What does not just fall apart when it is broken: how hard it hits them, how hard you, and what it says in the panel. */
+export const BLASTS: Partial<Record<CoverKind, { foes: number; you: number; fire: boolean; help: string }>> = {
+	barrel: { foes: 28, you: 20, fire: true, help: "Explodes when shot: 28 damage to everything near, 20 to you." },
+	kitchen: { foes: 28, you: 20, fire: true, help: "Cover, but there is gas in it. Broken, it explodes: 28 damage to everything near, 20 to you." },
+	generator: { foes: 50, you: 35, fire: true, help: "Cover, but not for long. Broken, it explodes: 50 damage to everything near, 35 to you." },
+	rack: { foes: 0, you: 10, fire: false, help: "Cover. Broken, it lets off its charge: machines beside it stop for 3 turns, and it does 10 to you." },
 };
 export const nameOfCover = (kind: CoverKind) => COVER_NAME[kind] ?? kind;
 /** Who sits where. */

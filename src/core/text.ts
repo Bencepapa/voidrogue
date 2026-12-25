@@ -20,7 +20,7 @@ export const GRENADES: Record<GrenadeId, { name: string; noise: number; help: st
 	emp: { name: "EMP", noise: 5, help: "7 by 7 cells, through walls: machines, sentries and cameras stand still for 6 turns, husks for 2, and a husk that lies down never gets up. In it, you lose your shield and your energy." },
 	smoke: { name: "Smoke", noise: 3, help: "3 by 3 cells for 8 turns. Nobody sees farther than one step into it, out of it or through it." },
 };
-export const TRAP_HELP = "At your feet it is a trap: armed after 2 turns, it goes off when an enemy comes beside it, when it is shot, or when anything else blows up near it. Set several on one cell and their force adds up.";
+export const TRAP_HELP = "At your feet it is a trap: you never set it off yourself. It sleeps while you stand beside it. Once you have stepped away, it goes off when an enemy is beside it, when it is shot, or when anything else blows up near it. Set as many as you like, side by side or on one cell: the force adds up.";
 export const WARES: Record<WareId, { name: string; drain: number; help: string }> = {
 	aegis: { name: "Aegis", drain: 1, help: "Hits drain only half as much shield. Uses 1 energy a turn." },
 	surge: { name: "Surge", drain: 2, help: "You act twice each turn, and moving halves the damage you take (normally -25%). Uses 2 energy a turn." },
@@ -39,7 +39,7 @@ export const ENEMIES: Record<ActorKind, Foe> = {
 	stalker: { name: "Stalker", elite: "Specimen Six", hp: 42, dmg: 20, shots: 1, reach: "melee", help: "Crouches for one turn, then leaps at the marked cell, over cover too. Step off that cell and it misses." },
 	spitter: { name: "Spitter", elite: "Old spitter", hp: 22, dmg: 14, shots: 1, reach: "area", help: "Marks your cell, spits a turn later. Cover does not help: step aside. The acid stays on the floor for a while." },
 	trooper: { name: "Husk trooper", elite: "Husk sergeant", hp: 30, dmg: 15, shots: 1, reach: "shot", opens: true, help: "A crew member the implant kept walking. Aims for one turn, then shoots. Uses cover and opens doors." },
-	rewired: { name: "Rewired husk", elite: "Rewired warden", hp: 26, dmg: 13, shots: 1, reach: "melee", opens: true, help: "Dead already. When it falls, its implant starts the body once more after a few turns, sooner if a cantor hums near it. Strike or shoot it while it is down and it stays down." },
+	rewired: { name: "Rewired husk", elite: "Rewired warden", hp: 26, dmg: 13, shots: 1, reach: "melee", opens: true, help: "Dead already, and still walking. You are not the first to have shot it. One more bullet for the body on the floor is never wasted." },
 	queen: { name: "Queen", elite: "Old queen", hp: 75, dmg: 17, shots: 1, reach: "melee", slow: true, help: "Slow and strong. When she sees you, every egg within 5 cells of her begins to hatch. Break the eggs first, or fight her away from them." },
 	egg: { name: "Egg", elite: "Egg", hp: 6, dmg: 0, shots: 0, reach: "none", help: "Harmless, until a queen within 5 cells calls. Then a crawler comes out of it." },
 	cantor: { name: "Cantor", elite: "First cantor", hp: 24, dmg: 0, shots: 0, reach: "none", opens: true, help: "It hums. While it sees you, your energy drains, your shield does not recharge, and all others near know where you are. Shoot it first." },
@@ -93,7 +93,7 @@ export const STORY_LOGS: [string, string][][] = [
 
 /** What a long press on it says. */
 export const REMAINS_TEXT: Record<RemainsKind, [name: string, text: string]> = {
-	body: ["Somebody", "Dead for days. What did it may still be here."], bones: ["Bones", "Picked clean."], blood: ["Blood", "Dry."], gun: ["Empty gun", "Every round is gone."], casings: ["Spent shells", "Somebody stood here and fired until there was nothing left."],
+	body: ["Somebody", "Dead for days. What did it may still be here."], husk: ["A husk on the floor", "No light at its neck. This one is dead."], bones: ["Bones", "Picked clean."], blood: ["Blood", "Dry."], gun: ["Empty gun", "Every round is gone."], casings: ["Spent shells", "Somebody stood here and fired until there was nothing left."],
 	debris: ["Debris", "Torn off by something strong."], scorch: ["Scorch mark", "Something blew up here."], papers: ["Papers", "Trodden on, not worth reading."], glass: ["Broken glass", "It burst from the inside."], bottle: ["Bottle", "Empty."], implant: ["Implant", "Like yours. Somebody got it out."],
 	lantern: ["Storm lantern", "Still burning. Somebody wanted this place to be found."], torch: ["Flashlight", "Dropped, and still on."],
 	vent: ["Loose grating", "Something may live behind it. Or not."], vent_open: ["Open duct", "Whatever lived in there is out."],

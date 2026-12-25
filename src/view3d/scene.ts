@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { backOf, CAMERA_ARC, danger, rangeOf, TURRET_ARC, visible } from "../core/game.ts";
+import { armed, backOf, CAMERA_ARC, danger, rangeOf, TURRET_ARC, visible } from "../core/game.ts";
 import { COLOR_HEX } from "../core/gen.ts";
 import { idx, inCone, inside, low, opaque, same, sees, tile } from "../core/grid.ts";
 import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
@@ -7,6 +7,7 @@ import { flame, item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
 import { alight, redLamps } from "./air.ts";
 import { floorAt, floorOf, glassOf, guide, pillars, starOf, windows, wreck, type Window } from "./level.ts";
+import { getStarfield } from "@engine/render/space";
 import { Furniture } from "./furniture.ts";
 import { Puddles } from "./puddles.ts";
 import { FloorPaint, type Stroke } from "./paint.ts";
@@ -28,28 +29,6 @@ function picture(size: number, paint: (c: CanvasRenderingContext2D) => void) {
 	return t;
 }
 
-/** A piece of the view out of a window `n` cells wide: from `left`, `w` by `h` cells. In pixels as coarse as those of the walls. */
-function view(star: string, n: number, left: number, w: number, h: number) {
-	const P = 128, canvas = document.createElement("canvas"), W = canvas.width = Math.round(w * P), H = canvas.height = Math.round(h * P), c = canvas.getContext("2d")!, off = left * P;
-	c.fillStyle = "#04060d"; c.fillRect(0, 0, W, H);
-	const glow = (x: number, y: number, r: number, stops: [number, string][]) => { const g = c.createRadialGradient(x - off, y, 0, x - off, y, r); for (const [at, color] of stops) g.addColorStop(at, color); c.fillStyle = g; c.fillRect(0, 0, W, H); };
-	// (faint clouds, then stars, the same for all panes)
-	glow(n * P * 0.2, H * 0.8, P * 0.7, [[0, "rgb(70 60 130 / .4)"], [1, "transparent"]]); glow(n * P * 0.85, H * 0.2, P * 0.8, [[0, "rgb(30 80 110 / .35)"], [1, "transparent"]]);
-	const chance = (i: number) => { const v = Math.sin(i * 127.1 + n * 11.7) * 43758.5453; return v - Math.floor(v); };
-	for (let i = 0; i < n * 46; i++) {
-		const s = chance(i + 0.3) > 0.9 ? 2 : 1;
-		c.globalAlpha = 0.3 + 0.7 * chance(i + 0.6); c.fillStyle = chance(i + 0.8) > 0.8 ? star : "#ffffff"; c.fillRect(Math.floor(chance(i) * n * P - off), Math.floor(chance(i + 0.5) * H), s, s);
-	}
-	c.globalAlpha = 1;
-	// (a small sun, off the middle, so that no frame cuts it)
-	const x = n === 2 ? P * 0.62 : n * P / 2 + P * 0.12, y = H * 0.42;
-	glow(x, y, P * 0.55, [[0, star], [0.16, star + "88"], [0.45, star + "22"], [1, star + "00"]]);
-	c.fillStyle = "#ffffff"; c.beginPath(); c.ellipse(x - off, y, P * 0.055, P * 0.075, 0, 0, 7); c.fill();
-	const t = new THREE.CanvasTexture(canvas);
-	t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter;
-	return t;
-}
-
 /** From line to line. The middle of a cell lies between two of them: most floors have a gap there, which takes no paint. */
 const LANE = 0.2;
 
@@ -57,6 +36,7 @@ export class Things {
 	private root = new THREE.Group();
 	private built = new THREE.Group();
 	private flat: THREE.Texture;
+	private panes = new WeakMap<number[], Window[]>();
 	private kinds = new Map<string, THREE.Material>();
 	private lit = new Map<string, THREE.Material>();
 	private pulse: THREE.Object3D[] = [];
@@ -70,7 +50,6 @@ export class Things {
 	private furniture: Furniture;
 	private puddles = new Puddles();
 	private red = new WeakMap<number[], Pos[]>();
-	private panes = new WeakMap<number[], Window[]>();
 	private rings: THREE.InstancedMesh;
 	/** the rings of those behind a pillar, seen through it */
 	private through: THREE.InstancedMesh;
@@ -174,19 +153,33 @@ export class Things {
 		this.turn(a.id, head, a.dir);
 		if (!this.cones.has(a.id)) { const cone = new Cone(l, a, hold.position.clone()); this.cones.set(a.id, cone); this.root.add(cone.root); }
 	}
-	/** What lies outside a window: stars, and the sun that shines in. One view behind all its panes. */
+	/** The sky outside a window. It is infinitely far off: it stays where it is while the camera moves, and each pane shows its part of it. Its colour is that of the light that falls in. */
+	private sky(deck: number, now: boolean) {
+		const key = `sky${deck}${now}`, was = this.kinds.get(key);
+		if (was) return was;
+		const m = new THREE.MeshBasicMaterial({ fog: false, toneMapped: false, color: starOf(deck) });
+		m.onBeforeCompile = shader => {
+			shader.uniforms.stars = { value: getStarfield() }; shader.uniforms.lit = { value: now ? 1 : 0.3 };
+			shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSeen;").replace("#include <project_vertex>", "#include <project_vertex>\nvSeen = (modelMatrix * vec4(position, 1.0)).xyz;");
+			shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vSeen; uniform samplerCube stars; uniform float lit;").replace("#include <map_fragment>", `
+				vec3 d = normalize(vSeen - cameraPosition);
+				// (two slow waves over the sky, so that no two windows look alike)
+				float haze = 0.5 + 0.3 * sin(d.x * 13.0 + d.z * 9.0) + 0.2 * sin(d.x * 29.0 - d.y * 23.0 + 2.0);
+				vec3 far = mix(vec3(0.004, 0.007, 0.02), diffuseColor.rgb * diffuseColor.rgb, 0.03 + 0.3 * haze * haze);
+				diffuseColor.rgb = (far + textureCube(stars, d).rgb * 1.3) * lit;`);
+		};
+		m.customProgramCacheKey = () => "sky";
+		this.kinds.set(key, m);
+		return m;
+	}
 	private outside({ cells, side }: Window, deck: number, now: boolean) {
-		const color = starOf(deck), [dx, dy] = DIRS[side], [w, low, high] = glassOf(deck), n = cells.length;
-		cells.forEach((q, i) => {
-			// (from left to right as seen from inside)
-			const k = side === 6 ? n - 1 - i : i, key = `out${deck}${now}${n}${k}`;
-			let m = this.kinds.get(key);
-			if (!m) this.kinds.set(key, m = new THREE.MeshBasicMaterial({ map: view(color, n, k + (1 - w) / 2, w, high - low), fog: false, toneMapped: false, color: now ? "#ffffff" : "#4a4a4a" }));
+		const [dx, dy] = DIRS[side], [w, low, high] = glassOf(deck), m = this.sky(deck, now);
+		for (const q of cells) {
 			// (in the opening of the wall panel, behind its frame)
 			const o = new THREE.Mesh(this.sheet, m);
 			o.scale.set(w, high - low, 1); o.position.set(q.x + dx * 0.497, (low + high) / 2, q.y + dy * 0.497); o.rotation.y = side === 0 ? 0 : side === 2 ? -Math.PI / 2 : Math.PI / 2;
 			this.built.add(o);
-		});
+		}
 	}
 	/** A leathery thing on its foot. One that hatches glows. */
 	private egg(a: Actor, now: boolean) {
@@ -297,7 +290,7 @@ export class Things {
 	}
 
 	/** Every frame: the cells that are watched, aimed at and walked to; what turns and bobs. */
-	frame(g: Game, o: Overlay, now: number, zoom: number, film: boolean) {
+	frame(g: Game, o: Overlay, now: number, zoom: number, film: boolean, place: (id: number, or: Pos) => Pos) {
 		// (in the film at a lift there is nothing to play: only the deck itself)
 		this.cells.visible = this.rings.visible = this.through.visible = !film; this.puddles.frame(now);
 		const l = g.level, m = new THREE.Matrix4(), color = new THREE.Color();
@@ -320,7 +313,7 @@ export class Things {
 		for (const a of l.actors) if (a.kind === "turret" && a.state !== "off" && !a.ally && visible(g, a)) cell(backOf(a), "#4dffa0", a.state === "cool" ? 0.75 : 0.5);
 		for (const d of l.doors) if (d.lock && g.explored[idx(l, d.x, d.y)]) cell(d, COLOR_HEX[d.lock], 0.75);
 		for (const q of o.route) cell(q, "#ffffff", 0.7, 0.3);
-		for (const m of l.mines ?? []) for (let y = m.y - 1; y <= m.y + 1; y++) for (let x = m.x - 1; x <= m.x + 1; x++) if (tile(l, x, y) !== WALL && g.explored[idx(l, x, y)]) cell({ x, y }, m.t > 0 ? "#8d9ab0" : "#ffc65c", 0.22);
+		for (const m of l.mines ?? []) for (let y = m.y - 1; y <= m.y + 1; y++) for (let x = m.x - 1; x <= m.x + 1; x++) if (tile(l, x, y) !== WALL && g.explored[idx(l, x, y)]) cell({ x, y }, armed(g, m) ? "#ffc65c" : "#8d9ab0", 0.22);
 		if (o.shot?.ok) for (const q of o.shot.cells) cell(q, "#78ffbe", 0.36);
 		if (o.at && inside(l, o.at.x, o.at.y)) cell(o.at, o.aiming ? "#8dffc0" : "#ffffff", 0.25);
 		this.cells.count = n; this.cells.instanceMatrix.needsUpdate = true;
@@ -328,9 +321,9 @@ export class Things {
 		// who is who: a ring at the feet, red for enemies
 		let r = 0, t = 0;
 		const behind = (p: Pos, hex: string) => { if (t >= 64 || !this.shaded.has(idx(l, p.x, p.y))) return; m.makeTranslation(p.x, UP + 0.02 + floorAt(l, p), p.y); this.through.setMatrixAt(t, m); this.through.setColorAt(t++, color.set(hex)); };
-		const ring = (p: Pos, hex: string) => { behind(p, hex); if (r >= 64) return; m.makeTranslation(p.x, UP + 0.02 + floorAt(l, p), p.y); this.rings.setMatrixAt(r, m); this.rings.setColorAt(r++, color.set(hex)); };
-		ring(g.p, "#7fe3ff");
-		for (const a of l.actors) if (a.kind !== "camera" && a.kind !== "egg" && visible(g, a) && (this.marks || a.ally)) ring(a, a.ally ? "#4ab8ff" : a.stun ? "#8dc8ff" : a.down ? "#ff9628" : a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c");
+		const ring = (p: Pos, hex: string, id: number) => { behind(p, hex); if (r >= 64) return; const at = place(id, p); m.makeTranslation(at.x, UP + 0.02 + floorAt(l, p), at.y); this.rings.setMatrixAt(r, m); this.rings.setColorAt(r++, color.set(hex)); };
+		ring(g.p, "#7fe3ff", 0);
+		for (const a of l.actors) if (a.kind !== "camera" && a.kind !== "egg" && !a.down && visible(g, a) && (this.marks || a.ally)) ring(a, a.ally ? "#4ab8ff" : a.stun ? "#8dc8ff" : a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c", a.id);
 		for (const i of l.items) if (g.explored[idx(l, i.x, i.y)]) behind(i, "#ffc65c");
 		this.through.count = t; this.through.instanceMatrix.needsUpdate = true; if (this.through.instanceColor) this.through.instanceColor.needsUpdate = true;
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;

@@ -10,7 +10,7 @@ export const FLOATS = { hurt: "#ff5a6a", shield: "#62c4ff", block: "#ffffff", hi
 export const SHOTS = { pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff6a4a", acid: "#a8f04a" };
 const GLOW = "#ffe9a8";
 export interface View { zoom: number; pan: Pos; left: number; right: number; top: number; bottom: number; /** where names may stand, in pixels down the screen: clear of the panels */ names?: [number, number] }
-export interface Overlay { shot: Shot | null; at: Pos | null; route: Pos[]; aiming: boolean }
+export interface Overlay { shot: Shot | null; at: Pos | null; route: Pos[]; aiming: boolean; /** show what furniture has taken, and would take */ wear?: boolean }
 interface Live { ev: Ev; start: number }
 let live: Live[] = [];
 

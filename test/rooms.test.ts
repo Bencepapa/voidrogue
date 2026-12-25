@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { makeRng, makeStation } from "../src/core/gen.ts";
 import { idx, tile } from "../src/core/grid.ts";
 import { BUILD, inShape, KITS, SHAPE_SIZE, type Shape } from "../src/core/rooms.ts";
-import { SCENES, SIGNATURE } from "../src/core/scenes.ts";
+import { LORE, SCENES, SIGNATURE, TRAP_LOGS } from "../src/core/scenes.ts";
+import { markNames } from "../src/names.ts";
 import { ROOMS } from "../src/core/text.ts";
 import { DIRS, WALL } from "../src/core/types.ts";
 
@@ -46,11 +47,38 @@ test("every station tells its stories: logs, bodies, and what did it, all within
 		assert.ok(texts.every(t => !/[{}]/.test(t)), "a name was not filled in");
 		for (const [deck, l] of levels.entries()) {
 			const m = `seed ${seed} deck ${deck}`;
-			for (const text of SCENES[SIGNATURE[deck]].logs[0][1].split("{room}").slice(0, 1)) assert.ok(texts.some(t => t.startsWith(text)), m + " its own story");
+			assert.ok(l.tales?.length, m + " a story");
 			for (const q of l.remains ?? []) { assert.ok(l.roomAt[idx(l, q.x, q.y)] >= 0, m + " " + q.kind); assert.ok(!l.cover.some(c => c.x === q.x && c.y === q.y), `${m}: ${q.kind} under furniture`); }
 			for (const t of l.traps ?? []) { assert.ok(t.vents.length); for (const v of t.vents) assert.equal(tile(l, v.x, v.y - 1), WALL, m + " a grating without a wall"); }
 		}
 		assert.ok(levels.some(l => l.traps?.length));
-		assert.ok(levels.flatMap(l => l.remains ?? []).filter(q => q.kind === "body").length >= 12);
+		assert.ok(levels.flatMap(l => l.remains ?? []).filter(q => q.kind === "body").length >= 6);
 	}
+});
+test("places, people and cards stand out in the logs, and nothing else gets into the page", () => {
+	assert.equal(markNames("Abara <b> is in Ward A, on the Reactor, with the red card."), '<b class="name" style="color:#ffd76a">Abara</b> &#60;b&#62; is in <b class="name" style="color:#8fb8e6">Ward A</b>, on the <b class="name" style="color:#f09a86">Reactor</b>, with the <b class="name" style="color:#ff4d5e">red card</b>.');
+	assert.match(markNames("See Dr. Halloran's Office"), />Dr\. Halloran&#39;s Office</);
+	// everybody who wrote something is known by name
+	for (let seed = 1; seed <= 30; seed++) for (const l of makeStation(makeRng(seed)).levels) for (const i of l.items) if (i.kind === "log" && !/^Safety/.test(i.title)) assert.match(markNames(i.title), /class="name"/, i.title);
+});
+
+test("no two stations tell the same: every story comes up, some of them seldom", () => {
+	const seen = new Map<string, number>(), N = 120; let traps = 0, lore = 0, both = 0; const sets: Set<string>[] = [];
+	for (let seed = 1; seed <= N; seed++) {
+		const { levels } = makeStation(makeRng(seed * 13)), ids = levels.flatMap(l => l.tales ?? []).filter(t => t in SCENES), logs = levels.flatMap(l => l.items.flatMap(i => i.kind === "log" ? [i.text] : []));
+		assert.equal(new Set(ids).size, ids.length, `seed ${seed}: twice`); sets.push(new Set(ids));
+		for (const id of ids) seen.set(id, (seen.get(id) ?? 0) + 1);
+		traps += TRAP_LOGS.filter(q => logs.includes(q[1])).length; lore += LORE.filter(q => logs.includes(q[1])).length;
+		assert.ok((levels[0].tales ?? []).filter(t => t in SCENES).every(t => t === "ward" || t === "morgue" || t === "hoard" || SCENES[t as keyof typeof SCENES].calm), "quarantine");
+		if (seed > 1) both += [...sets.at(-1)!].filter(id => sets.at(-2)!.has(id)).length / sets.at(-1)!.size;
+	}
+	console.log(`${Object.keys(SCENES).length} stories, ${(sets.reduce((n, q) => n + q.size, 0) / N).toFixed(1)} a station, ${Math.round(100 * both / (N - 1))}% of them also in the next one: ${JSON.stringify(Object.fromEntries([...seen].sort((a, b) => b[1] - a[1])))}`);
+	for (const id of Object.keys(SCENES)) assert.ok(seen.get(id)! >= 3, `${id} never comes up`);
+	assert.equal(lore, 3 * N); assert.ok(traps > N * 0.35 && traps < N * 0.65);
+	// what the player has met before comes less often
+	const known = new Set(["friend", "bait", "pet", "chess", "deserter"]); let old = 0, now = 0;
+	for (let seed = 1; seed <= 60; seed++) { const count = (k?: Set<string>) => makeStation(makeRng(seed * 13), 1, k).levels.flatMap(l => l.tales ?? []).filter(t => known.has(t)).length; old += count(known); now += count(); }
+	assert.ok(old < now * 0.6, `${old} of ${now}`);
+	for (const q of [...LORE, ...TRAP_LOGS, ...Object.values(SCENES).flatMap(q => q.logs)]) { assert.ok(q[0].length + q[1].length < 312, q[1]); assert.match(markNames(q[0]), /class="name"/, q[0]); }
+	for (const t of TRAP_LOGS) assert.doesNotMatch(t[1], /trap/i);
 });

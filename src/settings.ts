@@ -10,13 +10,15 @@ export interface Settings {
 	details: boolean;
 	/** what tells an enemy from the dark: a ring at its feet, a bright outline */
 	rings: boolean; outlines: boolean;
+	/** the state of furniture: bars, and what a shot would do to it */
+	wear: boolean;
 	/** of the next new game: 0 calm, 1 normal, 2 hard */
 	hard: 0 | 1 | 2;
 	/** how loud, 0 (off) to 10 */
 	sound: number; music: number;
 }
 export const TILTS = { min: 45, max: 65, step: 5 };
-const DEFAULTS: Settings = { tilt: 45, walls: "halls", camera: "stay", details: false, rings: true, outlines: true, hard: 1, sound: 8, music: 6 };
+const DEFAULTS: Settings = { tilt: 45, walls: "halls", camera: "stay", details: false, rings: true, outlines: true, wear: false, hard: 1, sound: 8, music: 6 };
 
 /** What was stored, as far as it makes sense. */
 export function readSettings(raw: string | null): Settings {
@@ -26,7 +28,7 @@ export function readSettings(raw: string | null): Settings {
 	const loud = (v: unknown, or: number) => typeof v === "number" && v >= 0 && v <= 10 ? v : or;
 	return {
 		tilt: typeof was.tilt === "number" && was.tilt >= TILTS.min && was.tilt <= TILTS.max ? was.tilt : DEFAULTS.tilt,
-		walls: one(was.walls, ["low", "halls", "high"], DEFAULTS.walls), camera: one(was.camera, ["stay", "return"], DEFAULTS.camera), details: was.details === true, rings: was.rings !== false, outlines: was.outlines !== false, hard: one(was.hard, [0, 1, 2], DEFAULTS.hard),
+		walls: one(was.walls, ["low", "halls", "high"], DEFAULTS.walls), camera: one(was.camera, ["stay", "return"], DEFAULTS.camera), details: was.details === true, rings: was.rings !== false, outlines: was.outlines !== false, wear: was.wear === true, hard: one(was.hard, [0, 1, 2], DEFAULTS.hard),
 		sound: loud(was.sound, DEFAULTS.sound), music: loud(was.music, DEFAULTS.music),
 	};
 }

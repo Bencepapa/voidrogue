@@ -19,3 +19,4 @@ declare module "@engine/game/worlds" { export function registerMapWorld(id: stri
 declare module "@engine/game/clock" { export const gameClock: { now(): number } }
 declare module "@engine/game/sharedBuiltins" { export const bundledDefinitions: { door: Record<string, { rev: number; definition: unknown }> } }
 declare module "@engine/editor/sharedDoorTypes" { export function installBundledDoors(): void }
+declare module "@engine/render/space" { export function getStarfield(): import("three").CubeTexture }

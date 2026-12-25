@@ -26,6 +26,8 @@ export class Figures {
 	private known = new Map<number, Figure>();
 	private seenEvents: unknown = null;
 	private level: unknown = null;
+	/** how long a step takes, in ms: all who move in a turn move at the same pace */
+	pace = MOVE_MS;
 
 	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean, look?: Look) {
 		const now = gameClock.now(), y = floorAt(this.level as Level, at);
@@ -36,13 +38,18 @@ export class Figures {
 		});
 		else if (f.cell.x !== at.x || f.cell.y !== at.y) {
 			const near = Math.max(Math.abs(f.cell.x - at.x), Math.abs(f.cell.y - at.y)) <= 6;
-			f = { ...f, from: near ? f.cell : { x: at.x, y: at.y }, cell: { x: at.x, y: at.y }, fromY: near ? f.y : y, y, moveMs: near && y !== f.y ? CLIMB_MS : MOVE_MS, moveStart: now };
+			f = { ...f, from: near ? this.place(id, f.cell) : { x: at.x, y: at.y }, cell: { x: at.x, y: at.y }, fromY: near ? f.y : y, y, moveMs: near && y !== f.y ? Math.max(CLIMB_MS, this.pace) : this.pace, moveStart: now };
 		}
 		// (the engine's own headings are the four sides; what it looks at may be anywhere)
 		f = { ...f, facing: FACING[dir], lookAt: { x: at.x + DIRS[dir][0], y: at.y + DIRS[dir][1] } };
 		this.known.set(id, f);
 	}
 
+	/** Where somebody is on the way from one cell to the next. */
+	place(id: number, or: Pos): Pos {
+		const f = this.known.get(id), t = f ? (gameClock.now() - f.moveStart) / f.moveMs : 1;
+		return !f || f.diedAt !== null || t >= 1 ? or : { x: f.from.x + (f.cell.x - f.from.x) * t, y: f.from.y + (f.cell.y - f.from.y) * t };
+	}
 	/** The figures to draw: the player, the enemies in sight, and those that fell. */
 	sync(g: Game): Figure[] {
 		const now = gameClock.now(), fresh = g.events !== this.seenEvents, seen = (p: Pos) => g.vis[p.y * g.level.w + p.x] > 0;
@@ -63,8 +70,8 @@ export class Figures {
 		}
 		// those who were dead before you came
 		(g.level.remains ?? []).forEach((r, i) => {
-			if (r.kind !== "body" || this.known.has(BODIES + i)) return;
-			this.set(BODIES + i, "survivor1", r, r.dir, false);
+			if ((r.kind !== "body" && r.kind !== "husk") || this.known.has(BODIES + i)) return;
+			if (r.kind === "husk") this.set(BODIES + i, SHEETS.rewired![0], r, r.dir, true, SHEETS.rewired![1]); else this.set(BODIES + i, "survivor1", r, r.dir, false);
 			this.known.set(BODIES + i, { ...this.known.get(BODIES + i)!, diedAt: now - 60000 });
 		});
 		if (fresh) for (const e of g.events) if (e.type === "shot") { const f = at(e.from); if (f) this.known.set(f.id, { ...f, lastAttack: now + e.delay }); }

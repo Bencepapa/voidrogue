@@ -23,6 +23,8 @@ export interface DoorType { name: string; leaf: string; frame: string; motion: "
 export const doorTypes = (): Record<string, DoorType> => Object.fromEntries(LOOKS.map((look, deck) => [doorTypeId(deck), doorTypeOf(deck, look.textures)]));
 /** The texture set of a deck's floor ("floor1" is the engine's own default). */
 export const floorOf = (deck: number): string => LOOKS[deck].textures.floor ?? "floor1";
+/** What shows past the edge of a wall: nothing. (The sky in the windows is drawn by scene.ts.) */
+const DARK = { top: "#020308", horizon: "#020308", bottom: "#020308" };
 /** The colour of the light that falls in from outside. */
 export const starOf = (deck: number): string => LOOKS[deck].star;
 /** What the air of a deck needs to know of it. */
@@ -147,7 +149,7 @@ export function toMapFile(l: Level, deck: number, walls: Settings["walls"] = "lo
 	const wall = (x: number, y: number) => tile(l, x, y) === WALL && !low.has(y * l.w + x), broken = l.broken ?? [];
 	const door = (x: number, y: number) => !!doorAt(l, x, y) || broken.some(b => b.x === x && b.y === y);
 	return {
-		name: l.name, deck, textures: LOOKS[deck].textures, lightColor: LOOKS[deck].light, ...(hue === null ? {} : { accent: { hue } }),
+		name: l.name, deck, textures: { ...LOOKS[deck].textures, skyGradient: DARK }, lightColor: LOOKS[deck].light, ...(hue === null ? {} : { accent: { hue } }),
 		start: { x: l.start.x, y: l.start.y, facing: "S" },
 		layout: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => wall(x, y) ? "W" : door(x, y) ? "D" : ".").join("")),
 		layers: { floor: { legend: { a: 0, b: LOW, c: -DEEP }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => low.has(y * l.w + x) ? "b" : sunken(l, x, y) ? "c" : "a").join("")) },

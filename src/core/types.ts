@@ -17,15 +17,15 @@ export type CoverKind = "crate" | "barrier" | "barrel" | FurnitureKind;
 export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; dir?: Dir; fixed?: true }
 export type ChairKind = "swivel" | "stool";
 /** What lies about and is in nobody's way. */
-export type RemainsKind = "body" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "lantern" | "torch";
+export type RemainsKind = "body" | "husk" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "lantern" | "torch";
 export interface Remains extends Pos { kind: RemainsKind; dir: Dir }
 /** Something waits behind the gratings of a room until you come near a place. heard: you have been in the room */
 export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true; /** one loose grating: you never know (n may be 0) */ duct?: true }
 
 export type WeaponId = "pistol" | "shotgun" | "laser";
 export type GrenadeId = "frag" | "emp" | "smoke";
-/** Grenades set on the floor of one cell. They go off together. t: turns until they are armed */
-export interface Mine extends Pos { ids: GrenadeId[]; t: number }
+/** Grenades set on the floor of one cell. They go off together. */
+export interface Mine extends Pos { ids: GrenadeId[] }
 export type WareId = "aegis" | "surge";
 export type Item = Pos & (
 	| { kind: "card"; color: Color }
@@ -51,6 +51,8 @@ export interface Actor extends Pos {
 	dormant?: true;
 	/** a rewired husk that fell: turns until its implant starts it again; it does so once */
 	down?: number; again?: true;
+	/** it only looks dead: it waits until you are beside it, and gets up a little later */
+	feign?: true;
 	/** how often the Overseer has called for help */
 	calls?: number;
 	/** turns it stands still, after an EMP */
@@ -70,6 +72,7 @@ export interface Level {
 	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number; /** burning, not acid */ fire?: true })[];
 	/** smoke of a grenade, cell by cell */ clouds?: (Pos & { t: number })[]; mines?: Mine[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];
+	/** the stories told on this deck (see scenes.ts) */ tales?: string[];
 	stripes: Stripe[]; start: Pos; lifts: Lift[]; pod: Pos | null; terminal: Pos & { used: boolean };
 }
 export interface Weapon { id: WeaponId; mk: number; ammo: number }

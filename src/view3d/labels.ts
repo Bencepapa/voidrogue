@@ -1,4 +1,4 @@
-import { threats, visible } from "../core/game.ts";
+import { armed, threats, visible } from "../core/game.ts";
 import { coverFor, idx, same } from "../core/grid.ts";
 import type { Cover, Game, Pos } from "../core/types.ts";
 import { ENEMIES } from "../core/text.ts";
@@ -44,18 +44,18 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 		c.beginPath(); c.moveTo(...at(a.x, 0.45, a.y)); c.lineTo(...at(to.x, 0.3, to.y)); c.stroke(); c.setLineDash([]);
 	}
 	const bar = (q: Pos, up: number, part: number, color: string) => { const [x, y] = at(q.x, up, q.y); c.fillStyle = "#000b"; c.fillRect(x - T * 0.38, y, T * 0.76, T * 0.09); c.fillStyle = color; c.fillRect(x - T * 0.38, y, T * 0.76 * part, T * 0.09); };
-	for (const a of l.actors) if (a.hp < a.max && visible(g, a)) bar(a, 1.15, a.hp / a.max, "#ff5a3c");
+	for (const a of l.actors) if (a.hp < a.max && !a.down && visible(g, a)) bar(a, 1.15, a.hp / a.max, "#ff5a3c");
 	for (const a of threats(g)) if (stateOf(a)) tag(c, ...at(a.x, 1.1, a.y), stateOf(a), a.state === "cool" || a.stun ? "#8dc8ff" : "#ff8a70", T * 0.85);
-	for (const m of l.mines ?? []) if (known(m)) tag(c, ...at(m.x, 0.62, m.y), m.t > 0 ? `arms ${m.t}` : m.ids.length > 1 ? `x${m.ids.length}` : "", "#ffc65c", T * 0.85);
-	for (const q of l.cover) if (q.hp < q.max && known(q)) bar(q, 0.75, q.hp / q.max, q.hp > q.max / 2 ? "#cfd8e6" : "#ffb03c");
+	for (const m of l.mines ?? []) if (known(m)) tag(c, ...at(m.x, 0.62, m.y), m.ids.length > 1 ? `x${m.ids.length}` : "", armed(g, m) ? "#ffc65c" : "#aab6ca", T * 0.85);
+	if (o.wear) for (const q of l.cover) if (q.hp < q.max && known(q)) bar(q, 0.75, q.hp / q.max, q.hp > q.max / 2 ? "#cfd8e6" : "#ffb03c");
 
 	// the pieces of cover that protect you from somebody you can see
 	const shields = new Set<Cover>();
 	for (const a of threats(g)) if (ENEMIES[a.kind].reach === "shot") { const q = coverFor(l, a, p); if (q) shields.add(q); }
 	for (const q of shields) { const [x, y] = at(q.x, 0.65, q.y); c.save(); c.translate(x, y); c.scale(T, T); shieldMark(c); c.restore(); }
 
-	if (o.shot?.ok) for (const { a, dmg, note } of o.shot.hits) tag(c, ...at(a.x, 1.35, a.y), note ?? `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#8dffc0", T);
-	if (o.shot?.ok) for (const { c: q, dmg } of o.shot.covers) if (!o.shot.hits.some(h => same(h.a, q))) tag(c, ...at(q.x, 0, q.y + 0.55), `-${dmg}`, "#c9d3e2", T * 0.85);
+	if (o.shot?.ok) for (const { a, dmg, note } of o.shot.hits) if (!a.down || (o.at && same(a, o.at))) tag(c, ...at(a.x, 1.35, a.y), note ?? `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#8dffc0", T);
+	if (o.wear && o.shot?.ok) for (const { c: q, dmg } of o.shot.covers) if (!o.shot.hits.some(h => same(h.a, q))) tag(c, ...at(q.x, 0, q.y + 0.55), `-${dmg}`, "#c9d3e2", T * 0.85);
 	if (o.shot?.ok && o.shot.self) tag(c, ...at(p.x, 1.35, p.y), o.shot.self, "#ff8a70", T);
 	if (o.at) {
 		c.strokeStyle = o.aiming ? "#8dffc0" : "rgb(255 255 255 / .5)"; c.lineWidth = Math.max(1.5, T * 0.05); c.beginPath();

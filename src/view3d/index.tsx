@@ -25,6 +25,8 @@ export interface View3D {
 	/** the film at a lift is on: no input, a key or a tap skips it */
 	readonly playing: boolean;
 	skip(): void;
+	/** how long the next steps take, in ms */
+	pace(ms: number): void;
 	update(g: Game, v: View): void;
 	/** what the player has set about the picture */
 	look(s: Pick<Settings, "tilt" | "walls" | "rings" | "outlines">): void;
@@ -98,8 +100,9 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			camera = cam;
 			if (game) {
 				const k = eye.set ? 1 - Math.exp(-dt * 9) : 1;
-				eye.x += (game.p.x - eye.x) * k; eye.z += (game.p.y - eye.z) * k; eye.set = true;
-				things?.frame(game, overlay, performance.now(), view.zoom, !!cut);
+				const at = cut ? game.p : figures.place(PLAYER, game.p);
+				eye.x += (at.x - eye.x) * k; eye.z += (at.y - eye.z) * k; eye.set = true;
+				things?.frame(game, overlay, performance.now(), view.zoom, !!cut, (id, p) => figures.place(id, p));
 			}
 			// as far off as makes a cell `zoom` pixels wide in the middle; a drag moves the floor with the finger
 			const w = innerWidth, h = innerHeight, far = h / (2 * view.zoom * Math.tan(FOV * Math.PI / 360));
@@ -184,6 +187,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 		get playing() { return !!cut && !!camera && (!cut.alone || onScreen === id); },
 		skip() { cut?.skip(); },
 		get stats() { return stats; },
+		pace(ms) { figures.pace = ms; },
 		look(s) {
 			rings = s.rings; if (things) things.marks = rings;
 			if (s.tilt === tilt && s.walls === walls && s.outlines === outlines) return;

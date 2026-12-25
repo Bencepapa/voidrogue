@@ -1,6 +1,6 @@
 import { dirTo, flood, idx, low, path, same, tile } from "./grid.ts";
 import { BUILD, CHAIR, COVER_HP, inShape, KITS, PLACE, SHAPE_SIZE, type Shape } from "./rooms.ts";
-import { HOARD_PLAN, litter, SCENES, SIGNATURE, type SceneId, type Stage } from "./scenes.ts";
+import { HOARD_PLAN, litter, LORE, SCENES, SIGNATURE, TRAP_LOGS, type SceneId, type Stage } from "./scenes.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
 import { CLUE_LOGS, DECKS, ELITE, ENEMIES, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, PACKS, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room } from "./types.ts";
@@ -31,7 +31,29 @@ export function makeActor(id: number, kind: ActorKind, at: Pos, dir: Dir, elite 
 }
 
 /** A scene besides the deck's own, and which of its logs goes with it. */
-type Extra = [id: SceneId, nth: number] | null;
+type Extra = [id: SceneId, nth: number];
+/** story: what happened on this deck, best first (a room may be missing for it). more: what else did. */
+interface Tales { story: SceneId[]; more: Extra[] }
+/** What is told in this station. Nothing twice, and what the player knows from other stations less often. */
+function tales(rng: Rng, decks: number, known: ReadonlySet<string>): Tales[] {
+	const ids = (Object.keys(SCENES) as SceneId[]).filter(id => id !== "hoard"), told = new Set<string>(), fresh = (key: string) => known.has(key) ? 0.25 : 1;
+	const draw = <T>(all: T[], weight: (t: T) => number): T | undefined => { let roll = rng.next() * all.reduce((n, t) => n + weight(t), 0); return all.find(t => (roll -= weight(t)) < 0); };
+	const out: Tales[] = Array.from({ length: decks }, () => ({ story: [], more: [] }));
+	out.forEach((o, d) => {
+		const own = SIGNATURE[d], others = ids.filter(id => SCENES[id].decks?.includes(d) && !told.has(id) && (d > 0 || SCENES[id].calm || id === "morgue"));
+		const id = draw([own, ...others], q => (q === own ? 2.5 : SCENES[q].w ?? 1) * fresh(q))!;
+		o.story = id === own ? [own] : [id, own]; told.add(id); told.add(own);
+	});
+	out.forEach((o, d) => {
+		// (nothing jumps at you in quarantine)
+		const roll = rng.next(); for (let n = d ? roll < 0.25 ? 0 : roll < 0.9 ? 1 : 2 : roll < 0.6 ? 1 : 0; n > 0; n--) {
+			const id = draw(ids.filter(id => !told.has(id) && !SIGNATURE.includes(id) && (SCENES[id].decks?.includes(d) ?? true) && (d > 0 || SCENES[id].calm)), q => (SCENES[q].w ?? 1) * fresh(q));
+			if (!id) continue;
+			told.add(id); const nth = SCENES[id].logs.map((_, i) => i); o.more.push([id, draw(nth, i => fresh(id + i))!]);
+		}
+	});
+	return out;
+}
 /** What lies on a deck, by the slot of its room (see planStation and stock). */
 export interface Stock { slot: number; item: Record<string, unknown> }
 
@@ -57,16 +79,15 @@ const PIT_DECK = 3;
 const pitSlots = (d: DeckPlan) => d.deck !== PIT_DECK ? [] : d.slots.filter(s => s !== d.root && s !== d.pod && s !== d.vault && !d.special.includes(s) && !d.cards.some(c => c.slot === s) && !d.lifts.some(x => x.slot === s));
 
 /** The whole station at once: first the plan, then what lies where, then the walls of every deck. */
-export function makeStation(rng: Rng, hard: Hardness = 1): { station: Station; levels: Level[] } {
+export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<string> = new Set()): { station: Station; levels: Level[] } {
 	const station = planStation(rng), names = station.decks.map((_, d) => rng.shuffle(ROOMS[d])), room = (deck: number, slot: number) => names[deck][station.decks[deck].slots.indexOf(slot)];
 	const pits = pitSlots(station.decks[PIT_DECK]), called = names[PIT_DECK];
 	if (pits.length) { const i = station.decks[PIT_DECK].slots.indexOf(rng.pick(pits)), j = called.indexOf(PIT_ROOM); [called[i], called[j]] = [called[j], called[i]]; }
-	const stocks = stock(rng, station, room, hard);
-	// one room of each deck tells its own story, another one of these (nothing jumps at you in quarantine)
-	const more = rng.shuffle<Extra>([["vents", 0], ["vents", 1], ["squad", 0], ["squad", 1], ["window", 1], null]), hoard = station.decks.find(d => d.vault !== null)!.deck;
+	const stocks = stock(rng, station, room, hard, known);
+	const told = tales(rng, station.decks.length, known), hoard = station.decks.find(d => d.vault !== null)!.deck;
 	// the lights are out on one deck (on two, if it is to be hard), never on the first or the last
 	const inner = rng.shuffle(station.decks.slice(1, -1).map(d => d.deck)), dark = inner.slice(0, hard === 2 ? 2 : 1), special = traits(rng, station.decks.length, dark, hard);
-	const levels = station.decks.map((d, i) => makeLevel(rng, d, names[i], stocks[i], i ? more[i - 1] : ["window", 0], i === hoard, special[i]));
+	const levels = station.decks.map((d, i) => makeLevel(rng, d, names[i], stocks[i], told[i], i === hoard, special[i]));
 	for (const d of dark) darken(rng, levels[d]);
 	return { station, levels };
 }
@@ -87,7 +108,7 @@ function darken(rng: Rng, l: Level) {
 }
 
 /** Cards, hints, stories and equipment, over all decks. */
-function stock(rng: Rng, st: Station, room: (deck: number, slot: number) => string, hard: Hardness): Stock[][] {
+function stock(rng: Rng, st: Station, room: (deck: number, slot: number) => string, hard: Hardness, known: ReadonlySet<string>): Stock[][] {
 	const out: Stock[][] = st.decks.map(() => []), put = (deck: number, slot: number, item: Record<string, unknown>) => { out[deck].push({ slot, item }); };
 	const plain = st.decks.map(d => d.slots.filter(s => !d.special.includes(s) || (s === d.root && d.deck > 0)));
 	const colors: Color[] = [...CHAIN, "orange"], logs = rng.shuffle(CLUE_LOGS), card = new Map<Color, Place>(), doors = new Map<Color, Place[]>();
@@ -103,6 +124,10 @@ function stock(rng: Rng, st: Station, room: (deck: number, slot: number) => stri
 		put(p.deck, p.slot, { kind: "log", title, clue: { color, card: where, door }, text: text.replaceAll("{c}", color).replaceAll("{card}", at(where)).replaceAll("{door}", at(door)) });
 	});
 	for (const d of st.decks) for (const [title, text] of STORY_LOGS[d.deck]) put(d.deck, rng.pick(plain[d.deck]), { kind: "log", title, text, clue: null });
+
+	// what does not hang on a place, on any deck; and perhaps a word about what to do with a grenade
+	const words = (all: [string, string][], key: string, n: number) => { for (const i of [...rng.shuffle([...all.keys()])].sort((a, b) => Number(known.has(key + a)) - Number(known.has(key + b))).slice(0, n)) { const d = rng.pick(st.decks); put(d.deck, rng.pick(plain[d.deck]), { kind: "log", title: all[i][0], text: all[i][1], clue: null }); } };
+	words(LORE, "lore", 3); words(TRAP_LOGS, "trap", rng.next() < 0.5 ? 1 : 0);
 
 	// one of the vaults has somebody in it (see "hoard" in scenes.ts), who told a page on another deck
 	const vault = st.decks.find(d => d.vault !== null)!, by = vault.edges.find(e => e.b === vault.vault)!, others = st.decks.filter(d => d.deck !== vault.deck && d.deck > 0).flatMap(d => plain[d.deck].filter(s => d.order.get(s)! <= 3).map(slot => ({ deck: d.deck, slot })));
@@ -133,7 +158,7 @@ function stock(rng: Rng, st: Station, room: (deck: number, slot: number) => stri
 	return out;
 }
 
-export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[], extra: Extra = null, hoard = false, special: Traits = {}): Level {
+export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[], told: Tales = { story: [SIGNATURE[g.deck]], more: [] }, hoard = false, special: Traits = {}): Level {
 	const w = COLS * SW + 1, h = ROWS * SH + 1, deck = g.danger;
 	const l: Level = {
 		w, h, name: DECKS[g.deck], danger: g.danger, tiles: new Array(w * h).fill(WALL), rooms: [], roomAt: new Array(w * h).fill(-1),
@@ -300,12 +325,14 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	}
 
 	// who lives here (see PACKS): what the deck is known for first, then as it comes; on the deeper decks some are stronger
-	const staged = new Map<Room, NonNullable<Extra>>(), who = new Map<Room, ActorKind[]>();
-	for (const [id, nth] of [[SIGNATURE[g.deck], 0] as NonNullable<Extra>, ...(extra ? [extra] : [])]) {
+	const staged = new Map<Room, Extra>(), who = new Map<Room, ActorKind[]>();
+	const roomFor = (id: SceneId, must: boolean) => {
 		const left = lived.filter(r => r !== deep && !guarded.has(r) && !staged.has(r)), scene = SCENES[id], fit = rng.shuffle(left.filter(r => sizes[r.id] >= scene.size)).sort((a, b) => Number(scene.rooms?.includes(b.name) ?? 0) - Number(scene.rooms?.includes(a.name) ?? 0));
-		const r = fit[0] ?? (id === extra?.[0] ? undefined : left.sort((a, b) => sizes[b.id] - sizes[a.id])[0]);
-		if (r && left.length > 1) staged.set(r, [id, nth]);
-	}
+		return left.length > 1 ? fit[0] ?? (must ? left.sort((a, b) => sizes[b.id] - sizes[a.id])[0] : undefined) : undefined;
+	};
+	for (const id of told.story) { const r = roomFor(id, id === told.story.at(-1)); if (r) { staged.set(r, [id, 0]); break; } }
+	// (some rooms stay for those who live here)
+	for (const e of told.more) if (lived.length - staged.size > 3) { const r = roomFor(e[0], false); if (r) staged.set(r, e); }
 	if (hoard && g.vault !== null) staged.set(bySlot.get(g.vault)!, ["hoard", 0]);
 	let homes = rng.shuffle(lived.filter(r => r !== deep && !guarded.has(r) && !staged.has(r))).sort((a, b) => (g.deck ? 0 : b.zone - a.zone) || Number(isSmall(a)) - Number(isSmall(b)));
 	// a nest, or robots in store: rooms with floor enough, and never the last one that shows what the deck is known for
@@ -365,12 +392,6 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		if (at) taken.add(idx(l, at.x, at.y));
 		return at ?? null;
 	};
-	for (const [r, [id, nth]] of staged) {
-		const [title, text] = SCENES[id].logs[nth], before = l.actors.length;
-		const stage: Stage = { rng, l, r, spot: spotIn(r), put: (p, kind, dir) => put(p, r, kind, dir), keep: p => { taken.add(idx(l, p.x, p.y)); }, enemy, elsewhere: () => { const o = rng.pick([...homes, ...guarded]); return o ? spotIn(o)() : null; } };
-		SCENES[id].play(stage, near => { const at = near ?? spotIn(r)(); if (at) l.items.push({ x: at.x, y: at.y, kind: "log", title, text: text.replaceAll("{room}", r.name), clue: null }); });
-		who.set(r, l.actors.slice(before).map(a => a.kind));
-	}
 	/** Something that stands in the way as furniture does, unless it would close anything off. */
 	const stand = (kind: ActorKind, at: Pos, dir: Dir) => {
 		const a = enemy(kind, at, dir);
@@ -379,6 +400,13 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		taken.add(idx(l, at.x, at.y));
 		return true;
 	};
+	for (const [r, [id, nth]] of staged) {
+		(l.tales ??= []).push(id, id + nth);
+		const [title, text] = SCENES[id].logs[nth], before = l.actors.length;
+		const stage: Stage = { rng, l, r, spot: spotIn(r), put: (p, kind, dir) => put(p, r, kind, dir), keep: p => { taken.add(idx(l, p.x, p.y)); }, enemy, elsewhere: () => { const o = rng.pick([...homes, ...guarded]); return o ? spotIn(o)() : null; }, stand };
+		SCENES[id].play(stage, near => { const at = near ?? spotIn(r)(); if (at) l.items.push({ x: at.x, y: at.y, kind: "log", title, text: text.replaceAll("{room}", r.name), clue: null }); });
+		who.set(r, l.actors.slice(before).map(a => a.kind));
+	}
 	if (nest) {
 		const queen = l.actors.find(a => a.kind === "queen")!;
 		let eggs = 4 + 2 * hard;

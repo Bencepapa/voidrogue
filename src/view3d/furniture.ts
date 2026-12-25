@@ -214,7 +214,7 @@ export class Furniture {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
 		const all: { kind: Kind; x: number; y: number; dir?: Dir; worn: boolean }[] = [
 			...l.cover.filter(c => MODELS[c.kind] && known(c)).map(c => ({ kind: c.kind, x: c.x, y: c.y, dir: c.dir, worn: c.hp <= c.max / 2 })), ...(l.chairs ?? []).filter(known).map(c => ({ ...c, worn: false })),
-			...(l.remains ?? []).filter(q => q.kind !== "body" && known(q)).map(q => ({ ...q, worn: false })),
+			...(l.remains ?? []).filter(q => q.kind !== "body" && q.kind !== "husk" && known(q)).map(q => ({ ...q, worn: false })),
 		];
 		const key = `${g.deck}|` + all.map(c => `${c.kind[0]}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}`).join(";");
 		if (key === this.key) return;
