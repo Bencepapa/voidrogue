@@ -131,11 +131,16 @@ function hud() {
 	const bar = (name: string, v: number, max: number, color: string, note = "") => `<div class="bar" style="--v:${100 * v / max}%;--c:${color}">${name} ${v}/${max}${note}<i></i></div>`;
 	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, "#62c4ff", p.shield < p.maxShield && p.calm < 6 ? ` (${6 - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#d59bff");
 	const n = small.matches ? 3 : 6, first = g.msgs.findLastIndex(m => m.turn < g.turn - 1);
-	// (a log is too long for these few lines: here only how it begins, a tap opens the whole of it)
-	const pages = new Map(g.logs.map((e, i) => [`${e.title}: "${e.text}"`, i]));
-	$("msgs").innerHTML = g.msgs.slice(-n).map((m, i) => {
-		const old = i + Math.max(0, g.msgs.length - n) <= first ? " old" : "", page = pages.get(m.text);
-		return page === undefined ? `<div class="${m.tone}${old}">${esc(m.text)}</div>` : `<button class="read${old}" data-page="${page}"><span>${esc(m.text)}</span><b>Read</b></button>`;
+	// A log just found stands here in full, over the picture, so that neither the buttons nor the picture move. A few turns later,
+	// or if it is really long, there is only how it begins, and a tap opens the whole of it.
+	const pages = new Map(g.logs.map((e, i) => [`${e.title}: "${e.text}"`, i])), last = g.msgs.slice(-n);
+	const fresh = last.findLastIndex(m => pages.has(m.text) && m.turn >= g.turn - (on ? 1 : 6)); // (at a lift its button needs the room)
+	$("msgs").classList.toggle("page", fresh >= 0); $("msgs").classList.toggle("beside", !!on);
+	$("msgs").innerHTML = last.slice(Math.max(0, fresh)).map((m, i) => {
+		const old = g.msgs.length - last.length + Math.max(0, fresh) + i <= first ? " old" : "", page = pages.get(m.text), now = fresh >= 0 && i === 0;
+		if (page === undefined) return `<div class="${m.tone}${old}">${esc(m.text)}</div>`;
+		if (now && m.text.length <= 320) return `<div class="found">${esc(m.text)}</div>`;
+		return `<button class="read${now ? " now" : old}" data-page="${page}"><span>${esc(m.text)}</span><b>Read</b></button>`;
 	}).join("");
 	const active = document.activeElement?.id;
 	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}" aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${i + 1} ${label(w)}<small>${weaponDamage(w)} dmg${WEAPONS[w.id].max ? `, ${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${p.calmLaser})` : ""}</small></button>`).join("")
