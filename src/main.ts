@@ -129,7 +129,12 @@ function hud() {
 	const bar = (name: string, v: number, max: number, color: string, note = "") => `<div class="bar" style="--v:${100 * v / max}%;--c:${color}">${name} ${v}/${max}${note}<i></i></div>`;
 	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, "#62c4ff", p.shield < p.maxShield && p.calm < 6 ? ` (${6 - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#d59bff");
 	const n = small.matches ? 3 : 6, first = g.msgs.findLastIndex(m => m.turn < g.turn - 1);
-	$("msgs").innerHTML = g.msgs.map((m, i) => `<div class="${m.tone}${i <= first ? " old" : ""}">${esc(m.text)}</div>`).slice(-n).join("");
+	// (a log is too long for these few lines: here only how it begins, a tap opens the whole of it)
+	const pages = new Map(g.logs.map((e, i) => [`${e.title}: "${e.text}"`, i]));
+	$("msgs").innerHTML = g.msgs.slice(-n).map((m, i) => {
+		const old = i + Math.max(0, g.msgs.length - n) <= first ? " old" : "", page = pages.get(m.text);
+		return page === undefined ? `<div class="${m.tone}${old}">${esc(m.text)}</div>` : `<button class="read${old}" data-page="${page}"><span>${esc(m.text)}</span><b>Read</b></button>`;
+	}).join("");
 	const active = document.activeElement?.id;
 	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}" aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${i + 1} ${label(w)}<small>${weaponDamage(w)} dmg${WEAPONS[w.id].max ? `, ${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${p.calmLaser})` : ""}</small></button>`).join("")
 		+ p.wares.map(id => `<button id="${id}" aria-pressed="${p.on === id}" title="${esc(WARES[id].help)}">${id === "aegis" ? "Q" : "E"} ${WARES[id].name}<small>${id === "aegis" ? "loss halved" : g.half ? "1 more" : "2 actions"}</small></button>`).join("")
@@ -153,7 +158,7 @@ function hud() {
 	$("facts").innerHTML = group("You carry", facts.filter(f => f.have && !f.opened), f => f.doors.length ? `Opens ${what(f)} at ${doorsOf(f)}.` : `Opens ${what(f)} you have not found yet.`)
 		+ group("Still to find", facts.filter(f => !f.have && !f.opened), f => `${f.card ? `Lies in <b>${esc(where(g, f.card))}</b>.` : "You do not know where it is."} ${f.doors.length ? `Opens ${what(f)} at ${doorsOf(f)}.` : ""}`)
 		+ (done.length ? `<h3>Already opened</h3><p class="chips">${done.map(f => chip(f.color)).join(" ")}</p>` : "") || `<p style="color:var(--dim)">You know of no locks yet.</p>`;
-	$("logs").innerHTML = g.logs.length ? g.logs.map((e, i) => `<details class="log"${i === g.logs.length - 1 ? " open" : ""}><summary>${esc(e.title)}, ${esc(e.deck)}</summary><p>${esc(e.text)}</p></details>`).reverse().join("") : `<p style="color:var(--dim)">None yet. Look for the pale glowing pages.</p>`;
+	$("logs").innerHTML = g.logs.length ? g.logs.map((e, i) => `<details class="log" data-page="${i}"${i === g.logs.length - 1 ? " open" : ""}><summary>${esc(e.title)}, ${esc(e.deck)}</summary><p>${esc(e.text)}</p></details>`).reverse().join("") : `<p style="color:var(--dim)">None yet. Look for the pale glowing pages.</p>`;
 	drawMini($<HTMLCanvasElement>("mini"), g);
 }
 function info() {
@@ -237,6 +242,12 @@ $("decks").addEventListener("click", e => { const b = (e.target as HTMLElement).
 $("go").onclick = () => travel(Number($("go").dataset.deck));
 // a tap on the small map walks there
 $("mini").addEventListener("click", e => { const b = $("mini").getBoundingClientRect(), l = g.level, at = { x: Math.floor((e.clientX - b.left) / b.width * l.w), y: Math.floor((e.clientY - b.top) / b.height * l.h) }; if (tile(l, at.x, at.y) !== WALL && g.explored[idx(l, at.x, at.y)]) { document.body.classList.remove("log"); goTo(at); } });
+$("msgs").addEventListener("click", e => {
+	const page = (e.target as HTMLElement).closest<HTMLElement>(".read")?.dataset.page;
+	if (page === undefined) return;
+	halt(); document.body.classList.add("log");
+	for (const d of $("logs").querySelectorAll("details")) { d.open = d.dataset.page === page; if (d.open) d.scrollIntoView({ block: "start" }); }
+});
 $("b-log").onclick = () => document.body.classList.toggle("log");
 $("b-in").onclick = () => setZoom(zoom * 1.2); $("b-out").onclick = () => setZoom(zoom / 1.2);
 $("b-help").onclick = () => $<HTMLDialogElement>("help").showModal();
