@@ -29,10 +29,26 @@ function engineFiles(): Plugin {
 	};
 }
 
+/**
+ * The shared texture library of voidcrew holds a picture of a stone wall as "wall4", published over the metal panel of that
+ * name. Until it is put right there, this game takes the panel that came with the engine.
+ */
+function ownWall4(): Plugin {
+	return {
+		name: "own-wall4", enforce: "pre",
+		transform(code, id) {
+			if (!id.split("?")[0].endsWith("/game/sharedBuiltins.json")) return;
+			const all = JSON.parse(code) as { textures?: Record<string, unknown> }, drop = (o: unknown): void => { if (!o || typeof o !== "object") return; for (const [k, v] of Object.entries(o)) if (k === "wall4") delete (o as Record<string, unknown>)[k]; else drop(v); };
+			drop(all);
+			return { code: JSON.stringify(all), map: null };
+		},
+	};
+}
+
 // relative paths: the same build works on GitHub Pages, from a sub-folder or in an app shell
 export default defineConfig({
 	base: "./",
-	plugins: [engineFiles()],
+	plugins: [ownWall4(), engineFiles()],
 	esbuild: { jsx: "automatic" },
 	resolve: { alias: { "@engine": path.join(engine, "src") }, dedupe: ["react", "react-dom", "three"] },
 	worker: { format: "es" },

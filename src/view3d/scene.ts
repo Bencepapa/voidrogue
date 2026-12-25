@@ -5,8 +5,10 @@ import { idx, inCone, inside, opaque, same, sees, tile } from "../core/grid.ts";
 import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
+import { redLamps } from "./air.ts";
 import { floorOf, glassOf, guide, pillars, starOf, windows, wreck, type Window } from "./level.ts";
 import { Furniture } from "./furniture.ts";
+import { Puddles } from "./puddles.ts";
 import { FloorPaint, type Stroke } from "./paint.ts";
 
 /** What the engine does not have: the marks on the floor, pickups, turrets, cameras, barriers, the console and the lifts. */
@@ -43,8 +45,8 @@ export class Things {
 	private cells: THREE.InstancedMesh;
 	private lines: FloorPaint;
 	private furniture: Furniture;
-	/** how high each room of the deck is, see heights() */
-	high: number[] = [];
+	private puddles = new Puddles();
+	private red = new WeakMap<number[], Pos[]>();
 	private panes = new WeakMap<number[], Window[]>();
 	private rings: THREE.InstancedMesh;
 	/** the rings of those behind a pillar, seen through it */
@@ -73,7 +75,7 @@ export class Things {
 		this.lines = new FloorPaint(m => light(m, 0, this.flat));
 		this.root.add(this.lines.mesh);
 		this.furniture = new Furniture(light, this.flat);
-		this.root.add(this.furniture.root);
+		this.root.add(this.furniture.root, this.puddles.root);
 		this.rings = mark(new THREE.RingGeometry(0.36, 0.45, 28).rotateX(-Math.PI / 2), 64, {});
 		this.through = mark(this.rings.geometry, 64, { depthFunc: THREE.GreaterDepth, opacity: 0.75 });
 		this.root.add(this.built);
@@ -215,7 +217,8 @@ export class Things {
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
 		for (const c of l.cover) if ((c.kind === "barrel" || c.kind === "barrier") && known(c)) this.block(c);
-		this.furniture.sync(g, this.high);
+		this.furniture.sync(g); this.puddles.sync(g);
+		for (const c of this.red.get(l.tiles) ?? this.red.set(l.tiles, redLamps(l)).get(l.tiles)!) if (known(c)) { const o = this.at(c); this.part(o, this.box, this.bright("#2b323b"), [0.3, 0.12, 0.05], [0, 0.84, -0.47]); this.part(o, this.box, visible(g, c) ? this.glow("#ff3826") : this.bright("#5a1812"), [0.22, 0.07, 0.06], [0, 0.84, -0.44]); }
 		for (const w of this.panes.get(l.tiles) ?? this.panes.set(l.tiles, windows(l)).get(l.tiles)!) if (w.cells.some(known)) this.outside(w, g.deck, w.cells.some(c => visible(g, c)));
 		for (const i of l.items) if (known(i)) {
 			const dim = !visible(g, i), what = i.kind + ("color" in i ? i.color : "id" in i ? i.id : "") + dim;
@@ -256,7 +259,7 @@ export class Things {
 	/** Every frame: the cells that are watched, aimed at and walked to; what turns and bobs. */
 	frame(g: Game, o: Overlay, now: number, zoom: number, film: boolean) {
 		// (in the film at a lift there is nothing to play: only the deck itself)
-		this.cells.visible = this.rings.visible = this.through.visible = !film;
+		this.cells.visible = this.rings.visible = this.through.visible = !film; this.puddles.frame(now);
 		const l = g.level, m = new THREE.Matrix4(), color = new THREE.Color();
 		let n = 0;
 		const cell = (p: Pos, hex: string, strength: number, size = 0.96) => {
@@ -304,7 +307,7 @@ export class Things {
 
 	dispose() {
 		this.scene.remove(this.root);
-		this.lines.dispose(); this.furniture.dispose();
+		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }
 		for (const m of [this.cells, this.rings, this.through]) { (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }

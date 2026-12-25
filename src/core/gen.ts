@@ -41,7 +41,25 @@ export function makeStation(rng: Rng): { station: Station; levels: Level[] } {
 	const stocks = stock(rng, station, room);
 	// one room of each deck tells its own story, another one of these (nothing jumps at you in quarantine)
 	const more = rng.shuffle<Extra>([["vents", 0], ["vents", 1], ["squad", 0], ["squad", 1], ["window", 1], null]), hoard = station.decks.find(d => d.vault !== null)!.deck;
-	return { station, levels: station.decks.map((d, i) => makeLevel(rng, d, names[i], stocks[i], i ? more[i - 1] : ["window", 0], i === hoard)) };
+	const levels = station.decks.map((d, i) => makeLevel(rng, d, names[i], stocks[i], i ? more[i - 1] : ["window", 0], i === hoard));
+	// the lights are out on one deck, never on the first or the last
+	darken(rng, levels[1 + rng.int(levels.length - 2)]);
+	return { station, levels };
+}
+
+/** No lamps but the red ones for emergencies. Those who hid here left lights: lanterns by what they put down, flashlights by the dead. */
+function darken(rng: Rng, l: Level) {
+	l.dark = true;
+	const free = (p: Pos) => tile(l, p.x, p.y) === FLOOR && l.roomAt[idx(l, p.x, p.y)] >= 0 && ![...l.cover, ...l.items, ...l.actors, ...(l.chairs ?? []), ...(l.remains ?? []), l.terminal, ...(l.traps ?? [])].some(q => same(q, p));
+	const lit: Pos[] = [], by = (p: Pos) => rng.shuffle([...DIRS.keys()]).map(k => ({ p: { x: p.x + DIRS[k][0], y: p.y + DIRS[k][1] }, dir: ((k + 4) % 8) as Dir })).find(q => l.roomAt[idx(l, q.p.x, q.p.y)] === l.roomAt[idx(l, p.x, p.y)] && free(q.p));
+	const add = (kind: "lantern" | "torch", to: Pos, apart: number) => {
+		if (lit.some(q => Math.hypot(q.x - to.x, q.y - to.y) < apart)) return;
+		const at = by(to);
+		// (it lies beside the thing and shines on it)
+		if (at) { (l.remains ??= []).push({ ...at.p, kind, dir: at.dir }); lit.push(at.p); }
+	};
+	for (const q of l.remains?.filter(q => q.kind === "body") ?? []) add("torch", q, 4);
+	for (const i of rng.shuffle(l.items).sort((a, b) => Number(b.kind === "log" || b.kind === "card") - Number(a.kind === "log" || a.kind === "card"))) add(rng.next() < 0.75 ? "lantern" : "torch", i, 4);
 }
 
 /** Cards, hints, stories and equipment, over all decks. */

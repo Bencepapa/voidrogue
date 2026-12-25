@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { newGame, visible } from "../src/core/game.ts";
-import { makeRng, makeStation } from "../src/core/gen.ts";
 import { sees, tile } from "../src/core/grid.ts";
 import { DIRS, DOOR, WALL, type Level } from "../src/core/types.ts";
 import { readSettings } from "../src/settings.ts";
-import { guide, heights, lamps, levelKey, openDoors, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
+import { air, isClear, mood } from "../src/view3d/air.ts";
+import { edgeOf } from "../src/markers.ts";
+import { makeRng, makeStation } from "../src/core/gen.ts";
+import { guide, heights, lamps, levelKey, openDoors, pillars, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
 
 const root = new URL("../", import.meta.url), engine = existsSync(new URL("engine/src/game/mapFormat.ts", root));
 
@@ -61,9 +63,11 @@ test("the engine reads 300 decks as they are", { skip: !engine && "no engine: gi
 		const { parseMap } = await server.ssrLoadModule("/engine/src/game/mapFormat.ts");
 		for (let seed = 1; seed <= 300; seed++) {
 			const l = deckOf(seed), m = parseMap("t", toMapFile(l, seed % 7, "high"));
+			// (what stands inside a room is raised floor)
+			const low = new Set(pillars(l).map(p => p.y * l.w + p.x));
 			assert.equal(m.doors.length, l.doors.length, `doors, seed ${seed}`);
 			assert.equal(m.props?.length ?? 0, toMapFile(l, seed % 7, "high").props.length, `props, seed ${seed}`);
-			for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) assert.equal(m.cells[y][x] === "wall", tile(l, x, y) === WALL, `cell ${x},${y}, seed ${seed}`);
+			for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) assert.equal(m.cells[y][x] === "wall", tile(l, x, y) === WALL && !low.has(y * l.w + x), `cell ${x},${y}, seed ${seed}`);
 		}
 	} finally { await server.close(); }
 });
@@ -90,11 +94,11 @@ test("floor lines side by side keep their distance, whichever way they run", () 
 test("a high wall hides no floor: behind it lies as much wall as it is high", () => {
 	const n = { low: 0, halls: 0, high: 0 };
 	for (let seed = 1; seed <= 140; seed++) {
-		const l = deckOf(seed);
+		const l = deckOf(seed), low = new Set(pillars(l).map(p => p.y * l.w + p.x));
 		for (const mode of ["low", "halls", "high"] as const) heights(l, mode).forEach((h, id) => {
 			if (h > 1) n[mode]++;
 			if (h > 1) l.roomAt.forEach((r, i) => {
-				if (r !== id || tile(l, i % l.w, Math.floor(i / l.w)) === WALL || l.tiles[i - l.w] === DOOR || l.roomAt[i - l.w] === id) return;
+				if (r !== id || tile(l, i % l.w, Math.floor(i / l.w)) === WALL || l.tiles[i - l.w] === DOOR || l.roomAt[i - l.w] === id || low.has(i - l.w)) return;
 				for (let k = 1; k <= Math.ceil(h); k++) if (i - k * l.w >= 0) assert.equal(l.tiles[i - k * l.w], WALL, `seed ${seed}, ${l.rooms[id].name}`);
 			});
 		});
@@ -107,4 +111,31 @@ test("settings: what makes no sense falls back", () => {
 	assert.deepEqual(readSettings("{"), plain); assert.deepEqual(readSettings('{"tilt":5,"walls":"x","camera":1,"details":"yes"}'), plain);
 	assert.deepEqual(readSettings('{"tilt":60,"walls":"low","camera":"return","details":true,"sound":0,"music":11}'), { tilt: 60, walls: "low", camera: "return", details: true, sound: 0, music: 6 });
 	assert.deepEqual(readSettings("null"), plain);
+});
+
+test("one deck of a station is dark, never the first or the last, and somebody left lights there", () => {
+	for (let seed = 1; seed <= 60; seed++) {
+		const { levels } = makeStation(makeRng(seed)), dark = levels.flatMap((l, d) => l.dark ? [d] : []);
+		assert.equal(dark.length, 1); assert.ok(dark[0] > 0 && dark[0] < levels.length - 1);
+		const lights = levels[dark[0]].remains!.filter(q => q.kind === "lantern" || q.kind === "torch");
+		assert.ok(lights.length >= 4, `seed ${seed}: ${lights.length}`);
+		assert.ok(levels.every((l, d) => d === dark[0] || !l.remains?.some(q => q.kind === "lantern" || q.kind === "torch")));
+	}
+});
+test("light falls through free windows only, as wide as they are; the same every time", () => {
+	let with_ = 0, without = 0;
+	for (let seed = 1; seed <= 140; seed++) {
+		const l = deckOf(seed), a = air(l, seed % 7), beams = a.smokes.filter(s => (s as { effect: string }).effect === "beam" && !(s as { beam: { round: boolean } }).beam.round) as { beam: { width: number } }[];
+		assert.deepEqual(a, air(l, seed % 7));
+		assert.equal(beams.length, mood(l, seed % 7).shafts ? windows(l).filter(w => isClear(l, w)).length : 0);
+		if (mood(l, seed % 7).shafts) with_++; else without++;
+		assert.ok(beams.every(b => b.beam.width <= 4));
+	}
+	assert.ok(with_ > 60 && without > 15, `${with_} ${without}`);
+});
+test("arrows stand on the edge, toward what is off the screen", () => {
+	const free = { left: 0, top: 100, right: 360, bottom: 500 };
+	assert.equal(edgeOf({ x: 100, y: 200 }, free), null);
+	const e = edgeOf({ x: 900, y: 300 }, free)!; assert.ok(Math.abs(e.at.x - 338) < 1 && Math.abs(e.at.y - 300) < 1 && Math.abs(e.turn) < 0.01);
+	const up = edgeOf({ x: 180, y: -400 }, free)!; assert.ok(Math.abs(up.at.y - 122) < 1 && up.turn < 0);
 });

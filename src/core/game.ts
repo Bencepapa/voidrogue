@@ -85,6 +85,7 @@ function ride(g: Game, lift: Lift) {
 		for (const w of p.weapons) if (w.id === "laser") w.ammo = WEAPONS.laser.max;
 	}
 	say(g, first ? `The lift opens on ${g.level.name}. Your shield is charged again.` : `Back on ${g.level.name}.`, first ? "good" : "info");
+	if (first && g.level.dark) say(g, "The lights are out here. Somebody left lanterns.", "warn");
 }
 
 /** What the player sees now; also notes locks for the crew log. */

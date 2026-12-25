@@ -15,7 +15,7 @@ export type CoverKind = "crate" | "barrier" | "barrel" | FurnitureKind;
 export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; dir?: Dir; fixed?: true }
 export type ChairKind = "swivel" | "stool";
 /** What lies about and is in nobody's way. */
-export type RemainsKind = "body" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open";
+export type RemainsKind = "body" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "lantern" | "torch";
 export interface Remains extends Pos { kind: RemainsKind; dir: Dir }
 /** Something waits behind the gratings of a room until you come near a place. heard: you have been in the room */
 export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true }
@@ -49,6 +49,7 @@ export interface Lift extends Pos { to: number; name: string }
 export interface Level {
 	w: number; h: number; name: string; danger: number;
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
+	/** the lamps are out */ dark?: true;
 	/** doors a brute tore out: where, and which way the pieces flew */
 	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number })[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];

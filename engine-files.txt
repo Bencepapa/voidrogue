@@ -8,7 +8,8 @@ actors/survivor1
 actors/vacuum1
 actors/vacuum2
 actors/zombie1
-builtin/texture/wall4/r10
+textures/wall4
+particles
 textures/bridgewall1
 textures/bridgewall3
 textures/ceiling1

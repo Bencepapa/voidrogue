@@ -10,7 +10,7 @@ import type { Light } from "./scene.ts";
  * their own: all that has one material goes into one mesh, made again only when something new is seen or falls apart.
  */
 type V = [number, number, number];
-type Kind = CoverKind | ChairKind | RemainsKind | "cap";
+type Kind = CoverKind | ChairKind | RemainsKind;
 /** size, where its middle is, colour; a shine of its own; turned about x, y, z */
 type Add = (shape: "box" | "can" | "cone" | "ball", size: V, at: V, color: string, glow?: boolean, turn?: V) => void;
 
@@ -40,8 +40,6 @@ const MODELS: Partial<Record<Kind, (add: Add, r: (k: number) => number) => void>
 		add("box", [0.72, 0.44, 0.04], [0, 0.34, 0.47], "#93a4b6"); add("box", [0.62, 0.34, 0.02], [0, 0.34, 0.445], "#000000");
 		add("box", [0.68, 0.03, 0.4], [0.12, 0.05, -0.05], "#93a4b6", false, [0.12, 0.5, 0.05]); for (let i = 0; i < 4; i++) add("box", [0.56, 0.035, 0.03], [0.12, 0.075, -0.17 + i * 0.08], "#2b323b", false, [0.12, 0.5, 0.05]);
 	},
-	// the top of a pillar
-	cap(add) { add("box", [1.02, 0.03, 1.02], [0, 0.985, 0], "#8794a3"); add("box", [0.8, 0.03, 0.8], [0, 1.0, 0], "#5c6876"); add("box", [0.16, 0.02, 0.16], [0, 1.02, 0], "#ffd25a"); },
 	// (the head at the wall, behind; a drip beside some)
 	bed(add, r) {
 		add("box", [0.6, 0.07, 0.96], [0, 0.24, 0], STEEL); add("box", [0.56, 0.12, 0.9], [0, 0.33, 0], WHITE);
@@ -177,10 +175,12 @@ const MODELS: Partial<Record<Kind, (add: Add, r: (k: number) => number) => void>
 		add("can", [0.42, 0.07, 0.42], [0, 0.29, 0], "#3a7f9e"); add("box", [0.36, 0.32, 0.06], [0, 0.52, 0.2], "#3a7f9e"); add("box", [0.06, 0.2, 0.04], [0, 0.36, 0.21], STEEL);
 	},
 	stool(add) { add("can", [0.3, 0.06, 0.3], [0, 0.27, 0], "#c98f4a"); add("can", [0.06, 0.24, 0.06], [0, 0.13, 0], STEEL); add("can", [0.26, 0.03, 0.26], [0, 0.05, 0], DARK); },
+	lantern(add) {
+		add("can", [0.2, 0.04, 0.2], [0, 0.03, 0], "#39434f"); add("can", [0.14, 0.16, 0.14], [0, 0.13, 0], "#ffb45a", true); add("can", [0.09, 0.1, 0.09], [0, 0.13, 0], "#fff0c0", true); add("cone", [0.2, 0.08, 0.2], [0, 0.25, 0], "#5c6878");
+		for (const x of [-0.09, 0.09]) add("box", [0.015, 0.2, 0.015], [x, 0.13, 0], "#8794a3"); add("box", [0.14, 0.015, 0.02], [0, 0.33, 0], "#8794a3");
+	},
+	torch(add) { add("can", [0.07, 0.22, 0.07], [0, 0.05, 0.08], "#3b434d", false, [Math.PI / 2, 0, 0]); add("can", [0.11, 0.08, 0.11], [0, 0.06, -0.06], "#e0a92e", false, [Math.PI / 2, 0, 0]); add("can", [0.09, 0.02, 0.09], [0, 0.06, -0.11], "#ffffff", true, [Math.PI / 2, 0, 0]); },
 };
-/** A pillar ends where the room around it does. */
-function capHeight(l: Level, c: Pos, high: number[]) { for (const [dx, dy] of DIRS) { const h = high[l.roomAt[idx(l, c.x + dx, c.y + dy)]]; if (h) return h; } return 1; }
-
 /** How each is drawn: "lit" by the lamps in its own colours, or by its own shine. */
 class Batch {
 	readonly pos: number[] = []; readonly normal: number[] = []; readonly color: number[] = []; readonly index: number[] = [];
@@ -192,7 +192,6 @@ export class Furniture {
 	private lit: THREE.MeshStandardMaterial;
 	private shine = new Map<string, THREE.MeshStandardMaterial>();
 	private key = "";
-	private tops = new WeakMap<number[], Pos[]>();
 	private light: Light;
 	private flat: THREE.Texture;
 	constructor(light: Light, flat: THREE.Texture) {
@@ -210,14 +209,13 @@ export class Furniture {
 		return m;
 	}
 
-	sync(g: Game, high: number[]) {
+	sync(g: Game) {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
-		const all: { kind: Kind; x: number; y: number; dir?: Dir; worn: boolean; up?: number }[] = [
+		const all: { kind: Kind; x: number; y: number; dir?: Dir; worn: boolean }[] = [
 			...l.cover.filter(c => MODELS[c.kind] && known(c)).map(c => ({ kind: c.kind, x: c.x, y: c.y, dir: c.dir, worn: c.hp <= c.max / 2 })), ...(l.chairs ?? []).filter(known).map(c => ({ ...c, worn: false })),
 			...(l.remains ?? []).filter(q => q.kind !== "body" && known(q)).map(q => ({ ...q, worn: false })),
-			...(this.tops.get(l.tiles) ?? this.tops.set(l.tiles, pillars(l)).get(l.tiles)!).filter(c => known(c) && DIRS.some(([dx, dy]) => l.roomAt[idx(l, c.x + dx, c.y + dy)] >= 0 && known({ x: c.x + dx, y: c.y + dy }))).map(c => ({ ...c, kind: "cap" as const, worn: false, up: capHeight(l, c, high) - 1 })),
 		];
-		const key = `${g.deck}|` + all.map(c => `${c.kind[0]}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}${c.up ?? ""}`).join(";");
+		const key = `${g.deck}|` + all.map(c => `${c.kind[0]}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}`).join(";");
 		if (key === this.key) return;
 		this.key = key;
 		this.clear();
@@ -225,7 +223,7 @@ export class Furniture {
 		for (const c of all) {
 			const dir = DIRS[c.dir ?? 4];
 			// (worn ones stand askew and are scorched)
-			m.makeRotationFromEuler(e.set(c.worn ? 0.05 : 0, Math.atan2(-dir[0], -dir[1]) + (c.worn ? 0.12 : 0), c.worn ? 0.06 : 0)).setPosition(c.x, 0.02 + (c.up ?? 0), c.y);
+			m.makeRotationFromEuler(e.set(c.worn ? 0.05 : 0, Math.atan2(-dir[0], -dir[1]) + (c.worn ? 0.12 : 0), c.worn ? 0.06 : 0)).setPosition(c.x, 0.02, c.y);
 			MODELS[c.kind]!((shape, size, at, hex, glow, turn) => {
 				const name = glow ? hex : "", b = batches.get(name) ?? batches.set(name, new Batch()).get(name)!, s = this.shapes[shape], base = b.pos.length / 3;
 				part.compose(v.set(...at), q.setFromEuler(turn ? e.set(...turn) : e.set(0, 0, 0)), new THREE.Vector3(...size)).premultiply(m);

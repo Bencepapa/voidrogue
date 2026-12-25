@@ -42,6 +42,11 @@ export function toCell(v: View, w: number, h: number, px: number, py: number): P
 	const [ox, oy] = origin(v, w, h);
 	return { x: Math.floor((px - ox) / v.zoom), y: Math.floor((py - oy) / v.zoom) };
 }
+/** The middle of a cell on screen. */
+export function toScreen(v: View, w: number, h: number, p: Pos): Pos {
+	const [ox, oy] = origin(v, w, h);
+	return { x: ox + (p.x + 0.5) * v.zoom, y: oy + (p.y + 0.5) * v.zoom };
+}
 function origin(v: View, w: number, h: number): [number, number] {
 	return [Math.round(v.left + (w - v.left - v.right) / 2 - (cam.x + 0.5) * v.zoom + v.pan.x), Math.round(v.top + (h - v.top - v.bottom) / 2 - (cam.y + 0.5) * v.zoom + v.pan.y)];
 }
@@ -249,6 +254,7 @@ function remains(c: CanvasRenderingContext2D, q: Remains) {
 		case "papers": c.fillStyle = "#d8d3bf"; c.fillRect(-0.25, -0.1, 0.17, 0.22); c.fillRect(0.08, -0.24, 0.17, 0.22); c.fillRect(0.02, 0.1, 0.22, 0.16); break;
 		case "glass": spots("#7fe9c8", [[-0.2, 0.05, 0.05], [0.1, 0.2, 0.06], [0.2, -0.15, 0.05], [-0.05, -0.2, 0.04]]); break;
 		case "bottle": c.fillStyle = "#4f9a63"; c.fillRect(-0.05, -0.15, 0.1, 0.24); c.fillRect(-0.02, -0.24, 0.04, 0.1); break;
+		case "lantern": case "torch": { const h = c.createRadialGradient(0, q.kind === "torch" ? -0.5 : 0, 0.05, 0, q.kind === "torch" ? -0.5 : 0, 0.8); h.addColorStop(0, q.kind === "torch" ? "rgb(220 235 255 / .5)" : "rgb(255 180 90 / .6)"); h.addColorStop(1, "transparent"); c.fillStyle = h; c.fillRect(-0.9, -1.3, 1.8, 2.1); c.fillStyle = q.kind === "torch" ? "#aeb9c5" : "#ffb45a"; if (q.kind === "torch") c.fillRect(-0.05, -0.18, 0.1, 0.36); else { c.beginPath(); c.arc(0, 0, 0.12, 0, 7); c.fill(); } break; }
 		case "implant": spots("#d59bff", [[0, 0, 0.07]]); break;
 		default: c.fillStyle = "#59616e"; c.fillRect(-0.24, -0.1, 0.22, 0.12); c.fillRect(0.06, 0.05, 0.16, 0.1); c.fillRect(0.02, -0.24, 0.1, 0.1);
 	}

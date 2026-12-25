@@ -4,13 +4,14 @@ import { actorAt, coverAt, doorAt, idx, inside, path, same, steps, tile } from "
 import { nameOfCover } from "./core/rooms.ts";
 import { DECKS, ENEMIES, REMAINS_TEXT, WARES, WEAPONS } from "./core/text.ts";
 import { LIFT, WALL, type Action, type Fact, type Game, type Pos } from "./core/types.ts";
-import { addEvents, draw, drawMini, GLYPH, toCell, type Overlay, type View } from "./render.ts";
+import { drawMarkers, type Mark } from "./markers.ts";
+import { addEvents, draw, drawMini, GLYPH, toCell, toScreen, type Overlay, type View } from "./render.ts";
 import { readSettings, TILTS, type Settings } from "./settings.ts";
 import { Sound } from "./sound.ts";
 import type { View3D } from "./view3d/index.tsx";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const SAVE = "voidrogue.save.5", canvas = $<HTMLCanvasElement>("map"), ctx = canvas.getContext("2d")!;
+const SAVE = "voidrogue.save.6", canvas = $<HTMLCanvasElement>("map"), ctx = canvas.getContext("2d")!;
 const small = matchMedia("(max-width: 820px)");
 const esc = (s: string) => s.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
 
@@ -28,26 +29,32 @@ let asking = 0;
 const SETTINGS = "voidrogue.settings";
 let set: Settings = (() => { try { return readSettings(localStorage.getItem(SETTINGS)); } catch { return readSettings(null); } })();
 let pointed: Pos | null = null;
+/** foes in sight, and since when; the arrows on the edge of the picture that point to some of them */
+const noticed = new Map<number, number>();
+let marks: Mark[] = [];
 const sound = new Sound(set);
 /** the deck the player is walking to, over as many lifts as it takes */
 let bound: number | null = null;
 
 // ---------------------------------------------------------------- turns
 function step(a: Action): boolean {
-	const seen = new Set(threats(g).map(t => t.id)), hp = g.p.hp + g.p.shield, last = g.msgs[g.msgs.length - 1], deck = g.deck, from = { x: g.p.x, y: g.p.y };
+	const seen = new Set(threats(g).map(t => t.id)), hp = g.p.hp + g.p.shield, logs = g.logs.length, deck = g.deck, from = { x: g.p.x, y: g.p.y };
 	const used = act(g, a);
 	sound.turnDone(g, g.deck === deck && !same(g.p, from));
 	addEvents(g.events, performance.now());
-	// the camera stays where you put it while you fight; it comes back when you walk on, or would lose you
+	// the camera stays where you put it while you shoot, wait or fight; it comes back when you walk on, or walk out of the picture
+	const moved = !same(g.p, from), now = threats(g);
+	for (const id of noticed.keys()) if (g.deck !== deck || !now.some(t => t.id === id)) noticed.delete(id);
+	for (const t of now) if (!noticed.has(t.id)) noticed.set(t.id, performance.now());
 	if (g.deck !== deck) pan = { x: 0, y: 0 };
-	else if (set.camera === "return" || lost() || (!same(g.p, from) && !threats(g).some(t => t.kind !== "camera"))) home = true;
+	else if (set.camera === "return" || (moved && (lost() || !now.some(t => t.kind !== "camera")))) home = true;
 	if (aiming && target && !(visible(g, target) && (actorAt(g.level, target.x, target.y) || coverAt(g.level, target.x, target.y)))) stopAim();
 	hud();
 	info();
 	save();
 	if (g.over) setTimeout(end, g.over === "won" && shows3d() ? 2800 : 900);
-	// walking stops for anything new
-	return used && !g.over && g.p.hp + g.p.shield >= hp && threats(g).every(t => seen.has(t.id)) && g.msgs[g.msgs.length - 1] === last;
+	// walking stops for a foe that comes into sight, for harm, for what scratches behind a wall, and for something to read
+	return used && !g.over && g.p.hp + g.p.shield >= hp && now.every(t => seen.has(t.id)) && g.logs.length === logs && !g.events.some(e => e.type === "cue" && e.what === "scratch");
 }
 /** The hero is outside of what the panels leave free. */
 function lost() { const v = view(); return Math.abs(pan.x) > (innerWidth - v.left - v.right) / 2 - zoom || Math.abs(pan.y) > (innerHeight - v.top - v.bottom) / 2 - zoom; }
@@ -123,8 +130,8 @@ function hud() {
 	$("msgs").innerHTML = g.msgs.map((m, i) => `<div class="${m.tone}${i <= first ? " old" : ""}">${esc(m.text)}</div>`).slice(-n).join("");
 	const active = document.activeElement?.id;
 	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}" aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${i + 1} ${label(w)}<small>${weaponDamage(w)} dmg${WEAPONS[w.id].max ? `, ${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${p.calmLaser})` : ""}</small></button>`).join("")
-		+ p.wares.map(id => `<button id="${id}" aria-pressed="${p.on === id}" title="${esc(WARES[id].help)}">${id === "aegis" ? "Q" : "E"} ${WARES[id].name}<small>${id === "aegis" ? "shield loss 1/2" : g.half ? "1 more action" : "2 actions a turn"}</small></button>`).join("")
-		+ `<button id="aim" aria-pressed="${aiming}">F ${aiming ? "Fire" : "Aim"}<small>${aiming ? "Esc: cancel" : "any cell"}</small></button><button id="wait">Wait<small>Space</small></button>${on ? `<button id="ride">R Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
+		+ p.wares.map(id => `<button id="${id}" aria-pressed="${p.on === id}" title="${esc(WARES[id].help)}">${id === "aegis" ? "Q" : "E"} ${WARES[id].name}<small>${id === "aegis" ? "loss halved" : g.half ? "1 more" : "2 actions"}</small></button>`).join("")
+		+ `<button id="aim" aria-pressed="${aiming}">F ${aiming ? "Fire" : "Aim"}<small>${aiming ? small.matches ? "at target" : "Esc: cancel" : "any cell"}</small></button><button id="wait">Wait<small>Space</small></button>${on ? `<button id="ride">R Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
 	if (active) document.getElementById(active)?.focus();
 	// the station as far as you know it, as a tree of lifts
 	const know = (d: number) => d === g.deck || g.left[d] >= 0, rows: string[] = [];
@@ -176,7 +183,7 @@ function end() {
 	$("end-text").textContent = g.over === "won" ? `The lifeboat falls away from the station after ${g.turn} turns and ${g.kills} kills. Behind your eyes, the hum goes on. Somebody signed for your implant too.` : `${g.killer} killed you on ${g.level.name}, after ${g.turn} turns and ${g.kills} kills. ${g.msgs.filter(m => m.tone === "bad").at(-2)?.text ?? ""}`;
 	dlg.showModal();
 }
-function restart() { halt(); stopAim(); hover = null; pan = { x: 0, y: 0 }; g = fresh(); sound.turnDone(g, false); addEvents(g.events, performance.now()); hud(); save(); }
+function restart() { halt(); noticed.clear(); stopAim(); hover = null; pan = { x: 0, y: 0 }; g = fresh(); sound.turnDone(g, false); addEvents(g.events, performance.now()); hud(); save(); }
 
 // ---------------------------------------------------------------- input
 const MOVES: Record<string, [number, number]> = {
@@ -263,6 +270,7 @@ $<HTMLDialogElement>("end").addEventListener("close", restart);
 const pointers = new Map<number, Pos>();
 let start: Pos | null = null, dragged = false, pinch = 0;
 const cellAt = (e: PointerEvent | MouseEvent) => shows3d() ? view3d!.toCell(g, e.clientX, e.clientY) : toCell(view(), innerWidth, innerHeight, e.clientX, e.clientY);
+const onScreen = (p: Pos) => shows3d() ? view3d!.toScreen(p) : toScreen(view(), innerWidth, innerHeight, p);
 canvas.addEventListener("pointerdown", e => {
 	if (filming()) return view3d!.skip();
 	home = false; clearTimeout(asking);
@@ -293,6 +301,9 @@ canvas.addEventListener("pointerup", e => {
 	// (one finger of two is up: the other goes on from here)
 	const rest = [...pointers.values()][0]; if (rest) start = { x: rest.x - pan.x, y: rest.y - pan.y };
 	if (!click || e.button) return;
+	// (a tap on an arrow brings that foe and you into the picture)
+	const mark = marks.find(m => Math.hypot(m.at.x - e.clientX, m.at.y - e.clientY) < 26), whom = mark && g.level.actors.find(a => a.id === mark.id);
+	if (whom) { const v = view(), s = onScreen(whom), me = onScreen(g.p), cx = (v.left + innerWidth - v.right) / 2, cy = (v.top + innerHeight - v.bottom) / 2; pan = { x: pan.x + cx - (s.x + me.x) / 2, y: pan.y + cy - (s.y + me.y) / 2 }; return; }
 	const at = cellAt(e), l = g.level, foe = inside(l, at.x, at.y) && visible(g, at) ? actorAt(l, at.x, at.y) : undefined;
 	document.body.classList.remove("log");
 	if (walking.length) return halt();
@@ -345,8 +356,15 @@ function frame(now: number) {
 		if (want3d) view3d.update(g, v);
 		document.body.classList.toggle("film", filming());
 	}
-	if (shows3d()) return view3d!.draw(ctx, r, g, o, now);
+	if (shows3d()) { view3d!.draw(ctx, r, g, o, now); return arrows(r, now); }
 	draw(ctx, w, h, g, { zoom: v.zoom * r, pan: { x: pan.x * r, y: pan.y * r }, left: v.left * r, right: v.right * r, top: v.top * r, bottom: v.bottom * r, names: v.names!.map(y => y * r) as [number, number] }, o, now);
+	arrows(r, now);
+}
+/** Over either picture: where the foes are that it does not show. */
+function arrows(r: number, now: number) {
+	if (filming() || g.over) { marks = []; return; }
+	const side = small.matches ? 8 : 0, free = { left: 4, top: $("top").offsetHeight + 4, right: innerWidth - view().right - side, bottom: $("bars").getBoundingClientRect().top - 4 };
+	marks = drawMarkers(ctx, r, threats(g).map(t => ({ id: t.id, name: nameOf(t), far: steps(t, g.p), at: onScreen(t), color: t.kind === "camera" ? "#ffdc5a" : "#ff5a3c", since: performance.now() - (noticed.get(t.id) ?? -1e9) })), free, now);
 }
 sound.turnDone(g, false); hud(); save(); requestAnimationFrame(frame);
 if (!saved) $<HTMLDialogElement>("help").showModal();

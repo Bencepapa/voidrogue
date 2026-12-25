@@ -6,13 +6,13 @@ import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import { visible } from "../core/game.ts";
 import { coverAt, doorAt, path } from "../core/grid.ts";
-import type { Game, Pos } from "../core/types.ts";
+import type { Game, Level, Pos } from "../core/types.ts";
 import type { Overlay, View } from "../render.ts";
 import type { Settings } from "../settings.ts";
 import { Figures, PLAYER, type Figure } from "./actors.ts";
 import { Cut } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
-import { floorOf, heights, levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
+import { floorOf, levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
 import { Things } from "./scene.ts";
 
 /** The game seen from above, drawn by the Void Crew engine. The rules stay in core/: this only shows a Game. */
@@ -27,6 +27,8 @@ export interface View3D {
 	/** what the player has set about the picture */
 	look(s: Pick<Settings, "tilt" | "walls">): void;
 	toCell(g: Game, px: number, py: number): Pos;
+	/** where somebody in a cell is seen */
+	toScreen(p: Pos): Pos;
 	/** frames a second, draw calls and so on, for the console */
 	readonly stats: object;
 	draw(c: CanvasRenderingContext2D, ratio: number, g: Game, o: Overlay, now: number): void;
@@ -47,7 +49,9 @@ const SETTINGS = {
 const EYE_SETTINGS = { ...SETTINGS, wallBacking: true };
 /** The tread plate swallows light: decks with that floor get more. */
 const BRIGHTER = { brightness: 3.9, ambientIntensity: 2.6 }, DARK_FLOOR = { ...SETTINGS, ...BRIGHTER }, DARK_FLOOR_EYES = { ...EYE_SETTINGS, ...BRIGHTER };
-const settingsFor = (deck: number, eyes: boolean) => floorOf(deck) === "floor2" ? eyes ? DARK_FLOOR_EYES : DARK_FLOOR : eyes ? EYE_SETTINGS : SETTINGS;
+/** With the lamps out: a faint blue glow around the hero, and hardly anything else that is not lit by a lamp of its own. */
+const DARK = { headlamp: true, headlampColor: "#7ea6ff", pointLightIntensity: 1.1, ambientIntensity: 0.55 }, NIGHT = { ...SETTINGS, ...DARK }, NIGHT_EYES = { ...EYE_SETTINGS, ...DARK }, NIGHT_PLATE = { ...NIGHT, brightness: BRIGHTER.brightness }, NIGHT_PLATE_EYES = { ...NIGHT_EYES, brightness: BRIGHTER.brightness };
+const settingsFor = ({ dark }: Level, deck: number, eyes: boolean) => dark ? floorOf(deck) === "floor2" ? eyes ? NIGHT_PLATE_EYES : NIGHT_PLATE : eyes ? NIGHT_EYES : NIGHT : floorOf(deck) === "floor2" ? eyes ? DARK_FLOOR_EYES : DARK_FLOOR : eyes ? EYE_SETTINGS : SETTINGS;
 const NO_OVERLAY: Overlay = { shot: null, at: null, route: [], aiming: false };
 
 class Guard extends Component<{ failed: () => void; children: ReactNode }> {
@@ -79,7 +83,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	const external: ExternalView = {
 		attach(scene, light) {
 			things = new Things(scene, light);
-			if (game) { things.high = heights(game.level, walls); things.sync(game); }
+			if (game) things.sync(game);
 			return () => { things?.dispose(); things = null; };
 		},
 		apply(cam, dt) {
@@ -113,7 +117,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	};
 	const render = () => root.render(
 		<Guard failed={failed}>
-			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={GLOW} settings={settingsFor(game!.deck, near)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
+			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={GLOW} settings={settingsFor(game!.level, game!.deck, near)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
 		</Guard>,
 	);
 	const project = (x: number, up: number, y: number, w = innerWidth, h = innerHeight): [number, number] => {
@@ -140,7 +144,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 		open = openDoors(g.level); swing();
 		actors = figures.sync(game);
 		reveal = revealOf(g);
-		if (things) { things.high = heights(g.level, walls); things.sync(game); }
+		things?.sync(game);
 		render();
 	};
 	/** The hero steps into the lift; the camera turns to look back into the room. */
@@ -215,6 +219,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			const t = -camera!.position.y / point.y;
 			return { x: Math.round(camera!.position.x + point.x * t), y: Math.round(camera!.position.z + point.z * t) };
 		},
+		toScreen(p) { const [x, y] = project(p.x, 0.4, p.y); return { x, y }; },
 		draw(c, ratio, g, o, now) {
 			overlay = cut ? NO_OVERLAY : o;
 			if (cut) return film(c, g);
