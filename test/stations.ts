@@ -75,7 +75,7 @@ export const stations = (from: number, to: number) => test(`stations ${from} to 
 				for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [-1, 1], [1, 1], [-1, -1], [1, -1]]) assert.equal(l.tiles[idx(l, x.x + dx, x.y + dy)], 0, m + " lift wall");
 			}
 			// a turret can be reached from behind, and does not look at the door you come in by
-			for (const a of l.actors) if (a.kind === "turret" && l.tiles[idx(l, a.x - 1, a.y)] === 1) { const [dx, dy] = DIRS[a.dir]; assert.ok(all(deck, { x: a.x - dx, y: a.y - dy }), m + " behind the turret"); turrets++; }
+			for (const a of l.actors) if (a.kind === "turret" && l.tiles[idx(l, a.x - 1, a.y)] === 1) { const [dx, dy] = DIRS[a.dir]; assert.ok(all(deck, { x: a.x - dx, y: a.y - dy }), `${m} behind the turret ${a.x},${a.y} dir ${a.dir} ${l.rooms[l.roomAt[idx(l, a.x, a.y)]]?.name}`); turrets++; }
 			assert.ok(PACKS[deck][0][1].every(k => l.actors.some(a => a.kind === k)), m + " what lives here");
 			for (const s of l.stripes) { assert.ok(s.path.length > 1, `${m} stripe ${s.to}`); assert.ok(s.lane < 3); }
 			assert.ok(l.stripes.length > 0 || deck !== QUARANTINE, m + " no stripes");

@@ -105,6 +105,6 @@ test("a high wall hides no floor: behind it lies as much wall as it is high", ()
 test("settings: what makes no sense falls back", () => {
 	const plain = readSettings(null);
 	assert.deepEqual(readSettings("{"), plain); assert.deepEqual(readSettings('{"tilt":5,"walls":"x","camera":1,"details":"yes"}'), plain);
-	assert.deepEqual(readSettings('{"tilt":60,"walls":"low","camera":"return","details":true}'), { tilt: 60, walls: "low", camera: "return", details: true });
+	assert.deepEqual(readSettings('{"tilt":60,"walls":"low","camera":"return","details":true,"sound":0,"music":11}'), { tilt: 60, walls: "low", camera: "return", details: true, sound: 0, music: 6 });
 	assert.deepEqual(readSettings("null"), plain);
 });

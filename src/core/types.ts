@@ -14,6 +14,11 @@ export type CoverKind = "crate" | "barrier" | "barrel" | FurnitureKind;
 /** dir: the way its front looks. fixed: bolted down, it takes no harm */
 export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; dir?: Dir; fixed?: true }
 export type ChairKind = "swivel" | "stool";
+/** What lies about and is in nobody's way. */
+export type RemainsKind = "body" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open";
+export interface Remains extends Pos { kind: RemainsKind; dir: Dir }
+/** Something waits behind the gratings of a room until you come near a place. heard: you have been in the room */
+export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true }
 
 export type WeaponId = "pistol" | "shotgun" | "laser";
 export type WareId = "aegis" | "surge";
@@ -32,6 +37,8 @@ export interface Actor extends Pos {
 	t: number; goal: Pos | null; home: Dir;
 	/** a stronger one of its kind; the cell it is about to spit at or leap to */
 	elite?: true; mark?: Pos;
+	/** stands and stares until it is touched, shot at, or you come right beside it */
+	trance?: true;
 }
 export interface Place { room: string; deck: number }
 export interface Clue { color: Color; card: Place; door: Place }
@@ -44,7 +51,7 @@ export interface Level {
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
 	/** doors a brute tore out: where, and which way the pieces flew */
 	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number })[];
-	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[];
+	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];
 	stripes: Stripe[]; start: Pos; lifts: Lift[]; pod: Pos | null; terminal: Pos & { used: boolean };
 }
 export interface Weapon { id: WeaponId; mk: number; ammo: number }
@@ -60,7 +67,10 @@ export type Ev =
 	| { type: "shot"; from: Pos; to: Pos; by: "pistol" | "shotgun" | "laser" | "enemy" | "acid"; delay: number }
 	| { type: "float"; at: Pos; text: string; tone: "hurt" | "shield" | "block" | "hit" | "info"; delay: number }
 	| { type: "boom"; at: Pos; r: number; delay: number }
-	| { type: "alarm" } | { type: "deck" };
+	| { type: "alarm" } | { type: "deck" }
+	/** only to be heard */
+	| { type: "cue"; what: Cue; at: Pos; kind?: ActorKind };
+export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend";
 export interface Game {
 	seed: number; rng: number; deck: number; turn: number; level: Level;
 	/** the other decks as you left them (null: the one you are on), and when that was (-1: never seen) */

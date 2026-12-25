@@ -1,0 +1,202 @@
+import type { ActorKind, Ev, Game, Pos } from "./core/types.ts";
+import type { Settings } from "./settings.ts";
+
+/** What you hear. Only the footstep, the rumble of a door and the music are recordings: all else is made here, from noise and simple waves. */
+
+type Samples = Partial<Record<"step" | "door", AudioBuffer>>;
+const MUSIC = ["quarantine", "concourse", "hydroponics", "cargo", "laboratories", "reactor", "signal"];
+const BEASTS: ActorKind[] = ["crawler", "skitter", "stalker", "spitter"], HUSKS: ActorKind[] = ["trooper", "cantor"];
+
+/** One set of sounds on one audio context, which may be an offline one (for tests). */
+export class Synth {
+	private noise: AudioBuffer;
+	readonly samples: Samples = {};
+	private c: BaseAudioContext;
+	private to: AudioNode;
+	constructor(c: BaseAudioContext, to: AudioNode) {
+		this.c = c; this.to = to;
+		this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+		const d = this.noise.getChannelData(0);
+		for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+	}
+
+	/** Where a sound goes: how loud, from which side, and dull if there is a wall between. */
+	place(gain: number, pan: number, dull: boolean): AudioNode {
+		const g = this.c.createGain(), p = this.c.createStereoPanner(), f = this.c.createBiquadFilter();
+		g.gain.value = gain; p.pan.value = pan; f.type = "lowpass"; f.frequency.value = dull ? 650 : 18000;
+		f.connect(g).connect(p).connect(this.to);
+		return f;
+	}
+	/** Up in `a` seconds, gone after `len`. */
+	private swell(out: AudioNode, t: number, len: number, loud: number, a = 0.004) {
+		const g = this.c.createGain();
+		g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(loud, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+		g.connect(out);
+		return g;
+	}
+	/** A tone that slides from one pitch to another; `wobble`: how many hertz, how often. */
+	private tone(out: AudioNode, t: number, len: number, loud: number, type: OscillatorType, from: number, to = from, a = 0.004, wobble?: [number, number]) {
+		const o = this.c.createOscillator();
+		o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, to), t + len);
+		if (wobble) { const w = this.c.createOscillator(), d = this.c.createGain(); w.frequency.value = wobble[1]; d.gain.value = wobble[0]; w.connect(d).connect(o.frequency); w.start(t); w.stop(t + len); }
+		o.connect(this.swell(out, t, len, loud, a)); o.start(t); o.stop(t + len);
+	}
+	/** Hiss through a filter that slides. */
+	private hiss(out: AudioNode, t: number, len: number, loud: number, type: BiquadFilterType, from: number, to = from, q = 1, a = 0.003) {
+		const n = this.c.createBufferSource(), f = this.c.createBiquadFilter();
+		n.buffer = this.noise; n.loop = true; f.type = type; f.Q.value = q;
+		f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len);
+		n.connect(f).connect(this.swell(out, t, len, loud, a)); n.start(t, Math.random() * 0.9); n.stop(t + len);
+	}
+	private sample(name: keyof Samples, out: AudioNode, t: number, loud: number, rate: number) {
+		const b = this.samples[name];
+		if (!b) return false;
+		const s = this.c.createBufferSource(), g = this.c.createGain();
+		s.buffer = b; s.playbackRate.value = rate; g.gain.value = loud;
+		s.connect(g).connect(out); s.start(t);
+		return true;
+	}
+
+	/** Names are those of the events (see Cue and Ev), and a few of its own. */
+	play(name: string, out: AudioNode, t: number, kind?: ActorKind) {
+		const r = 0.94 + Math.random() * 0.12;
+		switch (name) {
+			case "step": if (!this.sample("step", out, t, 0.5, r)) this.hiss(out, t, 0.07, 0.2, "lowpass", 500, 150); this.tone(out, t, 0.06, 0.05, "sine", 1700 * r, 1500); break; // (a metal floor)
+			case "pistol": this.hiss(out, t, 0.16, 0.7, "bandpass", 2400 * r, 500, 0.7); this.tone(out, t, 0.12, 0.6, "triangle", 320 * r, 60); break;
+			case "shotgun": this.hiss(out, t, 0.42, 1, "lowpass", 4200 * r, 220, 0.5); this.tone(out, t, 0.25, 0.8, "sine", 150, 38); this.hiss(out, t + 0.4, 0.06, 0.18, "bandpass", 2600, 2600, 3); this.hiss(out, t + 0.52, 0.07, 0.2, "bandpass", 1700, 1700, 3); break;
+			case "laser": this.tone(out, t, 0.34, 0.22, "sawtooth", 2300 * r, 180); this.tone(out, t, 0.34, 0.2, "square", 1160 * r, 90); this.hiss(out, t, 0.2, 0.2, "highpass", 5000, 2500); break;
+			case "enemy": this.hiss(out, t, 0.11, 0.55, "bandpass", 1500 * r, 420, 0.8); this.tone(out, t, 0.09, 0.4, "square", 210 * r, 70); break;
+			case "acid": this.hiss(out, t, 0.4, 0.4, "bandpass", 700 * r, 2600, 2, 0.05); this.tone(out, t, 0.2, 0.25, "sine", 420, 130, 0.01, [60, 23]); break;
+			case "boom": this.hiss(out, t, 1.1, 1, "lowpass", 1800, 60, 0.6); this.tone(out, t, 0.8, 0.9, "sine", 95, 26); break;
+			case "break": this.hiss(out, t, 0.28, 0.5, "bandpass", 1300 * r, 300, 0.8); for (let i = 0; i < 3; i++) this.tone(out, t + 0.03 + i * 0.05, 0.09, 0.1, "triangle", 900 * r - i * 170, 400); break;
+			case "hit": this.hiss(out, t, 0.08, 0.35, "bandpass", 900 * r, 300, 1.2); break;
+			case "hurt": this.tone(out, t, 0.22, 0.6, "sine", 170 * r, 50); this.hiss(out, t, 0.12, 0.35, "lowpass", 900, 200); break;
+			case "shielded": this.tone(out, t, 0.25, 0.16, "sine", 1250 * r, 620); this.hiss(out, t, 0.15, 0.12, "highpass", 4000, 6000); break;
+			case "strike": this.hiss(out, t, 0.12, 0.3, "bandpass", 500, 1600, 1.5, 0.05); this.tone(out, t + 0.06, 0.12, 0.5, "triangle", 190 * r, 60); break;
+			case "bite": this.hiss(out, t, 0.14, 0.4, "bandpass", 1800 * r, 700, 4); if (kind && !BEASTS.includes(kind)) this.tone(out, t, 0.2, 0.6, "sine", 120, 40); else this.tone(out, t, 0.12, 0.14, "sawtooth", 700 * r, 260); break;
+			case "door": this.hiss(out, t, 0.45, 0.22, "bandpass", 3200, 900, 0.8, 0.05); this.sample("door", out, t, 0.28, 1.5); this.tone(out, t + 0.36, 0.09, 0.22, "sine", 130, 60); break;
+			case "lift": this.hiss(out, t, 0.6, 0.2, "bandpass", 2600, 700, 0.8, 0.06); this.tone(out, t + 0.3, 3, 0.2, "sawtooth", 44, 58, 0.8, [2, 7]); this.hiss(out, t + 0.3, 3, 0.12, "lowpass", 240, 320, 1, 0.9); this.tone(out, t + 3.2, 0.7, 0.1, "sine", 880, 878); break;
+			case "pickup": this.tone(out, t, 0.09, 0.16, "triangle", 620); this.tone(out, t + 0.07, 0.13, 0.16, "triangle", 930); break;
+			case "card": for (const [i, f] of [523, 784, 1047].entries()) this.tone(out, t + i * 0.09, 0.3, 0.14, "triangle", f); break;
+			case "log": this.hiss(out, t, 0.12, 0.14, "highpass", 3000, 5000); this.tone(out, t + 0.1, 0.5, 0.08, "sine", 392, 390, 0.02); this.tone(out, t + 0.1, 0.5, 0.06, "sine", 466, 464, 0.02); break;
+			case "unlock": this.tone(out, t, 0.07, 0.2, "square", 660); this.tone(out, t + 0.1, 0.16, 0.2, "square", 990); this.tone(out, t + 0.26, 0.14, 0.5, "sine", 120, 55); break;
+			case "locked": for (const d of [0, 0.13]) this.tone(out, t + d, 0.1, 0.18, "square", 155, 150); break;
+			case "console": for (let i = 0; i < 5; i++) this.tone(out, t + i * 0.06, 0.05, 0.1, "square", 700 + 300 * ((i * 7) % 4)); this.tone(out, t + 0.35, 0.5, 0.2, "sawtooth", 300, 40); break;
+			case "off": this.tone(out, t, 0.7, 0.25, "sawtooth", 420, 28); this.hiss(out, t, 0.2, 0.25, "highpass", 2500, 4000); break;
+			case "roll": this.hiss(out, t, 0.3, 0.16, "bandpass", 1500, 1100, 5, 0.05); this.tone(out, t, 0.25, 0.05, "sine", 1900, 2300, 0.05, [90, 13]); break;
+			case "shield": this.tone(out, t, 0.7, 0.12, "sine", 330, 880, 0.3); this.tone(out, t, 0.7, 0.07, "sine", 495, 1320, 0.3); break;
+			case "aim": for (const d of [0, 0.12, 0.24]) this.tone(out, t + d, 0.06, 0.16, "square", 1320); break;
+			case "beep": for (const d of [0, 0.16, 0.32, 0.44]) this.tone(out, t + d, 0.07, 0.24, "square", 1760); break;
+			case "alarm": for (let i = 0; i < 3; i++) this.tone(out, t + i * 0.55, 0.5, 0.16, "sawtooth", 420, 760, 0.05); break;
+			case "scratch": for (let i = 0; i < 9; i++) this.hiss(out, t + i * 0.13 + Math.random() * 0.08, 0.07, 0.3, "bandpass", 2200 + Math.random() * 2200, 3200, 7, 0.02); this.tone(out, t, 1.6, 0.12, "sine", 62, 56, 0.6); break;
+			case "vent": this.hiss(out, t, 0.7, 0.9, "bandpass", 1700, 260, 0.6); for (let i = 0; i < 4; i++) { this.tone(out, t + i * 0.11, 0.35, 0.16, "square", 340 - i * 37, 300 - i * 40, 0.003, [30, 61]); this.play("notice", out, t + 0.25 + i * 0.14, "crawler"); } break;
+			case "mend": this.hiss(out, t, 0.35, 0.2, "highpass", 5200, 3500, 1, 0.03); this.tone(out, t, 0.35, 0.06, "sawtooth", 118, 122, 0.03, [40, 50]); break;
+			// a note with no breath in it, a little off
+			case "hum": for (const [f, v] of [[146.8, 0.2], [148.1, 0.18], [220.5, 0.09], [293, 0.05]]) this.tone(out, t, 2.6, v, "sine", f, f * 0.995, 0.7, [1.4, 4.6]); break;
+			case "wake": for (const f of [110, 113, 164]) this.tone(out, t, 1.6, 0.2, "sawtooth", f, f * 0.55, 0.25, [5, 6]); this.hiss(out, t, 1.2, 0.2, "bandpass", 500, 260, 3, 0.4); break;
+			case "notice":
+				if (kind === "cantor") this.play("hum", out, t);
+				else if (kind && BEASTS.includes(kind)) { const f = kind === "crawler" ? 1500 : kind === "stalker" ? 420 : 820; this.tone(out, t, 0.32, 0.2, "sawtooth", f * r, f * 0.45, 0.02, [f * 0.25, 37]); this.hiss(out, t, 0.3, 0.2, "bandpass", f * 2.2, f, 3, 0.03); }
+				else if (kind && HUSKS.includes(kind)) { this.tone(out, t, 0.65, 0.3, "sawtooth", 96 * r, 58, 0.12, [9, 11]); this.hiss(out, t, 0.6, 0.18, "bandpass", 420, 240, 3, 0.15); }
+				else if (kind === "brute") { this.tone(out, t, 0.6, 0.4, "sawtooth", 52, 38, 0.05, [6, 15]); this.hiss(out, t + 0.4, 0.35, 0.3, "bandpass", 1500, 700, 1, 0.02); }
+				else { this.tone(out, t, 0.09, 0.14, "square", 880 * r); this.tone(out, t + 0.1, 0.16, 0.14, "square", 587 * r); }
+				break;
+		}
+	}
+}
+
+/** The names Synth.play knows, for tests. */
+export const NAMES = ["step", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "vent", "mend", "hum", "wake", "notice"];
+
+/** What has to be heard over the shots although it is a small sound (measured: these came out faint). */
+const LOUDER: Record<string, number> = { hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, break: 1.8, locked: 1.5, acid: 1.5 };
+
+/** How a place sounds from where the hero stands: gone beyond 16 cells; behind walls dull and half as loud. */
+export function heard(p: Pos, at: Pos, inSight: boolean): { gain: number; pan: number; dull: boolean } | null {
+	const d = Math.hypot(at.x - p.x, at.y - p.y);
+	if (d > 16) return null;
+	return { gain: (inSight ? 1 : 0.5) / (1 + d * 0.16), pan: Math.max(-0.8, Math.min(0.8, (at.x - p.x) / 9)), dull: !inSight };
+}
+/** What an event sounds like; null: like nothing. */
+export function soundOf(ev: Ev, p: Pos): { name: string; at: Pos; delay: number; kind?: ActorKind } | null {
+	switch (ev.type) {
+		case "shot": return { name: ev.by, at: ev.from, delay: ev.delay };
+		case "boom": return { name: ev.r ? "boom" : "break", at: ev.at, delay: ev.delay };
+		case "float": return ev.tone === "hit" ? { name: "hit", at: ev.at, delay: ev.delay } : ev.tone === "hurt" ? { name: "hurt", at: ev.at, delay: ev.delay } : ev.tone === "shield" ? { name: "shielded", at: ev.at, delay: ev.delay } : null;
+		case "alarm": return { name: "alarm", at: p, delay: 0 };
+		case "deck": return { name: "lift", at: p, delay: 0 };
+		case "cue": return { name: ev.what, at: ev.at, delay: 0, ...(ev.kind ? { kind: ev.kind } : {}) };
+	}
+}
+
+/** The game's sound: silent until the first touch or key, as browsers want it, and while the page is hidden. */
+export class Sound {
+	private c: AudioContext | null = null;
+	private synth: Synth | null = null;
+	private effects!: GainNode;
+	private music!: GainNode;
+	private deck = -1;
+	private track: { el: HTMLAudioElement; gain: GainNode } | null = null;
+	private set: Pick<Settings, "sound" | "music">;
+	private base = `${import.meta.env.BASE_URL}sounds/`;
+	constructor(set: Pick<Settings, "sound" | "music">) {
+		this.set = set;
+		const wake = () => { this.start(); };
+		for (const type of ["pointerup", "keydown"]) addEventListener(type, wake, { capture: true });
+		document.addEventListener("visibilitychange", () => {
+			if (!this.c) return;
+			if (document.hidden) { void this.c.suspend(); this.track?.el.pause(); } else { void this.c.resume(); this.turn(); }
+		});
+	}
+	private start() {
+		if (this.c) { if (this.c.state === "suspended" && !document.hidden) { void this.c.resume(); this.turn(); } return; }
+		try { this.c = new AudioContext(); } catch { return; }
+		const c = this.c, limit = c.createDynamicsCompressor();
+		// (many shots at once must not clip)
+		limit.threshold.value = -14; limit.ratio.value = 8; limit.attack.value = 0.003; limit.release.value = 0.16;
+		this.effects = c.createGain(); this.music = c.createGain();
+		this.effects.connect(limit).connect(c.destination); this.music.connect(c.destination);
+		this.synth = new Synth(c, this.effects);
+		const synth = this.synth;
+		for (const name of ["step", "door"] as const) void fetch(`${this.base}${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
+		this.levels(this.set);
+	}
+	/** From the settings: 0 to 10 each, 0 is off. */
+	levels(set: Pick<Settings, "sound" | "music">) {
+		this.set = { sound: set.sound, music: set.music };
+		if (!this.c) return;
+		this.effects.gain.setTargetAtTime((set.sound / 10) ** 2 * 1.1, this.c.currentTime, 0.03);
+		this.music.gain.setTargetAtTime((set.music / 10) ** 2 * 1.2, this.c.currentTime, 0.1);
+		this.turn();
+	}
+	/** Each deck has its music; from one to the next they cross. Turned off, nothing is loaded. */
+	private turn() {
+		if (!this.c || this.deck < 0) return;
+		const c = this.c, name = MUSIC[this.deck], now = this.track;
+		if (!this.set.music) { now?.el.pause(); return; }
+		if (now?.el.dataset.name === name) { if (now.el.paused) void now.el.play().catch(() => { /* the next touch tries again */ }); return; }
+		if (now) { now.gain.gain.setTargetAtTime(0, c.currentTime, 0.9); setTimeout(() => { now.el.pause(); now.el.removeAttribute("src"); now.el.load(); now.gain.disconnect(); }, 5000); }
+		const el = new Audio(`${this.base}${name}.mp3`), gain = c.createGain();
+		el.loop = true; el.dataset.name = name;
+		gain.gain.value = 0; gain.gain.setTargetAtTime(1, c.currentTime + 0.4, 1.2);
+		c.createMediaElementSource(el).connect(gain).connect(this.music);
+		this.track = { el, gain };
+		void el.play().catch(() => { /* the next touch tries again */ });
+	}
+	/** After every turn, and for a new game: what happened, and whether the hero took a step. */
+	turnDone(g: Game, stepped: boolean) {
+		if (this.deck !== g.deck) { this.deck = g.deck; this.turn(); }
+		if (!this.c || !this.synth || !this.set.sound || this.c.state !== "running") return;
+		const t = this.c.currentTime + 0.01, count = new Map<string, number>();
+		if (stepped) this.synth.play("step", this.synth.place(0.7, 0, false), t);
+		for (const ev of g.events) {
+			const s = soundOf(ev, g.p);
+			if (!s) continue;
+			// (of a swarm that bites three are heard, not five at the same instant)
+			const n = count.get(s.name) ?? 0, h = heard(g.p, s.at, g.vis[s.at.y * g.level.w + s.at.x] > 0 || (s.at.x === g.p.x && s.at.y === g.p.y));
+			if (!h || n >= 3) continue;
+			count.set(s.name, n + 1);
+			this.synth.play(s.name, this.synth.place(h.gain * (LOUDER[s.name] ?? 1), h.pan, h.dull), t + s.delay / 1000 + (s.delay ? 0 : n * 0.06), s.kind);
+		}
+	}
+}

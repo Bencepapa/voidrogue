@@ -44,7 +44,10 @@ export function heights(l: Level, walls: Settings["walls"]): number[] {
 }
 
 /** Lamps so that every floor cell has one near that shines on it. */
-export function lamps(l: Level): Pos[] {
+export function lamps(now: Level): Pos[] {
+	// (as the deck was built, with every door in place and shut: they do not move when one is torn out)
+	const l: Level = { ...now, tiles: [...now.tiles], doors: [...now.doors.map(d => ({ ...d, open: 0 })), ...(now.broken ?? []).map(b => ({ x: b.x, y: b.y, open: 0, lock: null }))] };
+	for (const b of now.broken ?? []) l.tiles[b.y * l.w + b.x] = DOOR;
 	// (a big room has two, a small one the one in its middle)
 	// (where the outline of the room or a pillar leaves no floor there, the cells below see to it)
 	const out: Pos[] = l.rooms.flatMap(r => r.w >= 7 ? [{ x: r.x + 2, y: r.y + (r.h >> 1) }, { x: r.x + r.w - 3, y: r.y + (r.h >> 1) }] : [{ x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }]).filter(p => tile(l, p.x, p.y) !== WALL);
@@ -70,7 +73,7 @@ export function windows(l: Level): Window[] {
 		const at = (i: number): Pos => side === 0 ? { x: r.x + i, y: r.y } : { x: side === 2 ? r.x + r.w - 1 : r.x, y: r.y + i };
 		const free = (i: number) => {
 			const c = at(i);
-			return tile(l, c.x, c.y) !== WALL && space(c.x, c.y, v) && !l.actors.some(a => a.kind === "camera" && Math.abs(a.x - c.x - v[0]) + Math.abs(a.y - c.y - v[1]) <= 1);
+			return tile(l, c.x, c.y) !== WALL && space(c.x, c.y, v) && !l.actors.some(a => a.kind === "camera" && Math.abs(a.x - c.x - v[0]) + Math.abs(a.y - c.y - v[1]) <= 1) && !(side === 0 && l.remains?.some(q => (q.kind === "vent" || q.kind === "vent_open") && q.y === c.y && q.x === c.x));
 		};
 		// the longest run, short of the corners; three panels of it at most
 		let best = 0, from = 0;

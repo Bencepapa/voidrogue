@@ -189,3 +189,18 @@ test("a cantor stops the shield from recharging, and a strong one of a kind is s
 	assert.equal(g.p.shield, 10); assert.ok(g.p.energy < 20);
 	const e = makeActor(1, "crawler", { x: 1, y: 1 }, 0, true); assert.ok(e.hp > ENEMIES.crawler.hp && damageOf(e) > ENEMIES.crawler.dmg && nameOf(e) !== ENEMIES.crawler.name);
 });
+test("gratings: a warning when you come in, then five at once, and a turn to see them", () => {
+	const g = hall(); g.level.rooms = [{ id: 0, x: 0, y: 0, w: g.level.w, h: g.level.h, name: "Hall", zone: 0 }]; g.level.roomAt.fill(0);
+	g.level.remains = [{ x: 14, y: 1, kind: "vent", dir: 4 }]; g.level.traps = [{ x: 9, y: 5, room: 0, vents: [{ x: 14, y: 3 }], kind: "crawler", n: 5 }];
+	act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(g.level.traps[0].heard && !g.level.traps[0].sprung); assert.ok(g.events.some(e => e.type === "cue" && e.what === "scratch"));
+	act(g, { type: "move", dx: 1, dy: 0 });
+	assert.ok(g.level.traps[0].sprung); assert.equal(g.level.actors.length, 5); assert.equal(g.p.shield, 36); assert.ok(g.level.actors.every(a => steps(a, g.p) > 1));
+	act(g, { type: "wait" }); act(g, { type: "wait" }); act(g, { type: "wait" }); for (let i = 0; i < 4; i++) act(g, { type: "wait" }); assert.ok(g.p.shield < 36); assert.equal(g.level.actors.length, 5);
+});
+test("those in a trance do not mind you until you are beside one: then all wake", () => {
+	const g = hall(), a = foe(g, "trooper", 9, 5), b = foe(g, "trooper", 11, 5); a.trance = b.trance = true;
+	for (let i = 0; i < 6; i++) act(g, { type: "wait" });
+	assert.equal(g.p.shield, 36); assert.equal(a.state, "idle");
+	for (let i = 0; i < 3; i++) act(g, { type: "move", dx: 1, dy: 0 });
+	assert.ok(!a.trance && !b.trance && a.state !== "idle" && b.state !== "idle");
+});

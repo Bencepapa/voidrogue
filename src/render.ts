@@ -2,7 +2,7 @@ import { backOf, CAMERA_ARC, CAMERA_RANGE, danger, TURRET_ARC, TURRET_RANGE, thr
 import { COLOR_HEX } from "./core/gen.ts";
 import { ENEMIES } from "./core/text.ts";
 import { coverFor, idx, inCone, inside, opaque, same, sees, tile } from "./core/grid.ts";
-import { DIRS, DOOR, LIFT, WALL, type Actor, type Color, type Cover, type Ev, type Game, type Item, type Pos } from "./core/types.ts";
+import { DIRS, DOOR, LIFT, WALL, type Actor, type Color, type Cover, type Ev, type Game, type Item, type Pos, type Remains } from "./core/types.ts";
 
 /**
  * Everything the player sees comes from here. The rules in core/ know nothing about it, so a 3D view
@@ -29,7 +29,7 @@ let live: Live[] = [];
 const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
 
 export function addEvents(events: Ev[], now: number) {
-	for (const ev of events) { if (ev.type === "deck") { cam.set = false; live = []; } else if (ev.type !== "alarm") live.push({ ev, start: now + ev.delay }); }
+	for (const ev of events) { if (ev.type === "deck") { cam.set = false; live = []; } else if (ev.type !== "alarm" && ev.type !== "cue") live.push({ ev, start: now + ev.delay }); }
 }
 export const busy = () => live.length > 0;
 /** The shots, bangs and numbers to show now, with their age in ms. */
@@ -130,6 +130,7 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 		c.fillStyle = l.terminal.used ? "#141a22" : "#57f0b5"; c.fillRect(-0.27, -0.21, 0.54, 0.3);
 		if (!l.terminal.used) { c.fillStyle = "#0d3a2b"; c.fillRect(-0.21, -0.14, 0.3, 0.05); c.fillRect(-0.21, -0.04, 0.2, 0.05); }
 	});
+	for (const q of l.remains ?? []) if (known(q.x, q.y)) at(q, () => remains(c, q));
 	for (const q of l.chairs ?? []) if (known(q.x, q.y)) at(q, () => { c.fillStyle = q.kind === "swivel" ? "#3a7f9e" : "#c98f4a"; c.strokeStyle = "rgb(0 0 0 / .45)"; c.lineWidth = 0.04; c.beginPath(); c.arc(0, 0, 0.2, 0, 7); c.fill(); c.stroke(); });
 	for (const q of l.cover) if (known(q.x, q.y)) at(q, () => cover(c, q));
 	for (const b of l.broken ?? []) if (known(b.x, b.y)) at(b, () => { // what is left of a door
@@ -233,6 +234,24 @@ export function mark(c: CanvasRenderingContext2D, color: Color, r: number) {
 export function lift(c: CanvasRenderingContext2D, color: string, dir: number, now: number) {
 	c.fillStyle = "#0e131b"; round(c, -0.47, -0.47, 0.94, 0.94, 0.1); c.fill(); c.strokeStyle = color; c.lineWidth = 0.07; c.stroke(); c.lineWidth = 0.09;
 	for (let i = 0; i < 2; i++) { const y = (-0.12 + i * 0.24 + (now ? ((now / 1400) % 1) * 0.1 : 0)) * dir; c.beginPath(); c.moveTo(-0.22, y - 0.08 * dir); c.lineTo(0, y + 0.1 * dir); c.lineTo(0.22, y - 0.08 * dir); c.stroke(); }
+}
+function remains(c: CanvasRenderingContext2D, q: Remains) {
+	const spots = (color: string, all: number[][]) => { c.fillStyle = color; for (const [x, y, r] of all) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); } };
+	if (q.kind === "vent" || q.kind === "vent_open") { c.fillStyle = q.kind === "vent" ? "#8794a3" : "#05070b"; c.fillRect(-0.32, -0.68, 0.64, 0.3); c.fillStyle = "#1b222c"; if (q.kind === "vent") for (let i = 0; i < 3; i++) c.fillRect(-0.26, -0.64 + i * 0.09, 0.52, 0.04); return; }
+	c.rotate(q.dir * Math.PI / 4);
+	switch (q.kind) {
+		case "body": c.fillStyle = "#6b4a36"; round(c, -0.15, -0.2, 0.3, 0.44, 0.1); c.fill(); c.fillRect(-0.32, -0.12, 0.2, 0.09); c.fillRect(0.12, -0.02, 0.22, 0.09); c.fillRect(-0.13, 0.2, 0.09, 0.25); c.fillRect(0.05, 0.2, 0.09, 0.22); spots("#d9a986", [[0, -0.3, 0.11]]); break;
+		case "blood": spots("rgb(120 14 18 / .75)", [[0, 0, 0.26], [0.2, 0.14, 0.13], [-0.22, 0.1, 0.09], [0.06, -0.26, 0.08]]); break;
+		case "bones": c.strokeStyle = "#d9d2bd"; c.lineWidth = 0.06; c.beginPath(); c.moveTo(-0.25, 0.1); c.lineTo(0.2, -0.1); c.moveTo(-0.1, 0.25); c.lineTo(0.15, 0.12); c.stroke(); spots("#d9d2bd", [[0.24, 0.18, 0.09]]); break;
+		case "gun": c.fillStyle = "#aeb9c5"; c.fillRect(-0.26, -0.04, 0.52, 0.08); c.fillRect(-0.24, 0, 0.09, 0.16); break;
+		case "casings": spots("#d9a13a", [[-0.2, 0.1, 0.035], [0.05, -0.12, 0.035], [0.2, 0.15, 0.035], [-0.05, 0.22, 0.035], [0.16, -0.2, 0.035]]); break;
+		case "scorch": spots("rgb(0 0 0 / .4)", [[0, 0, 0.36], [0.1, 0.1, 0.24]]); break;
+		case "papers": c.fillStyle = "#d8d3bf"; c.fillRect(-0.25, -0.1, 0.17, 0.22); c.fillRect(0.08, -0.24, 0.17, 0.22); c.fillRect(0.02, 0.1, 0.22, 0.16); break;
+		case "glass": spots("#7fe9c8", [[-0.2, 0.05, 0.05], [0.1, 0.2, 0.06], [0.2, -0.15, 0.05], [-0.05, -0.2, 0.04]]); break;
+		case "bottle": c.fillStyle = "#4f9a63"; c.fillRect(-0.05, -0.15, 0.1, 0.24); c.fillRect(-0.02, -0.24, 0.04, 0.1); break;
+		case "implant": spots("#d59bff", [[0, 0, 0.07]]); break;
+		default: c.fillStyle = "#59616e"; c.fillRect(-0.24, -0.1, 0.22, 0.12); c.fillRect(0.06, 0.05, 0.16, 0.1); c.fillRect(0.02, -0.24, 0.1, 0.1);
+	}
 }
 /** Furniture from above: its colour, a second one for what is on it, and how much of the cell it fills. */
 const FURNITURE: Partial<Record<Cover["kind"], [string, string, number, number]>> = {

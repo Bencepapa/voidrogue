@@ -2,14 +2,15 @@ import { act, aim, COLOR_NAME, damageOf, danger, hitOnPlayer, label, levelOf, na
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, coverAt, doorAt, idx, inside, path, same, steps, tile } from "./core/grid.ts";
 import { nameOfCover } from "./core/rooms.ts";
-import { DECKS, ENEMIES, WARES, WEAPONS } from "./core/text.ts";
+import { DECKS, ENEMIES, REMAINS_TEXT, WARES, WEAPONS } from "./core/text.ts";
 import { LIFT, WALL, type Action, type Fact, type Game, type Pos } from "./core/types.ts";
 import { addEvents, draw, drawMini, GLYPH, toCell, type Overlay, type View } from "./render.ts";
 import { readSettings, TILTS, type Settings } from "./settings.ts";
+import { Sound } from "./sound.ts";
 import type { View3D } from "./view3d/index.tsx";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const SAVE = "voidrogue.save.4", canvas = $<HTMLCanvasElement>("map"), ctx = canvas.getContext("2d")!;
+const SAVE = "voidrogue.save.5", canvas = $<HTMLCanvasElement>("map"), ctx = canvas.getContext("2d")!;
 const small = matchMedia("(max-width: 820px)");
 const esc = (s: string) => s.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
 
@@ -27,6 +28,7 @@ let asking = 0;
 const SETTINGS = "voidrogue.settings";
 let set: Settings = (() => { try { return readSettings(localStorage.getItem(SETTINGS)); } catch { return readSettings(null); } })();
 let pointed: Pos | null = null;
+const sound = new Sound(set);
 /** the deck the player is walking to, over as many lifts as it takes */
 let bound: number | null = null;
 
@@ -34,6 +36,7 @@ let bound: number | null = null;
 function step(a: Action): boolean {
 	const seen = new Set(threats(g).map(t => t.id)), hp = g.p.hp + g.p.shield, last = g.msgs[g.msgs.length - 1], deck = g.deck, from = { x: g.p.x, y: g.p.y };
 	const used = act(g, a);
+	sound.turnDone(g, g.deck === deck && !same(g.p, from));
 	addEvents(g.events, performance.now());
 	// the camera stays where you put it while you fight; it comes back when you walk on, or would lose you
 	if (g.deck !== deck) pan = { x: 0, y: 0 };
@@ -162,6 +165,7 @@ function info() {
 	else if (d?.lock) show(`Locked door`, p(`Needs the ${d.lock} card.`));
 	else if (liftAt(l, at)) show(`Lift to ${liftAt(l, at)!.name}`, p(g.left[liftAt(l, at)!.to] < 0 ? "You have not been there." : "It leads both ways."));
 	else if (l.pod && same(at, l.pod)) show("Lifeboat", p("The way out."));
+	else if (at === pointed && l.remains?.some(q => same(q, at))) { const [name, text] = REMAINS_TEXT[l.remains.findLast(q => same(q, at))!.kind]; show(name, p(text)); }
 	else if (at === pointed && l.chairs?.some(q => same(q, at))) show("Chair", p("In nobody's way: you can walk over it."));
 	else if (same(at, l.terminal)) show("Camera console", p(l.terminal.used ? "Dead. The cameras are off." : "Walk into it to switch off every camera on this deck."));
 }
@@ -172,7 +176,7 @@ function end() {
 	$("end-text").textContent = g.over === "won" ? `The lifeboat falls away from the station after ${g.turn} turns and ${g.kills} kills. Behind your eyes, the hum goes on. Somebody signed for your implant too.` : `${g.killer} killed you on ${g.level.name}, after ${g.turn} turns and ${g.kills} kills. ${g.msgs.filter(m => m.tone === "bad").at(-2)?.text ?? ""}`;
 	dlg.showModal();
 }
-function restart() { halt(); stopAim(); hover = null; pan = { x: 0, y: 0 }; g = fresh(); addEvents(g.events, performance.now()); hud(); save(); }
+function restart() { halt(); stopAim(); hover = null; pan = { x: 0, y: 0 }; g = fresh(); sound.turnDone(g, false); addEvents(g.events, performance.now()); hud(); save(); }
 
 // ---------------------------------------------------------------- input
 const MOVES: Record<string, [number, number]> = {
@@ -229,21 +233,23 @@ $("info").addEventListener("click", e => { if ((e.target as HTMLElement).closest
 function change(s: Partial<Settings>) {
 	set = { ...set, ...s };
 	try { localStorage.setItem(SETTINGS, JSON.stringify(set)); } catch { /* private window: until the page is closed */ }
-	view3d?.look(set);
+	view3d?.look(set); sound.levels(set);
 	info();
 }
 const form = $<HTMLFormElement>("options"), field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | RadioNodeList;
+const numbers = () => { $("tilt-now").textContent = `${set.tilt}\u00b0`; for (const k of ["sound", "music"] as const) $(k + "-now").textContent = set[k] ? String(set[k]) : "off"; };
 function options() {
 	const tilt = field("tilt") as HTMLInputElement;
 	tilt.min = String(TILTS.min); tilt.max = String(TILTS.max); tilt.step = String(TILTS.step); tilt.value = String(set.tilt);
 	(field("view") as RadioNodeList).value = want3d ? "3d" : "2d"; (field("walls") as RadioNodeList).value = set.walls; (field("camera") as RadioNodeList).value = set.camera; (field("details") as HTMLInputElement).checked = set.details;
-	$("tilt-now").textContent = `${set.tilt}\u00b0`; $("o-new").textContent = "New game"; form.classList.toggle("flat", !want3d);
+	for (const k of ["sound", "music"] as const) (field(k) as HTMLInputElement).value = String(set[k]);
+	numbers(); $("o-new").textContent = "New game"; form.classList.toggle("flat", !want3d);
 	$<HTMLDialogElement>("settings").showModal();
 }
 form.addEventListener("input", () => {
 	if (((field("view") as RadioNodeList).value === "3d") !== want3d) { toggle3d(); form.classList.toggle("flat", !want3d); }
-	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], details: (field("details") as HTMLInputElement).checked });
-	$("tilt-now").textContent = `${set.tilt}\u00b0`;
+	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], details: (field("details") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value) });
+	numbers();
 });
 $("b-set").onclick = options;
 // (while you tilt the camera the panel lets the picture through)
@@ -342,7 +348,7 @@ function frame(now: number) {
 	if (shows3d()) return view3d!.draw(ctx, r, g, o, now);
 	draw(ctx, w, h, g, { zoom: v.zoom * r, pan: { x: pan.x * r, y: pan.y * r }, left: v.left * r, right: v.right * r, top: v.top * r, bottom: v.bottom * r, names: v.names!.map(y => y * r) as [number, number] }, o, now);
 }
-hud(); save(); requestAnimationFrame(frame);
+sound.turnDone(g, false); hud(); save(); requestAnimationFrame(frame);
 if (!saved) $<HTMLDialogElement>("help").showModal();
 small.addEventListener("change", hud);
 // for tests and tinkering in the console

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { ChairKind, CoverKind, Dir, Game, Level, Pos } from "../core/types.ts";
+import type { ChairKind, CoverKind, Dir, Game, Level, Pos, RemainsKind } from "../core/types.ts";
 import { idx } from "../core/grid.ts";
 import { DIRS } from "../core/types.ts";
 import { pillars } from "./level.ts";
@@ -10,7 +10,7 @@ import type { Light } from "./scene.ts";
  * their own: all that has one material goes into one mesh, made again only when something new is seen or falls apart.
  */
 type V = [number, number, number];
-type Kind = CoverKind | ChairKind | "cap";
+type Kind = CoverKind | ChairKind | RemainsKind | "cap";
 /** size, where its middle is, colour; a shine of its own; turned about x, y, z */
 type Add = (shape: "box" | "can" | "cone" | "ball", size: V, at: V, color: string, glow?: boolean, turn?: V) => void;
 
@@ -20,6 +20,26 @@ const chance = (x: number, y: number, k: number) => ((((x * 73856093) ^ (y * 193
 
 /** Everything looks toward -z here (`dir` turns it). The floor is at 0, the ceiling at 1. */
 const MODELS: Partial<Record<Kind, (add: Add, r: (k: number) => number) => void>> = {
+	blood(add, r) { for (let i = 0; i < 5; i++) add("can", [0.18 + 0.36 * r(i), 0.006, 0.14 + 0.32 * r(i + 5)], [(r(i + 10) - 0.5) * 0.5, 0.012 + i * 0.001, (r(i + 15) - 0.5) * 0.5], "#6e0d12"); },
+	scorch(add, r) { for (let i = 0; i < 4; i++) add("can", [0.4 + 0.4 * r(i), 0.005, 0.3 + 0.4 * r(i + 5)], [(r(i + 10) - 0.5) * 0.3, 0.01 + i * 0.001, (r(i + 15) - 0.5) * 0.3], "#0b0c0e"); },
+	bones(add, r) {
+		add("ball", [0.17, 0.15, 0.19], [0.2, 0.08, 0.16], "#e6dec6"); add("box", [0.06, 0.03, 0.04], [0.2, 0.07, 0.07], "#2a2620");
+		for (let i = 0; i < 4; i++) add("can", [0.04, 0.32, 0.04], [-0.16 + i * 0.09, 0.05, -0.05 + 0.05 * r(i)], "#e6dec6", false, [Math.PI / 2, r(i + 4) * 0.7 - 0.35, 0]);
+		add("can", [0.045, 0.42, 0.045], [-0.05, 0.04, 0.26], "#d6ccb0", false, [0, r(9), Math.PI / 2]);
+	},
+	gun(add) { add("box", [0.07, 0.06, 0.56], [0, 0.05, 0], "#3b434d"); add("box", [0.09, 0.07, 0.2], [0, 0.05, 0.08], "#aeb9c5"); add("box", [0.06, 0.05, 0.16], [0.07, 0.04, 0.24], "#7a5230"); add("box", [0.03, 0.015, 0.08], [0, 0.09, 0.05], "#ffc65c"); },
+	casings(add, r) { for (let i = 0; i < 9; i++) add("can", [0.035, 0.09, 0.035], [(r(i) - 0.5) * 0.8, 0.03, (r(i + 9) - 0.5) * 0.8], i % 3 ? "#e0a92e" : "#c23b2e", false, [Math.PI / 2, 0, r(i + 18) * 3]); },
+	debris(add, r) { for (let i = 0; i < 8; i++) add("box", [0.08 + 0.2 * r(i), 0.04 + 0.08 * r(i + 8), 0.06 + 0.14 * r(i + 16)], [(r(i + 24) - 0.5) * 0.8, 0.05, (r(i + 32) - 0.5) * 0.8], ["#59616e", "#8794a3", "#2b323b", "#b5803c"][i % 4], false, [0.2 * r(i + 3), r(i + 40) * 3, 0.3 * r(i + 5)]); },
+	papers(add, r) { for (let i = 0; i < 5; i++) add("box", [0.17, 0.006, 0.23], [(r(i) - 0.5) * 0.7, 0.016 + i * 0.004, (r(i + 5) - 0.5) * 0.7], i % 3 ? "#efe9d4" : "#cfe0ea", false, [0, r(i + 10) * 3, 0]); },
+	glass(add, r) { add("can", [0.7, 0.008, 0.6], [0, 0.012, 0], "#2f8f6a"); for (let i = 0; i < 9; i++) add("cone", [0.1, 0.1 + 0.12 * r(i), 0.03], [(r(i + 9) - 0.5) * 0.75, 0.05, (r(i + 18) - 0.5) * 0.75], "#8ff0d0", true, [r(i) * 2, r(i + 3) * 3, 0]); },
+	bottle(add) { add("can", [0.1, 0.24, 0.1], [0, 0.07, 0], "#3f8a55", false, [Math.PI / 2, 0, 0.4]); add("can", [0.04, 0.1, 0.04], [0.06, 0.07, -0.15], "#3f8a55", false, [Math.PI / 2, 0, 0.4]); },
+	implant(add) { add("box", [0.12, 0.04, 0.16], [0, 0.04, 0], "#c8d0d8"); add("ball", [0.07, 0.05, 0.07], [0, 0.07, 0], "#d59bff", true); for (const x of [-0.08, 0.08]) add("box", [0.09, 0.01, 0.02], [x, 0.03, 0.03], "#e0a92e"); },
+	// (in the wall behind it)
+	vent(add) { add("box", [0.72, 0.44, 0.04], [0, 0.34, 0.47], "#93a4b6"); add("box", [0.62, 0.34, 0.02], [0, 0.34, 0.445], "#0b0e12"); for (let i = 0; i < 5; i++) add("box", [0.62, 0.03, 0.03], [0, 0.22 + i * 0.06, 0.435], "#c3cdd8", false, [0.6, 0, 0]); },
+	vent_open(add) {
+		add("box", [0.72, 0.44, 0.04], [0, 0.34, 0.47], "#93a4b6"); add("box", [0.62, 0.34, 0.02], [0, 0.34, 0.445], "#000000");
+		add("box", [0.68, 0.03, 0.4], [0.12, 0.05, -0.05], "#93a4b6", false, [0.12, 0.5, 0.05]); for (let i = 0; i < 4; i++) add("box", [0.56, 0.035, 0.03], [0.12, 0.075, -0.17 + i * 0.08], "#2b323b", false, [0.12, 0.5, 0.05]);
+	},
 	// the top of a pillar
 	cap(add) { add("box", [1.02, 0.03, 1.02], [0, 0.985, 0], "#8794a3"); add("box", [0.8, 0.03, 0.8], [0, 1.0, 0], "#5c6876"); add("box", [0.16, 0.02, 0.16], [0, 1.02, 0], "#ffd25a"); },
 	// (the head at the wall, behind; a drip beside some)
@@ -194,6 +214,7 @@ export class Furniture {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
 		const all: { kind: Kind; x: number; y: number; dir?: Dir; worn: boolean; up?: number }[] = [
 			...l.cover.filter(c => MODELS[c.kind] && known(c)).map(c => ({ kind: c.kind, x: c.x, y: c.y, dir: c.dir, worn: c.hp <= c.max / 2 })), ...(l.chairs ?? []).filter(known).map(c => ({ ...c, worn: false })),
+			...(l.remains ?? []).filter(q => q.kind !== "body" && known(q)).map(q => ({ ...q, worn: false })),
 			...(this.tops.get(l.tiles) ?? this.tops.set(l.tiles, pillars(l)).get(l.tiles)!).filter(c => known(c) && DIRS.some(([dx, dy]) => l.roomAt[idx(l, c.x + dx, c.y + dy)] >= 0 && known({ x: c.x + dx, y: c.y + dy }))).map(c => ({ ...c, kind: "cap" as const, worn: false, up: capHeight(l, c, high) - 1 })),
 		];
 		const key = `${g.deck}|` + all.map(c => `${c.kind[0]}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}${c.up ?? ""}`).join(";");

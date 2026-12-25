@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { makeRng, makeStation } from "../src/core/gen.ts";
 import { idx, tile } from "../src/core/grid.ts";
 import { BUILD, inShape, KITS, SHAPE_SIZE, type Shape } from "../src/core/rooms.ts";
+import { SCENES, SIGNATURE } from "../src/core/scenes.ts";
 import { ROOMS } from "../src/core/text.ts";
 import { DIRS, WALL } from "../src/core/types.ts";
 
@@ -37,4 +38,19 @@ test("every room has furniture of its own, and the decks use what they are built
 	}
 	console.log(`${rooms} rooms: ${odd} not rectangles, ${Math.round(joined / 3)} openings, ${(pieces / rooms).toFixed(1)} pieces of furniture each`);
 	assert.ok(odd > rooms * 0.25 && joined > 300 && pieces > rooms * 2);
+});
+test("every station tells its stories: logs, bodies, and what did it, all within reach", () => {
+	for (let seed = 1; seed <= 60; seed++) {
+		const { levels } = makeStation(makeRng(seed)), texts = levels.flatMap(l => l.items.flatMap(i => i.kind === "log" ? [i.text] : []));
+		assert.equal(new Set(texts).size, texts.length, `seed ${seed}: the same log twice`);
+		assert.ok(texts.every(t => !/[{}]/.test(t)), "a name was not filled in");
+		for (const [deck, l] of levels.entries()) {
+			const m = `seed ${seed} deck ${deck}`;
+			for (const text of SCENES[SIGNATURE[deck]].logs[0][1].split("{room}").slice(0, 1)) assert.ok(texts.some(t => t.startsWith(text)), m + " its own story");
+			for (const q of l.remains ?? []) { assert.ok(l.roomAt[idx(l, q.x, q.y)] >= 0, m + " " + q.kind); assert.ok(!l.cover.some(c => c.x === q.x && c.y === q.y), `${m}: ${q.kind} under furniture`); }
+			for (const t of l.traps ?? []) { assert.ok(t.vents.length); for (const v of t.vents) assert.equal(tile(l, v.x, v.y - 1), WALL, m + " a grating without a wall"); }
+		}
+		assert.ok(levels.some(l => l.traps?.length));
+		assert.ok(levels.flatMap(l => l.remains ?? []).filter(q => q.kind === "body").length >= 12);
+	}
 });

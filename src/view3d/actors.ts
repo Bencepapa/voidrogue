@@ -13,6 +13,8 @@ const SHEETS: Partial<Record<Actor["kind"], [sheet: string, look: Look]>> = {
 const lookOf = (a: Actor, look: Look): Look => a.elite ? { ...look, size: (look.size ?? 1) * 1.25, color: look.color ?? "#ff9c80" } : look;
 const FACING = ["N", "E", "E", "E", "S", "W", "W", "W"] as const, MOVE_MS = 150, NEVER = -1e9;
 export const PLAYER = 0;
+/** Bodies have numbers of their own, far above the living. */
+const BODIES = 1e6;
 
 export interface Figure {
 	id: number; type: string; cell: Pos; from: Pos; moveStart: number; facing: typeof FACING[number]; lookAt: Pos;
@@ -55,6 +57,12 @@ export class Figures {
 			alive.add(a.id);
 			this.set(a.id, sheet[0], a, a.dir, true, lookOf(a, sheet[1]));
 		}
+		// those who were dead before you came
+		(g.level.remains ?? []).forEach((r, i) => {
+			if (r.kind !== "body" || this.known.has(BODIES + i)) return;
+			this.set(BODIES + i, "survivor1", r, r.dir, false);
+			this.known.set(BODIES + i, { ...this.known.get(BODIES + i)!, diedAt: now - 60000 });
+		});
 		if (fresh) for (const e of g.events) if (e.type === "shot") { const f = at(e.from); if (f) this.known.set(f.id, { ...f, lastAttack: now + e.delay }); }
 		for (const f of this.known.values()) if (f.diedAt === null && (!alive.has(f.id) || (f.id === PLAYER && g.over === "dead"))) this.known.set(f.id, { ...f, diedAt: now + 90 });
 		return [...this.known.values()].filter(f => f.id === PLAYER || (f.diedAt !== null ? g.explored[f.cell.y * g.level.w + f.cell.x] : seen(f.cell)));

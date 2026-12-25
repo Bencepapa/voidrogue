@@ -8,17 +8,21 @@ export interface Settings {
 	camera: "stay" | "return";
 	/** the panel about an enemy: all of it, not only the numbers */
 	details: boolean;
+	/** how loud, 0 (off) to 10 */
+	sound: number; music: number;
 }
 export const TILTS = { min: 45, max: 65, step: 5 };
-const DEFAULTS: Settings = { tilt: 45, walls: "halls", camera: "stay", details: false };
+const DEFAULTS: Settings = { tilt: 45, walls: "halls", camera: "stay", details: false, sound: 8, music: 6 };
 
 /** What was stored, as far as it makes sense. */
 export function readSettings(raw: string | null): Settings {
 	let was: Partial<Settings> = {};
 	try { was = JSON.parse(raw ?? "{}") as Partial<Settings> ?? {}; } catch { /* not ours */ }
 	const one = <T>(v: T | undefined, all: readonly T[], or: T) => all.includes(v as T) ? v as T : or;
+	const loud = (v: unknown, or: number) => typeof v === "number" && v >= 0 && v <= 10 ? v : or;
 	return {
 		tilt: typeof was.tilt === "number" && was.tilt >= TILTS.min && was.tilt <= TILTS.max ? was.tilt : DEFAULTS.tilt,
 		walls: one(was.walls, ["low", "halls", "high"], DEFAULTS.walls), camera: one(was.camera, ["stay", "return"], DEFAULTS.camera), details: was.details === true,
+		sound: loud(was.sound, DEFAULTS.sound), music: loud(was.music, DEFAULTS.music),
 	};
 }
