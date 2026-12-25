@@ -2,13 +2,15 @@ import { threats, visible } from "../core/game.ts";
 import { coverFor, idx, same } from "../core/grid.ts";
 import type { Cover, Game, Pos } from "../core/types.ts";
 import { ENEMIES } from "../core/text.ts";
+import { floorAt } from "./level.ts";
 import { FLOATS, liveEvents, lockMark, SHOTS, shieldMark, sign, stateOf, tag, type Overlay } from "../render.ts";
 
 /** A place on the deck (x, height, y) to device pixels. */
 export type Project = (x: number, up: number, y: number) => [number, number];
 
 /** The words and numbers over the 3D picture, on the flat canvas in front of it. T: pixels per cell; names stay between `top` and `bottom`, clear of the panels. */
-export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]: number[], at: Project, g: Game, o: Overlay, now: number) {
+export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]: number[], project: Project, g: Game, o: Overlay, now: number) {
+	const at: Project = (x, up, y) => project(x, up + floorAt(g.level, { x, y }), y);
 	const l = g.level, p = g.p, w = c.canvas.width, h = c.canvas.height, known = (q: Pos) => !!g.explored[idx(l, q.x, q.y)], pulse = 0.5 + 0.5 * Math.sin(now / 330);
 	c.setTransform(1, 0, 0, 1, 0, 0);
 	c.clearRect(0, 0, w, h);

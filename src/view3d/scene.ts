@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { backOf, CAMERA_ARC, CAMERA_RANGE, danger, TURRET_ARC, TURRET_RANGE, visible } from "../core/game.ts";
 import { COLOR_HEX } from "../core/gen.ts";
-import { idx, inCone, inside, opaque, same, sees, tile } from "../core/grid.ts";
+import { idx, inCone, inside, low, opaque, same, sees, tile } from "../core/grid.ts";
 import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
 import { redLamps } from "./air.ts";
-import { floorOf, glassOf, guide, pillars, starOf, windows, wreck, type Window } from "./level.ts";
+import { floorAt, floorOf, glassOf, guide, pillars, starOf, windows, wreck, type Window } from "./level.ts";
 import { Furniture } from "./furniture.ts";
 import { Puddles } from "./puddles.ts";
 import { FloorPaint, type Stroke } from "./paint.ts";
@@ -113,7 +113,7 @@ export class Things {
 		to.add(o);
 		return o;
 	}
-	private at(p: Pos, y = 0) { const o = new THREE.Group(); o.position.set(p.x, y, p.y); this.built.add(o); return o; }
+	private at(p: Pos, y = 0) { const o = new THREE.Group(); o.position.set(p.x, y + floorAt(this.level!, p), p.y); this.built.add(o); return o; }
 	/** Turns on the spot from where it stood last. */
 	private turn(id: number, o: THREE.Object3D, dir: Dir) { o.rotation.y = this.yaws.get(id) ?? yawOf(dir); this.turning.push({ o, yaw: yawOf(dir) }); this.yaws.set(id, o.rotation.y); o.userData.id = id; }
 
@@ -196,7 +196,7 @@ export class Things {
 		let m = this.kinds.get(key) as THREE.SpriteMaterial | undefined;
 		if (!m) this.kinds.set(key, m = new THREE.SpriteMaterial({ map: picture(128, draw), fog: false, toneMapped: false, color: dim ? "#666666" : "#ffffff" }));
 		const s = new THREE.Sprite(m);
-		s.scale.setScalar(size); s.position.set(p.x, y, p.y);
+		s.scale.setScalar(size); s.position.set(p.x, y, p.y); s.userData.up = y + floorAt(this.level!, p);
 		this.built.add(s);
 		return s;
 	}
@@ -204,14 +204,14 @@ export class Things {
 		let m = this.kinds.get(key);
 		if (!m) this.kinds.set(key, m = new THREE.MeshBasicMaterial({ map: picture(128, draw), transparent: true, depthWrite: false, fog: false, color: dim ? "#666666" : "#ffffff" }));
 		const o = new THREE.Mesh(this.pad, m);
-		o.scale.setScalar(1.3); o.position.set(p.x, UP + 0.005, p.y);
+		o.scale.setScalar(1.3); o.position.set(p.x, UP + 0.005 + floorAt(this.level!, p), p.y);
 		this.built.add(o);
 	}
 
 	/** After every turn: everything that stands on the deck. */
 	sync(g: Game) {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
-		if (l !== this.level) { this.level = l; this.shaded = new Set(pillars(l).filter(p => tile(l, p.x, p.y - 1) !== WALL).map(p => idx(l, p.x, p.y - 1))); this.yaws.clear(); for (const cone of this.cones.values()) { this.root.remove(cone.root); cone.dispose(); } this.cones.clear(); }
+		if (l !== this.level) { this.level = l; this.shaded = new Set(pillars(l).filter(p => tile(l, p.x, p.y - 1) !== WALL).map(p => idx(l, p.x, p.y - 1))); const deep = l.pit; if (deep) for (let i = 0; i < deep.w; i++) this.shaded.add(idx(l, deep.x + i, deep.y + deep.h - 1)); this.yaws.clear(); for (const cone of this.cones.values()) { this.root.remove(cone.root); cone.dispose(); } this.cones.clear(); }
 		this.built.clear(); this.pulse = []; this.turning = [];
 		for (const a of l.actors) if (known(a)) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "camera") this.camera(l, a, visible(g, a)); }
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
@@ -223,6 +223,16 @@ export class Things {
 		for (const i of l.items) if (known(i)) {
 			const dim = !visible(g, i), what = i.kind + ("color" in i ? i.color : "id" in i ? i.id : "") + dim;
 			this.pulse.push(this.sprite(what, i, 0.42, 0.85, dim, c => item(c, i as Item, 0.6)));
+		}
+		if (l.pit) {
+			// a painted rim, so that the edge is seen before you stand at it; open where the ladders are
+			const { x, y, w, h, ladders } = l.pit;
+			for (const dir of [0, 2, 4, 6] as Dir[]) for (let i = 0; i < (dir % 4 ? h : w); i++) {
+				const q = { x: dir === 2 ? x + w - 1 : dir === 6 ? x : x + i, y: dir === 4 ? y + h - 1 : dir === 0 ? y : y + i }, [dx, dy] = DIRS[dir];
+				if (!known(q) || ladders.some(c => same(c, q) && c.dir === dir)) continue;
+				const o = this.at({ x: q.x + dx, y: q.y + dy });
+				this.part(o, this.box, this.paint(i % 2 ? "#e0a92e" : "#7d6020"), dx ? [0.09, 0.03, 1] : [1, 0.03, 0.09], [-dx * 0.455, UP + 0.012, -dy * 0.455]);
+			}
 		}
 		if (known(l.terminal)) {
 			const o = this.at(l.terminal);
@@ -248,7 +258,7 @@ export class Things {
 			for (let i = 1; i < s.path.length; i++) {
 				// (the ways to all lifts share a lane as far as they go together)
 				const key = `${s.lane}:${s.path[i - 1]}>${s.path[i]}`;
-				if (drawn.has(key) || !g.explored[s.path[i - 1]] || !g.explored[s.path[i]]) continue;
+				if (drawn.has(key) || !g.explored[s.path[i - 1]] || !g.explored[s.path[i]] || [s.path[i - 1], s.path[i]].some(k => low(l, k % l.w, Math.floor(k / l.w)))) continue;
 				drawn.add(key);
 				strokes.push({ a: points[i - 1], b: points[i], arrow: arrow[i], color: s.color });
 			}
@@ -264,7 +274,7 @@ export class Things {
 		let n = 0;
 		const cell = (p: Pos, hex: string, strength: number, size = 0.96) => {
 			if (n >= MAX_CELLS) return;
-			m.makeScale(size, 1, size).setPosition(p.x, UP + 0.01, p.y);
+			m.makeScale(size, 1, size).setPosition(p.x, UP + 0.01 + floorAt(l, p), p.y);
 			this.cells.setMatrixAt(n, m); this.cells.setColorAt(n++, color.set(hex).multiplyScalar(strength ** 2));
 		};
 		for (const a of l.actors) {
@@ -286,14 +296,14 @@ export class Things {
 		if (this.cells.instanceColor) this.cells.instanceColor.needsUpdate = true;
 		// who is who: a ring at the feet, red for enemies
 		let r = 0, t = 0;
-		const behind = (p: Pos, hex: string) => { if (t >= 64 || !this.shaded.has(idx(l, p.x, p.y))) return; m.makeTranslation(p.x, UP + 0.02, p.y); this.through.setMatrixAt(t, m); this.through.setColorAt(t++, color.set(hex)); };
-		const ring = (p: Pos, hex: string) => { behind(p, hex); if (r >= 64) return; m.makeTranslation(p.x, UP + 0.02, p.y); this.rings.setMatrixAt(r, m); this.rings.setColorAt(r++, color.set(hex)); };
+		const behind = (p: Pos, hex: string) => { if (t >= 64 || !this.shaded.has(idx(l, p.x, p.y))) return; m.makeTranslation(p.x, UP + 0.02 + floorAt(l, p), p.y); this.through.setMatrixAt(t, m); this.through.setColorAt(t++, color.set(hex)); };
+		const ring = (p: Pos, hex: string) => { behind(p, hex); if (r >= 64) return; m.makeTranslation(p.x, UP + 0.02 + floorAt(l, p), p.y); this.rings.setMatrixAt(r, m); this.rings.setColorAt(r++, color.set(hex)); };
 		ring(g.p, "#7fe3ff");
 		for (const a of l.actors) if (a.kind !== "camera" && visible(g, a)) ring(a, a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c");
 		for (const i of l.items) if (g.explored[idx(l, i.x, i.y)]) behind(i, "#ffc65c");
 		this.through.count = t; this.through.instanceMatrix.needsUpdate = true; if (this.through.instanceColor) this.through.instanceColor.needsUpdate = true;
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
-		for (const p of this.pulse) p.position.y = 0.42 + 0.05 * Math.sin(now / 330);
+		for (const p of this.pulse) p.position.y = p.userData.up + 0.05 * Math.sin(now / 330);
 		for (const { o: head, yaw } of this.turning) {
 			const d = Math.atan2(Math.sin(yaw - head.rotation.y), Math.cos(yaw - head.rotation.y));
 			head.rotation.y += d * 0.2;

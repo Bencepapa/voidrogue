@@ -1,8 +1,8 @@
-import { dirTo, flood, idx, path, same, tile } from "./grid.ts";
+import { dirTo, flood, idx, low, path, same, tile } from "./grid.ts";
 import { BUILD, CHAIR, COVER_HP, inShape, KITS, PLACE, SHAPE_SIZE, type Shape } from "./rooms.ts";
 import { HOARD_PLAN, litter, SCENES, SIGNATURE, type SceneId, type Stage } from "./scenes.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
-import { CLUE_LOGS, DECKS, ELITE, ENEMIES, ORANGE_LOG, PACKS, ROOMS, STORY_LOGS, WHITE_LOG } from "./text.ts";
+import { CLUE_LOGS, DECKS, ELITE, ENEMIES, ORANGE_LOG, PACKS, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Item, type Level, type Place, type Pos, type Room } from "./types.ts";
 
 export interface Rng { next(): number; int(n: number): number; pick<T>(a: readonly T[]): T; shuffle<T>(a: readonly T[]): T[]; state(): number }
@@ -35,9 +35,15 @@ type Extra = [id: SceneId, nth: number] | null;
 /** What lies on a deck, by the slot of its room (see planStation and stock). */
 export interface Stock { slot: number; item: Record<string, unknown> }
 
+/** The deck with a pit, and the rooms that could have it: not one where you arrive, leave, or fight for a card. */
+const PIT_DECK = 3;
+const pitSlots = (d: DeckPlan) => d.deck !== PIT_DECK ? [] : d.slots.filter(s => s !== d.root && s !== d.pod && s !== d.vault && !d.special.includes(s) && !d.cards.some(c => c.slot === s) && !d.lifts.some(x => x.slot === s));
+
 /** The whole station at once: first the plan, then what lies where, then the walls of every deck. */
 export function makeStation(rng: Rng): { station: Station; levels: Level[] } {
 	const station = planStation(rng), names = station.decks.map((_, d) => rng.shuffle(ROOMS[d])), room = (deck: number, slot: number) => names[deck][station.decks[deck].slots.indexOf(slot)];
+	const pits = pitSlots(station.decks[PIT_DECK]), called = names[PIT_DECK];
+	if (pits.length) { const i = station.decks[PIT_DECK].slots.indexOf(rng.pick(pits)), j = called.indexOf(PIT_ROOM); [called[i], called[j]] = [called[j], called[i]]; }
 	const stocks = stock(rng, station, room);
 	// one room of each deck tells its own story, another one of these (nothing jumps at you in quarantine)
 	const more = rng.shuffle<Extra>([["vents", 0], ["vents", 1], ["squad", 0], ["squad", 1], ["window", 1], null]), hoard = station.decks.find(d => d.vault !== null)!.deck;
@@ -106,22 +112,24 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	const bySlot = new Map<number, Room>(), wide = [g.root, ...g.lifts.map(x => x.slot), g.pod, ...g.cards.map(c => c.slot)];
 	// a lift (and the lifeboat) stands behind a door in the upper wall, near a corner: its room leaves space for that
 	const cabins = [...(g.deck > 0 ? [g.root] : []), ...g.lifts.map(x => x.slot), ...(g.pod === null ? [] : [g.pod])];
+	const sunk = pitSlots(g).find(s => names[g.slots.indexOf(s)] === PIT_ROOM) ?? -1;
 	// some neighbours are thrown into one: no corridor and no doors between them, only a wide opening
 	const build = BUILD[g.deck], open = new Set<Edge>(), ties = new Map(g.slots.map(s => [s, { l: false, r: false, u: false, d: false }]));
 	const tied = (s: number) => Object.values(ties.get(s)!).filter(Boolean).length;
 	for (const e of g.edges) {
 		const s = Math.min(e.a, e.b), t = Math.max(e.a, e.b);
-		if (e.lock || [s, t].some(q => cabins.includes(q) || q === g.vault || q === g.root || tied(q) > 1) || rng.next() >= build.open) continue;
+		if (e.lock || [s, t].some(q => cabins.includes(q) || q === g.vault || q === g.root || q === sunk || tied(q) > 1) || rng.next() >= build.open) continue;
 		open.add(e);
 		if (t === s + 1) ties.get(s)!.r = ties.get(t)!.l = true; else ties.get(s)!.d = ties.get(t)!.u = true;
 	}
 	const outline = new Map<Room, (x: number, y: number) => boolean>();
 	for (const s of g.slots) {
 		// some are closets and narrow passages: never where you arrive, leave, or fight for a card
-		const small = !wide.includes(s) && rng.next() < 0.45, tall = rng.next() < 0.5;
+		const small = s !== sunk && !wide.includes(s) && rng.next() < 0.45, tall = rng.next() < 0.5;
 		const tie = ties.get(s)!, joined = tied(s) > 0, X = (s % COLS) * SW, Y = Math.floor(s / COLS) * SH;
 		let rw = small ? (tall ? 4 : 6) + rng.int(2) : 7 + rng.int(4), rh = cabins.includes(s) ? 6 : small ? (tall ? 6 : 4) + rng.int(2) : 6 + rng.int(3), shape: Shape = "full";
-		if (joined) {
+		if (s === sunk) { rw = 10; rh = 8; }
+		else if (joined) {
 			rw = tie.l && tie.r ? 12 : 8 + rng.int(3); rh = tie.u && tie.d ? 10 : (tie.u || tie.d ? 7 : 6) + rng.int(2);
 			if (rng.next() < 0.5) shape = "pillars";
 		} else if (!cabins.includes(s) && rng.next() < build.odd) {
@@ -200,6 +208,15 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		taken.add(idx(l, c.x, c.y));
 		return { x: c.x, y: c.y };
 	};
+	const deep = bySlot.get(sunk);
+	if (deep) {
+		// two cells of floor all round it, one ladder in the upper wall and one in the side farther off
+		const x = deep.x + 2, y = deep.y + 2, w = deep.w - 4, h = deep.h - 4, left = rng.next() < 0.5;
+		l.pit = { x, y, w, h, ladders: [{ x: left ? x + 1 : x + w - 2, y, dir: 0 }, { x: left ? x + w - 1 : x, y: y + h - 2, dir: left ? 2 : 6 }] };
+		for (const q of l.pit.ladders) for (const k of [0, 1]) taken.add(idx(l, q.x + DIRS[q.dir][0] * k, q.y + DIRS[q.dir][1] * k));
+		const down = (x: number, y: number) => low(l, x, y);
+		l.items.push({ kind: "med", ...claim(deep, down) }, { kind: "cell", ...claim(deep, down) }, { kind: "log", title: PIT_LOG[0], text: PIT_LOG[1], clue: null, ...claim(deep, down) });
+	}
 	const lived = l.rooms.filter(r => !calm.has(r));
 	for (const { slot, item } of items) l.items.push({ ...item, ...claim(bySlot.get(slot)!) } as Item);
 
@@ -210,7 +227,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	};
 	// a sentry over every card but the first, and on the deeper decks one more
 	const guarded = new Set<Room>();
-	const big = rng.shuffle(lived.filter(r => !keyRooms.includes(r))).sort((a, b) => Number(isSmall(a)) - Number(isSmall(b)));
+	const big = rng.shuffle(lived.filter(r => !keyRooms.includes(r) && r !== deep)).sort((a, b) => Number(isSmall(a)) - Number(isSmall(b)));
 	// (in quarantine it waits behind the lock: the first rooms teach the rest)
 	if (g.deck === 0) big.sort((a, b) => b.zone - a.zone);
 	for (const r of [...(g.deck > 0 && keyRooms.length ? keyRooms : big.slice(0, 1)), ...(deck > 1 && keyRooms.length ? big.slice(0, 1) : [])]) {
@@ -250,19 +267,20 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	// who lives here (see PACKS): what the deck is known for first, then as it comes; on the deeper decks some are stronger
 	const staged = new Map<Room, NonNullable<Extra>>(), who = new Map<Room, ActorKind[]>();
 	for (const [id, nth] of [[SIGNATURE[g.deck], 0] as NonNullable<Extra>, ...(extra ? [extra] : [])]) {
-		const left = lived.filter(r => !guarded.has(r) && !staged.has(r)), scene = SCENES[id], fit = rng.shuffle(left.filter(r => sizes[r.id] >= scene.size)).sort((a, b) => Number(scene.rooms?.includes(b.name) ?? 0) - Number(scene.rooms?.includes(a.name) ?? 0));
+		const left = lived.filter(r => r !== deep && !guarded.has(r) && !staged.has(r)), scene = SCENES[id], fit = rng.shuffle(left.filter(r => sizes[r.id] >= scene.size)).sort((a, b) => Number(scene.rooms?.includes(b.name) ?? 0) - Number(scene.rooms?.includes(a.name) ?? 0));
 		const r = fit[0] ?? (id === extra?.[0] ? undefined : left.sort((a, b) => sizes[b.id] - sizes[a.id])[0]);
 		if (r && left.length > 1) staged.set(r, [id, nth]);
 	}
 	if (hoard && g.vault !== null) staged.set(bySlot.get(g.vault)!, ["hoard", 0]);
-	const packs = PACKS[g.deck], homes = rng.shuffle(lived.filter(r => !guarded.has(r) && !staged.has(r))).sort((a, b) => (g.deck ? 0 : b.zone - a.zone) || Number(isSmall(a)) - Number(isSmall(b)));
+	const packs = PACKS[g.deck], homes = rng.shuffle(lived.filter(r => r !== deep && !guarded.has(r) && !staged.has(r))).sort((a, b) => (g.deck ? 0 : b.zone - a.zone) || Number(isSmall(a)) - Number(isSmall(b)));
 	let elites = 0;
 	const settle = (r: Room, pack: ActorKind[]) => {
 		who.set(r, pack);
 		const stronger = deck > 1 && pack.length && (!elites || rng.next() < 0.1 * deck) ? (pack.length > 3 ? 2 : 1) : 0;
 		elites += stronger;
-		pack.slice(0, isSmall(r) ? 3 : 5).forEach((kind, i) => enemy(kind, claim(r), rng.int(8) as Dir, i < stronger));
+		pack.slice(0, isSmall(r) ? 3 : 5).forEach((kind, i) => enemy(kind, claim(r, r === deep ? (x, y) => low(l, x, y) !== WHEELS.has(kind) : undefined), rng.int(8) as Dir, i < stronger));
 	};
+	if (deep) settle(deep, rng.pick(PIT_PACKS));
 	homes.forEach((r, i) => {
 		if (!i) return settle(r, packs[0][1]);
 		// (the first rooms of all teach the game: nothing in numbers there)
@@ -302,7 +320,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	for (const [r, [id, nth]] of staged) {
 		const [title, text] = SCENES[id].logs[nth], before = l.actors.length;
 		const stage: Stage = { rng, l, r, spot: spotIn(r), put: (p, kind, dir) => put(p, r, kind, dir), keep: p => { taken.add(idx(l, p.x, p.y)); }, enemy, elsewhere: () => { const o = rng.pick([...homes, ...guarded]); return o ? spotIn(o)() : null; } };
-		SCENES[id].play(stage, at => { if (at) l.items.push({ x: at.x, y: at.y, kind: "log", title, text: text.replaceAll("{room}", r.name), clue: null }); });
+		SCENES[id].play(stage, near => { const at = near ?? spotIn(r)(); if (at) l.items.push({ x: at.x, y: at.y, kind: "log", title, text: text.replaceAll("{room}", r.name), clue: null }); });
 		who.set(r, l.actors.slice(before).map(a => a.kind));
 	}
 	furnish(rng, l, l.rooms, sizes, put, (p, r, kind, dir) => {
@@ -325,7 +343,9 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 
 	// guide lines on the floor, from where you come in: yellow to the lifts, and to two locks at most in their colours
 	const clear = (x: number, y: number) => !l.cover.some(c => c.x === x && c.y === y) && !same(l.terminal, { x, y });
-	const run = (to: string, color: string, goal: Pos, lane: number) => l.stripes.push({ to, color, lane, path: [l.start, ...path(l, l.start, goal, clear)].map(c => idx(l, c.x, c.y)) });
+	// (round the pit)
+	const way = (goal: Pos) => { const round = path(l, l.start, goal, (x, y) => clear(x, y) && !low(l, x, y)); return round.length ? round : path(l, l.start, goal, clear); };
+	const run = (to: string, color: string, goal: Pos, lane: number) => l.stripes.push({ to, color, lane, path: [l.start, ...way(goal)].map(c => idx(l, c.x, c.y)) });
 	for (const x of l.lifts) if (!same(x, l.start)) run(`Lift to ${x.name}`, LIFT_HEX, x, 0);
 	[...CHAIN, "orange" as const].filter(c => l.doors.some(d => d.lock === c)).slice(0, 2).forEach((c, i) => run(`${c} door`, COLOR_HEX[c], l.doors.find(d => d.lock === c)!, i + 1));
 	return l;

@@ -1,6 +1,6 @@
 import { act, aim, COLOR_NAME, damageOf, danger, hitOnPlayer, label, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
-import { actorAt, coverAt, doorAt, idx, inside, path, same, steps, tile } from "./core/grid.ts";
+import { actorAt, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
 import { nameOfCover } from "./core/rooms.ts";
 import { DECKS, ENEMIES, REMAINS_TEXT, WARES, WEAPONS } from "./core/text.ts";
 import { LIFT, WALL, type Action, type Color, type Fact, type Game, type Pos } from "./core/types.ts";
@@ -106,7 +106,8 @@ function goTo(to: Pos, deck: number | null = null) {
 	// (a tap on a lift's door means the lift, unless you are in it)
 	if (doorAt(g.level, to.x, to.y)?.lift && !same(g.p, { x: to.x, y: to.y - 1 })) to = { x: to.x, y: to.y - 1 };
 	bound = deck;
-	if (steps(g.p, to) === 1 && deck === null) { step({ type: "move", dx: to.x - g.p.x, dy: to.y - g.p.y }); return; }
+	// (beside the pit's edge the way may lead round to a ladder)
+	if (steps(g.p, to) === 1 && deck === null && low(g.level, g.p.x, g.p.y) === low(g.level, to.x, to.y)) { step({ type: "move", dx: to.x - g.p.x, dy: to.y - g.p.y }); return; }
 	walking = way(to);
 	walk();
 }

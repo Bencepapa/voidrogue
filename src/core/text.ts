@@ -87,3 +87,10 @@ export const REMAINS_TEXT: Record<RemainsKind, [name: string, text: string]> = {
 	lantern: ["Storm lantern", "Still burning. Somebody wanted this place to be found."], torch: ["Flashlight", "Dropped, and still on."],
 	vent: ["Loose grating", "Something moves behind it. Fetch what lies in this room and it will come out."], vent_open: ["Open duct", "Whatever lived in there is out."],
 };
+
+/** They roll: no ladder for them. */
+export const WHEELS: ReadonlySet<ActorKind> = new Set(["brute", "bomb", "mender"]);
+/** Those with wheels wait round the pit, the others in it. */
+export const PIT_PACKS: ActorKind[][] = [["brute", ...many("crawler", 3)], ["robot", "trooper"], ["trooper", "trooper"], ["mender", "robot"]];
+export const PIT_ROOM = "Crane Pit";
+export const PIT_LOG = ["Rigger Tove", "The crane let go at four and took the floor of the pit down with it. There are two ladders. What fell with it is still good. If a loader comes for you, go down: it has no hands for a ladder. If one of the others comes, do not be the one who stands below."] as const;

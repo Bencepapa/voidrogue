@@ -7,6 +7,8 @@ export const WALL = 0, FLOOR = 1, DOOR = 2, LIFT = 3;
 
 export interface Pos { x: number; y: number }
 export interface Room extends Pos { id: number; w: number; h: number; name: string; zone: number }
+/** A sunken floor in the middle of a room. The only ways in and out are its ladders: each stands in a cell of the pit, `dir` is the side it goes up. */
+export interface Pit extends Pos { w: number; h: number; ladders: (Pos & { dir: Dir })[] }
 /** open: turns until the door shuts by itself (0 = shut) */
 export interface Door extends Pos { open: number; lock: Color | null; /** of a lift or the lifeboat: nobody tears it out */ lift?: true }
 export type FurnitureKind = "bed" | "bunk" | "wheelchair" | "counter" | "cabinet" | "locker" | "tank" | "bench" | "desk" | "table" | "shelf" | "kitchen" | "rack" | "planter" | "seat" | "pallet" | "generator" | "fountain" | "plant";
@@ -49,7 +51,7 @@ export interface Lift extends Pos { to: number; name: string }
 export interface Level {
 	w: number; h: number; name: string; danger: number;
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
-	/** the lamps are out */ dark?: true;
+	/** the lamps are out */ dark?: true; pit?: Pit;
 	/** doors a brute tore out: where, and which way the pieces flew */
 	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number })[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];

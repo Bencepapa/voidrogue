@@ -10,6 +10,16 @@ export const doorAt = (l: Level, x: number, y: number): Door | undefined => tile
 export const coverAt = (l: Level, x: number, y: number): Cover | undefined => l.cover.find(c => c.x === x && c.y === y);
 export const actorAt = (l: Level, x: number, y: number): Actor | undefined => l.actors.find(a => a.x === x && a.y === y);
 
+/** Down in the pit? */
+export const low = (l: Level, x: number, y: number) => !!l.pit && x >= l.pit.x && y >= l.pit.y && x < l.pit.x + l.pit.w && y < l.pit.y + l.pit.h;
+/** Is there a ladder for this step into the pit or out of it? */
+const climbs = (l: Level, x: number, y: number, dx: number, dy: number) => l.pit!.ladders.some(q => {
+	const [ux, uy] = DIRS[q.dir];
+	return q.x === x && q.y === y ? ux === dx && uy === dy : q.x === x + dx && q.y === y + dy && ux === -dx && uy === -dy;
+});
+/** Shot from down there, somebody up here has the edge of the pit before him. */
+export const overEdge = (l: Level, shooter: Pos, target: Pos) => low(l, shooter.x, shooter.y) && !low(l, target.x, target.y);
+
 /** Walls and shut doors stop sight and shots. Cover does not: you see and shoot over it. */
 export function opaque(l: Level, x: number, y: number): boolean {
 	const t = tile(l, x, y);
@@ -53,7 +63,10 @@ export function ray(l: Level, a: Pos, b: Pos, range: number): Pos[] {
 /** The piece of cover directly beside the target, on the line of fire. Standing next to the shooter it does not help. */
 export function coverFor(l: Level, shooter: Pos, target: Pos): Cover | undefined {
 	const c = line(shooter, target);
-	return c.length < 3 ? undefined : coverAt(l, c[c.length - 2].x, c[c.length - 2].y);
+	if (c.length < 3) return undefined;
+	const { x, y } = c[c.length - 2];
+	// (what stands down in the pit is no help to somebody at its edge)
+	return low(l, x, y) && !low(l, target.x, target.y) ? undefined : coverAt(l, x, y);
 }
 
 /** Is the cell inside a cone of `half` radians to each side of the heading? */
@@ -67,8 +80,9 @@ export function dirTo(a: Pos, b: Pos): number {
 	return (Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 4)) + 2 + 8) % 8;
 }
 
-/** Diagonal steps may not cut a wall corner, so doors cannot be bypassed. */
+/** May this step be taken, as far as the floor goes? Diagonal ones may not cut a wall corner, so doors cannot be bypassed; into a pit and out of it there are only the ladders. */
 export function canCut(l: Level, x: number, y: number, dx: number, dy: number): boolean {
+	if (l.pit && low(l, x, y) !== low(l, x + dx, y + dy)) return climbs(l, x, y, dx, dy);
 	return !dx || !dy || (tile(l, x + dx, y) !== WALL && tile(l, x, y + dy) !== WALL && tile(l, x + dx, y) !== DOOR && tile(l, x, y + dy) !== DOOR
 		&& tile(l, x, y) !== DOOR && tile(l, x + dx, y + dy) !== DOOR);
 }

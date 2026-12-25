@@ -1,5 +1,6 @@
 import { gameClock } from "@engine/game/clock";
-import { DIRS, type Actor, type Dir, type Game, type Pos } from "../core/types.ts";
+import { floorAt } from "./level.ts";
+import { DIRS, type Actor, type Dir, type Game, type Level, type Pos } from "../core/types.ts";
 
 /** Keeps the engine's moving figures in step with the game. Turrets and cameras are drawn by scene.ts. */
 
@@ -11,14 +12,14 @@ const SHEETS: Partial<Record<Actor["kind"], [sheet: string, look: Look]>> = {
 	brute: ["robot2", {}], robot: ["robot1", {}], bomb: ["vacuum2", { size: 1.3 }], mender: ["vacuum1", { size: 1.2 }],
 };
 const lookOf = (a: Actor, look: Look): Look => a.elite ? { ...look, size: (look.size ?? 1) * 1.25, color: look.color ?? "#ff9c80" } : look;
-const FACING = ["N", "E", "E", "E", "S", "W", "W", "W"] as const, MOVE_MS = 150, NEVER = -1e9;
+const FACING = ["N", "E", "E", "E", "S", "W", "W", "W"] as const, MOVE_MS = 150, CLIMB_MS = 340, NEVER = -1e9;
 export const PLAYER = 0;
 /** Bodies have numbers of their own, far above the living. */
 const BODIES = 1e6;
 
 export interface Figure {
 	id: number; type: string; cell: Pos; from: Pos; moveStart: number; facing: typeof FACING[number]; lookAt: Pos;
-	hitAt: number; lastAttack: number; diedAt: number | null; [rest: string]: unknown;
+	y: number; fromY: number; moveMs: number; hitAt: number; lastAttack: number; diedAt: number | null; [rest: string]: unknown;
 }
 export class Figures {
 	private known = new Map<number, Figure>();
@@ -26,15 +27,15 @@ export class Figures {
 	private level: unknown = null;
 
 	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean, look?: Look) {
-		const now = gameClock.now();
+		const now = gameClock.now(), y = floorAt(this.level as Level, at);
 		let f = this.known.get(id);
 		if (!f || f.type !== type || f.diedAt !== null) this.known.set(id, f = {
-			id, type, cell: { x: at.x, y: at.y }, y: 0, from: { x: at.x, y: at.y }, fromY: 0, moveStart: NEVER, moveMs: MOVE_MS, facing: "S", lookAt: at, patrol: [], target: 0, forward: true, waitUntil: 1e12,
+			id, type, cell: { x: at.x, y: at.y }, y, from: { x: at.x, y: at.y }, fromY: y, moveStart: NEVER, moveMs: MOVE_MS, facing: "S", lookAt: at, patrol: [], target: 0, forward: true, waitUntil: 1e12,
 			hp: 1, hostile, lastSeenAt: NEVER, lastSeenCell: null, retreatSteps: 0, advanced: false, volleyLeft: 0, lastAttack: NEVER, stunnedUntil: 0, disarmedUntil: 0, slowedUntil: 0, hitAt: NEVER, diedAt: null, dormant: false, fooled: false, look,
 		});
 		else if (f.cell.x !== at.x || f.cell.y !== at.y) {
 			const near = Math.max(Math.abs(f.cell.x - at.x), Math.abs(f.cell.y - at.y)) <= 6;
-			f = { ...f, from: near ? f.cell : { x: at.x, y: at.y }, cell: { x: at.x, y: at.y }, moveStart: now };
+			f = { ...f, from: near ? f.cell : { x: at.x, y: at.y }, cell: { x: at.x, y: at.y }, fromY: near ? f.y : y, y, moveMs: near && y !== f.y ? CLIMB_MS : MOVE_MS, moveStart: now };
 		}
 		// (the engine's own headings are the four sides; what it looks at may be anywhere)
 		f = { ...f, facing: FACING[dir], lookAt: { x: at.x + DIRS[dir][0], y: at.y + DIRS[dir][1] } };

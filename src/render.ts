@@ -1,7 +1,7 @@
 import { backOf, CAMERA_ARC, CAMERA_RANGE, danger, TURRET_ARC, TURRET_RANGE, threats, visible, type Shot } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { ENEMIES } from "./core/text.ts";
-import { coverFor, idx, inCone, inside, opaque, same, sees, tile } from "./core/grid.ts";
+import { coverFor, idx, inCone, inside, low, opaque, same, sees, tile } from "./core/grid.ts";
 import { DIRS, DOOR, LIFT, WALL, type Actor, type Color, type Cover, type Ev, type Game, type Item, type Pos, type Remains } from "./core/types.ts";
 
 /**
@@ -70,6 +70,23 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 		c.fillStyle = "rgb(0 0 0 / .22)"; c.fillRect(X(x), Y(y) + T - 1, T, 1); c.fillRect(X(x) + T - 1, Y(y), 1, T);
 		if (n % 11 === 0) { c.fillStyle = "rgb(0 0 0 / .18)"; for (let i = 0; i < 3; i++) c.fillRect(X(x) + T * 0.25, Y(y) + T * (0.3 + i * 0.18), T * 0.5, Math.max(1, T * 0.05)); }
 	});
+
+	// the pit: darker, a wall at its upper side, the ladders
+	if (l.pit) {
+		const e = Math.max(2, T * 0.07);
+		each((x, y) => {
+			if (!low(l, x, y)) return;
+			c.fillStyle = "rgb(0 0 0 / .42)"; c.fillRect(X(x), Y(y), T, T);
+			if (!low(l, x, y - 1)) { c.fillStyle = look.face; c.fillRect(X(x), Y(y), T, T * 0.3); }
+			c.fillStyle = "#d9a13a";
+			for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) if (!low(l, x + dx, y + dy)) c.fillRect(X(x) + (dx > 0 ? T - e : 0), Y(y) + (dy > 0 ? T - e : 0), dx ? e : T, dy ? e : T);
+		});
+		for (const q of l.pit.ladders) if (known(q.x, q.y)) at(q, () => {
+			c.rotate(q.dir * Math.PI / 4); c.fillStyle = "#ffcf4a";
+			for (const x of [-0.22, 0.16]) c.fillRect(x, -0.66, 0.06, 0.72);
+			for (let i = 0; i < 4; i++) c.fillRect(-0.22, -0.58 + i * 0.18, 0.44, 0.05);
+		});
+	}
 
 	// guide lines: arrows toward the goal
 	const drawn = new Set<string>(), [top, bottom] = v.names ?? [0, h];

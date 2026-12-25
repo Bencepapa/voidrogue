@@ -1,8 +1,8 @@
 import { nameOfCover } from "./rooms.ts";
 import { makeActor, makeRng, makeStation, type Rng } from "./gen.ts";
 import { CHAIN } from "./station.ts";
-import { actorAt, canCut, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, opaque, ray, same, sees, steps, tile } from "./grid.ts";
-import { DECKS, ELITE, ENEMIES, PACKS, PATROL, WARES, WEAPONS } from "./text.ts";
+import { actorAt, canCut, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, ray, same, sees, steps, tile } from "./grid.ts";
+import { DECKS, ELITE, ENEMIES, PACKS, PATROL, WARES, WEAPONS, WHEELS } from "./text.ts";
 import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Fact, type Game, type Level, type Lift, type Msg, type Place, type Pos, type Weapon } from "./types.ts";
 
 export const SIGHT = 11, TURRET_RANGE = 9, CAMERA_RANGE = 7, TROOPER_RANGE = 9;
@@ -132,12 +132,14 @@ export const weaponDamage = (w: Weapon) => Math.round(WEAPONS[w.id].dmg * (1 + 0
 
 /** Half of every blocked hit goes into the cover, so its health tells how long it will hold. */
 export const coverCost = (dmg: number) => Math.ceil(dmg / 2);
+const EDGE = "edge of the pit 1/2";
 export interface Hit { dmg: number; cover: Cover | undefined; why: string[] }
 /** The whole damage rule for the player. The preview and the real hit both come from here. */
 export function hitOnPlayer(g: Game, from: Pos, base: number, melee = false): Hit {
 	const cover = melee ? undefined : coverFor(g.level, from, g.p), why: string[] = [];
 	let dmg = base;
 	if (cover) { dmg /= 2; why.push(`${nameOfCover(cover.kind)} 1/2`); }
+	else if (!melee && overEdge(g.level, from, g.p)) { dmg /= 2; why.push(EDGE); }
 	if (g.p.moved) { const surge = g.p.on === "surge"; dmg *= surge ? 0.5 : 0.75; why.push(surge ? "moving with Surge 1/2" : "moving 3/4"); }
 	return { dmg: Math.round(dmg), cover, why };
 }
@@ -197,6 +199,7 @@ export function hitOnActor(g: Game, a: Actor, base: number, pierce = false): { d
 	const why: string[] = [], cover = pierce ? undefined : coverFor(g.level, g.p, a);
 	let dmg = base;
 	if (cover) { dmg /= 2; why.push(`${nameOfCover(cover.kind)} 1/2`); }
+	else if (!pierce && overEdge(g.level, g.p, a)) { dmg /= 2; why.push(EDGE); }
 	if (a.kind === "turret" && a.state !== "off") {
 		if (inCone(a, a.dir, g.p, Math.PI / 4)) { dmg /= 2; why.push("front armour 1/2"); }
 		else if (behind(a, g.p)) { dmg *= 2; why.push("open back x2"); }
@@ -333,7 +336,8 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		hurtActor(g, foe, dmg, 0);
 		return "used";
 	}
-	if (tile(l, to.x, to.y) === WALL || !canCut(l, p.x, p.y, dx, dy)) return "no";
+	if (tile(l, to.x, to.y) === WALL) return "no";
+	if (!canCut(l, p.x, p.y, dx, dy)) { if (low(l, p.x, p.y) !== low(l, to.x, to.y)) say(g, low(l, p.x, p.y) ? "Too high to climb. Take a ladder." : "Too deep to jump. Take a ladder."); return "no"; }
 	const door = doorAt(l, to.x, to.y);
 	if (door?.lock) {
 		const f = g.facts.find(f => f.color === door.lock)!;
@@ -517,6 +521,7 @@ const free = (g: Game, x: number, y: number) => tile(g.level, x, y) !== WALL && 
 function canPass(g: Game, a: Actor, x: number, y: number): boolean {
 	const l = g.level, d = doorAt(l, x, y);
 	if (d?.lock || (d && !d.open && !ENEMIES[a.kind].opens) || same(l.terminal, { x, y })) return false;
+	if (WHEELS.has(a.kind) && low(l, x, y) !== low(l, a.x, a.y)) return false;
 	const c = coverAt(l, x, y);
 	return !c || (a.kind === "brute" && !c.fixed);
 }

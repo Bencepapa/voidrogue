@@ -1,5 +1,5 @@
 import { air, mood } from "./air.ts";
-import { doorAt, sees, tile } from "../core/grid.ts";
+import { doorAt, low as sunken, sees, tile } from "../core/grid.ts";
 import { doorTypeId, doorTypeOf } from "./doors.ts";
 import { HALLS } from "../core/rooms.ts";
 import type { Settings } from "../settings.ts";
@@ -107,6 +107,10 @@ function windowParts(l: Level, deck: number) {
 
 /** Pillars and pieces of wall inside a room, however high its outer walls are: this high. To the engine they are raised floor, so they have a top. */
 const LOW = 0.75;
+/** How deep the pit is. */
+export const DEEP = 0.75;
+/** How high the floor is under a place on the deck. */
+export const floorAt = (l: Level, p: Pos) => sunken(l, Math.round(p.x), Math.round(p.y)) ? -DEEP : 0;
 const inners = new WeakMap<number[], Pos[]>();
 const inner = (l: Level) => inners.get(l.tiles) ?? inners.set(l.tiles, pillars(l)).get(l.tiles)!;
 /** Wall cells that stand alone inside a room. */
@@ -146,11 +150,12 @@ export function toMapFile(l: Level, deck: number, walls: Settings["walls"] = "lo
 		name: l.name, deck, textures: LOOKS[deck].textures, lightColor: LOOKS[deck].light, ...(hue === null ? {} : { accent: { hue } }),
 		start: { x: l.start.x, y: l.start.y, facing: "S" },
 		layout: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => wall(x, y) ? "W" : door(x, y) ? "D" : ".").join("")),
-		layers: { floor: { legend: { a: 0, b: LOW }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => low.has(y * l.w + x) ? "b" : "a").join("")) },
+		layers: { floor: { legend: { a: 0, b: LOW, c: -DEEP }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => low.has(y * l.w + x) ? "b" : sunken(l, x, y) ? "c" : "a").join("")) },
 			// (another plate on top, so that it does not look like floor)
-			floorTexture: { legend: { b: LOOKS[deck].textures.ceiling ?? "ceiling1" }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => low.has(y * l.w + x) ? "b" : ".").join("")) }, ceiling: { legend: { a: 1, b: 1.5, c: 2 }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => ({ 1: "a", 1.5: "b", 2: "c" })[up(x, y)]).join("")) } },
+			floorTexture: { legend: { b: LOOKS[deck].textures.ceiling ?? "ceiling1", c: "floor1" }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => low.has(y * l.w + x) ? "b" : sunken(l, x, y) ? "c" : ".").join("")) }, ceiling: { legend: { a: 1, b: 1.5, c: 2 }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => ({ 1: "a", 1.5: "b", 2: "c" })[up(x, y)]).join("")) } },
 		// (a door that was torn out keeps its frame: to the engine it is one that stays open. In one order, whatever broke when)
 		doors: [...l.doors, ...broken].sort((a, b) => a.y - b.y || a.x - b.x).map(d => ({ x: d.x, y: d.y, kind: "standard", type: doorTypeId(deck), facing: wall(d.x - 1, d.y) && wall(d.x + 1, d.y) ? "N" : "E", ...("lift" in d && d.lift ? { leafTexture: LOOKS[deck].textures.door?.replace("door", "liftdoor") ?? "liftdoor1" } : {}) })),
+		...(l.pit ? { ladders: l.pit.ladders.map(q => ({ x: q.x, y: q.y, wall: { 0: "N", 2: "E", 4: "S", 6: "W" }[q.dir as 0] })) } : {}),
 		// (barriers and fuel barrels are drawn by scene.ts)
 		props: [...l.cover.filter(c => PROPS[c.kind]).map(c => ({ x: c.x, y: c.y, ...PROPS[c.kind]!(c) })), ...slants(l).map(c => ({ prop: "chamfer1", ...c }))],
 		lights: [...(l.dark ? [] : lamps(l).map(p => ({ ...p, range: 5 + up(p.x, p.y) - 1 }))), ...more.lights], smokes: more.smokes,

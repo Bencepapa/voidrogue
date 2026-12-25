@@ -4,6 +4,7 @@ import { idx } from "../core/grid.ts";
 import { DIRS } from "../core/types.ts";
 import { pillars } from "./level.ts";
 import type { Light } from "./scene.ts";
+import { floorAt } from "./level.ts";
 
 /**
  * The furniture, put together from boxes, cans and cones. A deck has a thousand such parts, so they are not objects of
@@ -223,7 +224,7 @@ export class Furniture {
 		for (const c of all) {
 			const dir = DIRS[c.dir ?? 4];
 			// (worn ones stand askew and are scorched)
-			m.makeRotationFromEuler(e.set(c.worn ? 0.05 : 0, Math.atan2(-dir[0], -dir[1]) + (c.worn ? 0.12 : 0), c.worn ? 0.06 : 0)).setPosition(c.x, 0.02, c.y);
+			m.makeRotationFromEuler(e.set(c.worn ? 0.05 : 0, Math.atan2(-dir[0], -dir[1]) + (c.worn ? 0.12 : 0), c.worn ? 0.06 : 0)).setPosition(c.x, 0.02 + floorAt(l, c), c.y);
 			MODELS[c.kind]!((shape, size, at, hex, glow, turn) => {
 				const name = glow ? hex : "", b = batches.get(name) ?? batches.set(name, new Batch()).get(name)!, s = this.shapes[shape], base = b.pos.length / 3;
 				part.compose(v.set(...at), q.setFromEuler(turn ? e.set(...turn) : e.set(0, 0, 0)), new THREE.Vector3(...size)).premultiply(m);

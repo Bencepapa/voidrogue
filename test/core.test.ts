@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, damageOf, danger, hitOnPlayer, liftTo, look, nameOf, newGame, objective, threats, visible } from "../src/core/game.ts";
-import { makeActor, makeRng } from "../src/core/gen.ts";
+import { act, aim, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, threats, visible } from "../src/core/game.ts";
+import { makeActor, makeRng, makeStation } from "../src/core/gen.ts";
 import { ENEMIES } from "../src/core/text.ts";
-import { coverAt, doorAt, flood, idx, line, path, same, sees, steps, tile } from "../src/core/grid.ts";
+import { coverAt, doorAt, flood, idx, line, low, path, same, sees, steps, tile } from "../src/core/grid.ts";
 import { DIRS, FLOOR, WALL, type Action, type Actor, type Color, type Game, type Level, type Pos } from "../src/core/types.ts";
 
 test("sight and cover lines are the same both ways", () => {
@@ -203,4 +203,41 @@ test("those in a trance do not mind you until you are beside one: then all wake"
 	assert.equal(g.p.shield, 36); assert.equal(a.state, "idle");
 	for (let i = 0; i < 3; i++) act(g, { type: "move", dx: 1, dy: 0 });
 	assert.ok(!a.trance && !b.trance && a.state !== "idle" && b.state !== "idle");
+});
+
+test("only the ladders lead into the pit and out, and whoever is above has its edge for cover", () => {
+	const g = hall(), l = g.level;
+	l.pit = { x: 7, y: 4, w: 4, h: 3, ladders: [{ x: 8, y: 4, dir: 0 }, { x: 10, y: 5, dir: 2 }] };
+	g.p.x = 6; g.p.y = 5;
+	assert.equal(act(g, { type: "move", dx: 1, dy: 0 }), false); assert.equal(act(g, { type: "move", dx: 1, dy: 1 }), false);
+	assert.match(g.msgs[g.msgs.length - 1].text, /ladder/);
+	const way = path(l, g.p, { x: 7, y: 5 }, () => true);
+	assert.ok(way.some((c, i) => i && same(way[i - 1], { x: 8, y: 3 }) && same(c, { x: 8, y: 4 })), "by the ladder");
+	const a = foe(g, "trooper", 9, 5);
+	assert.equal(hitOnActor(g, a, 10).dmg, 10); assert.equal(hitOnPlayer(g, a, 10).dmg, 5);
+	g.p.x = 8; g.p.y = 3; g.p.moved = false; act(g, { type: "move", dx: 0, dy: 1 }); assert.ok(low(l, g.p.x, g.p.y));
+	// what rolls stays above, what bites comes down after you
+	for (const [kind, comes] of [["brute", false], ["skitter", true]] as const) {
+		l.actors = []; g.p.x = 9; g.p.y = 6; g.p.hp = 900;
+		const b = foe(g, kind, 14, 5); b.hp = b.max = 900;
+		let down = false;
+		for (let i = 0; i < 30; i++) { act(g, { type: "wait" }); down ||= low(l, b.x, b.y); assert.ok(comes || g.p.hp === 900 || kind !== "brute"); }
+		assert.equal(down, comes, kind);
+	}
+});
+
+test("every station has a pit with two ladders you can reach, and floor all round it", () => {
+	let pits = 0;
+	for (let seed = 1; seed <= 60; seed++) {
+		const l = makeStation(makeRng(seed)).levels[3], q = l.pit;
+		if (!q) continue;
+		pits++;
+		const r = l.rooms[l.roomAt[idx(l, q.x, q.y)]], d = flood(l, l.start, (x, y) => !coverAt(l, x, y) && !same(l.terminal, { x, y }));
+		assert.equal(r.name, "Crane Pit");
+		for (let y = q.y - 1; y <= q.y + q.h; y++) for (let x: number = q.x - 1; x <= q.x + q.w; x++) assert.equal(tile(l, x, y), FLOOR);
+		assert.equal(q.ladders.length, 2);
+		for (const c of q.ladders) { assert.ok(low(l, c.x, c.y) && !low(l, c.x + DIRS[c.dir][0], c.y + DIRS[c.dir][1])); for (const k of [0, 1]) assert.ok(d[idx(l, c.x + DIRS[c.dir][0] * k, c.y + DIRS[c.dir][1] * k)] >= 0, `ladder, seed ${seed}`); }
+		assert.ok(l.items.some(i => low(l, i.x, i.y))); assert.ok(l.actors.every(a => a.kind !== "brute" || !low(l, a.x, a.y)));
+	}
+	console.log(`${pits} of 60 stations have the pit`); assert.ok(pits > 55);
 });

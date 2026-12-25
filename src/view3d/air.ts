@@ -1,4 +1,4 @@
-import { sees, tile } from "../core/grid.ts";
+import { low, sees, tile } from "../core/grid.ts";
 import { DIRS, FLOOR, WALL, type Level, type Pos } from "../core/types.ts";
 import { deckOf, lamps, windows, type Window } from "./level.ts";
 
@@ -56,7 +56,7 @@ export interface Puddle extends Pos { size: number; seed: number }
 /** Where water stands: not on the painted lines, and best where a lamp shows in it, which is a cell nearer to you than the lamp. */
 export function puddles(l: Level, deck: number): Puddle[] {
 	const next = chances(l), lines = new Set(l.stripes.flatMap(s => s.path)), lights = deckLights(l, deck), out: Puddle[] = [], all: Pos[] = [];
-	const dry = new Set([...l.cover, ...l.items, ...(l.remains ?? []), l.terminal, ...(l.chairs ?? [])].map(q => q.y * l.w + q.x)), floor = (x: number, y: number) => tile(l, x, y) === FLOOR && !dry.has(y * l.w + x);
+	const dry = new Set([...l.cover, ...l.items, ...(l.remains ?? []), l.terminal, ...(l.chairs ?? [])].map(q => q.y * l.w + q.x)), floor = (x: number, y: number) => tile(l, x, y) === FLOOR && !low(l, x, y) && !dry.has(y * l.w + x);
 	for (const q of lights) for (const dx of [-1, 0, 1]) { const c = { x: q.x + dx, y: q.y + 1 }; if (floor(c.x, c.y) && [[-1, 0], [1, 0], [0, 1]].every(([a, b]) => floor(c.x + a, c.y + b)) && !lines.has(c.y * l.w + c.x)) all.push(c); }
 	for (let tries = 0; all.length && out.length < PUDDLES[deck] && tries < 30; tries++) { const c = all[Math.floor(next() * all.length)]; if (!out.some(q => Math.hypot(q.x - c.x, q.y - c.y) < 4)) out.push({ ...c, size: 1.5 + next() * 0.9, seed: next() * 6 }); }
 	return out;

@@ -7,14 +7,14 @@ import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import { visible } from "../core/game.ts";
-import { coverAt, doorAt, path } from "../core/grid.ts";
+import { coverAt, doorAt, low, path } from "../core/grid.ts";
 import type { Game, Level, Pos } from "../core/types.ts";
 import type { Overlay, View } from "../render.ts";
 import type { Settings } from "../settings.ts";
 import { Figures, PLAYER, type Figure } from "./actors.ts";
 import { Cut } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
-import { doorTypes, floorOf, levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
+import { DEEP, doorTypes, floorAt, floorOf, levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
 import { Things } from "./scene.ts";
 
 /** The game seen from above, drawn by the Void Crew engine. The rules stay in core/: this only shows a Game. */
@@ -216,15 +216,17 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			// somebody standing there comes before the floor behind them
 			let best: Pos | null = null, near = view.zoom * 0.42;
 			for (const a of g.level.actors) if (visible(g, a)) {
-				const [x, y] = project(a.x, a.kind === "camera" ? 0.8 : 0.4, a.y), d = Math.hypot(x - px, (y - py) * 0.8);
+				const [x, y] = project(a.x, (a.kind === "camera" ? 0.8 : 0.4) + floorAt(g.level, a), a.y), d = Math.hypot(x - px, (y - py) * 0.8);
 				if (d < near) { near = d; best = { x: a.x, y: a.y }; }
 			}
 			if (best) return best;
 			point.set(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2, 0.5).unproject(camera!).sub(camera!.position);
-			const t = -camera!.position.y / point.y;
-			return { x: Math.round(camera!.position.x + point.x * t), y: Math.round(camera!.position.z + point.z * t) };
+			const hit = (height: number): Pos => { const t = (height - camera!.position.y) / point.y; return { x: Math.round(camera!.position.x + point.x * t), y: Math.round(camera!.position.z + point.z * t) }; };
+			// (over the pit the line goes on down to its floor, or ends at its upper wall)
+			const cell = hit(0), deep = hit(-DEEP);
+			return low(g.level, cell.x, cell.y) && low(g.level, deep.x, deep.y) ? deep : cell;
 		},
-		toScreen(p) { const [x, y] = project(p.x, 0.4, p.y); return { x, y }; },
+		toScreen(p) { const [x, y] = project(p.x, 0.4 + (game ? floorAt(game.level, p) : 0), p.y); return { x, y }; },
 		draw(c, ratio, g, o, now) {
 			overlay = cut ? NO_OVERLAY : o;
 			if (cut) return film(c, g);
