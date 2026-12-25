@@ -3,24 +3,37 @@ import { coverFor, idx, same } from "../core/grid.ts";
 import type { Cover, Game, Pos } from "../core/types.ts";
 import { ENEMIES } from "../core/text.ts";
 import { floorAt } from "./level.ts";
-import { FLOATS, liveEvents, lockMark, SHOTS, shieldMark, sign, stateOf, tag, type Overlay } from "../render.ts";
+import { FLOATS, liveEvents, lockMark, SHOTS, shieldMark, sign, LEADS, links, stateOf, tag, type Overlay } from "../render.ts";
 
 /** A place on the deck (x, height, y) to device pixels. */
 export type Project = (x: number, up: number, y: number) => [number, number];
 
 /** The words and numbers over the 3D picture, on the flat canvas in front of it. T: pixels per cell; names stay between `top` and `bottom`, clear of the panels. */
 export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]: number[], project: Project, g: Game, o: Overlay, now: number) {
+	// (close up the words stay as large as they need to be, and no larger)
+	T = Math.min(T, 52 * (c.canvas.width / innerWidth));
 	const at: Project = (x, up, y) => project(x, up + floorAt(g.level, { x, y }), y);
 	const l = g.level, p = g.p, w = c.canvas.width, h = c.canvas.height, known = (q: Pos) => !!g.explored[idx(l, q.x, q.y)], pulse = 0.5 + 0.5 * Math.sin(now / 330);
 	c.setTransform(1, 0, 0, 1, 0, 0);
 	c.clearRect(0, 0, w, h);
 	c.lineCap = "round"; c.lineJoin = "round";
 
+	if (l.smoke) {
+		// thicker with every step from you, and never still
+		const [x, y] = at(p.x, 0.4, p.y), R = Math.hypot(w, h) / 2, haze = c.createRadialGradient(x, y, T * 1.2, x, y, R);
+		haze.addColorStop(0, "rgb(128 134 142 / .05)"); haze.addColorStop(0.35, "rgb(122 128 137 / .34)"); haze.addColorStop(1, "rgb(104 110 120 / .5)");
+		c.fillStyle = haze; c.fillRect(0, 0, w, h);
+		for (let i = 0; i < 5; i++) {
+			const r = R * (0.3 + 0.07 * i), a = now / (9000 + i * 1700) + i * 1.9, bx = x + Math.cos(a) * R * (0.35 + 0.08 * i), by = y + Math.sin(a * 0.8) * R * 0.45, puff = c.createRadialGradient(bx, by, 0, bx, by, r);
+			puff.addColorStop(0, "rgb(158 164 172 / .24)"); puff.addColorStop(1, "transparent"); c.fillStyle = puff; c.fillRect(bx - r, by - r, 2 * r, 2 * r);
+		}
+	}
 	c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 ${Math.round(T * 0.34)}px system-ui, sans-serif`; c.fillStyle = "rgb(255 255 255 / .5)";
 	for (const r of l.rooms) if (known({ x: r.x + (r.w >> 1), y: r.y + r.h - 1 })) { const [x, y] = at(r.x + r.w / 2 - 0.5, 0, r.y + r.h - 1); if (y > top + T * 0.2 && y < bottom - T * 0.2) c.fillText(r.name, x, y); }
 
 	// lines of fire that will hit next turn
-	for (const a of threats(g)) if (a.state === "aim" && a.kind !== "bomb") {
+	for (const [a, b] of links(g)) { c.strokeStyle = LEADS; c.globalAlpha = 0.4 + 0.3 * pulse; c.lineWidth = Math.max(1.5, T * 0.045); c.beginPath(); c.moveTo(...at(a.x, 0.75, a.y)); c.lineTo(...at(b.x, 0.6, b.y)); c.stroke(); c.globalAlpha = 1; }
+	for (const a of threats(g)) if (a.state === "aim" && a.kind !== "bomb" && a.kind !== "egg") {
 		const to = a.mark ?? a.goal ?? p;
 		c.strokeStyle = `rgb(255 70 50 / ${0.5 + 0.4 * pulse})`; c.lineWidth = Math.max(2, T * 0.06); c.setLineDash([T * 0.25, T * 0.16]); c.lineDashOffset = -now / 25;
 		c.beginPath(); c.moveTo(...at(a.x, 0.45, a.y)); c.lineTo(...at(to.x, 0.3, to.y)); c.stroke(); c.setLineDash([]);

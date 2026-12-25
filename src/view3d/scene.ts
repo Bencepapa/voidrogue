@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { backOf, CAMERA_ARC, CAMERA_RANGE, danger, TURRET_ARC, TURRET_RANGE, visible } from "../core/game.ts";
+import { backOf, CAMERA_ARC, danger, rangeOf, TURRET_ARC, visible } from "../core/game.ts";
 import { COLOR_HEX } from "../core/gen.ts";
 import { idx, inCone, inside, low, opaque, same, sees, tile } from "../core/grid.ts";
 import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
-import { item, lift, type Overlay } from "../render.ts";
+import { flame, item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
-import { redLamps } from "./air.ts";
+import { alight, redLamps } from "./air.ts";
 import { floorAt, floorOf, glassOf, guide, pillars, starOf, windows, wreck, type Window } from "./level.ts";
 import { Furniture } from "./furniture.ts";
 import { Puddles } from "./puddles.ts";
@@ -60,6 +60,7 @@ export class Things {
 	private kinds = new Map<string, THREE.Material>();
 	private lit = new Map<string, THREE.Material>();
 	private pulse: THREE.Object3D[] = [];
+	private flames: { s: THREE.Sprite; at: number }[] = [];
 	private turning: { o: THREE.Object3D; yaw: number }[] = [];
 	private level: Level | null = null;
 	private cones = new Map<number, Cone>();
@@ -74,7 +75,10 @@ export class Things {
 	/** the rings of those behind a pillar, seen through it */
 	private through: THREE.InstancedMesh;
 	private shaded = new Set<number>();
+	/** rings under the enemies */
+	marks = true;
 	private box = new THREE.BoxGeometry(1, 1, 1);
+	private ball = new THREE.SphereGeometry(0.5, 14, 10);
 	private can = new THREE.CylinderGeometry(0.5, 0.5, 1, 16);
 	private sheet = new THREE.PlaneGeometry(1, 1);
 	private pad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -148,8 +152,8 @@ export class Things {
 		this.part(head, this.box, this.paint("#8b98aa"), [0.56, 0.32, 0.14], [0, 0.5, -0.2]);
 		this.part(head, this.box, this.paint("#5c6878"), [0.4, 0.28, 0.4], [0, 0.5, 0.04]);
 		for (const x of [-0.12, 0.12]) this.part(head, this.box, this.paint("#1d232c"), [0.07, 0.07, 0.42], [x, 0.5, -0.42]);
-		this.part(head, this.box, now && a.state !== "off" ? this.glow("#ffb03c") : this.paint("#6b4a1c"), [0.3, 0.2, 0.04], [0, 0.5, 0.26]);
-		this.part(head, this.box, now ? this.glow({ aim: "#ff2a1a", cool: "#4a9cff" }[a.state as string] ?? "#ff8a5c") : this.paint("#33211c"), [0.12, 0.06, 0.12], [0, 0.69, 0]);
+		this.part(head, this.box, now && a.state !== "off" ? this.glow(a.ally ? "#4ab8ff" : "#ffb03c") : this.paint("#6b4a1c"), [0.3, 0.2, 0.04], [0, 0.5, 0.26]);
+		this.part(head, this.box, now ? this.glow(a.ally ? "#7fe3ff" : { aim: "#ff2a1a", cool: "#4a9cff" }[a.state as string] ?? "#ff8a5c") : this.paint("#33211c"), [0.12, 0.06, 0.12], [0, 0.69, 0]);
 		this.turn(a.id, head, a.dir);
 	}
 	private camera(l: Level, a: Actor, now: boolean) {
@@ -183,6 +187,13 @@ export class Things {
 			o.scale.set(w, high - low, 1); o.position.set(q.x + dx * 0.497, (low + high) / 2, q.y + dy * 0.497); o.rotation.y = side === 0 ? 0 : side === 2 ? -Math.PI / 2 : Math.PI / 2;
 			this.built.add(o);
 		});
+	}
+	/** A leathery thing on its foot. One that hatches glows. */
+	private egg(a: Actor, now: boolean) {
+		const o = this.at(a), m = a.state === "aim" && now ? this.bright("#ff6a90") : this.bright(now ? "#8c4a68" : "#4a2a3a"), spin = a.id * 1.7;
+		this.part(o, this.ball, this.paint("#3a2030"), [0.62, 0.14, 0.62], [0, 0.05, 0]);
+		this.part(o, this.ball, m, [0.44, 0.66, 0.44], [0, 0.34, 0]).rotation.set(0.1 * Math.sin(spin), spin, 0.1 * Math.cos(spin));
+		for (let i = 0; i < 4; i++) { const t = spin + i * Math.PI / 2; this.part(o, this.ball, this.bright("#c07a98"), [0.1, 0.3, 0.1], [Math.cos(t) * 0.13, 0.55, Math.sin(t) * 0.13]).rotation.set(Math.sin(t) * 0.5, 0, -Math.cos(t) * 0.5); }
 	}
 	/** What is left of a door. */
 	private debris(l: Level, b: Pos & { dir: Dir }, i: number) {
@@ -226,8 +237,8 @@ export class Things {
 	sync(g: Game) {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
 		if (l !== this.level) { this.level = l; this.shaded = new Set(pillars(l).filter(p => tile(l, p.x, p.y - 1) !== WALL).map(p => idx(l, p.x, p.y - 1))); const deep = l.pit; if (deep) for (let i = 0; i < deep.w; i++) this.shaded.add(idx(l, deep.x + i, deep.y + deep.h - 1)); this.yaws.clear(); for (const cone of this.cones.values()) { this.root.remove(cone.root); cone.dispose(); } this.cones.clear(); }
-		this.built.clear(); this.pulse = []; this.turning = [];
-		for (const a of l.actors) if (known(a)) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "camera") this.camera(l, a, visible(g, a)); }
+		this.built.clear(); this.flames = []; this.pulse = []; this.turning = [];
+		for (const a of l.actors) if (known(a)) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "egg") this.egg(a, visible(g, a)); else if (a.kind === "camera") this.camera(l, a, visible(g, a)); }
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
 		for (const c of l.cover) if ((c.kind === "barrel" || c.kind === "barrier") && known(c)) this.block(c);
@@ -253,6 +264,10 @@ export class Things {
 			this.part(o, this.box, this.paint("#5b6c82"), [0.7, 0.5, 0.45], [0, 0.25, 0]);
 			this.part(o, this.box, l.terminal.used || !visible(g, l.terminal) ? this.paint(l.terminal.used ? "#141a22" : "#1f7a5a") : this.glow("#57f0b5"), [0.54, 0.02, 0.3], [0, 0.51, 0]).rotation.x = 0.15;
 		}
+		// what burns for a while (the fires that stay are the engine's), and doors the deck has shut
+		for (const [q, up, size] of [...(l.pools ?? []).filter(q => q.fire).map(q => [q, 0.42, 1.15] as const), ...(l.fires ?? []).map(q => [q, 0.46, 1.35] as const), ...alight(l, g.deck).map(q => [q, 0.98, 0.95] as const)])
+			if (visible(g, q)) this.flames.push({ s: this.sprite("flame0", q, up, size, false, c => flame(c, 0, false)), at: q.x * 5 + q.y * 3 });
+		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
 		for (const x of [...l.lifts, ...(l.pod ? [l.pod] : [])]) if (known(x)) {
 			// a lit bar over the door and one down each side
 			const o = this.at({ x: x.x, y: x.y + 1 }), m = this.glow(x === l.pod ? "#ffffff" : "#ffc65c");
@@ -293,15 +308,15 @@ export class Things {
 		};
 		for (const a of l.actors) {
 			if ((a.kind !== "camera" && a.kind !== "turret") || a.state === "off" || !visible(g, a)) continue;
-			const [range, arc] = a.kind === "camera" ? [CAMERA_RANGE, CAMERA_ARC] : [TURRET_RANGE, TURRET_ARC];
-			const [hex, strength] = a.kind === "camera" ? g.suspicion ? ["#ff9a28", 0.28] as const : ["#ffdc5a", 0.22] as const : a.state === "cool" ? ["#5aa0ff", 0.25] as const : a.state === "aim" ? ["#ff3c28", 0.36] as const : ["#ff5a3c", 0.24] as const;
+			const [range, arc] = [rangeOf(l, a), a.kind === "camera" ? CAMERA_ARC : TURRET_ARC];
+			const [hex, strength] = a.kind === "camera" ? g.suspicion ? ["#ff9a28", 0.28] as const : ["#ffdc5a", 0.22] as const : a.ally ? ["#4ab8ff", 0.26] as const : a.state === "cool" ? ["#5aa0ff", 0.25] as const : a.state === "aim" ? ["#ff3c28", 0.36] as const : ["#ff5a3c", 0.24] as const;
 			for (let y = a.y - range; y <= a.y + range; y++) for (let x = a.x - range; x <= a.x + range; x++) {
 				const q = { x, y };
 				if (inside(l, x, y) && g.explored[idx(l, x, y)] && !opaque(l, x, y) && !same(q, a) && Math.hypot(x - a.x, y - a.y) <= range && inCone(a, a.dir, q, arc) && sees(l, a, q)) cell(q, hex, strength);
 			}
 		}
-		for (const q of danger(g)) cell(q, q.acid ? "#a8f04a" : "#ff3c28", q.acid ? 0.55 : 0.68);
-		for (const a of l.actors) if (a.kind === "turret" && a.state !== "off" && visible(g, a)) cell(backOf(a), "#4dffa0", a.state === "cool" ? 0.75 : 0.5);
+		for (const q of danger(g)) cell(q, q.fire ? "#ff7a1e" : q.acid ? "#a8f04a" : "#ff3c28", q.acid || q.fire ? 0.55 : 0.68);
+		for (const a of l.actors) if (a.kind === "turret" && a.state !== "off" && !a.ally && visible(g, a)) cell(backOf(a), "#4dffa0", a.state === "cool" ? 0.75 : 0.5);
 		for (const d of l.doors) if (d.lock && g.explored[idx(l, d.x, d.y)]) cell(d, COLOR_HEX[d.lock], 0.75);
 		for (const q of o.route) cell(q, "#ffffff", 0.7, 0.3);
 		if (o.shot?.ok) for (const q of o.shot.cells) cell(q, "#78ffbe", 0.36);
@@ -313,10 +328,12 @@ export class Things {
 		const behind = (p: Pos, hex: string) => { if (t >= 64 || !this.shaded.has(idx(l, p.x, p.y))) return; m.makeTranslation(p.x, UP + 0.02 + floorAt(l, p), p.y); this.through.setMatrixAt(t, m); this.through.setColorAt(t++, color.set(hex)); };
 		const ring = (p: Pos, hex: string) => { behind(p, hex); if (r >= 64) return; m.makeTranslation(p.x, UP + 0.02 + floorAt(l, p), p.y); this.rings.setMatrixAt(r, m); this.rings.setColorAt(r++, color.set(hex)); };
 		ring(g.p, "#7fe3ff");
-		for (const a of l.actors) if (a.kind !== "camera" && visible(g, a)) ring(a, a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c");
+		for (const a of l.actors) if (a.kind !== "camera" && a.kind !== "egg" && visible(g, a) && (this.marks || a.ally)) ring(a, a.ally ? "#4ab8ff" : a.down ? "#ff9628" : a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c");
 		for (const i of l.items) if (g.explored[idx(l, i.x, i.y)]) behind(i, "#ffc65c");
 		this.through.count = t; this.through.instanceMatrix.needsUpdate = true; if (this.through.instanceColor) this.through.instanceColor.needsUpdate = true;
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
+		// (a few pictures one after the other)
+		for (const { s, at } of this.flames) { const k = Math.floor(now / 85 + at) % 8, key = "flame" + k; if (!this.kinds.has(key)) this.kinds.set(key, new THREE.SpriteMaterial({ map: picture(128, c => flame(c, k * 85, false)), fog: false, toneMapped: false })); s.material = this.kinds.get(key) as THREE.SpriteMaterial; }
 		for (const p of this.pulse) p.position.y = p.userData.up + 0.05 * Math.sin(now / 330);
 		for (const { o: head, yaw } of this.turning) {
 			const d = Math.atan2(Math.sin(yaw - head.rotation.y), Math.cos(yaw - head.rotation.y));
@@ -335,6 +352,6 @@ export class Things {
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }
 		for (const m of [this.cells, this.rings, this.through]) { (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }
-		this.box.dispose(); this.can.dispose(); this.sheet.dispose(); this.flat.dispose();
+		this.box.dispose(); this.ball.dispose(); this.can.dispose(); this.sheet.dispose(); this.flat.dispose();
 	}
 }

@@ -208,7 +208,7 @@ export const HOARD_PLAN: [string, string] = ["Quartermaster Lund", "I have moved
 
 /** What the ones who live in a room leave lying about. */
 export function litter(rng: Rng, l: Level, who: ActorKind[], spot: () => Pos | null) {
-	const beasts = who.some(k => k === "crawler" || k === "skitter" || k === "stalker" || k === "spitter"), machines = who.some(k => k === "brute" || k === "robot" || k === "bomb");
+	const beasts = who.some(k => k === "crawler" || k === "skitter" || k === "stalker" || k === "spitter" || k === "queen"), machines = who.some(k => k === "brute" || k === "robot" || k === "controller" || k === "bomb");
 	const kinds: RemainsKind[] = beasts ? ["bones", "blood", "bones"] : machines ? ["debris", "scorch", "debris"] : who.length ? ["papers", "bottle", "blood"] : ["papers"];
 	for (let n = rng.int(who.length ? 4 : 2); n > 0; n--) { const at = spot(); if (at && l.tiles[idx(l, at.x, at.y)] === FLOOR) (l.remains ??= []).push({ x: at.x, y: at.y, kind: rng.pick(kinds), dir: rng.int(8) as Dir }); }
 }

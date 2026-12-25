@@ -27,7 +27,7 @@ export interface View3D {
 	skip(): void;
 	update(g: Game, v: View): void;
 	/** what the player has set about the picture */
-	look(s: Pick<Settings, "tilt" | "walls">): void;
+	look(s: Pick<Settings, "tilt" | "walls" | "rings" | "outlines">): void;
 	toCell(g: Game, px: number, py: number): Pos;
 	/** where somebody in a cell is seen */
 	toScreen(p: Pos): Pos;
@@ -54,6 +54,9 @@ const BRIGHTER = { brightness: 3.9, ambientIntensity: 2.6 }, DARK_FLOOR = { ...S
 /** With the lamps out: a faint blue glow around the hero, and hardly anything else that is not lit by a lamp of its own. */
 const DARK = { headlamp: true, headlampColor: "#7ea6ff", pointLightIntensity: 1.1, ambientIntensity: 0.55 }, NIGHT = { ...SETTINGS, ...DARK }, NIGHT_EYES = { ...EYE_SETTINGS, ...DARK }, NIGHT_PLATE = { ...NIGHT, brightness: BRIGHTER.brightness }, NIGHT_PLATE_EYES = { ...NIGHT_EYES, brightness: BRIGHTER.brightness };
 const settingsFor = ({ dark }: Level, deck: number, eyes: boolean) => dark ? floorOf(deck) === "floor2" ? eyes ? NIGHT_PLATE_EYES : NIGHT_PLATE : eyes ? NIGHT_EYES : NIGHT : floorOf(deck) === "floor2" ? eyes ? DARK_FLOOR_EYES : DARK_FLOOR : eyes ? EYE_SETTINGS : SETTINGS;
+/** The same without the bright line around enemies. (One object for each, or the engine would start over.) */
+const plain = new Map<object, Record<string, unknown>>();
+const unlined = (s: Record<string, unknown>) => plain.get(s) ?? plain.set(s, { ...s, enemyScanner: false }).get(s)!;
 const NO_OVERLAY: Overlay = { shot: null, at: null, route: [], aiming: false };
 
 class Guard extends Component<{ failed: () => void; children: ReactNode }> {
@@ -65,7 +68,7 @@ class Guard extends Component<{ failed: () => void; children: ReactNode }> {
 
 export function mount(stage: HTMLElement, failed: () => void): View3D {
 	const root = createRoot(stage), figures = new Figures(), eye = { x: 0, z: 0, set: false }, point = new THREE.Vector3();
-	let tilt = 55, walls: Settings["walls"] = "halls";
+	let tilt = 55, walls: Settings["walls"] = "halls", rings = true, outlines = true;
 	let stats: object = {}, game: Game | null = null, seen: number[] | null = null, onScreen = "", id = "", key = "", map: object = {}, doors: ReadonlySet<string> = new Set(), open: string[] = [], doorKey = "", actors: Figure[] = [], reveal: CellReveal;
 	// what is on screen: a copy, as the rules change the game in place while the film still shows the deck it left
 	let cut: Cut | null = null, last = 0, near = false;
@@ -87,7 +90,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 
 	const external: ExternalView = {
 		attach(scene, light) {
-			things = new Things(scene, light);
+			things = new Things(scene, light); things.marks = rings;
 			if (game) things.sync(game);
 			return () => { things?.dispose(); things = null; };
 		},
@@ -122,7 +125,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	};
 	const render = () => root.render(
 		<Guard failed={failed}>
-			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={GLOW} settings={settingsFor(game!.level, game!.deck, near)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
+			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={GLOW} settings={outlines ? settingsFor(game!.level, game!.deck, near) : unlined(settingsFor(game!.level, game!.deck, near))} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
 		</Guard>,
 	);
 	const project = (x: number, up: number, y: number, w = innerWidth, h = innerHeight): [number, number] => {
@@ -182,7 +185,9 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 		skip() { cut?.skip(); },
 		get stats() { return stats; },
 		look(s) {
-			if (s.tilt === tilt && s.walls === walls) return;
+			rings = s.rings; if (things) things.marks = rings;
+			if (s.tilt === tilt && s.walls === walls && s.outlines === outlines) return;
+			outlines = s.outlines;
 			tilt = s.tilt; if (s.walls !== walls) { walls = s.walls; seen = null; }
 			if (game) render();
 		},

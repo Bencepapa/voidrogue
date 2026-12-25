@@ -241,3 +241,93 @@ test("every station has a pit with two ladders you can reach, and floor all roun
 	}
 	console.log(`${pits} of 60 stations have the pit`); assert.ok(pits > 55);
 });
+
+const hunting = (a: Actor) => { a.state = "hunt"; a.goal = { x: 5, y: 5 }; return a; };
+test("a rewired husk gets up once, unless it is finished on the floor", () => {
+	const g = hall(), a = foe(g, "rewired", 9, 5); a.hp = 5;
+	act(g, { type: "fire", x: 9, y: 5 });
+	assert.ok(a.down && a.state === "off" && g.level.actors.includes(a)); assert.equal(g.kills, 0); assert.ok(!threats(g).includes(a));
+	for (let i = 0; i < 6; i++) act(g, { type: "wait" });
+	assert.ok(!a.down && (a.state as string) === "hunt" && a.hp === 25);
+	a.hp = 5; act(g, { type: "fire", x: a.x, y: a.y }); assert.ok(!g.level.actors.includes(a), "the second time it stays down");
+	const b = foe(g, "rewired", 6, 5); Object.assign(b, { again: true, down: 5, state: "off", hp: 1 });
+	act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(!g.level.actors.includes(b), "one strike");
+	// a cantor starts it sooner
+	const c = foe(g, "rewired", 14, 8), k = foe(g, "cantor", 15, 9); k.id = 9; Object.assign(c, { again: true, down: 6, state: "off", hp: 1 });
+	for (let i = 0; i < 3; i++) act(g, { type: "wait" }); assert.ok(!c.down);
+});
+test("a queen calls the eggs near her, and only those", () => {
+	const g = hall(), q = foe(g, "queen", 13, 5), near = foe(g, "egg", 14, 7), far = foe(g, "egg", 3, 8); near.id = 2; far.id = 3; near.hp = far.hp = 6;
+	for (let i = 0; i < 4; i++) { act(g, { type: "wait" }); assert.equal(g.level.actors.length, 3, "nothing without her"); if (q.state !== "idle") break; }
+	for (let i = 0; i < 6; i++) act(g, { type: "wait" });
+	assert.ok(!g.level.actors.includes(near) && g.level.actors.some(a => a.kind === "crawler")); assert.ok(g.level.actors.includes(far) && far.state === "idle");
+});
+test("under a controller robots fire without a pause, sentries cool faster, and those in store start up", () => {
+	const shots = (led: boolean) => { const g = hall(); g.p.hp = g.p.maxHp = 9000; hunting(foe(g, "robot", 11, 5)); if (led) hunting(foe(g, "controller", 13, 5)).id = 2; let n = 0; for (let i = 0; i < 12; i++) { act(g, { type: "wait" }); if (g.events.some(e => e.type === "shot")) n++; } return n; };
+	assert.ok(shots(true) > shots(false), `${shots(true)} and ${shots(false)}`);
+	const g = hall(), c = hunting(foe(g, "controller", 13, 5)), a = foe(g, "robot", 14, 8), b = foe(g, "robot", 15, 8), far = foe(g, "robot", 3, 9); [c, a, b, far].forEach((x, i) => { x.id = i + 1; });
+	for (const x of [a, b, far]) { x.dormant = true; x.state = "off"; }
+	assert.ok(!threats(g).includes(a));
+	act(g, { type: "wait" }); assert.equal([a, b, far].filter(x => x.dormant).length, 2, "one a turn");
+	act(g, { type: "wait" }); assert.ok(!a.dormant && !b.dormant && far.dormant);
+	// beside one that is off: pull its cell
+	g.p.x = 4; g.p.y = 8; act(g, { type: "move", dx: -1, dy: 1 }); assert.ok(!g.level.actors.includes(far));
+});
+test("an override box turns a sentry round, from behind", () => {
+	const g = hall(), t = foe(g, "turret", 7, 5, 2); g.p.overrides = 1; g.p.x = 6;
+	act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(t.ally && g.p.overrides === 0 && !threats(g).includes(t));
+	const a = hunting(foe(g, "trooper", 12, 5)); a.id = 2; a.hp = 30;
+	for (let i = 0; i < 3; i++) act(g, { type: "wait" });
+	assert.ok(!g.level.actors.includes(a), "it shoots the others"); assert.equal(act(g, { type: "move", dx: 1, dy: 0 }), false);
+});
+test("on a sealed deck the doors lock while something alien is in the room, and not for a robot", () => {
+	const g = hall(), l = g.level; l.seal = true;
+	l.roomAt = l.tiles.map((t, i) => t === FLOOR && i % 20 < 10 ? 0 : -1); l.tiles[5 * 20 + 10] = 2; l.doors = [{ x: 10, y: 5, open: 3, lock: null }];
+	hunting(foe(g, "robot", 8, 8)); act(g, { type: "wait" }); assert.ok(!l.doors[0].sealed);
+	const a = foe(g, "skitter", 8, 2); a.id = 2; act(g, { type: "wait" }); assert.ok(l.doors[0].sealed && !l.doors[0].open);
+	l.actors = []; g.p.x = 9; g.p.y = 5; assert.equal(act(g, { type: "move", dx: 1, dy: 0 }), false);
+	act(g, { type: "wait" }); assert.ok(!l.doors[0].sealed); assert.equal(act(g, { type: "move", dx: 1, dy: 0 }), true);
+});
+test("fire burns you and beasts, who go round it; machines walk through", () => {
+	const g = hall(), l = g.level; l.fires = [{ x: 5, y: 5 }];
+	act(g, { type: "wait" }); assert.equal(g.p.shield, 30); assert.ok(danger(g).some(q => q.fire));
+	g.p.x = 3; l.fires = Array.from({ length: 9 }, (_, i) => ({ x: 8, y: i + 1 }));
+	const beast = hunting(foe(g, "skitter", 12, 5)), robot = hunting(foe(g, "bomb", 12, 7)); robot.id = 2;
+	for (let i = 0; i < 6; i++) act(g, { type: "wait" });
+	assert.ok(beast.x > 8, "a wall of fire holds beasts"); assert.ok(!l.actors.includes(robot) || robot.x < 8);
+});
+test("in smoke nobody sees far", () => {
+	const g = hall(); g.level.smoke = true; const a = foe(g, "trooper", 12, 5); look(g);
+	assert.ok(!visible(g, a)); for (let i = 0; i < 3; i++) { a.x = 12; a.y = 5; act(g, { type: "wait" }); } assert.notEqual(a.state, "aim");
+	assert.ok(visible(g, { x: 9, y: 5 }));
+});
+test("every station has its nest, its stores, a sealed deck and loose ducts; hard has more of everything", () => {
+	const count = [0, 0, 0], had = { queen: 0, store: 0, seal: 0, duct: 0, smoke: 0, fire: 0, box: 0 }, N = 40;
+	for (const hard of [0, 1, 2] as const) for (let seed = 1; seed <= N; seed++) {
+		const { levels } = makeStation(makeRng(seed), hard), all = levels.flatMap(l => l.actors);
+		count[hard] += all.length;
+		for (const l of levels) for (const a of l.actors) if (a.kind === "egg" || a.dormant) assert.ok(!l.items.some(i => same(i, a)));
+		if (hard !== 1) continue;
+		had.queen += +all.some(a => a.kind === "queen" && all.some(e => e.kind === "egg")); had.store += +all.some(a => a.dormant); had.seal += levels.filter(l => l.seal).length; had.duct += +levels.some(l => l.traps?.some(t => t.duct)); had.smoke += levels.filter(l => l.smoke).length; had.fire += levels.flatMap(l => l.fires ?? []).length; had.box += levels.flatMap(l => l.items).filter(i => i.kind === "override").length;
+		assert.ok(!levels.some(l => l.smoke && l.dark));
+	}
+	console.log(JSON.stringify({ perStation: count.map(n => Math.round(n / N)), had, of: N }));
+	assert.ok(count[0] < count[1] && count[1] < count[2]); assert.equal(had.seal, N); assert.equal(had.box, 3 * N); assert.ok(had.queen > N * 0.8 && had.store > N * 0.8 && had.duct > N * 0.8 && had.smoke > N * 0.3 && had.smoke < N);
+});
+
+test("the Overseer: his signal misses who steps off, he calls twice, holds the card, and the husks fall with him", () => {
+	const g = hall(), l = g.level, m = foe(g, "overseer", 13, 5); Object.assign(m, { hp: 150, max: 150 }); g.p.hp = g.p.maxHp = 900;
+	l.items.push({ kind: "card", color: "white", x: 5, y: 6 });
+	act(g, { type: "wait" }); assert.equal(m.state, "hunt");
+	act(g, { type: "wait" }); assert.equal(danger(g).length, 5);
+	act(g, { type: "move", dx: 1, dy: 1 }); assert.equal(g.p.shield, 36, "one step aside is enough");
+	for (let i = 0; i < 4 && (m.state as string) !== "aim"; i++) act(g, { type: "wait" });
+	act(g, { type: "wait" }); assert.ok(g.p.shield < 36);
+	g.p.x = 5; g.p.y = 5; act(g, { type: "move", dx: 0, dy: 1 }); assert.ok(!g.p.cards.includes("white"), "bound to him");
+	m.hp = 90; for (let i = 0; i < 3; i++) act(g, { type: "wait" }); assert.equal(l.actors.filter(a => a.kind === "rewired").length, 2);
+	m.hp = 40; for (let i = 0; i < 3; i++) act(g, { type: "wait" }); assert.ok(g.level.actors.some(a => a.kind === "controller") && m.calls === 2);
+	m.hp = 1; Object.assign(m, { x: 9, y: 9 }); g.level.actors = g.level.actors.filter(a => a === m || !same(a, m)); look(g); act(g, { type: "fire", x: m.x, y: m.y });
+	assert.ok(!g.level.actors.some(a => a.kind === "overseer" || a.kind === "rewired"));
+	g.p.x = 4; g.p.y = 6; g.level.actors = []; act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(g.p.cards.includes("white"));
+	for (let seed = 1; seed <= 30; seed++) { const { levels } = makeStation(makeRng(seed)), at = levels.filter(l => l.actors.some(a => a.kind === "overseer")); assert.equal(at.length, 1); assert.ok(at[0].items.some(i => i.kind === "card" && i.color === "white")); }
+});

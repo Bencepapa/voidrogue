@@ -1,9 +1,9 @@
-import { act, aim, COLOR_NAME, damageOf, danger, hitOnPlayer, label, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, unseen, visible, weaponDamage, where } from "./core/game.ts";
+import { act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
 import { nameOfCover } from "./core/rooms.ts";
 import { DECKS, ENEMIES, REMAINS_TEXT, WARES, WEAPONS } from "./core/text.ts";
-import { LIFT, WALL, type Action, type Color, type Fact, type Game, type Pos } from "./core/types.ts";
+import { LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type Pos } from "./core/types.ts";
 import { drawMarkers, type Mark } from "./markers.ts";
 import { addEvents, draw, drawMini, GLYPH, toCell, toScreen, type Overlay, type View } from "./render.ts";
 import { readSettings, TILTS, type Settings } from "./settings.ts";
@@ -17,9 +17,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
 
 function load(): Game | null { try { const g = JSON.parse(localStorage.getItem(SAVE) ?? "null") as Game | null; return g && !g.over ? { ...g, events: [] } : null; } catch { return null; } }
 function save() { try { if (g.over) localStorage.removeItem(SAVE); else localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* private window: play on without a save */ } }
-const asked = Number(new URLSearchParams(location.search).get("seed")), fresh = () => newGame(Math.floor(Math.random() * 1e9) + 1);
-const saved = asked ? null : load();
-let g = asked ? newGame(asked) : saved ?? fresh();
+const asked = Number(new URLSearchParams(location.search).get("seed")), fresh = () => newGame(Math.floor(Math.random() * 1e9) + 1, set.hard);
 
 let zoom = small.matches ? 30 : 40, pan: Pos = { x: 0, y: 0 }, hover: Pos | null = null, aiming = false, target: Pos | null = null, route: Pos[] = [], walking: Pos[] = [], timer = 0;
 /** the camera is on its way back to the hero */
@@ -28,6 +26,8 @@ let home = false;
 let asking = 0;
 const SETTINGS = "voidrogue.settings";
 let set: Settings = (() => { try { return readSettings(localStorage.getItem(SETTINGS)); } catch { return readSettings(null); } })();
+const saved = asked ? null : load();
+let g = asked ? newGame(asked, set.hard) : saved ?? fresh();
 let pointed: Pos | null = null;
 /** foes in sight, and since when; the arrows on the edge of the picture that point to some of them */
 const noticed = new Map<number, number>();
@@ -97,7 +97,7 @@ function canTravel(deck: number) {
 }
 /** The way to a place over what you know of the deck. It goes around lifts: they would take you away. (To a lock you cannot open it leads as well: there you read what it needs.) */
 function way(to: Pos): Pos[] {
-	const l = g.level, blocked = (x: number, y: number) => !!coverAt(l, x, y) || same(l.terminal, { x, y }) || (visible(g, { x, y }) && !!actorAt(l, x, y)) || (tile(l, x, y) === LIFT && !same(to, { x, y }) && !same(g.p, { x, y }));
+	const l = g.level, blocked = (x: number, y: number) => !!coverAt(l, x, y) || same(l.terminal, { x, y }) || (!!doorAt(l, x, y)?.sealed && !same(to, { x, y })) || (visible(g, { x, y }) && !!actorAt(l, x, y)) || (tile(l, x, y) === LIFT && !same(to, { x, y }) && !same(g.p, { x, y }));
 	const hot = danger(g);
 	return path(l, g.p, to, (x, y) => !hot.some(q => q.x === x && q.y === y) && !!g.explored[idx(l, x, y)] && !blocked(x, y) && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!) && !same(to, { x, y })));
 }
@@ -111,6 +111,8 @@ function goTo(to: Pos, deck: number | null = null) {
 	walking = way(to);
 	walk();
 }
+/** What a tap does with bare hands, from beside it: a sentry's back, a robot in store, a husk on the floor. */
+const byHand = (a: Actor) => steps(a, g.p) === 1 && (!!a.dormant || !!a.down || !!a.ally || (a.kind === "turret" && (a.state === "off" ? !!g.p.overrides : behind(a, g.p))));
 const clear = () => { target = null; };
 function stopAim() { aiming = false; clear(); info(); }
 function targets() { return threats(g).filter(t => aim(g, t).ok).sort((a, b) => Number(a.kind === "camera") - Number(b.kind === "camera") || steps(a, g.p) - steps(b, g.p)); }
@@ -120,11 +122,11 @@ function shoot(at: Pos) { halt(); step({ type: "fire", x: at.x, y: at.y }); info
 
 // ---------------------------------------------------------------- panels
 function hud() {
-	const p = g.p, l = g.level, goal = objective(g);
+	const p = g.p, l = g.level, goal = objective(g), boss = l.actors.find(a => a.kind === "overseer" && a.state !== "idle");
 	const chip = (c: Color, text = COLOR_NAME[c]) => `<span class="chip" style="--c:${COLOR_HEX[c]}"><i>${GLYPH[c]}</i>${text}</span>`, held = g.facts.filter(f => f.have && !f.opened).map(f => f.color), on = liftAt(l, p);
-	$("deck").innerHTML = `<b>${esc(l.name)}</b>, ${g.left.filter((t, d) => t >= 0 || d === g.deck).length} of ${DECKS.length} decks seen${g.alarm ? ` <span class="alarm">ALARM ${g.alarm}</span>` : ""}`;
+	$("deck").innerHTML = `<b>${esc(l.name)}</b>, ${g.left.filter((t, d) => t >= 0 || d === g.deck).length} of ${DECKS.length} decks seen${g.alarm ? ` <span class="alarm">ALARM ${g.alarm}</span>` : ""}${boss ? ` <span class="alarm">MARR ${boss.hp}/${boss.max}</span>` : ""}`;
 	$("goal-text").textContent = goal.text; $("goal").style.color = goal.color ? COLOR_HEX[goal.color] : "#ffc65c";
-	$("cards").innerHTML = held.length ? `Cards you carry: ${held.map(c => chip(c)).join(" ")}` : "";
+	$("cards").innerHTML = (held.length ? `Cards you carry: ${held.map(c => chip(c)).join(" ")} ` : "") + (p.overrides ? `<span class="chip" style="--c:#7fe9ff"><i>&#9636;</i>Override box${p.overrides > 1 ? ` x${p.overrides}` : ""}</span>` : "");
 	const go = $<HTMLButtonElement>("go"); go.hidden = goal.deck === g.deck || !canTravel(goal.deck); go.dataset.deck = String(goal.deck);
 	const bar = (name: string, v: number, max: number, color: string, note = "") => `<div class="bar" style="--v:${100 * v / max}%;--c:${color}">${name} ${v}/${max}${note}<i></i></div>`;
 	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, "#62c4ff", p.shield < p.maxShield && p.calm < 6 ? ` (${6 - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#d59bff");
@@ -174,13 +176,13 @@ function info() {
 	const p = (text: string, cls = "") => `<p class="${cls}">${esc(text)}</p>`;
 	if (a) {
 		const def = ENEMIES[a.kind], s = aim(g, a), mine = s.hits.find(h => h.a === a), shots = def.shots > 1 ? `${def.shots}x` : "";
-		const hit = def.dmg ? hitOnPlayer(g, a, damageOf(a), def.reach !== "shot") : null, state = { idle: "Has not noticed you", hunt: "Hunting you", aim: a.kind === "bomb" ? "BEEPING: blows up next turn" : a.mark ? "AIMING at the marked cell" : "AIMING: shoots next turn", move: "Changing place", cool: `Cooling, ${a.t} more turn${a.t === 1 ? "" : "s"}: cannot shoot or turn`, off: "Switched off" }[a.state];
-		const yours = mine && s.ok ? `<span class="hit">You hit ${mine.dmg}</span>` : s.why ? `<span class="dim">${esc(s.why)}</span>` : "", its = hit ? `<span class="in">It hits ${shots}${hit.dmg}</span>` : "";
-		show(`${nameOf(a)}, ${a.hp}/${a.max}`, p(state, "dim") + (yours || its ? `<p>${[yours, its].filter(Boolean).join(" &middot; ")}</p>` : ""),
+		const hit = def.dmg && !a.ally && !a.down ? hitOnPlayer(g, a, damageOf(a), def.reach !== "shot") : null, state = { idle: "Has not noticed you", hunt: "Hunting you", aim: a.kind === "overseer" ? "The signal burns on the marked cells next turn" : a.kind === "bomb" ? "BEEPING: blows up next turn" : a.mark ? "AIMING at the marked cell" : "AIMING: shoots next turn", move: "Changing place", cool: a.kind === "overseer" ? "Gathering himself" : `Cooling, ${a.t} more turn${a.t === 1 ? "" : "s"}: cannot shoot or turn`, off: a.down ? `Down. Gets up in ${a.down} turn${a.down === 1 ? "" : "s"}, unless you finish it` : a.dormant ? "In store. Strike it from beside: it stays off" : g.p.overrides ? "Switched off. Walk into it: the override box makes it yours" : "Switched off" }[a.state], leader = leaderOf(g, a);
+		const yours = a.ally ? "" : mine && s.ok ? `<span class="hit">You hit ${mine.dmg}</span>` : s.why ? `<span class="dim">${esc(s.why)}</span>` : "", its = hit ? `<span class="in">It hits ${shots}${hit.dmg}</span>` : "";
+		show(`${a.ally ? "Your sentry" : nameOf(a)}, ${a.hp}/${a.max}`, p(a.ally ? "Fires at your enemies" : a.kind === "egg" ? a.state === "aim" ? `Hatches in ${a.t}` : "Quiet, as long as no queen calls" : state + (leader ? ". Led by the controller" : ""), "dim") + (yours || its ? `<p>${[yours, its].filter(Boolean).join(" &middot; ")}</p>` : ""),
 			(mine && s.ok && mine.why.length ? p(`Your ${WEAPONS[g.p.weapons[g.p.hand].id].name.toLowerCase()}: ${mine.why.join(", ")}`, "hit") : "") + (hit?.why.length ? p(`Its hit: ${hit.why.join(", ")}`, "in") : "") + p(def.help));
 	} else if (c) show(`${c.kind === "barrel" ? "Fuel barrel" : nameOfCover(c.kind)[0].toUpperCase() + nameOfCover(c.kind).slice(1)}${c.fixed ? "" : `, ${c.hp}/${c.max}`}`, p(c.fixed ? "Bolted down. Beside you, it takes half of each hit, for as long as you like." : c.kind === "wheelchair" ? "Light cover on wheels: walk into it and it rolls ahead of you." : c.kind === "tank" ? "Beside you, it takes half of each hit, but it bursts easily and leaves acid." : c.kind === "barrel" ? "Explodes when shot: 28 damage to everything near, 20 to you." : `Beside you, it takes half of each hit. Holds about ${Math.ceil(c.hp / 18)} more turret burst${c.hp > 18 ? "s" : ""}.`));
-	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : { plate: "Bone plating", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
-		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "cell" ? "Fills shield and energy." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`));
+	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : { plate: "Bone plating", override: "Override box", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
+		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "cell" ? "Fills shield and energy." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.kind === "override" ? "Turns one sentry turret to your side: walk into its open back." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`));
 	else if (d?.lock) show(`Locked door`, p(`Needs the ${d.lock} card.`));
 	else if (liftAt(l, at)) show(`Lift to ${liftAt(l, at)!.name}`, p(g.left[liftAt(l, at)!.to] < 0 ? "You have not been there." : "It leads both ways."));
 	else if (l.pod && same(at, l.pod)) show("Lifeboat", p("The way out."));
@@ -202,7 +204,7 @@ const MOVES: Record<string, [number, number]> = {
 	ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0],
 	Numpad8: [0, -1], Numpad2: [0, 1], Numpad4: [-1, 0], Numpad6: [1, 0], Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1],
 };
-const setZoom = (z: number) => { const was = zoom; zoom = Math.max(18, Math.min(72, Math.round(z))); pan = { x: pan.x * zoom / was, y: pan.y * zoom / was }; };
+const setZoom = (z: number) => { const was = zoom; zoom = Math.max(18, Math.min(150, Math.round(z))); pan = { x: pan.x * zoom / was, y: pan.y * zoom / was }; };
 addEventListener("keydown", e => {
 	if (filming()) { if (!e.repeat) view3d!.skip(); return e.preventDefault(); }
 	if (document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -266,14 +268,15 @@ const numbers = () => { $("tilt-now").textContent = `${set.tilt}\u00b0`; for (co
 function options() {
 	const tilt = field("tilt") as HTMLInputElement;
 	tilt.min = String(TILTS.min); tilt.max = String(TILTS.max); tilt.step = String(TILTS.step); tilt.value = String(set.tilt);
-	(field("view") as RadioNodeList).value = want3d ? "3d" : "2d"; (field("walls") as RadioNodeList).value = set.walls; (field("camera") as RadioNodeList).value = set.camera; (field("details") as HTMLInputElement).checked = set.details;
+	(field("view") as RadioNodeList).value = want3d ? "3d" : "2d"; (field("walls") as RadioNodeList).value = set.walls; (field("camera") as RadioNodeList).value = set.camera; (field("hard") as RadioNodeList).value = String(set.hard);
+	for (const k of ["details", "rings", "outlines"] as const) (field(k) as HTMLInputElement).checked = set[k];
 	for (const k of ["sound", "music"] as const) (field(k) as HTMLInputElement).value = String(set[k]);
 	numbers(); $("o-new").textContent = "New game"; form.classList.toggle("flat", !want3d);
 	$<HTMLDialogElement>("settings").showModal();
 }
 form.addEventListener("input", () => {
 	if (((field("view") as RadioNodeList).value === "3d") !== want3d) { toggle3d(); form.classList.toggle("flat", !want3d); }
-	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], details: (field("details") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value) });
+	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, hard: Number((field("hard") as RadioNodeList).value) as Settings["hard"], sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value) });
 	numbers();
 });
 $("b-set").onclick = options;
@@ -327,7 +330,7 @@ canvas.addEventListener("pointerup", e => {
 	if (walking.length) return halt();
 	if (!inside(l, at.x, at.y)) return;
 	if (aiming) { if (same(at, g.p)) stopAim(); else if (target && same(target, at)) shoot(at); else { target = at; info(); } hud(); }
-	else if (foe) { if (e.pointerType === "mouse") shoot(foe); else startAim(foe); }
+	else if (foe && !byHand(foe)) { if (e.pointerType === "mouse") shoot(foe); else startAim(foe); }
 	else if (same(at, g.p)) press("wait");
 	else if (tile(l, at.x, at.y) !== WALL && g.explored[idx(l, at.x, at.y)]) { goTo(at); info(); }
 });
@@ -368,7 +371,7 @@ function frame(now: number) {
 	then = now;
 	$("b-home").hidden = home || Math.hypot(pan.x, pan.y) < zoom / 2;
 	const v = view(), at = aiming ? target : hover, foe = at && inside(g.level, at.x, at.y) && visible(g, at) && actorAt(g.level, at.x, at.y);
-	const o: Overlay = { at, aiming, route, shot: at && !walking.length && (aiming || foe) ? aim(g, at) : null };
+	const o: Overlay = { at, aiming, route, shot: at && !walking.length && (aiming || (foe && !foe.ally)) ? aim(g, at) : null };
 	if (view3d) {
 		view3d.show(want3d);
 		if (want3d) view3d.update(g, v);

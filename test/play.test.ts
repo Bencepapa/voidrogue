@@ -12,7 +12,7 @@ function check(g: Game, seed: number) {
 	assert.equal(new Set(l.actors.map(a => idx(l, a.x, a.y))).size, l.actors.length, `two enemies on one cell, seed ${seed}`);
 	assert.ok(!l.actors.some(a => same(a, p)), `enemy on the player, seed ${seed}`);
 }
-const GAMES = Number(process.env.GAMES ?? 16), g0 = newGame(1);
+const GAMES = Number(process.env.GAMES ?? 16), HARD = Number(process.env.HARD ?? 1) as 0 | 1 | 2, g0 = newGame(1);
 test("random play breaks nothing", () => {
 	for (let seed = 1; seed <= 60; seed++) {
 		const g = newGame(seed), r = makeRng(seed); g.p.wares = ["aegis", "surge"]; g.p.weapons.push({ id: "shotgun", mk: 1, ammo: 99 }, { id: "laser", mk: 1, ammo: 2 });
@@ -27,14 +27,14 @@ const pos = (a: Pos) => ({ x: a.x, y: a.y });
 
 /** A plain player: shoots what it sees, steps behind cover, follows the cards. Shows whether the game can be won and how hard it is. */
 function bot(g: Game): Action {
-	const l = g.level, p = g.p, foes = threats(g).filter(a => a.kind !== "camera"), pass = (x: number, y: number) => !coverAt(l, x, y) && !same(l.terminal, { x, y }) && !l.actors.some(a => a.x === x && a.y === y && visible(g, a)) && !(doorAt(l, x, y)?.lock && !p.cards.includes(doorAt(l, x, y)!.lock!));
+	const l = g.level, p = g.p, foes = threats(g).filter(a => a.kind !== "camera"), pass = (x: number, y: number) => !l.fires?.some(q => q.x === x && q.y === y) && !doorAt(l, x, y)?.sealed && !coverAt(l, x, y) && !same(l.terminal, { x, y }) && !l.actors.some(a => a.x === x && a.y === y && visible(g, a)) && !(doorAt(l, x, y)?.lock && !p.cards.includes(doorAt(l, x, y)!.lock!));
 	// off the cells that are about to hurt, and behind a turret that cannot turn in time
 	const bad = danger(g), hot = (c: Pos) => bad.some(q => same(q, c)), ways = DIRS.map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy, dx, dy })).filter(c => pass(c.x, c.y) && tile(l, c.x, c.y) !== WALL && !l.lifts.some(q => same(q, c)) && canCut(l, p.x, p.y, c.dx, c.dy));
 	if (hot(p)) { const c = ways.filter(c => !hot(c)).sort((a, b) => Math.min(9, ...foes.map(f => steps(f, b))) - Math.min(9, ...foes.map(f => steps(f, a))))[0]; if (c) return { type: "move", dx: c.dx, dy: c.dy }; }
 	for (const t of foes) if (t.kind === "turret" && foes.length === 1 && (t.state === "cool" || !inCone(t, t.dir, p, Math.PI / 4))) {
 		const b = backOf(t), way = path(l, p, b, pass);
-		if (same(b, p)) return { type: "move", dx: t.x - p.x, dy: t.y - p.y };
-		if (way.length && way.length <= Math.max(2, t.t)) return { type: "move", dx: way[0].x - p.x, dy: way[0].y - p.y };
+		if (same(b, p) && canCut(l, p.x, p.y, t.x - p.x, t.y - p.y)) return { type: "move", dx: t.x - p.x, dy: t.y - p.y };
+		if (tile(l, b.x, b.y) !== WALL && way.length && way.length <= Math.max(2, t.t)) return { type: "move", dx: way[0].x - p.x, dy: way[0].y - p.y };
 	}
 	if (foes.length) {
 		// out of the line of a sentry that aims, and of everybody when the shield is down
@@ -44,7 +44,7 @@ function bot(g: Game): Action {
 			if (spot) return { type: "move", dx: spot.dx, dy: spot.dy };
 		}
 		if (!p.on && p.wares.includes("aegis") && p.energy > 5) return { type: "ware", id: "aegis" };
-		const first = (a: Actor) => steps(a, p) - (a.kind === "cantor" || a.kind === "bomb" || a.kind === "mender" ? 4 : 0), near = foes.filter(a => aim(g, a).ok).sort((a, b) => first(a) - first(b))[0], sg = p.weapons.findIndex(w => w.id === "shotgun"), want = sg > 0 && p.weapons[sg].ammo && near && steps(near, p) <= 3 ? sg : 0;
+		const first = (a: Actor) => steps(a, p) - (a.kind === "cantor" || a.kind === "bomb" || a.kind === "mender" || a.kind === "controller" ? 4 : 0), near = foes.filter(a => aim(g, a).ok).sort((a, b) => first(a) - first(b))[0], sg = p.weapons.findIndex(w => w.id === "shotgun"), want = sg > 0 && p.weapons[sg].ammo && near && steps(near, p) <= 3 ? sg : 0;
 		if (p.hand !== want) return { type: "weapon", i: want };
 		if (near) return { type: "fire", ...pos(near) };
 	} else if (p.on) return { type: "ware", id: p.on };
@@ -70,7 +70,7 @@ function bot(g: Game): Action {
 test("a simple bot can finish the game, but not always", () => {
 	const ends = { won: 0, dead: 0, stuck: 0 }, decks = g0.decks.map(() => 0), killers: Record<string, number> = {}; let turns = 0, wins = 0;
 	for (let seed = 1; seed <= GAMES; seed++) {
-		const g = newGame(seed * 31);
+		const g = newGame(seed * 31, HARD);
 		for (let i = 0; i < 9000 && !g.over; i++) { act(g, bot(g)); if (!g.over) check(g, seed); }
 		ends[g.over || "stuck"]++; decks[g.deck]++; if (g.over === "dead") killers[g.killer] = (killers[g.killer] ?? 0) + 1;
 		if (g.over === "won") { turns += g.turn; wins++; }

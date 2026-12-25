@@ -33,8 +33,13 @@ export const ENEMIES: Record<ActorKind, Foe> = {
 	stalker: { name: "Stalker", elite: "Specimen Six", hp: 42, dmg: 20, shots: 1, reach: "melee", help: "Crouches for one turn, then leaps at the marked cell, over cover too. Step off that cell and it misses." },
 	spitter: { name: "Spitter", elite: "Old spitter", hp: 22, dmg: 14, shots: 1, reach: "area", help: "Marks your cell, spits a turn later. Cover does not help: step aside. The acid stays on the floor for a while." },
 	trooper: { name: "Husk trooper", elite: "Husk sergeant", hp: 30, dmg: 15, shots: 1, reach: "shot", opens: true, help: "A crew member the implant kept walking. Aims for one turn, then shoots. Uses cover and opens doors." },
+	rewired: { name: "Rewired husk", elite: "Rewired warden", hp: 26, dmg: 13, shots: 1, reach: "melee", opens: true, help: "Dead already. When it falls, its implant starts the body once more after a few turns, sooner if a cantor hums near it. Strike or shoot it while it is down and it stays down." },
+	queen: { name: "Queen", elite: "Old queen", hp: 75, dmg: 17, shots: 1, reach: "melee", slow: true, help: "Slow and strong. When she sees you, every egg within 5 cells of her begins to hatch. Break the eggs first, or fight her away from them." },
+	egg: { name: "Egg", elite: "Egg", hp: 6, dmg: 0, shots: 0, reach: "none", help: "Harmless, until a queen within 5 cells calls. Then a crawler comes out of it." },
 	cantor: { name: "Cantor", elite: "First cantor", hp: 24, dmg: 0, shots: 0, reach: "none", opens: true, help: "It hums. While it sees you, your energy drains, your shield does not recharge, and all others near know where you are. Shoot it first." },
+	overseer: { name: "Overseer Marr", elite: "Overseer Marr", hp: 120, dmg: 18, shots: 1, reach: "area", opens: true, help: "He marks your cell and the four beside it, and a turn later the signal burns there: step off diagonally. Then he needs a turn to gather himself. Twice he calls for help. The white card is bound to him. When he falls, every husk on the deck falls with him. The sentry in his room could be yours." },
 	brute: { name: "Loader brute", elite: "Siege loader", hp: 70, dmg: 24, shots: 1, reach: "melee", opens: true, slow: true, machine: true, help: "Slow. Smashes cover and doors. Keep your distance." },
+	controller: { name: "Controller", elite: "Prime controller", hp: 28, dmg: 0, shots: 0, reach: "none", opens: true, machine: true, help: "Unarmed, but it thinks for the others: robots within 5 cells of it fire without a pause, sentries cool a turn less, and robots in store start up, one a turn. The blue lines show whom it leads. Shoot it first." },
 	robot: { name: "Security robot", elite: "Riot robot", hp: 40, dmg: 9, shots: 2, reach: "shot", opens: true, slow: true, machine: true, help: "Aims, fires twice, then cools for a turn. Slow, and does not look for cover." },
 	bomb: { name: "Rolling charge", elite: "Heavy charge", hp: 8, dmg: 24, shots: 1, reach: "area", machine: true, help: "Rolls up to you, beeps for a turn, then blows up. Step away when it beeps, or shoot it early: the blast hurts the others too." },
 	mender: { name: "Repair drone", elite: "Master drone", hp: 14, dmg: 0, shots: 0, reach: "none", opens: true, help: "Harmless, but it repairs machines, with parts of its own, and switches turrets on again. Shoot it first." },
@@ -44,13 +49,13 @@ export const ENEMIES: Record<ActorKind, Foe> = {
 const many = (kind: ActorKind, n: number): ActorKind[] => new Array(n).fill(kind);
 /** Who lives on each deck: how often, and in what company. The first is what the deck is known for: there is always one. */
 export const PACKS: [number, ActorKind[]][][] = [
-	/* Quarantine */ [[3, ["trooper"]], [3, ["skitter"]], [1.5, ["skitter", "skitter"]], [2, many("crawler", 3)], [3, []]],
-	/* Concourse */ [[2, many("crawler", 4)], [2, ["trooper"]], [2, ["skitter", "skitter"]], [1.5, ["robot"]], [1, ["bomb", "bomb"]], [1.5, []]],
+	/* Quarantine */ [[3, ["trooper"]], [3, ["skitter"]], [1.5, ["skitter", "skitter"]], [2, many("crawler", 3)], [1.5, ["rewired"]], [3, []]],
+	/* Concourse */ [[2, many("crawler", 4)], [2, ["trooper"]], [2, ["skitter", "skitter"]], [1.5, ["robot"]], [1, ["bomb", "bomb"]], [1, ["rewired", "rewired"]], [1.5, []]],
 	/* Hydroponics */ [[2.5, ["spitter"]], [3, many("crawler", 5)], [1.5, ["spitter", ...many("crawler", 3)]], [1.5, ["skitter", "skitter"]], [1, ["trooper"]], [1, []]],
-	/* Cargo Hold */ [[2, many("bomb", 3)], [2.5, ["brute"]], [1.5, ["robot", "robot"]], [1.5, ["trooper", "trooper"]], [1, many("crawler", 4)], [1, []]],
-	/* Laboratories */ [[2.5, ["stalker"]], [2, many("crawler", 5)], [1.5, many("skitter", 3)], [1, ["spitter"]], [1.5, ["trooper", "trooper"]], [1, []]],
-	/* Reactor */ [[3, ["robot", "mender"]], [2, ["robot", "robot"]], [1.5, ["brute", "mender"]], [1.5, many("bomb", 3)], [1, many("crawler", 4)], [1, []]],
-	/* Signal Deck */ [[3, ["trooper", "cantor", "trooper"]], [1.5, many("trooper", 3)], [1.5, ["robot", "robot"]], [1, ["stalker"]], [1.5, many("crawler", 5)], [1, ["brute"]], [1, []]],
+	/* Cargo Hold */ [[2, many("bomb", 3)], [2.5, ["brute"]], [1.5, ["robot", "robot"]], [1.5, ["trooper", "trooper"]], [1, many("crawler", 4)], [1, ["controller", "robot", "robot"]], [1, []]],
+	/* Laboratories */ [[2.5, ["stalker"]], [2, many("crawler", 5)], [1.5, many("skitter", 3)], [1, ["spitter"]], [1.5, ["trooper", "trooper"]], [1.5, ["rewired", "rewired"]], [1, []]],
+	/* Reactor */ [[3, ["robot", "mender"]], [2, ["robot", "robot"]], [1.5, ["brute", "mender"]], [1.5, many("bomb", 3)], [2, ["controller", "robot", "robot"]], [1, many("crawler", 4)], [1, []]],
+	/* Signal Deck */ [[3, ["trooper", "cantor", "trooper"]], [1.5, many("trooper", 3)], [1.5, ["controller", "robot", "robot"]], [2, ["cantor", "rewired", "rewired"]], [1, ["stalker"]], [1.5, many("crawler", 5)], [1, ["brute"]], [1, []]],
 ];
 /** Who comes up in the lifts when a camera raises the alarm. */
 export const PATROL: ActorKind[][] = [["trooper", "skitter"], ["trooper", "skitter"], ["trooper", "skitter"], ["robot", "bomb"], ["trooper", "skitter"], ["robot", "bomb"], ["trooper", "robot"]];
@@ -85,12 +90,23 @@ export const REMAINS_TEXT: Record<RemainsKind, [name: string, text: string]> = {
 	body: ["Somebody", "Dead for days. What did it may still be here."], bones: ["Bones", "Picked clean."], blood: ["Blood", "Dry."], gun: ["Empty gun", "Every round is gone."], casings: ["Spent shells", "Somebody stood here and fired until there was nothing left."],
 	debris: ["Debris", "Torn off by something strong."], scorch: ["Scorch mark", "Something blew up here."], papers: ["Papers", "Trodden on, not worth reading."], glass: ["Broken glass", "It burst from the inside."], bottle: ["Bottle", "Empty."], implant: ["Implant", "Like yours. Somebody got it out."],
 	lantern: ["Storm lantern", "Still burning. Somebody wanted this place to be found."], torch: ["Flashlight", "Dropped, and still on."],
-	vent: ["Loose grating", "Something moves behind it. Fetch what lies in this room and it will come out."], vent_open: ["Open duct", "Whatever lived in there is out."],
+	vent: ["Loose grating", "Something may live behind it. Or not."], vent_open: ["Open duct", "Whatever lived in there is out."],
 };
 
 /** They roll: no ladder for them. */
 export const WHEELS: ReadonlySet<ActorKind> = new Set(["brute", "bomb", "mender"]);
+/** What the seals of a deck take for alien. */
+export const WILD: ReadonlySet<ActorKind> = new Set(["crawler", "skitter", "stalker", "spitter", "queen"]);
+/** They stay where they are, whatever they hear. */
+export const STILL: ReadonlySet<ActorKind> = new Set(["turret", "camera", "egg", "overseer"]);
+/** Whom the Overseer calls when he has lost a third of his health, and another. */
+export const CALLS: ActorKind[][] = [["rewired", "rewired"], ["controller", "robot"]];
 /** Those with wheels wait round the pit, the others in it. */
 export const PIT_PACKS: ActorKind[][] = [["brute", ...many("crawler", 3)], ["robot", "trooper"], ["trooper", "trooper"], ["mender", "robot"]];
 export const PIT_ROOM = "Crane Pit";
 export const PIT_LOG = ["Rigger Tove", "The crane let go at four and took the floor of the pit down with it. There are two ladders. What fell with it is still good. If a loader comes for you, go down: it has no hands for a ladder. If one of the others comes, do not be the one who stands below."] as const;
+/** The people who left boxes for the sentries, and what is told about the rule of a deck. */
+export const OVERRIDE_LOG = ["Stoker Reyes", "There are five of us now, and none of us hums. The grey boxes we leave about are for the sentries. Get behind one, push the box into its open back, and it works for us. One box, one sentry. If you found one, it was meant for you."] as const;
+export const NEST_LOG = ["Beekeeper Amadou", "The eggs do nothing. I sat with them for nine nights and they do nothing. Then she woke and looked at me, and every egg near her turned to listen. Break them first, or call her away from them."] as const;
+export const SEAL_LOG = ["Safety notice 12", "On this deck the doors of a room lock while anything alien is inside it. This holds for rooms with staff in them as well. Losses among staff are within the plan. The camera console switches off this rule together with the cameras."] as const;
+export const STORE_LOG = ["Night watch Pell", "Forty years of robots, standing in rows. They are only off. An alarm starts them, a repair drone starts them, and so does the tall one with the blue lines, one after the other. Stand beside one and pull its cell, and it stays off."] as const;

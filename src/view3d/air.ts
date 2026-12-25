@@ -62,6 +62,8 @@ export function puddles(l: Level, deck: number): Puddle[] {
 	return out;
 }
 
+/** The generators that burn. */
+export const alight = (l: Level, deck: number) => l.cover.filter(c => c.kind === "generator").slice(0, FIRES[deck]);
 export function air(l: Level, deck: number): { smokes: object[]; lights: object[] } {
 	const next = chances(l), m = mood(l, deck), smokes: object[] = shafts(l, deck, m), lights: object[] = [];
 	for (let i = 0; i < 7; i++) next();
@@ -80,8 +82,11 @@ export function air(l: Level, deck: number): { smokes: object[]; lights: object[
 	// a burst pipe blows into the room from its upper wall
 	for (let i = 0; i < STEAM[deck]; i++) { const c = any(upper); if (c) smokes.push({ ...c, pos: [0.2, 0.5, -0.46], effect: "smoke", color: "#e8eef4", density: 0.8, size: 0.6, opacity: 0.7, blow: { speed: 1.3, yaw: 180 + 40 * (next() - 0.5), pitch: -8 } }); }
 	for (let i = 0; i < SPARKS[deck] + (l.dark ? 2 : 0); i++) { const c = any(upper); if (c) lights.push({ ...c, pos: [0, 0.8, -0.4], color: "#a9d4ff", intensity: 1.6, range: 3, effect: next() < 0.5 ? "spark" : "flicker" }); }
-	// (on top of what is bolted down: nobody walks through a fire)
-	for (const c of l.cover.filter(c => c.kind === "generator").slice(0, FIRES[deck])) smokes.push({ x: c.x, y: c.y, pos: [0, 0.72, 0], effect: "fire", decorative: true, size: 0.55, density: 0.7, lightIntensity: 0.8 });
+	// (the flames are scene.ts's: the engine's are made to be seen from the side)
+	for (const c of alight(l, deck)) lights.push({ x: c.x, y: c.y, pos: [0, 1.1, 0], color: "#ff8a3a", intensity: 0.8, range: 3, effect: "flicker" });
+	// what burns on the floor, and the smoke it makes
+	for (const c of l.fires ?? []) lights.push({ x: c.x, y: c.y, pos: [0, 0.5, 0], color: "#ff7a2a", intensity: 1, range: 3.2, effect: "flicker" });
+	if (l.smoke) for (const r of l.rooms) { const at = { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }; if (tile(l, at.x, at.y) !== WALL) smokes.push({ ...at, pos: [0, 0.25, 0], effect: "groundfog", color: "#9aa0a8", spread: Math.min(5, Math.max(r.w, r.h) / 2 + 0.5), height: 1.8, density: 4, size: 2.2 }); }
 	if (!l.dark) return { smokes, lights };
 	redLamps(l).forEach((c, i) => lights.push({ ...c, pos: [0, 0.82, -0.36], color: "#ff2616", intensity: 1.5, range: 4, ...(i % 4 === 1 ? { effect: "pulse" } : {}) }));
 	for (const q of l.remains ?? []) {

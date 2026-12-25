@@ -1,4 +1,4 @@
-import { backOf, CAMERA_ARC, CAMERA_RANGE, danger, TURRET_ARC, TURRET_RANGE, threats, visible, type Shot } from "./core/game.ts";
+import { backOf, CAMERA_ARC, danger, leaderOf, rangeOf, TURRET_ARC, threats, visible, type Shot } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { ENEMIES } from "./core/text.ts";
 import { coverFor, idx, inCone, inside, low, opaque, same, sees, tile } from "./core/grid.ts";
@@ -115,8 +115,8 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 	// what watches the floor
 	for (const a of l.actors) {
 		if ((a.kind !== "camera" && a.kind !== "turret") || a.state === "off" || !visible(g, a)) continue;
-		const [range, arc] = a.kind === "camera" ? [CAMERA_RANGE, CAMERA_ARC] : [TURRET_RANGE, TURRET_ARC];
-		c.fillStyle = a.kind === "camera" ? (g.suspicion ? "rgb(255 170 40 / .34)" : "rgb(255 220 90 / .17)") : a.state === "cool" ? "rgb(90 160 255 / .1)" : a.state === "aim" ? "rgb(255 60 40 / .26)" : "rgb(255 90 60 / .13)";
+		const [range, arc] = [rangeOf(l, a), a.kind === "camera" ? CAMERA_ARC : TURRET_ARC];
+		c.fillStyle = a.ally ? "rgb(80 200 255 / .13)" : a.kind === "camera" ? (g.suspicion ? "rgb(255 170 40 / .34)" : "rgb(255 220 90 / .17)") : a.state === "cool" ? "rgb(90 160 255 / .1)" : a.state === "aim" ? "rgb(255 60 40 / .26)" : "rgb(255 90 60 / .13)";
 		for (let y = a.y - range; y <= a.y + range; y++) for (let x = a.x - range; x <= a.x + range; x++) {
 			const q = { x, y };
 			if (known(x, y) && !opaque(l, x, y) && !same(q, a) && Math.hypot(x - a.x, y - a.y) <= range && inCone(a, a.dir, q, arc) && sees(l, a, q)) c.fillRect(X(x), Y(y), T, T);
@@ -171,9 +171,11 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 	if (o.shot?.ok) { c.fillStyle = "rgb(120 255 190 / .2)"; for (const q of o.shot.cells) c.fillRect(X(q.x), Y(q.y), T, T); }
 
 	// lines of fire that will hit next turn
-	for (const q of danger(g)) { c.fillStyle = q.acid ? "rgb(168 240 74 / .4)" : `rgb(255 60 40 / ${0.35 + 0.25 * pulse})`; c.fillRect(X(q.x), Y(q.y), T, T); }
+	for (const q of danger(g)) { if (q.fire) { at(q, () => flame(c, now + q.x * 311 + q.y * 173)); continue; } c.fillStyle = q.acid ? "rgb(168 240 74 / .4)" : `rgb(255 60 40 / ${0.35 + 0.25 * pulse})`; c.fillRect(X(q.x), Y(q.y), T, T); }
 	for (const a of threats(g)) if (a.kind === "turret") { const b = backOf(a); c.fillStyle = `rgb(77 255 160 / ${a.state === "cool" ? 0.5 : 0.25})`; c.fillRect(X(b.x), Y(b.y), T, T); }
-	for (const a of threats(g)) if (a.state === "aim" && a.kind !== "bomb") {
+	for (const [a, b] of links(g)) { c.strokeStyle = LEADS; c.globalAlpha = 0.45 + 0.35 * pulse; c.lineWidth = Math.max(1.5, T * 0.05); c.beginPath(); c.moveTo(X(a.x) + T / 2, Y(a.y) + T / 2); c.lineTo(X(b.x) + T / 2, Y(b.y) + T / 2); c.stroke(); c.globalAlpha = 1; }
+	for (const d of l.doors) if (d.sealed && known(d.x, d.y)) at(d, () => sealed(c));
+	for (const a of threats(g)) if (a.state === "aim" && a.kind !== "bomb" && a.kind !== "egg") {
 		c.strokeStyle = `rgb(255 70 50 / ${0.5 + 0.4 * pulse})`; c.lineWidth = Math.max(2, T * 0.06); c.setLineDash([T * 0.25, T * 0.16]); c.lineDashOffset = -now / 25;
 		const goal = a.mark ?? a.goal ?? p;
 		c.beginPath(); c.moveTo(X(a.x) + T / 2, Y(a.y) + T / 2); c.lineTo(X(goal.x) + T / 2, Y(goal.y) + T / 2); c.stroke(); c.setLineDash([]);
@@ -204,6 +206,7 @@ export function draw(c: CanvasRenderingContext2D, w: number, h: number, g: Game,
 	for (const x of l.lifts) if (!same(x, p)) plate(x, 0.35, `Lift to ${x.name}`, "#ffc65c");
 	if (l.pod) plate(l.pod, 0.35, "Lifeboat", "#ffffff");
 
+	if (l.smoke) { c.fillStyle = "rgb(150 158 168 / .2)"; c.fillRect(0, 0, w, h); }
 	const light = c.createRadialGradient(X(p.x) + T / 2, Y(p.y) + T / 2, T * 3, X(p.x) + T / 2, Y(p.y) + T / 2, T * 14);
 	light.addColorStop(0, "rgb(4 6 10 / 0)"); light.addColorStop(1, "rgb(4 6 10 / .4)");
 	c.fillStyle = light; c.fillRect(0, 0, w, h);
@@ -323,7 +326,7 @@ function cover(c: CanvasRenderingContext2D, q: Cover) {
 	}
 }
 export function item(c: CanvasRenderingContext2D, i: Item, pulse: number) {
-	const color = i.kind === "card" ? COLOR_HEX[i.color] : i.kind === "med" ? "#7dffa0" : i.kind === "log" ? "#c7f0ff" : i.kind === "ware" ? "#d59bff" : i.kind === "cell" ? "#62c4ff" : i.kind === "plate" ? "#ffd0c0" : GLOW;
+	const color = i.kind === "card" ? COLOR_HEX[i.color] : i.kind === "med" ? "#7dffa0" : i.kind === "log" ? "#c7f0ff" : i.kind === "ware" ? "#d59bff" : i.kind === "cell" ? "#62c4ff" : i.kind === "plate" ? "#ffd0c0" : i.kind === "override" ? "#7fe9ff" : GLOW;
 	const halo = c.createRadialGradient(0, 0, 0.05, 0, 0, 0.62);
 	halo.addColorStop(0, color); halo.addColorStop(1, "transparent");
 	c.globalAlpha = 0.28 + 0.3 * pulse; c.fillStyle = halo; c.fillRect(-0.62, -0.62, 1.24, 1.24); c.globalAlpha = 1;
@@ -331,6 +334,7 @@ export function item(c: CanvasRenderingContext2D, i: Item, pulse: number) {
 	if (i.kind === "card") { round(c, -0.36, -0.24, 0.72, 0.48, 0.06); c.fill(); c.stroke(); mark(c, i.color, 0.14); }
 	else if (i.kind === "med") { round(c, -0.28, -0.26, 0.56, 0.52, 0.06); c.fill(); c.stroke(); c.fillStyle = color; c.fillRect(-0.05, -0.17, 0.1, 0.34); c.fillRect(-0.17, -0.05, 0.34, 0.1); }
 	else if (i.kind === "plate") { c.beginPath(); c.moveTo(-0.26, -0.28); c.lineTo(0.26, -0.28); c.lineTo(0.26, 0.06); c.lineTo(0, 0.32); c.lineTo(-0.26, 0.06); c.closePath(); c.fill(); c.stroke(); c.fillStyle = color; c.fillRect(-0.05, -0.18, 0.1, 0.3); c.fillRect(-0.15, -0.08, 0.3, 0.1); }
+	else if (i.kind === "override") { round(c, -0.3, -0.2, 0.6, 0.42, 0.05); c.fill(); c.stroke(); c.fillStyle = color; c.fillRect(-0.2, -0.32, 0.05, 0.14); c.fillRect(0.15, -0.32, 0.05, 0.14); c.beginPath(); c.moveTo(-0.16, 0); c.lineTo(0.04, -0.12); c.lineTo(0.04, -0.04); c.lineTo(0.18, -0.04); c.lineTo(0.18, 0.05); c.lineTo(0.04, 0.05); c.lineTo(0.04, 0.12); c.closePath(); c.fill(); }
 	else if (i.kind === "log") { round(c, -0.22, -0.3, 0.44, 0.6, 0.04); c.fill(); c.stroke(); c.fillStyle = color; for (let n = 0; n < 3; n++) c.fillRect(-0.13, -0.16 + n * 0.13, n === 2 ? 0.16 : 0.26, 0.05); }
 	else if (i.kind === "weapon") { gun(c, i.id, color); }
 	else if (i.kind === "ware") { c.beginPath(); for (let n = 0; n < 6; n++) c.lineTo(0.32 * Math.cos(n * Math.PI / 3), 0.32 * Math.sin(n * Math.PI / 3)); c.closePath(); c.fill(); c.stroke(); c.fillStyle = color; c.font = "700 .34px system-ui"; c.save(); c.scale(0.01, 0.01); c.font = "700 32px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(i.id === "aegis" ? "A" : "S", 0, 2); c.restore(); }
@@ -358,39 +362,68 @@ function player(c: CanvasRenderingContext2D, g: Game, now: number) {
 	c.fillStyle = `rgb(255 150 40 / ${0.7 + 0.3 * Math.sin(now / 400)})`; c.fillRect(-0.12, 0.03, 0.1, 0.06); // the implant, glowing
 }
 /** What is written over an enemy: what a turret or a charge is about to do. */
-export const stateOf = (a: Actor): string => a.kind === "turret" ? a.state === "cool" ? `cools ${a.t}` : a.state === "aim" ? "aims" : "" : a.kind === "bomb" && a.state === "aim" ? "beeps" : "";
+export const stateOf = (a: Actor): string => a.kind === "turret" ? a.state === "cool" ? `cools ${a.t}` : a.state === "aim" ? "aims" : "" : a.kind === "bomb" && a.state === "aim" ? "beeps" : a.kind === "egg" && a.state === "aim" ? `hatches ${a.t}` : "";
+export const LEADS = "#4ab8ff";
+/** Who is led by a controller: pairs that can both be seen. */
+export const links = (g: Game): [Actor, Actor][] => g.level.actors.flatMap(a => { const by = visible(g, a) ? leaderOf(g, a) : undefined; return by && visible(g, by) && by.state !== "idle" ? [[by, a] as [Actor, Actor]] : []; });
+/** Fire on the floor of a cell. */
+export function flame(c: CanvasRenderingContext2D, t: number, floor = true) {
+	if (floor) { c.fillStyle = "rgb(255 110 30 / .28)"; c.fillRect(-0.5, -0.5, 1, 1); }
+	for (const [x, size, color, n] of [[-0.18, 0.8, "#ff6a1e", 0], [0.2, 0.7, "#ff6a1e", 2], [0, 1, "#ff8a28", 4], [0, 0.55, "#ffe07a", 1]] as const) {
+		const h = size * (0.42 + 0.08 * Math.sin(t / 95 + n * 2)); c.fillStyle = color; c.beginPath(); c.moveTo(x - size * 0.2, 0.34); c.quadraticCurveTo(x - size * 0.2, 0.05, x + 0.05 * Math.sin(t / 120 + n), 0.34 - h * 1.5); c.quadraticCurveTo(x + size * 0.22, 0.05, x + size * 0.2, 0.34); c.fill();
+	}
+}
+/** Red bars across a door the deck has shut. */
+function sealed(c: CanvasRenderingContext2D) { c.strokeStyle = "#ff3b2a"; c.lineWidth = 0.12; c.beginPath(); c.moveTo(-0.36, -0.36); c.lineTo(0.36, 0.36); c.moveTo(0.36, -0.36); c.lineTo(-0.36, 0.36); c.stroke(); }
 /** Shape tells the kind: spider, person, block, gun on a disc, eye, drone. The rim is red for all, gold and wider for the stronger ones. */
 function actor(c: CanvasRenderingContext2D, a: Actor, now: number, height: number) {
 	const [dx, dy] = DIRS[a.dir], turn = Math.atan2(dy, dx);
 	if (a.elite) c.scale(1.2, 1.2);
-	c.strokeStyle = a.elite ? "#ffc23c" : ENEMY; c.lineWidth = 0.075;
-	if (a.kind === "skitter" || a.kind === "crawler" || a.kind === "stalker" || a.kind === "spitter") {
-		c.rotate(turn); const size = { skitter: 1, crawler: 0.68, stalker: 1.25, spitter: 1.1 }[a.kind]; c.scale(size, size);
+	c.strokeStyle = a.ally ? "#7fe3ff" : a.dormant || a.down ? "#6f7a89" : a.elite ? "#ffc23c" : ENEMY; c.lineWidth = 0.075;
+	if (a.down) { // on the floor, the implant still lit
+		c.rotate(turn); c.fillStyle = "#4a3a30"; c.beginPath(); c.ellipse(-0.05, 0, 0.42, 0.18, 0, 0, 7); c.fill(); c.stroke(); c.fillStyle = "#c9b79b"; c.beginPath(); c.arc(0.32, 0, 0.13, 0, 7); c.fill();
+		if (Math.sin(now / 160) > 0) { c.fillStyle = "#ff9628"; c.beginPath(); c.arc(0.17, 0, 0.07, 0, 7); c.fill(); }
+		return;
+	}
+	if (a.kind === "egg") {
+		const beat = a.state === "aim" ? 1.1 + 0.14 * Math.sin(now / 60) : 1; c.scale(beat, beat);
+		c.lineWidth = 0.05; if (a.state !== "aim") c.strokeStyle = "#a8788c"; c.fillStyle = "#7d4a62"; c.beginPath(); c.ellipse(0, 0.02, 0.24, 0.31, 0, 0, 7); c.fill(); c.stroke(); c.fillStyle = "#d99ab4"; c.beginPath(); c.ellipse(-0.07, -0.09, 0.06, 0.1, 0.4, 0, 7); c.fill();
+		return;
+	}
+	if (a.kind === "skitter" || a.kind === "crawler" || a.kind === "stalker" || a.kind === "spitter" || a.kind === "queen") {
+		c.rotate(turn); const size = { skitter: 1, crawler: 0.68, stalker: 1.25, spitter: 1.1, queen: 1.7 }[a.kind]; c.scale(size, size);
 		c.lineWidth = 0.07; for (const s of [-1, 1]) for (let n = -1; n < 2; n++) { c.beginPath(); c.moveTo(n * 0.12, s * 0.1); c.lineTo(n * 0.22 + 0.04 * Math.sin(now / 90 + n * 2 + s), s * 0.38); c.stroke(); }
-		c.fillStyle = { skitter: "#4a1712", crawler: "#7a5a54", stalker: "#4a2a78", spitter: "#4f7a18" }[a.kind]; c.beginPath(); c.ellipse(0, 0, 0.26, 0.17, 0, 0, 7); c.fill(); c.stroke();
+		c.fillStyle = { skitter: "#4a1712", crawler: "#7a5a54", stalker: "#4a2a78", spitter: "#4f7a18", queen: "#8a2450" }[a.kind]; c.beginPath(); c.ellipse(0, 0, 0.26, 0.17, 0, 0, 7); c.fill(); c.stroke();
 		c.fillStyle = "#ffd23c"; c.beginPath(); c.arc(0.16, 0, 0.05, 0, 7); c.fill();
 	} else if (a.kind === "bomb" || a.kind === "mender") {
 		const bomb = a.kind === "bomb", lit = bomb && a.state === "aim" && Math.sin(now / 60) > 0;
 		c.fillStyle = bomb ? "#5a1a16" : "#c9d6df"; c.beginPath(); c.arc(0, 0, 0.3, 0, 7); c.fill(); c.stroke();
 		c.rotate(turn); c.fillStyle = bomb ? lit ? "#fff" : "#ff4a30" : "#35c8e8"; c.beginPath(); c.arc(bomb ? 0 : 0.1, 0, bomb ? 0.13 : 0.1, 0, 7); c.fill();
 		if (!bomb) { c.fillRect(-0.18, -0.03, 0.18, 0.06); c.fillRect(-0.12, -0.09, 0.06, 0.18); }
+	} else if (a.kind === "overseer") {
+		c.scale(1.35, 1.35); c.save(); c.strokeStyle = "#e6b8ff"; c.lineWidth = 0.05; for (let n = 0; n < 3; n++) { const r = (now / 1300 + n / 3) % 1; c.globalAlpha *= 1 - r; c.beginPath(); c.arc(0, 0, 0.3 + r * 0.7, 0, 7); c.stroke(); } c.restore();
+		c.rotate(turn); c.fillStyle = "#f2ecff"; c.beginPath(); c.ellipse(-0.02, 0, 0.22, 0.38, 0, 0, 7); c.fill(); c.stroke(); c.fillStyle = "#d9b49a"; c.beginPath(); c.arc(0.02, 0, 0.16, 0, 7); c.fill(); c.fillStyle = "#c98aff"; c.fillRect(-0.12, -0.05, 0.1, 0.1);
+	} else if (a.kind === "controller") {
+		c.fillStyle = "#2b4d68"; round(c, -0.26, -0.26, 0.52, 0.52, 0.08); c.fill(); c.stroke(); c.strokeStyle = c.fillStyle = LEADS; c.lineWidth = 0.05; c.beginPath(); c.arc(0, 0, 0.13, 0, 7); c.fill(); c.globalAlpha *= 1 - (now / 1100) % 1; c.beginPath(); c.arc(0, 0, 0.2 + 0.4 * ((now / 1100) % 1), 0, 7); c.stroke();
 	} else if (a.kind === "robot") {
 		c.rotate(turn);
+		if (a.dormant) c.globalAlpha *= 0.7;
 		c.fillStyle = "#e5ebf4"; c.fillRect(0.1, -0.33, 0.38, 0.09); c.fillRect(0.1, 0.24, 0.38, 0.09);
 		c.fillStyle = "#59616e"; round(c, -0.2, -0.4, 0.4, 0.8, 0.06); c.fill(); c.stroke();
-		c.fillStyle = "#aab6c6"; c.fillRect(-0.1, -0.13, 0.24, 0.26); c.fillStyle = ENEMY; c.fillRect(0.07, -0.1, 0.07, 0.2);
-	} else if (a.kind === "trooper" || a.kind === "cantor") {
+		c.fillStyle = "#aab6c6"; c.fillRect(-0.1, -0.13, 0.24, 0.26); c.fillStyle = a.dormant ? "#20262f" : ENEMY; c.fillRect(0.07, -0.1, 0.07, 0.2);
+	} else if (a.kind === "trooper" || a.kind === "cantor" || a.kind === "rewired") {
 		c.rotate(turn);
 		if (a.kind === "cantor") { c.save(); c.strokeStyle = "#b98aff"; c.lineWidth = 0.04; for (let n = 0; n < 2; n++) { const r = (now / 900 + n / 2) % 1; c.globalAlpha *= 1 - r; c.beginPath(); c.arc(0, 0, 0.3 + r * 0.6, 0, 7); c.stroke(); } c.restore(); }
+		else if (a.kind === "rewired") { c.fillStyle = "#ffb09a"; for (const s of [-0.3, 0.2]) c.fillRect(0.06, s, 0.34, 0.1); }
 		else { c.fillStyle = "#ffb09a"; c.fillRect(0.1, 0.12, 0.38, 0.09); }
-		c.fillStyle = a.kind === "cantor" ? "#4a2f78" : "#5b2a26"; c.beginPath(); c.ellipse(-0.02, 0, 0.23, 0.38, 0, 0, 7); c.fill(); c.stroke();
+		c.fillStyle = a.kind === "cantor" ? "#4a2f78" : a.kind === "rewired" ? "#5a5a34" : "#5b2a26"; c.beginPath(); c.ellipse(-0.02, 0, 0.23, 0.38, 0, 0, 7); c.fill(); c.stroke();
 		c.fillStyle = "#c9a79b"; c.beginPath(); c.arc(0.02, 0, 0.16, 0, 7); c.fill(); c.fillStyle = ENEMY; c.fillRect(0.06, -0.12, 0.07, 0.24);
 	} else if (a.kind === "brute") {
 		c.rotate(turn);
 		c.lineWidth = 0.09; c.fillStyle = "#63271d"; round(c, -0.42, -0.44, 0.74, 0.88, 0.1); c.fill(); c.stroke();
 		c.fillStyle = "#d8a02e"; c.fillRect(0.3, -0.42, 0.17, 0.2); c.fillRect(0.3, 0.22, 0.17, 0.2); c.fillRect(-0.28, -0.12, 0.3, 0.24);
 	} else if (a.kind === "turret") {
-		c.fillStyle = a.state === "off" ? "#2a2f38" : "#3b2320"; c.beginPath(); c.arc(0, 0, 0.42, 0, 7); c.fill(); c.stroke();
+		c.fillStyle = a.state === "off" ? "#2a2f38" : a.ally ? "#1d4254" : "#3b2320"; c.beginPath(); c.arc(0, 0, 0.42, 0, 7); c.fill(); c.stroke();
 		c.rotate(turn);
 		c.fillStyle = "#b9c3d1"; c.fillRect(-0.08, -0.3, 0.34, 0.6); // the armoured front
 		c.fillStyle = "#e5ebf4"; c.fillRect(0.1, -0.15, 0.45, 0.09); c.fillRect(0.1, 0.06, 0.45, 0.09);

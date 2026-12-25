@@ -10,7 +10,7 @@ export interface Room extends Pos { id: number; w: number; h: number; name: stri
 /** A sunken floor in the middle of a room. The only ways in and out are its ladders: each stands in a cell of the pit, `dir` is the side it goes up. */
 export interface Pit extends Pos { w: number; h: number; ladders: (Pos & { dir: Dir })[] }
 /** open: turns until the door shuts by itself (0 = shut) */
-export interface Door extends Pos { open: number; lock: Color | null; /** of a lift or the lifeboat: nobody tears it out */ lift?: true }
+export interface Door extends Pos { open: number; lock: Color | null; /** shut by the deck itself, because something alien is in the room with you */ sealed?: true; /** of a lift or the lifeboat: nobody tears it out */ lift?: true }
 export type FurnitureKind = "bed" | "bunk" | "wheelchair" | "counter" | "cabinet" | "locker" | "tank" | "bench" | "desk" | "table" | "shelf" | "kitchen" | "rack" | "planter" | "seat" | "pallet" | "generator" | "fountain" | "plant";
 export type CoverKind = "crate" | "barrier" | "barrel" | FurnitureKind;
 /** dir: the way its front looks. fixed: bolted down, it takes no harm */
@@ -20,7 +20,7 @@ export type ChairKind = "swivel" | "stool";
 export type RemainsKind = "body" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "lantern" | "torch";
 export interface Remains extends Pos { kind: RemainsKind; dir: Dir }
 /** Something waits behind the gratings of a room until you come near a place. heard: you have been in the room */
-export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true }
+export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true; /** one loose grating: you never know (n may be 0) */ duct?: true }
 
 export type WeaponId = "pistol" | "shotgun" | "laser";
 export type WareId = "aegis" | "surge";
@@ -28,10 +28,10 @@ export type Item = Pos & (
 	| { kind: "card"; color: Color }
 	| { kind: "weapon"; id: WeaponId; mk: number }
 	| { kind: "ware"; id: WareId }
-	| { kind: "plate" } | { kind: "med" } | { kind: "shells" } | { kind: "cell" }
+	| { kind: "plate" } | { kind: "override" } | { kind: "med" } | { kind: "shells" } | { kind: "cell" }
 	| { kind: "log"; title: string; text: string; clue: Clue | null });
 
-export type ActorKind = "crawler" | "skitter" | "stalker" | "spitter" | "trooper" | "cantor" | "brute" | "robot" | "bomb" | "mender" | "turret" | "camera";
+export type ActorKind = "crawler" | "skitter" | "stalker" | "spitter" | "trooper" | "rewired" | "queen" | "egg" | "cantor" | "controller" | "overseer" | "brute" | "robot" | "bomb" | "mender" | "turret" | "camera";
 export interface Actor extends Pos {
 	id: number; kind: ActorKind; hp: number; max: number; dir: Dir;
 	/** idle: unaware · hunt: knows where you were · aim: shoots next turn · move: takes a new position · cool: overheated · off */
@@ -41,6 +41,14 @@ export interface Actor extends Pos {
 	elite?: true; mark?: Pos;
 	/** stands and stares until it is touched, shot at, or you come right beside it */
 	trance?: true;
+	/** a sentry that works for you */
+	ally?: true;
+	/** a robot in store: off until something starts it */
+	dormant?: true;
+	/** a rewired husk that fell: turns until its implant starts it again; it does so once */
+	down?: number; again?: true;
+	/** how often the Overseer has called for help */
+	calls?: number;
 }
 export interface Place { room: string; deck: number }
 export interface Clue { color: Color; card: Place; door: Place }
@@ -51,16 +59,16 @@ export interface Lift extends Pos { to: number; name: string }
 export interface Level {
 	w: number; h: number; name: string; danger: number;
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
-	/** the lamps are out */ dark?: true; pit?: Pit;
+	/** the lamps are out */ dark?: true; /** smoke: nobody sees far */ smoke?: true; /** its doors shut you in with what is alien */ seal?: true; /** floor that burns, for good */ fires?: Pos[]; pit?: Pit;
 	/** doors a brute tore out: where, and which way the pieces flew */
-	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number })[];
+	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number; /** burning, not acid */ fire?: true })[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];
 	stripes: Stripe[]; start: Pos; lifts: Lift[]; pod: Pos | null; terminal: Pos & { used: boolean };
 }
 export interface Weapon { id: WeaponId; mk: number; ammo: number }
 export interface Player extends Pos {
 	hp: number; maxHp: number; shield: number; maxShield: number; energy: number; maxEnergy: number;
-	weapons: Weapon[]; hand: number; wares: WareId[]; on: WareId | null; cards: Color[];
+	weapons: Weapon[]; hand: number; wares: WareId[]; on: WareId | null; cards: Color[]; /** boxes that turn a sentry round */ overrides?: number;
 	moved: boolean; dir: Dir;
 	/** turns since the last hit; turns until the laser gets a charge back */
 	calm: number; calmLaser: number;
@@ -73,13 +81,14 @@ export type Ev =
 	| { type: "alarm" } | { type: "deck" }
 	/** only to be heard */
 	| { type: "cue"; what: Cue; at: Pos; kind?: ActorKind };
-export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend";
+export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally";
+export type Hardness = 0 | 1 | 2;
 export interface Game {
 	seed: number; rng: number; deck: number; turn: number; level: Level;
 	/** the other decks as you left them (null: the one you are on), and when that was (-1: never seen) */
 	decks: ({ level: Level; explored: number[] } | null)[]; left: number[]; p: Player; facts: Fact[]; logs: { title: string; text: string; deck: string }[];
 	explored: number[]; vis: number[]; alarm: number; suspicion: number; half: boolean; nextId: number;
-	msgs: Msg[]; events: Ev[]; over: "" | "dead" | "won"; killer: string; kills: number;
+	msgs: Msg[]; events: Ev[]; over: "" | "dead" | "won"; killer: string; kills: number; /** 0 calm, 1 normal, 2 hard */ hard?: Hardness;
 }
 export type Action =
 	| { type: "move"; dx: number; dy: number } | { type: "wait" } | { type: "fire"; x: number; y: number }

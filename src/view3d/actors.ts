@@ -9,6 +9,7 @@ interface Look { size?: number; color?: string; floor?: boolean }
 const SHEETS: Partial<Record<Actor["kind"], [sheet: string, look: Look]>> = {
 	crawler: ["alien2", { size: 2.5, floor: true }], skitter: ["alien1", { size: 0.9 }], stalker: ["alien1", { size: 1.25, color: "#c4a8ff" }], spitter: ["alien1", { color: "#c2ff5e" }],
 	trooper: ["zombie1", {}], cantor: ["zombie1", { size: 1.05, color: "#b98aff" }],
+	rewired: ["zombie1", { size: 1.05, color: "#d8e27a" }], queen: ["alien1", { size: 1.75, color: "#ff8fc0" }], overseer: ["survivor1", { size: 1.5, color: "#e6b8ff" }], controller: ["robot1", { size: 1.15, color: "#6fd0ff" }],
 	brute: ["robot2", {}], robot: ["robot1", {}], bomb: ["vacuum2", { size: 1.3 }], mender: ["vacuum1", { size: 1.2 }],
 };
 const lookOf = (a: Actor, look: Look): Look => a.elite ? { ...look, size: (look.size ?? 1) * 1.25, color: look.color ?? "#ff9c80" } : look;
@@ -29,7 +30,7 @@ export class Figures {
 	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean, look?: Look) {
 		const now = gameClock.now(), y = floorAt(this.level as Level, at);
 		let f = this.known.get(id);
-		if (!f || f.type !== type || f.diedAt !== null) this.known.set(id, f = {
+		if (!f || f.type !== type || f.diedAt !== null || f.hostile !== hostile) this.known.set(id, f = {
 			id, type, cell: { x: at.x, y: at.y }, y, from: { x: at.x, y: at.y }, fromY: y, moveStart: NEVER, moveMs: MOVE_MS, facing: "S", lookAt: at, patrol: [], target: 0, forward: true, waitUntil: 1e12,
 			hp: 1, hostile, lastSeenAt: NEVER, lastSeenCell: null, retreatSteps: 0, advanced: false, volleyLeft: 0, lastAttack: NEVER, stunnedUntil: 0, disarmedUntil: 0, slowedUntil: 0, hitAt: NEVER, diedAt: null, dormant: false, fooled: false, look,
 		});
@@ -55,8 +56,10 @@ export class Figures {
 		for (const a of g.level.actors) {
 			const sheet = SHEETS[a.kind];
 			if (!sheet) continue;
+			// (a rewired husk that fell lies there until it gets up)
+			if (a.down) { const f = this.known.get(a.id); if (!f) { this.set(a.id, sheet[0], a, a.dir, true, lookOf(a, sheet[1])); this.known.set(a.id, { ...this.known.get(a.id)!, diedAt: now - 60000 }); } continue; }
 			alive.add(a.id);
-			this.set(a.id, sheet[0], a, a.dir, true, lookOf(a, sheet[1]));
+			this.set(a.id, sheet[0], a, a.dir, !a.dormant, a.dormant ? { ...sheet[1], color: "#6d7684" } : lookOf(a, sheet[1]));
 		}
 		// those who were dead before you came
 		(g.level.remains ?? []).forEach((r, i) => {
