@@ -11,7 +11,8 @@ import { floorAt } from "./level.ts";
  * their own: all that has one material goes into one mesh, made again only when something new is seen or falls apart.
  */
 type V = [number, number, number];
-type Kind = CoverKind | ChairKind | RemainsKind;
+type Kind = CoverKind | ChairKind | RemainsKind | "pipe" | "pipe_end" | "pipe_hole" | "pipe_jet";
+const FUEL = "#e2ae1c";
 /** size, where its middle is, colour; a shine of its own; turned about x, y, z */
 type Add = (shape: "box" | "can" | "cone" | "ball", size: V, at: V, color: string, glow?: boolean, turn?: V) => void;
 
@@ -35,6 +36,16 @@ const MODELS: Partial<Record<Kind, (add: Add, r: (k: number) => number) => void>
 	glass(add, r) { add("can", [0.7, 0.008, 0.6], [0, 0.012, 0], "#2f8f6a"); for (let i = 0; i < 9; i++) add("cone", [0.1, 0.1 + 0.12 * r(i), 0.03], [(r(i + 9) - 0.5) * 0.75, 0.05, (r(i + 18) - 0.5) * 0.75], "#8ff0d0", true, [r(i) * 2, r(i + 3) * 3, 0]); },
 	bottle(add) { add("can", [0.1, 0.24, 0.1], [0, 0.07, 0], "#3f8a55", false, [Math.PI / 2, 0, 0.4]); add("can", [0.04, 0.1, 0.04], [0.06, 0.07, -0.15], "#3f8a55", false, [Math.PI / 2, 0, 0.4]); },
 	implant(add) { add("box", [0.12, 0.04, 0.16], [0, 0.04, 0], "#c8d0d8"); add("ball", [0.07, 0.05, 0.07], [0, 0.07, 0], "#d59bff", true); for (const x of [-0.08, 0.08]) add("box", [0.09, 0.01, 0.02], [x, 0.03, 0.03], "#e0a92e"); },
+	// (lying on its side in a cradle, yellow: a barrel stands and is red)
+	fueltank(add) {
+		add("can", [0.52, 0.74, 0.52], [0, 0.36, 0], FUEL, false, [0, 0, Math.PI / 2]); for (const x of [-0.37, 0.37]) add("ball", [0.2, 0.52, 0.52], [x, 0.36, 0], FUEL);
+		for (const x of [-0.24, 0.24]) { add("can", [0.545, 0.07, 0.545], [x, 0.36, 0], DARK, false, [0, 0, Math.PI / 2]); add("box", [0.1, 0.16, 0.5], [x, 0.08, 0], "#59616e"); }
+		add("can", [0.14, 0.09, 0.14], [0.05, 0.65, 0], "#59616e"); add("can", [0.2, 0.03, 0.2], [0.05, 0.7, 0], "#c23b2e"); add("box", [0.2, 0.14, 0.02], [0, 0.4, -0.262], "#c23b2e"); add("cone", [0.09, 0.09, 0.02], [0, 0.4, -0.275], "#ffe9a8");
+	},
+	pipe(add) { add("can", [0.24, 1, 0.24], [0, 0.55, 0.36], FUEL, false, [0, 0, Math.PI / 2]); add("can", [0.29, 0.07, 0.29], [0, 0.55, 0.36], DARK, false, [0, 0, Math.PI / 2]); add("box", [0.08, 0.08, 0.16], [0, 0.55, 0.46], "#59616e"); },
+	pipe_end(add) { add("ball", [0.26, 0.26, 0.26], [0, 0.55, 0.36], FUEL); add("can", [0.24, 0.2, 0.24], [0, 0.55, 0.45], FUEL, false, [Math.PI / 2, 0, 0]); add("can", [0.34, 0.05, 0.34], [0, 0.55, 0.48], DARK, false, [Math.PI / 2, 0, 0]); },
+	pipe_hole(add) { add("can", [0.13, 0.02, 0.13], [0.22, 0.56, 0.24], "#08090b", false, [Math.PI / 2, 0, 0]); for (let i = 0; i < 5; i++) add("cone", [0.05, 0.12, 0.02], [0.22 + 0.08 * Math.cos(i * 1.26), 0.56 + 0.08 * Math.sin(i * 1.26), 0.21], "#7d6020", false, [-0.6, 0, i * 1.26 - Math.PI / 2]); },
+	pipe_jet(add) { for (let i = 0; i < 15; i++) { const t = i / 14, z = 0.2 - 2.1 * t; add("ball", [0.07 + 0.09 * t, 0.06 + 0.05 * t, 0.34], [0.22 * (1 - t), 0.56 + 0.16 * t - 0.7 * t * t, z], "#8f6424", true, [0.9 * t, 0, 0]); } },
 	// (in the wall behind it)
 	vent(add) { add("box", [0.72, 0.44, 0.04], [0, 0.34, 0.47], "#93a4b6"); add("box", [0.62, 0.34, 0.02], [0, 0.34, 0.445], "#0b0e12"); for (let i = 0; i < 5; i++) add("box", [0.62, 0.03, 0.03], [0, 0.22 + i * 0.06, 0.435], "#c3cdd8", false, [0.6, 0, 0]); },
 	vent_open(add) {
@@ -212,9 +223,10 @@ export class Furniture {
 
 	sync(g: Game) {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
-		const all: { kind: Kind; x: number; y: number; dir?: Dir; worn: boolean }[] = [
+		const all: { kind: Kind; x: number; y: number; dir?: Dir; worn: boolean; off?: [number, number] }[] = [
 			...l.cover.filter(c => MODELS[c.kind] && known(c)).map(c => ({ kind: c.kind, x: c.x, y: c.y, dir: c.dir, worn: c.hp <= c.max / 2 || !!c.burnt })), ...(l.chairs ?? []).filter(known).map(c => ({ ...c, worn: false })),
 			...(l.remains ?? []).filter(q => q.kind !== "body" && q.kind !== "husk" && known(q)).map(q => ({ ...q, worn: false })),
+			...(l.pipes ?? []).flatMap(q => q.cells.filter(known).flatMap(c => { const along = (n: number): [number, number] => q.side ? [0, n * 0.5] : [n * 0.5, 0], at = { ...c, dir: ((q.side + 4) % 8) as Dir, worn: false }; return [{ ...at, kind: "pipe" as Kind }, ...(c === q.cells[0] || c === q.cells.at(-1) ? [{ ...at, kind: "pipe_end" as Kind, off: along(c === q.cells[0] ? -1 : 1) }] : []), ...(q.hole && q.hole.x === c.x && q.hole.y === c.y ? [{ ...at, kind: "pipe_hole" as Kind }, ...(q.t && !q.lit ? [{ ...at, kind: "pipe_jet" as Kind }] : [])] : [])]; })),
 		];
 		const key = `${g.deck}|` + all.map(c => `${c.kind}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}`).join(";");
 		if (key === this.key) return;
@@ -224,7 +236,7 @@ export class Furniture {
 		for (const c of all) {
 			const dir = DIRS[c.dir ?? 4];
 			// (worn ones stand askew and are scorched)
-			m.makeRotationFromEuler(e.set(c.worn ? 0.05 : 0, Math.atan2(-dir[0], -dir[1]) + (c.worn ? 0.12 : 0), c.worn ? 0.06 : 0)).setPosition(c.x, 0.02 + floorAt(l, c), c.y);
+			m.makeRotationFromEuler(e.set(c.worn ? 0.05 : 0, Math.atan2(-dir[0], -dir[1]) + (c.worn ? 0.12 : 0), c.worn ? 0.06 : 0)).setPosition(c.x + (c.off?.[0] ?? 0), 0.02 + floorAt(l, c), c.y + (c.off?.[1] ?? 0));
 			MODELS[c.kind]!((shape, size, at, hex, glow, turn) => {
 				const name = glow ? hex : "", b = batches.get(name) ?? batches.set(name, new Batch()).get(name)!, s = this.shapes[shape], base = b.pos.length / 3;
 				part.compose(v.set(...at), q.setFromEuler(turn ? e.set(...turn) : e.set(0, 0, 0)), new THREE.Vector3(...size)).premultiply(m);

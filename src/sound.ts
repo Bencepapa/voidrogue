@@ -98,6 +98,7 @@ export class Synth {
 			case "emp": this.tone(out, t, 0.9, 0.35, "sawtooth", 1900, 40, 0.004, [220, 63]); this.tone(out, t, 1, 0.5, "sine", 70, 28); this.hiss(out, t, 0.5, 0.35, "highpass", 6000, 1800); break;
 			case "burn": this.hiss(out, t, 0.7, 0.55, "bandpass", 300, 1500, 0.6, 0.12); this.tone(out, t, 0.5, 0.35, "sine", 58, 92, 0.15); for (let i = 0; i < 7; i++) this.hiss(out, t + 0.25 + Math.random() * 1.1, 0.03, 0.25, "highpass", 1800 + Math.random() * 2500, 3000, 2); break;
 			case "smoke": this.tone(out, t, 0.08, 0.3, "triangle", 300, 90); this.hiss(out, t, 1.5, 0.45, "bandpass", 3600, 900, 0.7, 0.05); break;
+			case "leak": this.tone(out, t, 0.16, 0.3, "square", 520, 210, 0.002); this.hiss(out, t + 0.03, 1.1, 0.5, "bandpass", 2600, 900, 0.8, 0.02); for (let i = 0; i < 5; i++) this.tone(out, t + 0.25 + i * 0.13, 0.09, 0.1, "sine", 420 + Math.random() * 260, 240, 0.004); break;
 			case "vent": this.hiss(out, t, 0.7, 0.9, "bandpass", 1700, 260, 0.6); for (let i = 0; i < 4; i++) { this.tone(out, t + i * 0.11, 0.35, 0.16, "square", 340 - i * 37, 300 - i * 40, 0.003, [30, 61]); this.play("notice", out, t + 0.25 + i * 0.14, "crawler"); } break;
 			case "mend": this.hiss(out, t, 0.35, 0.2, "highpass", 5200, 3500, 1, 0.03); this.tone(out, t, 0.35, 0.06, "sawtooth", 118, 122, 0.03, [40, 50]); break;
 			// a note with no breath in it, a little off
@@ -115,7 +116,7 @@ export class Synth {
 }
 
 /** The names Synth.play knows, for tests. */
-export const NAMES = ["step", "burn", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "wake", "notice"];
+export const NAMES = ["step", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "wake", "notice"];
 
 /** What has to be heard over the shots although it is a small sound (measured: these came out faint). */
 const LOUDER: Record<string, number> = { hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, break: 1.8, locked: 1.5, acid: 1.5 };

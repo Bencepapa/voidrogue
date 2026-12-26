@@ -3,7 +3,7 @@ import { makeActor, mix, makeRng, makeStation, type Rng } from "./gen.ts";
 import { CHAIN } from "./station.ts";
 import { actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, path, ray, same, sees, steps, tile } from "./grid.ts";
 import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, STILL, WARES, WEAPONS, WHEELS, WILD } from "./text.ts";
-import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Place, type Pos, type Weapon , type Trap } from "./types.ts";
+import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Pos, type Weapon , type Trap } from "./types.ts";
 
 export const SIGHT = 11, TURRET_RANGE = 9, CAMERA_RANGE = 7, TROOPER_RANGE = 9;
 const TURRET_COOLS = 3, SPIT_RANGE = 7, LEAP_RANGE = 5, HUM_RANGE = 9, ACID = 5, BLAST = 1.5, DOWN = 6;
@@ -197,7 +197,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	for (let n = 0; n < shots && g.over === ""; n++) {
 		const h = last = hitOnPlayer(g, from, base, melee), delay = n * 110 + (melee ? 0 : 90);
 		h.why.forEach(w => why.add(w));
-		if (h.cover) { g.events.push({ type: "dust", at: { x: h.cover.x, y: h.cover.y }, from: { x: from.x, y: from.y }, hard: HARD.has(h.cover.kind), delay }); damageCover(g, h.cover, coverCost(base), delay); }
+		if (h.cover) { g.events.push({ type: "dust", at: { x: h.cover.x, y: h.cover.y }, from: { x: from.x, y: from.y }, hard: HARD.has(h.cover.kind), delay }); damageCover(g, h.cover, coverCost(base), delay, true); }
 		p.calm = 0;
 		if (p.shield > 0) {
 			const loss = p.on === "aegis" ? Math.ceil(h.dmg / 2) : h.dmg, taken = Math.min(p.shield, loss);
@@ -216,17 +216,31 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	say(g, `${name}: ${shots > 1 ? shots + "x" : ""}${base}${why.size ? " (" + [...why].join(", ") + ")" : ""} = ${parts || "nothing"}${held ? ". Your shield is down!" : ""}`, hp ? "bad" : "warn");
 	if (g.over) say(g, `${name} killed you.`, "bad");
 	// (shots strike sparks)
-	if (!melee) light(g, p, 90);
+	if (!melee) {
+		light(g, p, 90);
+		// (what goes past you hits the wall behind)
+		const tube = pipeAt(g.level, p);
+		if (tube) breach(g, tube.pipe, tube.at, false, 90);
+	}
 }
 
-function damageCover(g: Game, c: Cover, dmg: number, delay = 0) {
+function damageCover(g: Game, c: Cover, dmg: number, delay = 0, bullet = false) {
 	const l = g.level;
 	if (!l.cover.includes(c)) return;
+	if (c.kind === "fueltank" && c.leak?.length !== 0) {
+		if (!bullet) dmg = c.hp;
+		else if (c.leak) { for (const [dx, dy] of DIRS) light(g, { x: c.x + dx, y: c.y + dy }, delay); return; }
+		else {
+			c.leak = flow(l, c); cue(g, "leak", c); float(g, c, "LEAKS", "info", delay);
+			if (visible(g, c)) say(g, "The fuel tank has a hole. Fuel runs out over the floor.", "warn");
+			return;
+		}
+	}
 	if (c.fixed) return;
 	c.hp -= dmg;
 	if (c.hp > 0) return;
 	l.cover.splice(l.cover.indexOf(c), 1);
-	const blast = BLASTS[c.kind];
+	const blast = c.leak?.length === 0 ? undefined : BLASTS[c.kind];
 	if (c.kind === "rack") discharge(g, c, delay);
 	else if (blast) explode(g, c, delay, nameOfCover(c.kind), 2.3, blast.foes, blast.you, blast.fire);
 	else if (c.kind === "tank") {
@@ -244,6 +258,7 @@ function explode(g: Game, at: Pos, delay: number, what: string, r: number, toFoe
 	if (fire) l.pools = [...(l.pools ?? []), ...[[0, 0], ...DIRS].map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy, t: 3 + withRng(g, r => r.int(4)), fire: true as const })).filter((q, i) => tile(l, q.x, q.y) === FLOOR && !coverAt(l, q.x, q.y) && (!i || withRng(g, r => r.next()) < 0.5) && !l.pools?.some(o => same(o, q)))];
 	for (const q of (l.spills ?? []).filter(q => near(q, r))) light(g, q, delay + 60);
 	for (const c of l.cover.filter(c => near(c, 1.5))) { damageCover(g, c, 40, delay + 120); if (fire && l.cover.includes(c) && withRng(g, r => r.next()) < 0.5) kindle(g, c); }
+	burstPipes(g, q => near(q, r), delay + 80);
 	for (const a of l.actors.filter(a => near(a, r))) if (l.actors.includes(a)) hurtActor(g, a, toFoes, delay + 60);
 	if (near(g.p, r) && g.over === "") hurtPlayer(g, at, `Exploding ${what}`, toYou, 1, true);
 	chain(g, at, r, delay + 120);
@@ -280,9 +295,50 @@ function light(g: Game, at: Pos, delay = 0): boolean {
 	if (wet.some(q => visible(g, q))) say(g, "The fuel on the floor catches fire!", "warn");
 	return true;
 }
+const TANK_CELLS = 8, TANK_RUNS = 2, PIPE_TURNS = 6;
+/** Where a tank will run out: round it, a little more to the front. Always the same, so that you can be shown it before. */
+export function flow(l: Level, c: Pos): Pos[] {
+	const out: Pos[] = [], dry = (q: Pos) => tile(l, q.x, q.y) === FLOOR && !coverAt(l, q.x, q.y) && !spilled(l, q) && !out.some(o => same(o, q)), far = (q: Pos) => Math.hypot(q.x - c.x, q.y - c.y - 0.8);
+	while (out.length < TANK_CELLS) {
+		const next = [c, ...out, ...(l.spills ?? []).filter(q => steps(q, c) < 4 && clear(l, c, q))].flatMap(q => SIDES.map(([dx, dy]) => ({ x: q.x + dx, y: q.y + dy }))).filter(dry).sort((a, b) => far(a) - far(b) || a.x - b.x)[0];
+		if (!next) break;
+		out.push(next);
+	}
+	return out;
+}
+/** The pipe on the wall beside a cell; the piece of wall itself will do as well. */
+export function pipeAt(l: Level, q: Pos): { pipe: Pipe; at: Pos } | undefined {
+	for (const pipe of l.pipes ?? []) { const [dx, dy] = DIRS[pipe.side], at = pipe.cells.find(c => same(c, q) || (c.x + dx === q.x && c.y + dy === q.y)); if (at) return { pipe, at }; }
+	return undefined;
+}
+/** How far it sprays: straight away from the wall. */
+export function spray(l: Level, pipe: Pipe, at: Pos): Pos[] {
+	const [dx, dy] = DIRS[pipe.side], out: Pos[] = [];
+	for (let k = 0; k < 4; k++) { const q = { x: at.x - dx * k, y: at.y - dy * k }; if (tile(l, q.x, q.y) !== FLOOR || coverAt(l, q.x, q.y)) break; out.push(q); }
+	return out;
+}
+function breach(g: Game, pipe: Pipe, at: Pos, hot: boolean, delay = 0) {
+	if (pipe.hole) return;
+	pipe.hole = { x: at.x, y: at.y }; pipe.t = PIPE_TURNS; if (hot) pipe.lit = true;
+	cue(g, hot ? "burn" : "leak", at); float(g, at, hot ? "BURNS" : "LEAKS", "info", delay);
+	if (visible(g, at)) say(g, hot ? "The fuel pipe bursts, and what comes out of it burns." : "The fuel pipe has a hole. It sprays right across the floor.", "warn");
+}
+function burstPipes(g: Game, near: (q: Pos) => boolean, delay: number) { for (const pipe of g.level.pipes ?? []) { const at = pipe.cells.find(near); if (at) breach(g, pipe, at, true, delay); } }
+/** What has a hole runs on. */
+function runOut(g: Game) {
+	const l = g.level, p = g.p, was = spilled(l, p), wet = (q: Pos) => { if (tile(l, q.x, q.y) === FLOOR && !coverAt(l, q.x, q.y) && !spilled(l, q) && !burns(l, q.x, q.y)) (l.spills ??= []).push({ x: q.x, y: q.y }); };
+	for (const c of l.cover) if (c.leak?.length) { c.leak.splice(0, TANK_RUNS).forEach(wet); if (!c.leak.length && visible(g, c)) say(g, "The fuel tank is empty."); }
+	for (const pipe of l.pipes ?? []) if (pipe.hole && pipe.t) {
+		const cells = spray(l, pipe, pipe.hole).slice(0, (PIPE_TURNS + 1 - pipe.t) * 2);
+		if (!pipe.lit && cells.some(q => burns(l, q.x, q.y))) { pipe.lit = true; if (visible(g, pipe.hole)) say(g, "The jet from the pipe catches fire!", "warn"); cue(g, "burn", pipe.hole); }
+		if (pipe.lit) { l.spills = l.spills?.filter(q => !cells.some(c => same(c, q))); for (const q of cells) setFire(l, q, 2); } else cells.forEach(wet);
+		if (!--pipe.t && visible(g, pipe.hole)) say(g, "The fuel pipe runs dry.");
+	}
+	if (!was && spilled(l, p)) say(g, "Fuel runs round your feet. One shot at you, and it burns.", "warn");
+}
 /** A piece of furniture catches fire, if it can. */
 function kindle(g: Game, c: Cover) {
-	if (c.lit || c.burnt) return;
+	if (c.lit || c.burnt || c.leak?.length === 0) return;
 	if (BLASTS[c.kind]?.fire) {
 		// (a turn's warning)
 		c.lit = 2; float(g, c, "ABOUT TO BLOW", "info");
@@ -312,7 +368,8 @@ function blaze(g: Game) {
 		for (const [dx, dy] of SIDES) {
 			const at = { x: q.x + dx, y: q.y + dy }, c = coverAt(l, at.x, at.y);
 			light(g, at);
-			if (c && !c.lit && withRng(g, r => r.next()) < SPREAD) kindle(g, c);
+			// (up the leak and into the tank)
+			if (c && !c.lit && (c.leak?.length || withRng(g, r => r.next()) < SPREAD)) kindle(g, c);
 		}
 	}
 	for (const c of [...l.cover]) if (c.lit && l.cover.includes(c) && hot.includes(c) && !--c.lit) {
@@ -382,6 +439,7 @@ function burst(g: Game, at: Pos, ids: GrenadeId[], delay: number) {
 		if (near(p) && g.over === "") hurtPlayer(g, at, "Your grenade", (FRAG[Math.round(Math.hypot(p.x - at.x, p.y - at.y))] ?? 0) * frags);
 		for (const h of hits) if (h.dmg && l.actors.includes(h.a)) hurtActor(g, h.a, h.dmg, delay + 60);
 		for (const c of l.cover.filter(near)) damageCover(g, c, 40 * frags, delay + 120);
+		burstPipes(g, near, delay + 100);
 	}
 	if (count("emp")) {
 		g.events.push({ type: "boom", at, r: 3, delay, hue: "emp" }); noise(g, at, GRENADES.emp.noise);
@@ -505,10 +563,12 @@ function noise(g: Game, at: Pos, r: number) {
 
 // ---------------------------------------------------------------- the player's shots
 
-export interface Shot { ok: boolean; why: string; cells: Pos[]; hits: { a: Actor; dmg: number; why: string[]; cover: Cover | undefined; /** instead of a number */ note?: string }[]; covers: { c: Cover; dmg: number }[]; /** traps it sets off */ mines?: Mine[]; /** fuel it sets fire to */ fuel?: Pos[]; /** what it does to you */ self?: string }
+export interface Shot { ok: boolean; why: string; cells: Pos[]; hits: { a: Actor; dmg: number; why: string[]; cover: Cover | undefined; /** instead of a number */ note?: string }[]; covers: { c: Cover; dmg: number }[]; /** traps it sets off */ mines?: Mine[]; /** fuel it sets fire to */ fuel?: Pos[]; /** where fuel will run */ wet?: Pos[]; /** a pipe it makes a hole in */ pipe?: { pipe: Pipe; at: Pos }; /** what it does to you */ self?: string }
 /** What a shot at this cell would do. Firing uses the same answer, so the preview never lies. */
 export function aim(g: Game, at: Pos): Shot {
-	const l = g.level, w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], base = weaponDamage(w), out: Shot = { ok: false, why: "", cells: [], hits: [], covers: [] };
+	const l = g.level, w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], base = weaponDamage(w), out: Shot = { ok: false, why: "", cells: [], hits: [], covers: [] }, tube = pipeAt(l, at);
+	// (the pipe hangs over the cell before it)
+	if (tube) at = tube.at;
 	if (same(at, g.p)) return { ...out, why: "" };
 	if (!visible(g, at)) return { ...out, why: "Out of sight" };
 	if (def.max && !w.ammo) return { ...out, why: w.id === "laser" ? "Laser recharging" : "No shells" };
@@ -544,6 +604,9 @@ export function aim(g: Game, at: Pos): Shot {
 		else { onCover(coverAt(l, at.x, at.y), base); out.mines = l.mines?.filter(m => same(m, at)); }
 	}
 	if (w.id === "laser") out.mines = l.mines?.filter(m => out.cells.some(c => same(c, m)));
+	const plain = w.id !== "laser", holed = out.covers.filter(o => o.c.kind === "fueltank" && !o.c.leak);
+	if (tube && !tube.pipe.hole && !actorAt(l, at.x, at.y)) { out.pipe = tube; out.wet = spray(l, tube.pipe, at); }
+	if (plain && holed.length) out.wet = [...(out.wet ?? []), ...holed.flatMap(o => flow(l, o.c))];
 	if (l.spills?.length) {
 		const struck = w.id === "pistol" ? [at] : out.cells, wet = struck.flatMap(c => fuelAt(l, c));
 		out.fuel = wet.filter((q, i) => wet.indexOf(q) === i);
@@ -553,8 +616,9 @@ export function aim(g: Game, at: Pos): Shot {
 }
 function fire(g: Game, at: Pos): boolean {
 	const s = aim(g, at), w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], l0 = g.level;
+	at = pipeAt(l0, at)?.at ?? at;
 	if (!s.ok) { if (s.why) say(g, s.why + ".", "warn"); return false; }
-	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length) { say(g, "Nothing there to shoot."); return false; }
+	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe) { say(g, "Nothing there to shoot."); return false; }
 	if (def.max) w.ammo--;
 	if (w.id === "laser" && !g.p.calmLaser) g.p.calmLaser = LASER_TURNS;
 	g.p.dir = dirTo(g.p, at) as Dir;
@@ -564,7 +628,8 @@ function fire(g: Game, at: Pos): boolean {
 		if (h.cover) { g.events.push({ type: "dust", at: { x: h.cover.x, y: h.cover.y }, from: { x: g.p.x, y: g.p.y }, hard: HARD.has(h.cover.kind), delay: 90 }); float(g, h.cover, "COVER -50%", "block", 60); }
 		hurtActor(g, h.a, h.dmg, 90);
 	}
-	for (const c of s.covers) damageCover(g, c.c, c.dmg, 90);
+	for (const c of s.covers) damageCover(g, c.c, c.dmg, 90, w.id !== "laser");
+	if (s.pipe) breach(g, s.pipe.pipe, s.pipe.at, w.id === "laser", 90);
 	for (const m of s.mines ?? []) blow(g, m, 90);
 	for (const q of s.fuel ?? []) light(g, q, 90);
 	noise(g, g.p, def.noise);
@@ -780,6 +845,7 @@ function endTurn(g: Game) {
 	const l = g.level, p = g.p;
 	g.turn++;
 	if (g.over === "") blaze(g);
+	runOut(g);
 	if (l.pools) {
 		if (l.pools.some(q => !q.fire && same(q, p)) && g.over === "") hurtPlayer(g, p, "Acid", ACID, 1, true);
 		l.pools = l.pools.filter(q => --q.t > 0);

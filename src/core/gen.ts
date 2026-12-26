@@ -504,6 +504,26 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		if (pool.length < 4) continue;
 		(l.spills ??= []).push(...pool); spills--; first ??= r;
 	}
+	// tanks and pipes with fuel still in them: two or three on the decks that run on it, one at most on some others
+	let full = g.deck === 3 || g.deck === 5 ? 2 + rng.int(2) : [1, 4, 6].includes(g.deck) && rng.next() < 0.6 ? 1 : 0, tank = full > 1 || rng.next() < 0.5;
+	const ample = rng.shuffle(l.rooms.filter(r => !calm.has(r) && !isSmall(r)));
+	const run3 = (r: Room, side: 0 | 2 | 6): Pos[] => {
+		const [dx, dy] = DIRS[side], n = side ? r.h : r.w, busy = [...l.doors, ...l.lifts, l.terminal, ...(l.remains ?? []).filter(q => q.kind.startsWith("vent")), ...l.actors.filter(a => a.kind === "camera" || a.kind === "turret")];
+		const ok = (q: Pos) => l.roomAt[idx(l, q.x, q.y)] === r.id && tile(l, q.x + dx, q.y + dy) === WALL && [0, 1, 2].every(k => tile(l, q.x - dx * k, q.y - dy * k) === FLOOR && clear(q.x - dx * k, q.y - dy * k) && !low(l, q.x - dx * k, q.y - dy * k)) && !busy.some(o => Math.max(Math.abs(o.x - q.x), Math.abs(o.y - q.y)) < 2);
+		let best: Pos[] = [], now: Pos[] = [];
+		for (let i = 0; i < n; i++) { const q = side ? { x: side === 2 ? r.x + r.w - 1 : r.x, y: r.y + i } : { x: r.x + i, y: r.y }; if (ok(q)) now.push(q); else now = []; if (now.length > best.length) best = now; if (now.length === 5) now = []; }
+		return best;
+	};
+	for (const r of ample) {
+		if (!full) break;
+		if (tank) { if (!cells(r, tidy).some(p => put(p, r, "fueltank", 4))) continue; }
+		else {
+			const [side, pipe] = ([0, ...rng.shuffle([2, 6])] as (0 | 2 | 6)[]).map(s => [s, run3(r, s)] as const).find(([, c]) => c.length >= 3) ?? [0, []];
+			if (!pipe.length) continue;
+			(l.pipes ??= []).push({ cells: pipe, side });
+		}
+		tank = !tank; full--;
+	}
 	if (first) {
 		const d = walkable(), handy = (x: number, y: number) => d[idx(l, x, y)] >= 0 && tidy(x, y);
 		const tell = ([title, text]: readonly [string, string]) => { const at = rng.shuffle(lived).flatMap(r => cells(r, handy).slice(0, 1))[0]; if (at) { taken.add(idx(l, at.x, at.y)); l.items.push({ ...at, kind: "log", title, text: text.replaceAll("{room}", first!.name), clue: null }); } };

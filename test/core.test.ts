@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, HEAT, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush } from "../src/core/game.ts";
+import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
 import { ENEMIES, PACKS } from "../src/core/text.ts";
 import { coverAt, doorAt, flood, idx, line, low, path, same, sees, steps, tile } from "../src/core/grid.ts";
@@ -479,4 +479,32 @@ test("the harder, the more crawlers; and loaders bring company", () => {
 test("a burst duct: on hard more keep coming for ten turns, on nightmare up to two at a time; on normal it is empty", () => {
 	const total = ([1, 2, 3] as const).map(hard => { let sum = 0, most = 0; for (let k = 1; k <= 30; k++) { const g = hall(), l = g.level; g.hard = hard; g.rng = k * 7919; g.p.hp = 1e6; l.remains = [{ x: 7, y: 1, kind: "vent", dir: 4 }]; l.traps = [{ x: 5, y: 5, room: l.roomAt[5 * l.w + 5], vents: [{ x: 7, y: 1 }], kind: "crawler", n: 1, duct: true }]; let n = 0; act(g, { type: "move", dx: 1, dy: 0 }); n += l.actors.length; l.actors = []; for (let i = 0; i < 16; i++) { act(g, { type: "wait" }); n += l.actors.length; l.actors = []; } assert.equal(l.remains[0].kind, "vent_open"); sum += n; most = Math.max(most, n); } return [sum / 30, most]; });
 	assert.deepEqual(total[0], [1, 1]); assert.ok(total[1][0] > 3.5 && total[1][0] < 8, total.join(" ")); assert.ok(total[2][0] > 8 && total[2][1] <= 21, total.join(" "));
+});
+
+const tank = (x: number, y: number) => ({ x, y, kind: "fueltank" as const, hp: 24, max: 24 });
+test("a bullet makes a hole in a fuel tank: it runs out where the preview said, and a second one lights it", () => {
+	const g = hall(), l = g.level; g.p.hp = g.p.maxHp = 999; l.cover = [tank(10, 5)];
+	const seen = aim(g, { x: 10, y: 5 }).wet!; assert.equal(seen.length, 8); act(g, { type: "fire", x: 10, y: 5 }); assert.equal(l.cover.length, 1); assert.equal(l.spills!.length, 2);
+	for (let i = 0; i < 3; i++) act(g, { type: "wait" }); assert.deepEqual(new Set(l.spills!.map(q => `${q.x},${q.y}`)), new Set(seen.map(q => `${q.x},${q.y}`)));
+	act(g, { type: "fire", ...seen[0] }); assert.ok(l.pools!.some(q => q.fire)); for (let i = 0; i < 8; i++) act(g, { type: "wait" }); assert.equal(l.cover.length, 1, "empty: it does not blow up");
+	const h = hall(); h.p.hp = h.p.maxHp = 999; h.level.cover = [tank(10, 5)]; act(h, { type: "fire", x: 10, y: 5 }); act(h, { type: "fire", x: 10, y: 5 }); act(h, { type: "wait" }); act(h, { type: "wait" }); act(h, { type: "wait" }); assert.equal(h.level.cover.length, 0, "the flames run up the leak");
+	const k = hall(); k.level.cover = [tank(10, 5)]; k.p.weapons[0] = { id: "laser", mk: 1, ammo: 2 }; assert.ok(!aim(k, { x: 10, y: 5 }).wet); act(k, { type: "fire", x: 10, y: 5 }); assert.equal(k.level.cover.length, 0);
+	const m = hall(); m.p.hp = m.p.maxHp = 999; m.level.cover = [tank(6, 5)]; foe(m, "trooper", 12, 5).state = "aim"; act(m, { type: "wait" }); assert.ok(m.level.cover[0].leak, "their shots do it too");
+});
+test("a pipe sprays into the room for six turns, and burns as long as it runs", () => {
+	const pipe = () => { const g = hall(); g.p.hp = g.p.maxHp = 999; g.p.x = 5; g.p.y = 5; g.level.pipes = [{ cells: [8, 9, 10].map(x => ({ x, y: 1 })), side: 0 }]; return g; };
+	const g = pipe(), l = g.level; for (const at of [{ x: 9, y: 1 }, { x: 9, y: 0 }]) assert.deepEqual(aim(g, at).wet, [1, 2, 3, 4].map(y => ({ x: 9, y })));
+	assert.equal(act(g, { type: "fire", x: 9, y: 0 }), true); assert.equal(l.spills!.length, 2); act(g, { type: "wait" }); assert.equal(l.spills!.length, 4);
+	act(g, { type: "fire", x: 9, y: 3 }); act(g, { type: "wait" }); assert.ok(l.pipes![0].lit); let n = 0; while (l.pools!.some(q => q.fire)) { act(g, { type: "wait" }); n++; assert.ok(n < 9); }
+	assert.ok(!l.pipes![0].t); assert.equal(l.spills!.length, 0); assert.ok(!aim(g, { x: 9, y: 1 }).wet, "once only");
+	const h = pipe(); h.p.x = 9; h.p.y = 1; foe(h, "trooper", 9, 7).state = "aim"; act(h, { type: "wait" }); assert.ok(h.level.pipes![0].hole);
+	const k = pipe(); k.p.weapons[0] = { id: "laser", mk: 1, ammo: 2 }; act(k, { type: "fire", x: 9, y: 1 }); assert.ok(k.level.pipes![0].lit && k.level.pools!.some(q => q.fire));
+});
+test("tanks and pipes stand where decks run on fuel", () => {
+	const n = Array(7).fill(0), kinds = [0, 0];
+	for (let seed = 1; seed <= 16; seed++) makeStation(makeRng(seed)).levels.forEach((l, d) => {
+		const tanks = l.cover.filter(c => c.kind === "fueltank").length, pipes = l.pipes ?? []; n[d] += tanks + pipes.length; kinds[0] += tanks; kinds[1] += pipes.length; assert.ok(tanks + pipes.length <= (d === 3 || d === 5 ? 3 : 1));
+		for (const q of pipes) for (const c of q.cells) { const [dx, dy] = DIRS[q.side]; assert.ok(tile(l, c.x, c.y) === FLOOR && tile(l, c.x + dx, c.y + dy) === WALL && spray(l, q, c).length >= 3); }
+	});
+	assert.equal(n[0] + n[2], 0); assert.ok(n[3] >= 28 && n[5] >= 28 && n[1] > 3, n.join()); assert.ok(kinds[0] > 15 && kinds[1] > 15, kinds.join());
 });

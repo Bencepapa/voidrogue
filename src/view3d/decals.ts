@@ -39,7 +39,9 @@ function free(l: Level): { floor: Pos[]; wall: Record<Side, Pos[]> } {
 		if (tile(l, x + 1, y) === WALL) wall.E.push({ x, y });
 		if (tile(l, x - 1, y) === WALL) wall.W.push({ x, y });
 	}
-	return { floor, wall };
+	// (nothing hangs where a pipe runs)
+	const bare = (side: number) => (c: Pos) => !l.pipes?.some(q => q.side === side && q.cells.some(o => o.x === c.x && o.y === c.y));
+	return { floor, wall: { N: wall.N.filter(bare(0)), E: wall.E.filter(bare(2)), W: wall.W.filter(bare(6)) } };
 }
 /** Gratings that breathe out smoke: how many in the floor and in the walls of each deck. */
 const GRATES = [[2, 1], [2, 1], [2, 2], [3, 2], [3, 2], [6, 5], [2, 1]];
@@ -89,7 +91,7 @@ function hangDecals(l: Level, deck: number): object[] {
 function standPosts(l: Level, deck: number): Post[] {
 	const out: Post[] = l.cover.filter(c => c.kind === "pillar").map(c => ({ prop: "post", x: c.x, y: c.y, at: "center" })), much = PILLARS[deck].walls;
 	if (!much) return out;
-	const wall = (x: number, y: number) => tile(l, x, y) === WALL, busy = new Set([...l.doors, ...(l.broken ?? []), ...l.lifts, ...l.cover, l.terminal, ...(l.chairs ?? []), ...(l.remains ?? []).filter(q => q.kind.startsWith("vent"))].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
+	const wall = (x: number, y: number) => tile(l, x, y) === WALL, busy = new Set([...l.doors, ...(l.pipes ?? []).flatMap(q => q.cells), ...(l.broken ?? []), ...l.lifts, ...l.cover, l.terminal, ...(l.chairs ?? []), ...(l.remains ?? []).filter(q => q.kind.startsWith("vent"))].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
 	// (nothing stands before a sign; the long ones reach over their neighbours)
 	const signs = new Set((decals(l, deck) as { decal: string; x: number; y: number; surface: string }[]).filter(d => d.surface !== "floor").flatMap(d => [-1, 0, 1].map(k => d.surface === "N" ? `N${d.x + k},${d.y}` : `${d.surface}${d.x},${d.y + k}`)));
 	const plain = (x: number, y: number) => tile(l, x, y) === FLOOR && !low(l, x, y) && !busy.has(y * l.w + x) && !glass.has(y * l.w + x);

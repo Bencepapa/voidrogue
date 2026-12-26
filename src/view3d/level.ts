@@ -84,7 +84,7 @@ export function windows(l: Level): Window[] {
 		const at = (i: number): Pos => side === 0 ? { x: r.x + i, y: r.y } : { x: side === 2 ? r.x + r.w - 1 : r.x, y: r.y + i };
 		const free = (i: number) => {
 			const c = at(i);
-			return tile(l, c.x, c.y) !== WALL && space(c.x, c.y, v) && !l.actors.some(a => a.kind === "camera" && Math.abs(a.x - c.x - v[0]) + Math.abs(a.y - c.y - v[1]) <= 1) && !(side === 0 && l.remains?.some(q => (q.kind === "vent" || q.kind === "vent_open") && q.y === c.y && q.x === c.x));
+			return tile(l, c.x, c.y) !== WALL && !l.pipes?.some(q => q.side === side && q.cells.some(o => o.x === c.x && o.y === c.y)) && space(c.x, c.y, v) && !l.actors.some(a => a.kind === "camera" && Math.abs(a.x - c.x - v[0]) + Math.abs(a.y - c.y - v[1]) <= 1) && !(side === 0 && l.remains?.some(q => (q.kind === "vent" || q.kind === "vent_open") && q.y === c.y && q.x === c.x));
 		};
 		// the longest run, short of the corners; three panels of it at most
 		let best = 0, from = 0;

@@ -366,6 +366,8 @@ export class Things {
 		for (const q of o.route) cell(q, "#ffffff", 0.7, 0.3);
 		for (const m of l.mines ?? []) for (let y = m.y - 1; y <= m.y + 1; y++) for (let x = m.x - 1; x <= m.x + 1; x++) if (tile(l, x, y) !== WALL && g.explored[idx(l, x, y)]) cell({ x, y }, armed(g, m) ? "#ffc65c" : "#8d9ab0", 0.22);
 		if (o.shot?.ok) for (const q of o.shot.cells) cell(q, "#78ffbe", 0.36);
+		// (where fuel would run)
+		if (o.shot?.ok) for (const q of o.shot.wet ?? []) cell(q, "#ffa21a", 0.5, 0.8);
 		if (o.at && inside(l, o.at.x, o.at.y)) cell(o.at, o.aiming ? "#8dffc0" : "#ffffff", 0.25);
 		this.cells.count = n; this.cells.instanceMatrix.needsUpdate = true;
 		if (this.cells.instanceColor) this.cells.instanceColor.needsUpdate = true;
