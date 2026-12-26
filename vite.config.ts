@@ -6,6 +6,9 @@ const root = import.meta.dirname, engine = path.join(root, "engine"), media = pa
 // the 3D view uses the engine's sci-fi half only
 process.env.VITE_WORLD ??= "scifi";
 
+/** The signs on walls and floors: the engine's list of them, and this game's own (public/decals, made by tools/decals.py). */
+const decalList = () => JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(media, "decals/index.json"), "utf8")), ...Object.fromEntries(fs.readdirSync(path.join(root, "public/decals")).map(name => [name, { normal: false }])) });
+
 /** The engine's pictures: served from the submodule while developing; a build gets only those in engine-files.txt. */
 function engineFiles(): Plugin {
 	const types: Record<string, string> = { ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".jpg": "image/jpeg" };
@@ -15,6 +18,7 @@ function engineFiles(): Plugin {
 			server.middlewares.use((req, res, next) => {
 				const file = path.join(media, decodeURIComponent((req.url ?? "/").split("?")[0]));
 				const type = types[path.extname(file)];
+				if (file === path.join(media, "decals/index.json")) { res.setHeader("Content-Type", "application/json"); res.end(decalList()); return; }
 				if (!type || !file.startsWith(media + path.sep) || !fs.existsSync(file)) return next();
 				res.setHeader("Content-Type", type);
 				fs.createReadStream(file).pipe(res);
@@ -24,7 +28,7 @@ function engineFiles(): Plugin {
 			for (const name of fs.readFileSync(path.join(root, "engine-files.txt"), "utf8").split("\n").map(s => s.trim()).filter(s => s && !s.startsWith("#")))
 				// (a line may be a folder: all that is in it)
 				for (const file of fs.statSync(path.join(media, name)).isDirectory() ? fs.readdirSync(path.join(media, name)).map(f => `${name}/${f}`) : [name])
-					this.emitFile({ type: "asset", fileName: file, source: fs.readFileSync(path.join(media, file)) });
+					this.emitFile({ type: "asset", fileName: file, source: file === "decals/index.json" ? decalList() : fs.readFileSync(path.join(media, file)) });
 		},
 	};
 }

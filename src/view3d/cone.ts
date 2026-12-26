@@ -66,7 +66,7 @@ void main() {
 	float glint = pow(0.5 + 0.5 * sin(uTime * (0.6 + aSeed.y * 1.6) + aSeed.w * 80.0), 16.0);
 	vShine = lightAt(p) * (0.25 + glint);
 	gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-	gl_PointSize = uSize * (0.7 + 0.8 * aSeed.w);
+	gl_PointSize = max(1.0, uSize * 0.4 * (0.7 + 0.8 * aSeed.w));
 }`;
 const MOTE_FRAGMENT = `
 uniform vec3 uColor;

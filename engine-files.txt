@@ -1,5 +1,23 @@
 # Pictures of the engine (engine/public) that the 3D view needs: a folder with all that is in it, or one file.
 decals/index.json
+decals/bullet_hole
+decals/bullet_holes
+decals/claw_marks
+decals/hazard_stripes
+decals/text_danger
+decals/text_engine
+decals/text_medical
+decals/warning
+decals/vent_grate
+decals/vent_grille
+decals/vent_grille_broken
+decals/oil
+decals/patch_plate
+decals/poster_planet
+decals/poster_home
+decals/notice_board
+decals/scorch
+decals/polaroids
 actors/alien1
 actors/alien2
 actors/robot1

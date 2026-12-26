@@ -2,7 +2,7 @@ import { dirTo, flood, idx, low, path, same, tile } from "./grid.ts";
 import { BUILD, CHAIR, COVER_HP, inShape, KITS, PLACE, SHAPE_SIZE, type Shape } from "./rooms.ts";
 import { HOARD_PLAN, litter, LORE, SCENES, SIGNATURE, TRAP_LOGS, type SceneId, type Stage } from "./scenes.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
-import { CLUE_LOGS, DECKS, ELITE, ENEMIES, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, PACKS, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
+import { CLUE_LOGS, DECKS, ELITE, ENEMIES, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, many, PACKS, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room } from "./types.ts";
 
 export interface Rng { next(): number; int(n: number): number; pick<T>(a: readonly T[]): T; shuffle<T>(a: readonly T[]): T[]; state(): number }
@@ -27,7 +27,13 @@ export const LIFT_HEX = "#ffc65c";
 
 /** From hard on they come in better company: shooters with those that bite, biters with those that shoot; in a nightmare also somebody from farther down. */
 export function mix(rng: Rng, pack: ActorKind[], deck: number, hard: Hardness): ActorKind[] {
-	if (hard < 2 || !pack.length || !deck) return pack;
+	if (!pack.length || !deck) return pack;
+	// crawlers come in greater numbers the harder it is
+	const swarm = pack.filter(k => k === "crawler").length;
+	if (swarm > 2) pack = [...many("crawler", swarm + [-1, 0, 2 + rng.int(2), 3 + rng.int(4)][hard]), ...pack.filter(k => k !== "crawler")];
+	if (hard < 2) return pack;
+	// loaders: more than one, and never without somebody who keeps you busy
+	if (pack.includes("brute")) return [...many("brute", hard === 3 ? 1 + rng.int(3) : 1 + Number(rng.next() < 0.35)), ...rng.pick<ActorKind[]>([many("crawler", 5 + rng.int(hard === 3 ? 6 : 3)), ["trooper", "trooper", ...(hard === 3 ? ["trooper" as const] : [])], ["robot", "mender", ...(hard === 3 ? ["robot" as const] : [])]])];
 	const more: ActorKind[] = [], has = (kinds: ActorKind[]) => pack.some(k => kinds.includes(k)), odds = hard === 3 ? 0.75 : 0.5;
 	const bites = has(["crawler", "skitter", "stalker", "rewired", "brute"]), shoots = has(["trooper", "robot", "spitter"]);
 	if (bites && !shoots && rng.next() < odds) for (let n = hard === 3 && rng.next() < 0.5 ? 2 : 1; n > 0; n--) more.push(rng.pick(deck > 2 ? ["trooper", "robot", "spitter"] : deck === 2 ? ["trooper", "spitter"] : ["trooper"]));
@@ -358,7 +364,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		who.set(r, pack);
 		const stronger = deck > 1 && pack.length && (!elites || rng.next() < 0.1 * deck + (hard > 1 ? 0.12 * (hard - 1) : 0)) ? (pack.length > 3 ? 2 : 1) : 0;
 		elites += stronger;
-		pack.slice(0, (isSmall(r) ? 3 : 5) + (hard > 1 ? hard - 1 : 0)).forEach((kind, i) => enemy(kind, claim(r, r === deep ? (x, y) => low(l, x, y) !== WHEELS.has(kind) : undefined), rng.int(8) as Dir, i < stronger));
+		pack.slice(0, Math.min(isSmall(r) ? 3 + (hard > 1 ? hard - 1 : 0) : hard > 1 ? 13 : 5, Math.max(3, Math.floor(sizes[r.id] / 3)))).forEach((kind, i) => enemy(kind, claim(r, r === deep ? (x, y) => low(l, x, y) !== WHEELS.has(kind) : undefined), rng.int(8) as Dir, i < stronger));
 	};
 	if (deep) settle(deep, rng.pick(PIT_PACKS));
 	if (nest) { enemy("queen", claim(nest), rng.int(8) as Dir); who.set(nest, ["queen"]); rule(NEST_LOG); l.items.push({ kind: "med", ...claim(nest) }, { kind: "cell", ...claim(nest) }); }

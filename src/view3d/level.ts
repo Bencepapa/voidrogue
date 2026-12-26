@@ -1,3 +1,4 @@
+import { decals, posts } from "./decals.ts";
 import { air, mood } from "./air.ts";
 import { doorAt, low as sunken, sees, tile } from "../core/grid.ts";
 import { doorTypeId, doorTypeOf } from "./doors.ts";
@@ -159,7 +160,8 @@ export function toMapFile(l: Level, deck: number, walls: Settings["walls"] = "lo
 		doors: [...l.doors, ...broken].sort((a, b) => a.y - b.y || a.x - b.x).map(d => ({ x: d.x, y: d.y, kind: "standard", type: doorTypeId(deck), facing: wall(d.x - 1, d.y) && wall(d.x + 1, d.y) ? "N" : "E", ...("lift" in d && d.lift ? { leafTexture: LOOKS[deck].textures.door?.replace("door", "liftdoor") ?? "liftdoor1" } : {}) })),
 		...(l.pit ? { ladders: l.pit.ladders.map(q => ({ x: q.x, y: q.y, wall: { 0: "N", 2: "E", 4: "S", 6: "W" }[q.dir as 0] })) } : {}),
 		// (barriers and fuel barrels are drawn by scene.ts)
-		props: [...l.cover.filter(c => PROPS[c.kind]).map(c => ({ x: c.x, y: c.y, ...PROPS[c.kind]!(c) })), ...slants(l).map(c => ({ prop: "chamfer1", ...c }))],
+		props: [...l.cover.filter(c => PROPS[c.kind]).map(c => ({ x: c.x, y: c.y, ...PROPS[c.kind]!(c) })), ...slants(l).map(c => ({ prop: "chamfer1", ...c })), ...posts(l)],
+		decals: decals(l, deck),
 		lights: [...(l.dark ? [] : lamps(l).map(p => ({ ...p, range: 5 + up(p.x, p.y) - 1 }))), ...more.lights], smokes: more.smokes,
 		...windowParts(l, deck),
 	};

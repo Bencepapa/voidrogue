@@ -1,4 +1,5 @@
 import { gameClock } from "@engine/game/clock";
+import { ACTOR_TYPES } from "@engine/game/actors";
 import { floorAt } from "./level.ts";
 import { DIRS, type Actor, type Dir, type Game, type Level, type Pos } from "../core/types.ts";
 
@@ -13,6 +14,8 @@ const SHEETS: Partial<Record<Actor["kind"], [sheet: string, look: Look]>> = {
 	brute: ["robot2", {}], robot: ["robot1", {}], bomb: ["vacuum2", { size: 1.3 }], mender: ["vacuum1", { size: 1.2 }],
 };
 const lookOf = (a: Actor, look: Look): Look => a.elite ? { ...look, size: (look.size ?? 1) * 1.25, color: look.color ?? "#ff9c80" } : look;
+// the hero: the engine's survivor, with rows of his own for walking (tools/hero_sheet.py)
+ACTOR_TYPES.hero1 ??= { ...ACTOR_TYPES.survivor1, sheet: "hero1", rows: 9, walkRows: [6, 7, 8, 7] };
 const FACING = ["N", "E", "E", "E", "S", "W", "W", "W"] as const, MOVE_MS = 150, CLIMB_MS = 340, NEVER = -1e9;
 export const PLAYER = 0;
 /** Bodies have numbers of their own, far above the living. */
@@ -37,8 +40,8 @@ export class Figures {
 			hp: 1, hostile, lastSeenAt: NEVER, lastSeenCell: null, retreatSteps: 0, advanced: false, volleyLeft: 0, lastAttack: NEVER, stunnedUntil: 0, disarmedUntil: 0, slowedUntil: 0, hitAt: NEVER, diedAt: null, dormant: false, fooled: false, look,
 		});
 		else if (f.cell.x !== at.x || f.cell.y !== at.y) {
-			const near = Math.max(Math.abs(f.cell.x - at.x), Math.abs(f.cell.y - at.y)) <= 6;
-			f = { ...f, from: near ? this.place(id, f.cell) : { x: at.x, y: at.y }, cell: { x: at.x, y: at.y }, fromY: near ? f.y : y, y, moveMs: near && y !== f.y ? Math.max(CLIMB_MS, this.pace) : this.pace, moveStart: now };
+			const near = Math.max(Math.abs(f.cell.x - at.x), Math.abs(f.cell.y - at.y)) <= 11, far = Math.hypot(f.cell.x - at.x, f.cell.y - at.y);
+			f = { ...f, from: near ? this.place(id, f.cell) : { x: at.x, y: at.y }, cell: { x: at.x, y: at.y }, fromY: near ? f.y : y, y, moveMs: near && y !== f.y ? Math.max(CLIMB_MS, this.pace) : near && far > 3 ? Math.max(this.pace, far * 45) : this.pace, moveStart: now };
 		}
 		// (the engine's own headings are the four sides; what it looks at may be anywhere)
 		f = { ...f, facing: FACING[dir], lookAt: { x: at.x + DIRS[dir][0], y: at.y + DIRS[dir][1] } };
@@ -58,7 +61,7 @@ export class Figures {
 		const at = (p: Pos) => [...this.known.values()].find(f => f.diedAt === null && f.cell.x === p.x && f.cell.y === p.y);
 		// (who was hit is told by the cell the number floats over, before anybody moves on)
 		if (fresh) for (const e of g.events) if (e.type === "float" && (e.tone === "hit" || e.tone === "hurt")) { const f = at(e.at); if (f) this.known.set(f.id, { ...f, hitAt: now + e.delay }); }
-		this.set(PLAYER, "survivor1", g.p, g.p.dir, false);
+		this.set(PLAYER, "hero1", g.p, g.p.dir, false);
 		const alive = new Set([PLAYER]);
 		for (const a of g.level.actors) {
 			const sheet = SHEETS[a.kind];

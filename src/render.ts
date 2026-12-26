@@ -34,9 +34,12 @@ export function sign(c: CanvasRenderingContext2D, x: number, y: number, text: st
 	c.fillStyle = "#0a0e15e8"; round(c, x - w / 2, y - h / 2, w, h, 3); c.fill(); c.strokeStyle = color; c.lineWidth = 1.5; c.stroke(); c.fillStyle = color; c.fillText(text, x, y + 1);
 }
 /** What a lock wants, without words: a dark disc with the shape of its card. */
-export function lockMark(c: CanvasRenderingContext2D, x: number, y: number, color: Color, T: number) {
+export function lockMark(c: CanvasRenderingContext2D, x: number, y: number, color: Color, T: number, open = false) {
 	c.save(); c.translate(x, y); c.scale(T, T); c.fillStyle = "#0a0e15e8"; c.strokeStyle = COLOR_HEX[color]; c.lineWidth = 0.06;
-	c.beginPath(); c.arc(0, 0, 0.27, 0, 7); c.fill(); c.stroke(); mark(c, color, 0.14); c.restore();
+	c.beginPath(); c.arc(0, 0, 0.27, 0, 7); c.fill(); c.stroke();
+	// (you have its card: go and open it)
+	if (open) { c.fillStyle = COLOR_HEX[color]; c.beginPath(); c.moveTo(-0.055, -0.18); c.lineTo(0.055, -0.18); c.lineTo(0.03, 0.05); c.lineTo(-0.03, 0.05); c.fill(); c.beginPath(); c.arc(0, 0.13, 0.045, 0, 7); c.fill(); } else mark(c, color, 0.14);
+	c.restore();
 }
 /** Every colour has its own shape, on cards, doors and in the log (see GLYPH): colour is never the only clue. */
 export const GLYPH: Record<Color, string> = { red: "\u25b2", blue: "\u25cf", green: "\u25a0", violet: "\u25c6", white: "\u2605", orange: "\u271a" };
@@ -97,7 +100,7 @@ export function drawMini(canvas: HTMLCanvasElement, g: Game) {
 	c.globalAlpha = 1;
 	const dot = (p: Pos, color: string, r: number) => { if (g.explored[idx(l, p.x, p.y)]) { c.fillStyle = "#05070b"; c.fillRect(p.x * s - r - 1, p.y * s - r - 1, s + 2 * r + 2, s + 2 * r + 2); c.fillStyle = color; c.fillRect(p.x * s - r, p.y * s - r, s + 2 * r, s + 2 * r); } };
 	for (const i of l.items) if (i.kind === "card") dot(i, COLOR_HEX[i.color], 1); else dot(i, "#d9d2a0", -1);
-	for (const d of l.doors) if (d.lock) dot(d, COLOR_HEX[d.lock], 2);
+	for (const d of l.doors) if (d.lock) { dot(d, COLOR_HEX[d.lock], 2); if (g.p.cards.includes(d.lock) && g.explored[idx(l, d.x, d.y)]) lockMark(c, (d.x + 0.5) * s, (d.y + 0.5) * s, d.lock, 34, true); }
 	for (const x of l.lifts) dot(x, "#ffc65c", 2);
 	if (l.pod) dot(l.pod, "#ffffff", 2);
 	c.fillStyle = "#fff"; c.beginPath(); c.arc((g.p.x + 0.5) * s, (g.p.y + 0.5) * s, 5, 0, 7); c.fill();

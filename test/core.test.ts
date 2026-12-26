@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible } from "../src/core/game.ts";
+import { act, aim, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
 import { ENEMIES, PACKS } from "../src/core/text.ts";
 import { coverAt, doorAt, flood, idx, line, low, path, same, sees, steps, tile } from "../src/core/grid.ts";
@@ -217,7 +217,7 @@ test("only the ladders lead into the pit and out, and whoever is above has its e
 	assert.equal(hitOnActor(g, a, 10).dmg, 10); assert.equal(hitOnPlayer(g, a, 10).dmg, 5);
 	g.p.x = 8; g.p.y = 3; g.p.moved = false; act(g, { type: "move", dx: 0, dy: 1 }); assert.ok(low(l, g.p.x, g.p.y));
 	// what rolls stays above, what bites comes down after you
-	for (const [kind, comes] of [["brute", false], ["skitter", true]] as const) {
+	for (const [kind, comes] of [["brute", true], ["skitter", true]] as const) {
 		l.actors = []; g.p.x = 9; g.p.y = 6; g.p.hp = 900;
 		const b = foe(g, kind, 14, 5); b.hp = b.max = 900;
 		let down = false;
@@ -282,7 +282,8 @@ test("under a controller robots fire without a pause, sentries cool faster, and 
 });
 test("an override box turns a sentry round, from behind", () => {
 	const g = hall(), t = foe(g, "turret", 7, 5, 2); g.p.overrides = 1; g.p.x = 6;
-	act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(t.ally && g.p.overrides === 0 && !threats(g).includes(t));
+	const far = foe(g, "crawler", 16, 8); far.id = 8;
+	act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(far.state === "hunt", "its siren calls them"); g.level.actors = [t]; assert.ok(t.ally && g.p.overrides === 0 && !threats(g).includes(t));
 	const a = hunting(foe(g, "trooper", 12, 5)); a.id = 2; a.hp = 30;
 	for (let i = 0; i < 3; i++) act(g, { type: "wait" });
 	assert.ok(!g.level.actors.includes(a), "it shoots the others"); assert.equal(act(g, { type: "move", dx: 1, dy: 0 }), false);
@@ -423,4 +424,22 @@ test("hard: they keep coming, a shot camera brings somebody, the shield waits lo
 	assert.deepEqual(come.slice(0, 2), [0, 0]); assert.ok(come[2] >= 6 && come[3] > come[2], come.join()); assert.deepEqual(mixed.slice(0, 2), [0, 0]); assert.ok(mixed[2] > 100 && mixed[3] > mixed[2], mixed.join()); assert.equal(far[2], 0); assert.ok(far[3] > 3, far.join());
 	assert.equal(shieldWait({ hard: 1 } as Game), 6); assert.equal(shieldWait({ hard: 3 } as Game), 9);
 	const g = newGame(5, 2), c = g.level.actors.find(a => a.kind === "camera")!; assert.equal(c.hp, 15);
+});
+test("a loader shows its line, runs down all that stands on it, then rests; off the line you are safe", () => {
+	const g = hall(), b = hunting(foe(g, "brute", 12, 5)), c = foe(g, "crawler", 9, 5); b.hp = b.max = 900; c.id = 7; c.hp = 8; c.stun = 99; g.level.cover = [{ x: 8, y: 5, kind: "crate", hp: 60, max: 60 }]; g.p.hp = 900;
+	act(g, { type: "wait" }); assert.equal(b.state, "aim"); const way = danger(g).filter(q => !q.acid); assert.ok(way.length >= 7 && way.every(q => q.y === 5) && way.some(q => q.x === 5)); assert.ok(!way.some(q => q.x === 12));
+	act(g, { type: "wait" }); assert.ok(b.x < 5, `${b.x}`); assert.ok(!g.level.actors.includes(c)); assert.deepEqual(g.level.cover, []); assert.equal(g.p.shield, 6); assert.notEqual(g.p.y, 5); assert.equal(b.state, "cool");
+	const x = b.x; act(g, { type: "wait" }); assert.equal(b.x, x, "it rests");
+	const h = hall(), a = hunting(foe(h, "brute", 12, 5)); act(h, { type: "wait" }); act(h, { type: "move", dx: 0, dy: 1 }); assert.equal(h.p.shield, 36); assert.ok(a.x < 5);
+	// a locked door holds, a plain one does not
+	const l = hall().level; assert.equal(rush(l, { x: 12, y: 5 }, { x: 10, y: 5 }).length, 10); l.cover = [{ x: 8, y: 5, kind: "crate", hp: 1, max: 1, fixed: true } as never]; assert.equal(rush(l, { x: 12, y: 5 }, { x: 10, y: 5 }).length, 3);
+});
+test("the harder, the more crawlers; and loaders bring company", () => {
+	const r = makeRng(3), size = ([0, 1, 2, 3] as const).map(h => Math.max(...Array.from({ length: 200 }, () => mix(r, ["crawler", "crawler", "crawler", "crawler", "crawler"], 4, h).filter(k => k === "crawler").length)));
+	assert.deepEqual(size.slice(0, 2), [4, 5]); assert.ok(size[2] >= 7 && size[3] >= 10, size.join());
+	const herds = Array.from({ length: 200 }, () => mix(r, ["brute"], 3, 3)); assert.ok(herds.some(q => q.filter(k => k === "brute").length === 3)); assert.ok(herds.every(q => q.some(k => k !== "brute")));
+});
+test("a burst duct: on hard more keep coming for ten turns, on nightmare up to two at a time; on normal it is empty", () => {
+	const total = ([1, 2, 3] as const).map(hard => { let sum = 0, most = 0; for (let k = 1; k <= 30; k++) { const g = hall(), l = g.level; g.hard = hard; g.rng = k * 7919; g.p.hp = 1e6; l.remains = [{ x: 7, y: 1, kind: "vent", dir: 4 }]; l.traps = [{ x: 5, y: 5, room: l.roomAt[5 * l.w + 5], vents: [{ x: 7, y: 1 }], kind: "crawler", n: 1, duct: true }]; let n = 0; act(g, { type: "move", dx: 1, dy: 0 }); n += l.actors.length; l.actors = []; for (let i = 0; i < 16; i++) { act(g, { type: "wait" }); n += l.actors.length; l.actors = []; } assert.equal(l.remains[0].kind, "vent_open"); sum += n; most = Math.max(most, n); } return [sum / 30, most]; });
+	assert.deepEqual(total[0], [1, 1]); assert.ok(total[1][0] > 3.5 && total[1][0] < 8, total.join(" ")); assert.ok(total[2][0] > 8 && total[2][1] <= 21, total.join(" "));
 });

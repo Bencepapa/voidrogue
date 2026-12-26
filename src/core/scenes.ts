@@ -436,7 +436,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	wager: {
 		size: 24, w: 0.8,
-		logs: [["Armourer Tull", "We played for the last grenades. Whoever lost had to go out and use them. I have never seen four people try so hard to lose. We are all still sitting here, so nobody has, yet."]],
+		logs: [["Armourer Tull", "We played for the last grenades. Whoever won had to go out there and use them. I have never seen four people try so hard to lose. We are all still sitting here, so nobody has won yet."]],
 		play(s, tell) {
 			const mid = middle(s.r);
 			for (const at of ring(s, mid, 1, 3)) lay(s, "body", at, head(at, mid));

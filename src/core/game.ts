@@ -3,7 +3,7 @@ import { makeActor, mix, makeRng, makeStation, type Rng } from "./gen.ts";
 import { CHAIN } from "./station.ts";
 import { actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, ray, same, sees, steps, tile } from "./grid.ts";
 import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, PACKS, PATROL, STILL, WARES, WEAPONS, WHEELS, WILD } from "./text.ts";
-import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Place, type Pos, type Weapon } from "./types.ts";
+import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Place, type Pos, type Weapon , type Trap } from "./types.ts";
 
 export const SIGHT = 11, TURRET_RANGE = 9, CAMERA_RANGE = 7, TROOPER_RANGE = 9;
 const TURRET_COOLS = 3, SPIT_RANGE = 7, LEAP_RANGE = 5, HUM_RANGE = 9, ACID = 5, FIRE = 6, BLAST = 1.5, DOWN = 6;
@@ -86,7 +86,7 @@ function patrol(g: Game) {
 }
 /** Who comes, on hard and beyond: one of the packs of this deck, in better company. */
 function squad(g: Game): ActorKind[] {
-	return withRng(g, r => mix(r, r.pick(PACKS[g.deck].map(([, who]) => who).filter(who => who.length && who.some(k => ENEMIES[k].dmg))), g.deck, g.hard ?? 1)).slice(0, 6);
+	return withRng(g, r => mix(r, r.pick(PACKS[g.deck].map(([, who]) => who).filter(who => who.length && who.some(k => ENEMIES[k].dmg))), g.deck, g.hard ?? 1)).slice(0, 8);
 }
 /** They come up in a lift (in quarantine, out of the ward), but not in one beside you, and look for you at a place. */
 function arrive(g: Game, kinds: ActorKind[], goal: Pos): number {
@@ -105,7 +105,8 @@ function visits(g: Game) {
 	if (--l.visit > 0) return;
 	l.visit = (hard === 3 ? 45 : 80) + withRng(g, r => r.int(40));
 	if (l.actors.filter(a => ENEMIES[a.kind].dmg && !STILL.has(a.kind) && !a.dormant && !a.down).length > 12) return;
-	if (arrive(g, squad(g), g.p)) { say(g, "Somewhere on this deck a lift opens.", "warn"); cue(g, "door", l.lifts[0] ?? l.start); }
+	// (a sentry of yours is louder than you)
+	if (arrive(g, squad(g), l.actors.find(a => a.ally && a.state !== "off") ?? g.p)) { say(g, "Somewhere on this deck a lift opens.", "warn"); cue(g, "door", l.lifts[0] ?? l.start); }
 }
 function add(g: Game, kind: ActorKind, at: Pos, goal: Pos | null) {
 	const a = makeActor(g.nextId++, kind, at, 4, false, g.deck ? g.hard : 1);
@@ -156,6 +157,7 @@ export function danger(g: Game): { x: number; y: number; acid: boolean; fire?: b
 	for (const q of l.fires ?? []) if (g.explored[idx(l, q.x, q.y)]) out.push({ x: q.x, y: q.y, acid: false, fire: true });
 	for (const a of threats(g)) if (a.state === "aim") {
 		if (a.kind === "overseer" && a.mark) out.push(...signal(l, a.mark).map(q => ({ ...q, acid: false })));
+		else if (a.kind === "brute" && a.mark) out.push(...rush(l, a, a.mark).map(q => ({ x: q.x, y: q.y, acid: false })));
 		else if (a.mark) out.push({ x: a.mark.x, y: a.mark.y, acid: false });
 		else if (a.kind === "bomb") for (const [dx, dy] of [[0, 0], ...DIRS]) if (tile(l, a.x + dx, a.y + dy) !== WALL) out.push({ x: a.x + dx, y: a.y + dy, acid: false });
 	}
@@ -518,7 +520,9 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		if (foe.ally) { say(g, "This sentry works for you."); return "no"; }
 		if (foe.kind === "turret" && p.overrides && (foe.state === "off" || behind(foe, p))) {
 			p.overrides--; Object.assign(foe, { ally: true, state: "idle", t: 0, goal: null }); g.kills++; float(g, foe, "YOURS", "info"); cue(g, "ally", foe);
-			say(g, "You push the box into the sentry's back. It works for you now.", "good");
+			// (its siren calls all who can walk: a sentry is of use only where they come)
+			for (const o of l.actors) if (!STILL.has(o.kind) && o.state !== "off" && !o.dormant && !o.down && !o.trance && o.state !== "aim") { o.goal = { x: foe.x, y: foe.y }; o.state = "hunt"; o.t = 0; }
+			g.events.push({ type: "alarm" }); say(g, "You push the box into the sentry's back. It works for you now, and its siren calls everything on this deck.", "good");
 			return "used";
 		}
 		if (foe.dormant) {
@@ -584,6 +588,27 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	return "moved";
 }
 
+/** One comes out of a duct: into the nearest free cell, but not right beside you. */
+function emerge(g: Game, t: Trap, v: Pos, hunting: boolean): boolean {
+	const l = g.level, d = flood(l, v, (x, y) => tile(l, x, y) !== DOOR && !coverAt(l, x, y));
+	let best = -1;
+	d.forEach((n, k) => { if (n >= 0 && n < 5 && (best < 0 || n < d[best]) && free(g, k % l.w, Math.floor(k / l.w)) && steps({ x: k % l.w, y: Math.floor(k / l.w) }, g.p) > 1) best = k; });
+	if (best < 0) return false;
+	add(g, t.kind, { x: best % l.w, y: Math.floor(best / l.w) }, hunting ? { x: g.p.x, y: g.p.y } : null);
+	return true;
+}
+/** What still comes out of a burst duct. */
+function pour(g: Game) {
+	for (const t of g.level.traps ?? []) {
+		// from hard on the nest behind the wall is a big one: for ten turns more of them may come, and only then is it empty
+		if (!t.more) continue;
+		t.more--;
+		const nightmare = g.hard === 3, n = withRng(g, r => r.next() < (nightmare ? 0.75 : 0.45) ? 1 + Number(nightmare && r.next() < 0.5) : 0);
+		let out = 0;
+		for (let i = 0; i < n; i++) out += Number(emerge(g, t, withRng(g, r => r.pick(t.vents)), true));
+		if (out) { cue(g, "scratch", t.vents[0]); if (t.vents.some(v => visible(g, v))) say(g, out > 1 ? "Two more squeeze out of the open duct!" : "Another one squeezes out of the open duct!", "bad"); }
+	}
+}
 /** Gratings: first you hear them, then you see what it was. */
 function trap(g: Game) {
 	const l = g.level, p = g.p;
@@ -594,12 +619,8 @@ function trap(g: Game) {
 		t.sprung = true;
 		if (!t.n) { say(g, "Something scratches along the duct, and moves on."); cue(g, "rustle", t); continue; }
 		for (const r of l.remains ?? []) if (r.kind === "vent" && t.vents.some(v => same(v, r))) r.kind = "vent_open";
-		for (let i = 0; i < t.n; i++) {
-			const v = t.vents[i % t.vents.length], d = flood(l, v, (x, y) => tile(l, x, y) !== DOOR && !coverAt(l, x, y));
-			let best = -1;
-			d.forEach((n, k) => { if (n >= 0 && n < 5 && (best < 0 || n < d[best]) && free(g, k % l.w, Math.floor(k / l.w)) && steps({ x: k % l.w, y: Math.floor(k / l.w) }, p) > 1) best = k; });
-			if (best >= 0) add(g, t.kind, { x: best % l.w, y: Math.floor(best / l.w) }, null);
-		}
+		for (let i = 0; i < t.n; i++) emerge(g, t, t.vents[i % t.vents.length], false);
+		if ((g.hard ?? 1) > 1) t.more = 10;
 		// (they land, and see you: that takes them this turn)
 		say(g, t.duct ? "A grating bursts out of the wall!" : "The gratings burst out of the wall!", "bad"); cue(g, "vent", t.vents[0]);
 	}
@@ -685,7 +706,7 @@ function endTurn(g: Game) {
 	}
 	if (!l.actors.some(a => a.kind === "camera" && a.state !== "off" && !a.stun && cameraSees(g, a))) g.suspicion = 0;
 	for (const d of l.doors) if (d.open && !same(d, p) && !actorAt(l, d.x, d.y)) d.open--;
-	seal(g); visits(g);
+	seal(g); visits(g); pour(g);
 	if (g.alarm && !--g.alarm) say(g, "The alarm dies down.");
 
 	if (p.on) {
@@ -786,7 +807,7 @@ function canPass(g: Game, a: Actor, x: number, y: number): boolean {
 	const l = g.level, d = doorAt(l, x, y);
 	if (d?.lock || (d && !d.open && !ENEMIES[a.kind].opens) || same(l.terminal, { x, y })) return false;
 	if ((d?.sealed && a.kind !== "brute") || (!ENEMIES[a.kind].machine && a.kind !== "mender" && burns(l, x, y))) return false;
-	if (WHEELS.has(a.kind) && low(l, x, y) !== low(l, a.x, a.y)) return false;
+	if (WHEELS.has(a.kind) && low(l, x, y) !== low(l, a.x, a.y)) return false; // (a brute goes over the edge: see walker)
 	const c = coverAt(l, x, y);
 	return !c || (a.kind === "brute" && !c.fixed);
 }
@@ -863,6 +884,7 @@ function walker(g: Game, a: Actor) {
 		if (a.state === "cool") { if (leaderOf(g, a)) a.state = "hunt"; else { if (--a.t < 0) a.state = "hunt"; return; } }
 		if (seesYou && dist <= TROOPER_RANGE) { a.state = "aim"; a.dir = dirTo(a, p) as Dir; return; }
 	}
+	if (a.kind === "brute" && bull(g, a, seesYou)) return;
 	if (def.slow && g.turn % 2 && steps(a, p) > 1) return;
 	if (def.reach === "melee" && steps(a, p) === 1 && canCut(l, a.x, a.y, p.x - a.x, p.y - a.y)) {
 		a.dir = dirTo(a, p) as Dir;
@@ -894,7 +916,21 @@ function walker(g: Game, a: Actor) {
 		}
 	}
 	if (!a.goal || same(a, a.goal)) { a.state = "idle"; a.goal = null; return; }
-	const d = flood(l, a.goal, (x, y) => (a.x === x && a.y === y) || canPass(g, a, x, y)), here = d[idx(l, a.x, a.y)];
+	let goal = a.goal;
+	if (a.kind === "brute" && low(l, goal.x, goal.y) && !low(l, a.x, a.y)) {
+		// no hands for a ladder: it makes for the edge and goes over it
+		const over = (q: Pos) => [DIRS[0], DIRS[2], DIRS[4], DIRS[6]].map(([dx, dy]) => ({ x: q.x + dx, y: q.y + dy })).find(c => low(l, c.x, c.y) && free(g, c.x, c.y));
+		const drop = over(a);
+		if (drop) {
+			a.dir = dirTo(a, drop) as Dir; a.x = drop.x; a.y = drop.y; a.state = "cool"; a.t = 0;
+			g.events.push({ type: "boom", at: drop, r: 0, delay: 120 }); noise(g, drop, 10); if (visible(g, a)) say(g, `The ${called(a)} goes over the edge after you. It will not get out again.`, "warn");
+			return;
+		}
+		const from = flood(l, a, (x, y) => canPass(g, a, x, y)); let best = -1;
+		from.forEach((n, k) => { if (n > 0 && (best < 0 || n < from[best]) && over({ x: k % l.w, y: Math.floor(k / l.w) })) best = k; });
+		if (best >= 0) goal = { x: best % l.w, y: Math.floor(best / l.w) };
+	}
+	const d = flood(l, goal, (x, y) => (a.x === x && a.y === y) || canPass(g, a, x, y)), here = d[idx(l, a.x, a.y)];
 	if (here < 0) { if (!seesYou && ++a.t > 12) { a.state = "idle"; a.goal = null; a.t = 0; } return; }
 	let best: Pos | null = null, score = here;
 	for (const [dx, dy] of DIRS) {
@@ -910,11 +946,7 @@ function walker(g: Game, a: Actor) {
 	if (cover) { damageCover(g, cover, 30); return; }
 	if (door) {
 		if (a.kind === "brute" && !door.open && !door.lift) {
-			l.doors.splice(l.doors.indexOf(door), 1); l.tiles[idx(l, door.x, door.y)] = 1;
-			(l.broken ??= []).push({ x: door.x, y: door.y, dir: a.dir });
-			if (visible(g, door)) say(g, "The brute tears the door out of its frame.", "warn");
-			g.events.push({ type: "boom", at: { x: door.x, y: door.y }, r: 0, delay: 0 });
-			return;
+			tear(g, a, door, 0); return;
 		}
 		if (!door.open) cue(g, "door", door);
 		door.open = 3;
@@ -922,6 +954,63 @@ function walker(g: Game, a: Actor) {
 	a.x = best.x; a.y = best.y;
 }
 
+function tear(g: Game, a: Actor, door: Level["doors"][number], delay: number) {
+	const l = g.level;
+	l.doors.splice(l.doors.indexOf(door), 1); l.tiles[idx(l, door.x, door.y)] = 1;
+	(l.broken ??= []).push({ x: door.x, y: door.y, dir: a.dir });
+	if (visible(g, door)) say(g, `The ${called(a)} tears the door out of its frame.`, "warn");
+	g.events.push({ type: "boom", at: { x: door.x, y: door.y }, r: 0, delay });
+}
+/** How far a loader charges. */
+export const RUSH = 10;
+/** The cells it will run over: straight through the marked one, and on until something holds. */
+export function rush(l: Level, a: Pos, to: Pos): Pos[] {
+	const dx = to.x - a.x, dy = to.y - a.y, k = RUSH / Math.max(1, Math.abs(dx), Math.abs(dy)), on = { x: to.x + Math.round(dx * k), y: to.y + Math.round(dy * k) }, out: Pos[] = [];
+	let was: Pos = a;
+	for (const c of [...line(a, to).slice(1), ...line(to, on).slice(1)].slice(0, RUSH)) {
+		const here = tile(l, c.x, c.y), door = doorAt(l, c.x, c.y), cross = c.x !== was.x && c.y !== was.y;
+		if ((here !== FLOOR && here !== DOOR) || same(c, l.terminal) || door?.lock || door?.lift || coverAt(l, c.x, c.y)?.fixed || (low(l, was.x, was.y) && !low(l, c.x, c.y))) break;
+		if (cross && (here === DOOR || tile(l, was.x, was.y) === DOOR || tile(l, c.x, was.y) === WALL || tile(l, was.x, c.y) === WALL)) break;
+		out.push(was = { x: c.x, y: c.y });
+	}
+	return out;
+}
+/** Like a bull: it shows the line for a turn, runs it down with all that stands there, and then has to gather itself. Returns whether its turn is over. */
+function bull(g: Game, a: Actor, seesYou: boolean): boolean {
+	const l = g.level, p = g.p, name = called(a);
+	if (a.state === "cool") { a.state = "hunt"; a.t = a.elite ? 1 : 2; return true; }
+	if (a.state === "aim" && a.mark) {
+		const way = rush(l, a, a.mark), dmg = Math.round(damageOf(a) * 1.25); let hit = false, done = 0;
+		delete a.mark; a.state = "cool"; a.t = 0; noise(g, a, 12);
+		for (const c of way) {
+			const delay = done * 45, door = doorAt(l, c.x, c.y), cover = coverAt(l, c.x, c.y);
+			if (door && !door.open) tear(g, a, door, delay);
+			if (cover) damageCover(g, cover, 999, delay);
+			if (!l.actors.includes(a) || g.over) return true;
+			const o = l.actors.find(o => o !== a && same(o, c) && !o.down);
+			if (o) { hurtActor(g, o, dmg, delay); if (l.actors.includes(o)) break; }
+			if (same(c, p)) {
+				hit = true; hurtPlayer(g, a, nameOf(a), dmg, 1, true);
+				if (g.over) return true;
+				// (it throws you out of its way, if there is room)
+				const side = DIRS.map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy, dx, dy })).filter(q => free(g, q.x, q.y) && tile(l, q.x, q.y) === FLOOR && canCut(l, p.x, p.y, q.dx, q.dy) && !way.some(w => same(w, q)) && !same(q, a))[0];
+				if (!side) break;
+				p.x = side.x; p.y = side.y; float(g, side, "THROWN ASIDE", "info", delay + 120);
+			}
+			a.x = c.x; a.y = c.y; done++; tread(g, a);
+			if (!l.actors.includes(a) || g.over) return true;
+		}
+		if (done < RUSH) g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: 0, delay: done * 45 });
+		if (!hit && visible(g, a)) say(g, `The ${name} thunders past you and has to gather itself.`, "good");
+		return true;
+	}
+	if (a.t > 0) { if (seesYou) a.t--; return false; }
+	if (!seesYou || steps(a, p) < 2 || steps(a, p) > RUSH) return false;
+	const way = rush(l, a, p);
+	if (!way.some(c => same(c, p))) return false;
+	a.state = "aim"; a.mark = { x: p.x, y: p.y }; a.dir = dirTo(a, p) as Dir; float(g, a, "REVS UP", "info"); cue(g, "notice", a, a.kind);
+	return true;
+}
 /** One step away from you, if there is one. */
 function flee(g: Game, a: Actor) {
 	const l = g.level, far = (c: Pos) => Math.hypot(c.x - g.p.x, c.y - g.p.y);

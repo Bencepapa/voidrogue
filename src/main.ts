@@ -50,7 +50,7 @@ let bound: number | null = null;
 // ---------------------------------------------------------------- turns
 function step(a: Action): boolean {
 	const seen = new Set(threats(g).map(t => t.id)), hp = g.p.hp + g.p.shield, logs = g.logs.length, deck = g.deck, from = { x: g.p.x, y: g.p.y };
-	view3d?.pace(Math.max(RUN, pace) + 10);
+	view3d?.pace(Math.max(110, pace) + 10);
 	const used = act(g, a);
 	sound.turnDone(g, g.deck === deck && !same(g.p, from));
 	addEvents(g.events, performance.now());
@@ -69,9 +69,9 @@ function step(a: Action): boolean {
 	return used && !g.over && g.p.hp + g.p.shield >= hp && now.every(t => seen.has(t.id)) && g.logs.length === logs && !g.events.some(e => e.type === "cue" && e.what === "scratch");
 }
 /** How long a step takes, in ms: a short way is walked, a longer one run, and to a lift you fly. The others move at the same pace. */
-const WALK = 500, FIGHT = 300, RUN = 150, FLY = 75, SHORT = 5;
+const WALK = 380, FIGHT = 240, RUN = 150, FLY = 75, SHORT = 5, HASTE = [1.6, 1.25, 1, 0.75, 0.5];
 let pace = RUN;
-const strides = (way: number, deck: number | null) => { pace = deck !== null ? FLY : way > SHORT ? RUN : threats(g).some(t => t.kind !== "camera") ? FIGHT : WALK; };
+const strides = (way: number, deck: number | null) => { pace = deck !== null ? FLY : way > SHORT ? RUN * HASTE[set.pace - 1] : (threats(g).some(t => t.kind !== "camera") ? FIGHT : WALK) * HASTE[set.pace - 1]; };
 /** The hero is outside of what the panels leave free. */
 function lost() { const v = view(); return Math.abs(pan.x) > (innerWidth - v.left - v.right) / 2 - zoom || Math.abs(pan.y) > (innerHeight - v.top - v.bottom) / 2 - zoom; }
 function halt() { clearTimeout(timer); walking = []; route = []; bound = null; pace = RUN; }
@@ -244,7 +244,7 @@ function info() {
 	} else if (a?.down) show("A husk on the floor", p("The light at its neck is still on."), p("Aim at it and fire, to make sure."));
 	else if (a) {
 		const def = ENEMIES[a.kind], s = aim(g, a), mine = s.hits.find(h => h.a === a), shots = def.shots > 1 ? `${def.shots}x` : "";
-		const hit = def.dmg && !a.ally ? hitOnPlayer(g, a, damageOf(a), def.reach !== "shot") : null, state = { idle: "Has not noticed you", hunt: "Hunting you", aim: a.kind === "overseer" ? "The signal burns on the marked cells next turn" : a.kind === "bomb" ? "BEEPING: blows up next turn" : a.mark ? "AIMING at the marked cell" : "AIMING: shoots next turn", move: "Changing place", cool: a.kind === "overseer" ? "Gathering himself" : `Cooling, ${a.t} more turn${a.t === 1 ? "" : "s"}: cannot shoot or turn`, off: a.dormant ? "In store. Strike it from beside: it stays off" : g.p.overrides ? "Switched off. Walk into it: the override box makes it yours" : "Switched off" }[a.state], leader = leaderOf(g, a);
+		const hit = def.dmg && !a.ally ? hitOnPlayer(g, a, damageOf(a), def.reach !== "shot") : null, state = { idle: "Has not noticed you", hunt: "Hunting you", aim: a.kind === "overseer" ? "The signal burns on the marked cells next turn" : a.kind === "bomb" ? "BEEPING: blows up next turn" : a.kind === "brute" ? "REVVING UP: charges down the marked line next turn" : a.mark ? "AIMING at the marked cell" : "AIMING: shoots next turn", move: "Changing place", cool: a.kind === "overseer" ? "Gathering himself" : a.kind === "brute" ? "Gathering itself" : `Cooling, ${a.t} more turn${a.t === 1 ? "" : "s"}: cannot shoot or turn`, off: a.dormant ? "In store. Strike it from beside: it stays off" : g.p.overrides ? "Switched off. Walk into it: the override box makes it yours" : "Switched off" }[a.state], leader = leaderOf(g, a);
 		const yours = a.ally ? "" : mine && s.ok ? `<span class="hit">You hit ${mine.dmg}</span>` : s.why ? `<span class="dim">${esc(s.why)}</span>` : "", its = hit ? `<span class="in">It hits ${shots}${hit.dmg}</span>` : "";
 		show(`${a.ally ? "Your sentry" : nameOf(a)}, ${a.hp}/${a.max}`, p(a.stun ? `Stopped for ${a.stun} more turn${a.stun === 1 ? "" : "s"}` : a.ally ? "Fires at your enemies" : a.kind === "egg" ? a.state === "aim" ? `Hatches in ${a.t}` : "Quiet, as long as no queen calls" : state + (leader ? ". Led by the controller" : ""), "dim") + (yours || its ? `<p>${[yours, its].filter(Boolean).join(" &middot; ")}</p>` : ""),
 			(mine && s.ok && mine.why.length ? p(`Your ${WEAPONS[g.p.weapons[g.p.hand].id].name.toLowerCase()}: ${mine.why.join(", ")}`, "hit") : "") + (hit?.why.length ? p(`Its hit: ${hit.why.join(", ")}`, "in") : "") + p(def.help));
@@ -341,18 +341,18 @@ function change(s: Partial<Settings>) {
 	info();
 }
 const form = $<HTMLFormElement>("options"), field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | RadioNodeList;
-const numbers = () => { $("tilt-now").textContent = `${set.tilt}\u00b0`; for (const k of ["sound", "music"] as const) $(k + "-now").textContent = set[k] ? String(set[k]) : "off"; };
+const numbers = () => { $("tilt-now").textContent = `${set.tilt}\u00b0`; $("pace-now").textContent = ["slow", "easy", "normal", "brisk", "fast"][set.pace - 1]; for (const k of ["sound", "music", "fisheye"] as const) $(k + "-now").textContent = set[k] ? String(set[k]) : "off"; };
 function options() {
 	const tilt = field("tilt") as HTMLInputElement;
 	tilt.min = String(TILTS.min); tilt.max = String(TILTS.max); tilt.step = String(TILTS.step); tilt.value = String(set.tilt);
 	(field("walls") as RadioNodeList).value = set.walls; (field("camera") as RadioNodeList).value = set.camera;
-	for (const k of ["details", "rings", "outlines", "wear"] as const) (field(k) as HTMLInputElement).checked = set[k];
-	for (const k of ["sound", "music"] as const) (field(k) as HTMLInputElement).value = String(set[k]);
+	for (const k of ["details", "rings", "outlines", "wear", "glow"] as const) (field(k) as HTMLInputElement).checked = set[k];
+	for (const k of ["sound", "music", "pace", "fisheye"] as const) (field(k) as HTMLInputElement).value = String(set[k]);
 	numbers(); $("o-menu").hidden = !playing;
 	$<HTMLDialogElement>("settings").showModal();
 }
 form.addEventListener("input", () => {
-	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, wear: (field("wear") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value) });
+	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], pace: Number((field("pace") as HTMLInputElement).value), fisheye: Number((field("fisheye") as HTMLInputElement).value), details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, wear: (field("wear") as HTMLInputElement).checked, glow: (field("glow") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value) });
 	numbers();
 });
 $("b-set").onclick = options;

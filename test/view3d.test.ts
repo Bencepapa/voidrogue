@@ -1,11 +1,12 @@
+import { decals, posts } from "../src/view3d/decals.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { newGame, visible } from "../src/core/game.ts";
 import { sees, tile } from "../src/core/grid.ts";
-import { DIRS, DOOR, WALL, type Level } from "../src/core/types.ts";
+import { DIRS, DOOR, WALL, type Level, FLOOR } from "../src/core/types.ts";
 import { readSettings } from "../src/settings.ts";
-import { air, isClear, mood } from "../src/view3d/air.ts";
+import { air, isClear, mood, outlets } from "../src/view3d/air.ts";
 import { edgeOf } from "../src/markers.ts";
 import { makeRng, makeStation } from "../src/core/gen.ts";
 import { doorTypes, guide, heights, lamps, levelKey, openDoors, pillars, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
@@ -109,7 +110,7 @@ test("a high wall hides no floor: behind it lies as much wall as it is high", ()
 test("settings: what makes no sense falls back", () => {
 	const plain = readSettings(null);
 	assert.deepEqual(readSettings("{"), plain); assert.deepEqual(readSettings('{"tilt":5,"walls":"x","camera":1,"details":"yes"}'), plain);
-	assert.deepEqual(readSettings('{"tilt":60,"walls":"low","camera":"return","details":true,"sound":0,"music":11,"rings":false,"hard":2}'), { tilt: 60, walls: "low", camera: "return", details: true, sound: 0, music: 6, rings: false, outlines: true, wear: false, hard: 2 });
+	assert.deepEqual(readSettings('{"tilt":60,"walls":"low","camera":"return","details":true,"sound":0,"music":11,"rings":false,"hard":2}'), { tilt: 60, walls: "low", camera: "return", details: true, sound: 0, music: 6, rings: false, outlines: true, wear: false, pace: 3, fisheye: 0, glow: true, hard: 2 });
 	assert.deepEqual(readSettings("null"), plain);
 });
 
@@ -144,4 +145,12 @@ test("every door has a type the engine is given, and they open to the side", () 
 	const types = doorTypes();
 	for (let deck = 0; deck < 7; deck++) for (const d of toMapFile(deckOf(deck + 1), deck).doors) assert.ok(types[d.type]);
 	assert.ok(Object.values(types).every(t => (t.motion === "slide" || t.motion === "split") && t.tuck));
+});
+test("signs, gratings and posts: on walls and floors that are there, by the same rule every time, and in no one's way", () => {
+	for (let seed = 1; seed <= 12; seed++) makeStation(makeRng(seed)).levels.forEach((l, deck) => {
+		const all = decals(l, deck) as { decal: string; x: number; y: number; surface: string; px: number }[]; assert.deepEqual(all, decals(l, deck)); assert.ok(all.length >= 8, `${seed}/${deck}: ${all.length}`);
+		for (const d of all) { assert.ok(tile(l, d.x, d.y) !== WALL); const [dx, dy] = ({ N: [0, -1], E: [1, 0], W: [-1, 0] } as Record<string, number[]>)[d.surface] ?? []; if (dx !== undefined) assert.equal(tile(l, d.x + dx, d.y + dy), WALL, d.decal); assert.ok(d.px < 128, d.decal); }
+		for (const p of posts(l) as { x: number; y: number }[]) assert.ok(tile(l, p.x, p.y) === FLOOR && !l.doors.some(d => d.x === p.x && d.y === p.y));
+		assert.ok(outlets(l, deck).length >= 1);
+	});
 });

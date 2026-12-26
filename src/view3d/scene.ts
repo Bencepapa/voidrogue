@@ -5,8 +5,8 @@ import { idx, inCone, inside, low, opaque, same, sees, tile } from "../core/grid
 import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
-import { Fire } from "./fire.ts";
-import { alight, redLamps } from "./air.ts";
+import { Fire, Steam } from "./fire.ts";
+import { alight, deckLights, outlets, redLamps } from "./air.ts";
 import { floorAt, floorOf, glassOf, guide, pillars, starOf, windows, wreck, type Window } from "./level.ts";
 import { getStarfield } from "@engine/render/space";
 import { Furniture } from "./furniture.ts";
@@ -33,6 +33,19 @@ function picture(size: number, paint: (c: CanvasRenderingContext2D) => void) {
 /** From line to line. The middle of a cell lies between two of them: most floors have a gap there, which takes no paint. */
 const LANE = 0.2;
 
+let streaked: THREE.CanvasTexture | null = null;
+/** A soft spot with a thin line through it, brightest in the middle. */
+function streak(): THREE.CanvasTexture {
+	if (streaked) return streaked;
+	const o = document.createElement("canvas"); o.width = 256; o.height = 48;
+	const c = o.getContext("2d")!, data = c.createImageData(256, 48);
+	for (let y = 0; y < 48; y++) for (let x = 0; x < 256; x++) {
+		const u = Math.abs(x - 127.5) / 128, v = Math.abs(y - 23.5) / 24, line = Math.max(0, 1 - u) ** 2.4 * Math.exp(-((v * 9) ** 2)), spot = Math.max(0, 1 - Math.hypot(u * 128 / 24, v)) ** 2, a = Math.min(1, line * 0.9 + spot * 0.8);
+		data.data.set([255, 255, 255, Math.round(a * 255)], (y * 256 + x) * 4);
+	}
+	c.putImageData(data, 0, 0); streaked = new THREE.CanvasTexture(o); streaked.colorSpace = THREE.SRGBColorSpace;
+	return streaked;
+}
 export class Things {
 	private root = new THREE.Group();
 	private built = new THREE.Group();
@@ -42,6 +55,9 @@ export class Things {
 	private lit = new Map<string, THREE.Material>();
 	private pulse: THREE.Object3D[] = [];
 	private fire = new Fire();
+	private steam = new Steam();
+	/** the lamps of a dark deck draw a streak across the picture, as in an old film about space */
+	shine = true;
 	private turning: { o: THREE.Object3D; yaw: number }[] = [];
 	private level: Level | null = null;
 	private cones = new Map<number, Cone>();
@@ -87,7 +103,7 @@ export class Things {
 		this.root.add(this.built);
 		// (marks and lights are for the player, not for what the walls mirror)
 		this.root.userData.excludeFromReflectionCapture = true;
-		this.root.add(this.fire.points); scene.add(this.root);
+		this.root.add(this.fire.points, this.steam.points); scene.add(this.root);
 	}
 
 	/** A plain painted metal the deck's lamps shine on. */
@@ -239,6 +255,11 @@ export class Things {
 		this.furniture.sync(g); this.puddles.sync(g);
 		for (const c of this.red.get(l.tiles) ?? this.red.set(l.tiles, redLamps(l)).get(l.tiles)!) if (known(c)) { const o = this.at(c); this.part(o, this.box, this.bright("#2b323b"), [0.3, 0.12, 0.05], [0, 0.84, -0.47]); this.part(o, this.box, visible(g, c) ? this.glow("#ff3826") : this.bright("#5a1812"), [0.22, 0.07, 0.06], [0, 0.84, -0.44]); }
 		for (const w of this.panes.get(l.tiles) ?? this.panes.set(l.tiles, windows(l)).get(l.tiles)!) if (w.cells.some(known)) this.outside(w, g.deck, w.cells.some(c => visible(g, c)));
+		if (l.dark && this.shine) for (const q of deckLights(l, g.deck)) if (visible(g, { x: Math.round(q.x), y: Math.round(q.y) })) {
+			const key = "flare" + q.color, [dx, dy, dz] = q.pos ?? [0, 0.9, 0];
+			if (!this.kinds.has(key)) this.kinds.set(key, new THREE.SpriteMaterial({ map: streak(), color: q.color, blending: THREE.AdditiveBlending, transparent: true, opacity: 1, depthWrite: false, fog: false, toneMapped: false }));
+			const s = new THREE.Sprite(this.kinds.get(key) as THREE.SpriteMaterial); s.scale.set(4.2, 0.8, 1); s.position.set(q.x + dx, dy + floorAt(l, q), q.y + dz); s.raycast = () => {}; this.built.add(s);
+		}
 		for (const i of l.items) if (known(i)) {
 			const dim = !visible(g, i), what = i.kind + ("color" in i ? i.color : "id" in i ? i.id : "") + dim;
 			this.pulse.push(this.sprite(what, i, 0.42, 0.85, dim, c => item(c, i as Item, 0.6)));
@@ -261,6 +282,7 @@ export class Things {
 		for (const m of l.mines ?? []) if (known(m)) m.ids.slice(0, 4).forEach((id, i, all) => { this.sprite("grenade " + id, { x: m.x + (i - (all.length - 1) / 2) * 0.24, y: m.y }, 0.24, 0.55, false, c => item(c, { kind: "grenade", id, n: 1, x: 0, y: 0 }, 0)); });
 		// what burns for a while (the fires that stay are the engine's), and doors the deck has shut
 		const deep = (q: Pos) => floorAt(l, q);
+		this.steam.set(outlets(l, g.deck).filter(q => visible(g, { x: q.x, y: Math.round(q.y) })), l.dark ? 0.45 : 1);
 		this.fire.set([...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 })), ...alight(l, g.deck).map(q => ({ ...q, up: 0.7 + deep(q), size: 0.8 }))].filter(q => visible(g, q)));
 		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
 		for (const x of [...l.lifts, ...(l.pod ? [l.pod] : [])]) if (known(x)) {
@@ -328,6 +350,7 @@ export class Things {
 		for (const i of l.items) if (g.explored[idx(l, i.x, i.y)]) behind(i, "#ffc65c");
 		this.through.count = t; this.through.instanceMatrix.needsUpdate = true; if (this.through.instanceColor) this.through.instanceColor.needsUpdate = true;
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
+		this.steam.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		this.fire.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		for (const p of this.pulse) p.position.y = p.userData.up + 0.05 * Math.sin(now / 330);
 		for (const { o: head, yaw } of this.turning) {
@@ -337,12 +360,12 @@ export class Things {
 		}
 		for (const [id, cone] of this.cones) {
 			const a = l.actors.find(a => a.id === id), on = !film && !!a && a.state !== "off" && visible(g, a);
-			cone.frame(-(this.yaws.get(id) ?? 0), g.alarm ? "#ff4a30" : g.suspicion ? "#ff9a28" : "#ffd870", on ? (g.suspicion ? 0.55 : 0.5) * ((g.hard ?? 1) > 1 ? 0.5 : 1) : 0, now, Math.max(2, zoom * 0.07) * Math.min(devicePixelRatio || 1, 2));
+			cone.frame(-(this.yaws.get(id) ?? 0), g.alarm ? "#ff4a30" : g.suspicion ? "#ff9a28" : "#ffd870", on ? (g.suspicion ? 0.55 : 0.5) * ((g.hard ?? 1) > 1 ? 0.28 : 1) : 0, now, Math.max(2, zoom * 0.07) * Math.min(devicePixelRatio || 1, 2));
 		}
 	}
 
 	dispose() {
-		this.scene.remove(this.root); this.fire.dispose();
+		this.scene.remove(this.root); this.fire.dispose(); this.steam.dispose();
 		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }

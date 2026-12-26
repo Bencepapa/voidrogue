@@ -61,7 +61,7 @@
 			<li><b>Listen</b>: what you cannot see sounds dull, from its own side.</li>
 			<li><b>Together they are worse.</b> A <b>controller</b> makes the robots near it fire without a pause and starts those in store. A <b>queen</b> makes the eggs near her hatch. A <b>rewired husk</b> gets up once more, sooner beside a cantor: finish it on the floor.</li>
 			<li><b>Fire</b> burns you and everything that lives; machines walk through it. <b>Fuel barrels</b>, <b>generators</b> and <b>galleys</b> blow up when they break, and leave flames; a <b>server rack</b> stops the machines beside it. In <b>smoke</b> nobody sees farther than five steps.</li>
-			<li>An <b>override box</b> turns one sentry to your side: walk into its open back.</li>
+			<li>An <b>override box</b> turns one sentry to your side: walk into its open back. Its siren then calls everything on the deck to it, so stand behind it.</li>
 			<li>On one deck the doors <b>seal</b> while something alien is in the room with you. On another any <b>loose grating</b> may hide something, or nothing.</li>
 			<li>The <b>white card</b> is bound to the Overseer. He burns the marked cross of cells a turn after he marks it, then pauses. The sentry beside him can be turned.</li>
 			<li><b>Grenades</b> fly over cover, up to seven cells. A <b>frag</b> does 75 in the middle and 20 less with each cell outward; cover halves it. An <b>EMP</b> goes through walls: machines, sentries and cameras stand still for six turns. <b>Smoke</b> lets nobody see farther than one step.</li>
@@ -85,10 +85,13 @@
 		<h1>Settings</h1>
 		<form method="dialog" id="options">
 			<label class="only3d row">Camera tilt <input type="range" name="tilt"><output id="tilt-now"></output></label>
+			<label class="only3d row">Fisheye lens <input type="range" name="fisheye" min="0" max="10"><output id="fisheye-now"></output></label>
 			<fieldset class="only3d"><legend>Walls</legend><label><input type="radio" name="walls" value="low">Low</label><label><input type="radio" name="walls" value="halls">High halls</label><label><input type="radio" name="walls" value="high">High</label></fieldset>
 			<fieldset><legend>Camera in a fight</legend><label><input type="radio" name="camera" value="stay">Stays put</label><label><input type="radio" name="camera" value="return">Back to me</label></fieldset>
 			<label class="row only3d"><input type="checkbox" name="rings">Rings under enemies</label>
 			<label class="row only3d"><input type="checkbox" name="outlines">Bright outline of enemies</label>
+			<label class="row">Walking speed <input type="range" name="pace" min="1" max="5"><output id="pace-now"></output></label>
+			<label class="row"><input type="checkbox" name="glow">Glowing lamps on dark decks</label>
 			<label class="row"><input type="checkbox" name="wear">Damage to furniture</label>
 			<label class="row"><input type="checkbox" name="details">Show all about an enemy</label>
 			<label class="row">Sound <input type="range" name="sound" min="0" max="10"><output id="sound-now"></output></label>

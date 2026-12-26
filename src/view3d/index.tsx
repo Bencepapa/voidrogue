@@ -6,6 +6,7 @@ import { registerMapWorld, setActiveWorld } from "@engine/game/worlds";
 import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import * as THREE from "three";
+import { cameraLens, pickPoint, shownPoint } from "@engine/render/lens";
 import { visible } from "../core/game.ts";
 import { coverAt, doorAt, low, path } from "../core/grid.ts";
 import type { Game, Level, Pos } from "../core/types.ts";
@@ -29,7 +30,7 @@ export interface View3D {
 	pace(ms: number): void;
 	update(g: Game, v: View): void;
 	/** what the player has set about the picture */
-	look(s: Pick<Settings, "tilt" | "walls" | "rings" | "outlines">): void;
+	look(s: Pick<Settings, "tilt" | "walls" | "rings" | "outlines" | "fisheye" | "glow">): void;
 	toCell(g: Game, px: number, py: number): Pos;
 	/** where somebody in a cell is seen */
 	toScreen(p: Pos): Pos;
@@ -47,7 +48,7 @@ const SHADOW = { opacity: 0.4, size: 0.75 };
 const GLOW = { alive: 0.9, fallen: 1.5 };
 const FOV = 30;
 const SETTINGS = {
-	...DEFAULT_SETTINGS, fisheye: 0, bobEnabled: false, viewDistance: 120, viewDistanceCap: 120, fogStart: 110, wallBacking: false, brightness: 2.6, ambientIntensity: 1.8, enemyScanner: true, decalsEnabled: false, playerSunBeams: false, sunBeams: false, roomMaterialReflections: true,
+	...DEFAULT_SETTINGS, fisheye: 0, bobEnabled: false, viewDistance: 120, viewDistanceCap: 120, fogStart: 110, wallBacking: false, brightness: 2.6, ambientIntensity: 1.8, enemyScanner: true, decalsEnabled: true, playerSunBeams: false, sunBeams: false, roomMaterialReflections: true,
 };
 // (the black sheet behind the walls would hide half a cell of floor from above; near the ground it closes their seams)
 const EYE_SETTINGS = { ...SETTINGS, wallBacking: true };
@@ -57,9 +58,12 @@ const BRIGHTER = { brightness: 3.9, ambientIntensity: 2.6 }, DARK_FLOOR = { ...S
 // (no reflections: a room would take on the colour of the one lamp its picture was taken beside, all of its floor red)
 const DARK = { roomMaterialReflections: false, headlamp: true, headlampColor: "#7ea6ff", pointLightIntensity: 1.1, ambientIntensity: 0.55 }, NIGHT = { ...SETTINGS, ...DARK }, NIGHT_EYES = { ...EYE_SETTINGS, ...DARK }, NIGHT_PLATE = { ...NIGHT, brightness: BRIGHTER.brightness }, NIGHT_PLATE_EYES = { ...NIGHT_EYES, brightness: BRIGHTER.brightness };
 const settingsFor = ({ dark }: Level, deck: number, eyes: boolean) => dark ? floorOf(deck) === "floor2" ? eyes ? NIGHT_PLATE_EYES : NIGHT_PLATE : eyes ? NIGHT_EYES : NIGHT : floorOf(deck) === "floor2" ? eyes ? DARK_FLOOR_EYES : DARK_FLOOR : eyes ? EYE_SETTINGS : SETTINGS;
-/** The same without the bright line around enemies. (One object for each, or the engine would start over.) */
-const plain = new Map<object, Record<string, unknown>>();
-const unlined = (s: Record<string, unknown>) => plain.get(s) ?? plain.set(s, { ...s, enemyScanner: false }).get(s)!;
+/** The same as the player wants it. (One object for each, or the engine would start over.) */
+const made = new Map<string, Record<string, unknown>>();
+function wanted(l: Level, deck: number, eyes: boolean, outlines: boolean, fisheye: number, glow: boolean) {
+	const shine = glow && !!l.dark, key = [!!l.dark, floorOf(deck), eyes, outlines, fisheye, shine].join();
+	return made.get(key) ?? made.set(key, { ...settingsFor(l, deck, eyes), enemyScanner: outlines, fisheye: eyes ? 0 : fisheye * 0.12, ...(shine ? { bloom: true, deviceBloom: true, playerBloom: 1, glowStrength: 0.9, glowThreshold: 0.75 } : {}) }).get(key)!;
+}
 const NO_OVERLAY: Overlay = { shot: null, at: null, route: [], aiming: false };
 
 class Guard extends Component<{ failed: () => void; children: ReactNode }> {
@@ -71,7 +75,7 @@ class Guard extends Component<{ failed: () => void; children: ReactNode }> {
 
 export function mount(stage: HTMLElement, failed: () => void): View3D {
 	const root = createRoot(stage), figures = new Figures(), eye = { x: 0, z: 0, set: false }, point = new THREE.Vector3();
-	let tilt = 55, walls: Settings["walls"] = "halls", rings = true, outlines = true;
+	let tilt = 55, walls: Settings["walls"] = "halls", rings = true, outlines = true, fisheye = 0, glow = true;
 	let stats: object = {}, game: Game | null = null, seen: number[] | null = null, onScreen = "", id = "", key = "", map: object = {}, doors: ReadonlySet<string> = new Set(), open: string[] = [], doorKey = "", actors: Figure[] = [], reveal: CellReveal;
 	// what is on screen: a copy, as the rules change the game in place while the film still shows the deck it left
 	let cut: Cut | null = null, last = 0, near = false;
@@ -93,7 +97,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 
 	const external: ExternalView = {
 		attach(scene, light) {
-			things = new Things(scene, light); things.marks = rings;
+			things = new Things(scene, light); things.marks = rings; things.shine = glow;
 			if (game) things.sync(game);
 			return () => { things?.dispose(); things = null; };
 		},
@@ -122,18 +126,21 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 				cam.quaternion.slerpQuaternions(eyes.look, over.look, Math.min(1, up * 1.25));
 				cam.fov = THREE.MathUtils.lerp(w < h ? 82 : 66, FOV, up);
 			}
-			cam.setViewOffset(w, h, (view.right - view.left) / 2 * up, (view.bottom - view.top) / 2 * up, w, h);
+			// (the lens shows the middle larger: so the camera takes in more, and what the panels leave free is nearer its middle)
+			const more = 1 + cameraLens(cam);
+			if (more > 1) cam.fov = 2 * Math.atan(more * Math.tan(cam.fov * RAD / 2)) / RAD;
+			cam.setViewOffset(w, h, (view.right - view.left) / 2 * up / more, (view.bottom - view.top) / 2 * up / more, w, h);
 			cam.updateMatrixWorld();
 			return { fx: 0, fz: -1 };
 		},
 	};
 	const render = () => root.render(
 		<Guard failed={failed}>
-			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={GLOW} settings={outlines ? settingsFor(game!.level, game!.deck, near) : unlined(settingsFor(game!.level, game!.deck, near))} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
+			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={GLOW} settings={wanted(game!.level, game!.deck, near, outlines, fisheye, glow)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
 		</Guard>,
 	);
 	const project = (x: number, up: number, y: number, w = innerWidth, h = innerHeight): [number, number] => {
-		point.set(x, up, y).project(camera!);
+		shownPoint(camera!, point.set(x, up, y).project(camera!));
 		return [(point.x + 1) / 2 * w, (1 - point.y) / 2 * h];
 	};
 	/** Which doors stand open: as the rules have it, but in the film the lift's own door shuts and opens in time with it. */
@@ -191,8 +198,8 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 		pace(ms) { figures.pace = ms; },
 		look(s) {
 			rings = s.rings; if (things) things.marks = rings;
-			if (s.tilt === tilt && s.walls === walls && s.outlines === outlines) return;
-			outlines = s.outlines;
+			if (s.tilt === tilt && s.walls === walls && s.outlines === outlines && s.fisheye === fisheye && s.glow === glow) return;
+			outlines = s.outlines; fisheye = s.fisheye; glow = s.glow; if (things) things.shine = glow;
 			tilt = s.tilt; if (s.walls !== walls) { walls = s.walls; seen = null; }
 			if (game) render();
 		},
@@ -230,7 +237,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 				if (d < near) { near = d; best = { x: a.x, y: a.y }; }
 			}
 			if (best) return best;
-			point.set(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2, 0.5).unproject(camera!).sub(camera!.position);
+			pickPoint(camera!, point.set(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2, 0.5)).unproject(camera!).sub(camera!.position);
 			const hit = (height: number): Pos => { const t = (height - camera!.position.y) / point.y; return { x: Math.round(camera!.position.x + point.x * t), y: Math.round(camera!.position.z + point.z * t) }; };
 			// (over the pit the line goes on down to its floor, or ends at its upper wall)
 			const cell = hit(0), deep = hit(-DEEP);

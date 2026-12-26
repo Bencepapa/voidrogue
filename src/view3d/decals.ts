@@ -1,0 +1,98 @@
+import { low, tile } from "../core/grid.ts";
+import { DIRS, FLOOR, WALL, type Level, type Pos } from "../core/types.ts";
+import { chances } from "./air.ts";
+import { windows } from "./level.ts";
+import { SIGN_SIZE } from "./signs.ts";
+
+/** What is painted, stuck and scratched on the walls and floors, and the posts along them. Only to look at, and the same for a deck every time. */
+
+type Side = "N" | "E" | "W";
+/** width and height in pixels: 256 are one cell */
+const SIZE: Record<string, readonly [number, number]> = {
+	...SIGN_SIZE,
+	bullet_holes: [72, 74], claw_marks: [90, 95], hazard_stripes: [128, 98], text_danger: [280, 56], text_engine: [280, 56], text_medical: [328, 56], warning: [96, 85], vent_grate: [80, 78], vent_grille: [96, 55], vent_grille_broken: [104, 75],
+	oil: [90, 98], patch_plate: [72, 73], poster_planet: [72, 101], poster_home: [72, 101], notice_board: [90, 78], scorch: [110, 108], polaroids: [90, 80],
+};
+/** The big word of each deck, and what else hangs on its walls. */
+const WORDS = ["vr_quarantine", "vr_arrivals", "vr_hydro", "vr_cargo", "vr_labs", "vr_reactor", "vr_signal"];
+const SIGNS = [["text_medical", "vr_authorized", "notice_board", "warning"], ["poster_planet", "poster_home", "notice_board", "vr_authorized"], ["warning", "notice_board", "patch_plate"], ["vr_loaders", "warning", "text_danger", "patch_plate"], ["vr_noopen", "vr_authorized", "warning", "text_danger"], ["vr_hot", "text_engine", "text_danger", "warning", "patch_plate"], ["vr_keepout", "vr_authorized", "patch_plate", "warning"]];
+const SCRAWLS = [["vr_days", "vr_hums"], ["vr_smile", "vr_home", "vr_days"], ["vr_nine", "vr_hums", "vr_smile"], ["vr_nine", "vr_days", "vr_back"], ["vr_back", "vr_nine", "vr_wake"], ["vr_listen", "vr_home", "vr_wake"], ["vr_nobody", "vr_listen", "vr_wake"]];
+
+/** Thought out once for a deck: what is shot, torn out or carried away later must not move the signs. */
+function once<T>(make: (l: Level, deck: number) => T): (l: Level, deck?: number) => T {
+	const known = new WeakMap<number[], T>();
+	return (l, deck = 0) => { let t = known.get(l.tiles); if (!t) known.set(l.tiles, t = make(l, deck)); return t; };
+}
+export interface Grate extends Pos { side: Side | "floor" }
+/** Floor cells with a plain piece of wall on one side, with nothing on it or in front of it yet. */
+function free(l: Level): { floor: Pos[]; wall: Record<Side, Pos[]> } {
+	const taken = new Set([...l.cover, ...l.items, ...(l.remains ?? []), ...l.doors, ...(l.broken ?? []), l.terminal, ...l.lifts, ...(l.chairs ?? []), l.start].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
+	const floor: Pos[] = [], wall: Record<Side, Pos[]> = { N: [], E: [], W: [] };
+	for (let y = 1; y < l.h - 1; y++) for (let x = 1; x < l.w - 1; x++) {
+		const k = y * l.w + x;
+		if (tile(l, x, y) !== FLOOR || low(l, x, y) || taken.has(k)) continue;
+		floor.push({ x, y });
+		if (glass.has(k)) continue;
+		if (tile(l, x, y - 1) === WALL) wall.N.push({ x, y });
+		if (tile(l, x + 1, y) === WALL) wall.E.push({ x, y });
+		if (tile(l, x - 1, y) === WALL) wall.W.push({ x, y });
+	}
+	return { floor, wall };
+}
+/** Gratings that breathe out smoke: how many in the floor and in the walls of each deck. */
+const GRATES = [[2, 1], [2, 1], [2, 2], [3, 2], [3, 2], [6, 5], [2, 1]];
+export const grates = once(growGrates), decals = once(hangDecals), posts = once(standPosts);
+function growGrates(l: Level, deck: number): Grate[] {
+	const next = chances(l), { floor, wall } = free(l), out: Grate[] = [], lines = new Set(l.stripes.flatMap(s => s.path));
+	for (let i = 0; i < 5; i++) next();
+	const take = (all: Pos[], side: Grate["side"], n: number) => { for (let k = 0; k < n * 6 && n > 0 && all.length; k++) { const c = all[Math.floor(next() * all.length)]; if (out.some(q => Math.hypot(q.x - c.x, q.y - c.y) < 5)) continue; out.push({ ...c, side }); n--; } };
+	take(floor.filter(c => !lines.has(c.y * l.w + c.x)), "floor", GRATES[deck][0]); take(wall.N, "N", GRATES[deck][1]);
+	return out;
+}
+function hangDecals(l: Level, deck: number): object[] {
+	const next = chances(l), out: object[] = [], { floor, wall } = free(l), used = new Set<string>(), vents = grates(l, deck), lines = new Set(l.stripes.flatMap(s => s.path));
+	for (let i = 0; i < 11; i++) next();
+	const pick = <T>(a: T[]): T => a[Math.floor(next() * a.length)];
+	/** up: where its middle is on the wall, 0 to 1 */
+	const put = (decal: string, c: Pos, surface: Side | "floor", up = 0.5, scale = 1, rotation = 0, opacity = 1) => {
+		const [w, h] = SIZE[decal] ?? [0, 0];
+		used.add(`${surface}${c.x},${c.y}`); out.push({ decal, x: c.x, y: c.y, surface, px: Math.round(128 - w / 2), py: Math.round(256 * (1 - up) - h / 2), scale, rotation, opacity });
+	};
+	for (const q of vents) if (q.side === "floor") put("vent_grate", q, "floor", 0.5, 2.1); else put(next() < 0.3 ? "vent_grille_broken" : "vent_grille", q, "N", 0.62, 1.6);
+	/** a piece of wall with `side` more cells free on both sides, away from what hangs there already */
+	const place = (all: Pos[], s: Side, side: number): Pos | undefined => {
+		const has = new Set(all.map(c => `${c.x},${c.y}`)), step = s === "N" ? [1, 0] : [0, 1];
+		const ok = all.filter(c => [...Array(2 * side + 1).keys()].every(k => { const q = { x: c.x + step[0] * (k - side), y: c.y + step[1] * (k - side) }; return has.has(`${q.x},${q.y}`) && !used.has(`${s}${q.x},${q.y}`); }));
+		return ok.length ? pick(ok) : undefined;
+	};
+	const hang = (decal: string, side: number, up: number, scale: number, turn = 0) => { const s: Side = next() < 0.8 ? "N" : next() < 0.5 ? "E" : "W", c = place(wall[s], s, side); if (c) { put(decal, c, s, up, scale, turn); for (let k = -side; k <= side; k++) used.add(s === "N" ? `N${c.x + k},${c.y}` : `${s}${c.x},${c.y + k}`); } };
+	for (let i = 0; i < 2; i++) hang(WORDS[deck], 1, 0.6, 1.25);
+	for (let i = 0; i < 6; i++) { const d = pick(SIGNS[deck]); hang(d, d.startsWith("vr_") || d.startsWith("text") ? 1 : 0, 0.58, d.startsWith("vr_") ? 1.15 : 1.9); }
+	for (let i = 0; i < 2; i++) hang(pick(SCRAWLS[deck]), 1, 0.5, 1.1, next() * 8 - 4);
+	// the number of the deck, on the floor where you come in
+	const near = floor.filter(c => Math.hypot(c.x - l.start.x, c.y - l.start.y) < 7 && !lines.has(c.y * l.w + c.x) && DIRS.every(([dx, dy]) => tile(l, c.x + dx, c.y + dy) === FLOOR && !l.cover.some(q => q.x === c.x + dx && q.y === c.y + dy)));
+	if (near.length) put("vr_deck" + deck, pick(near), "floor", 0.5, 1.1, 0, 0.7);
+	for (const x of l.lifts) if (tile(l, x.x, x.y + 2) === FLOOR) put("hazard_stripes", { x: x.x, y: x.y + 2 }, "floor", 0.82, 1.5, 0, 0.85);
+	// what happened here has left its marks on the walls near by
+	for (const r of l.remains ?? []) {
+		const what = r.kind === "casings" || r.kind === "gun" ? "bullet_holes" : r.kind === "bones" ? "claw_marks" : r.kind === "scorch" ? "scorch" : null;
+		if (!what) continue;
+		for (const s of ["N", "E", "W"] as const) for (const c of wall[s]) if (Math.max(Math.abs(c.x - r.x), Math.abs(c.y - r.y)) <= 2 && !used.has(`${s}${c.x},${c.y}`) && next() < 0.4) put(what, c, s, 0.3 + next() * 0.4, 1.3 + next() * 0.7, next() * 50 - 25);
+	}
+	for (let i = 0; i < 5; i++) { const c = pick(floor); if (c && !used.has(`floor${c.x},${c.y}`)) put(next() < (deck === 3 || deck === 5 ? 0.8 : 0.35) ? "oil" : "scorch", c, "floor", 0.3 + next() * 0.4, 1.4 + next(), next() * 360, 0.8); }
+	return out;
+}
+
+/** Posts: heavy ones in the upper corners of the bigger rooms, slim ones along the corridors, which look narrower for it. They stand at the edge of their cell: nobody has to go round them. */
+function standPosts(l: Level): object[] {
+	const out: object[] = [], wall = (x: number, y: number) => tile(l, x, y) === WALL, busy = new Set([...l.doors, ...(l.broken ?? []), ...l.lifts, ...l.cover, l.terminal, ...(l.chairs ?? [])].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
+	const plain = (x: number, y: number) => tile(l, x, y) === FLOOR && !low(l, x, y) && !busy.has(y * l.w + x) && !glass.has(y * l.w + x);
+	for (let y = 1; y < l.h - 1; y++) for (let x = 1; x < l.w - 1; x++) {
+		if (!plain(x, y)) continue;
+		if (l.roomAt[y * l.w + x] >= 0) {
+			if (wall(x, y - 1)) for (const [side, at] of [[-1, "NW"], [1, "NE"]] as const) if (wall(x + side, y) && wall(x + side, y - 1) && plain(x - side, y) && plain(x, y + 1)) out.push({ prop: "pillar2", x, y, at });
+		} else if (wall(x - 1, y) && wall(x + 1, y) && y % 3 === 0 && plain(x, y + 1) && plain(x, y - 1)) for (const at of ["W", "E"]) out.push({ prop: "pillar1", x, y, at });
+		else if (wall(x, y - 1) && wall(x, y + 1) && x % 3 === 0 && plain(x - 1, y) && plain(x + 1, y)) out.push({ prop: "pillar1", x, y, at: "N" });
+	}
+	return out;
+}

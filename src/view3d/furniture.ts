@@ -216,7 +216,7 @@ export class Furniture {
 			...l.cover.filter(c => MODELS[c.kind] && known(c)).map(c => ({ kind: c.kind, x: c.x, y: c.y, dir: c.dir, worn: c.hp <= c.max / 2 })), ...(l.chairs ?? []).filter(known).map(c => ({ ...c, worn: false })),
 			...(l.remains ?? []).filter(q => q.kind !== "body" && q.kind !== "husk" && known(q)).map(q => ({ ...q, worn: false })),
 		];
-		const key = `${g.deck}|` + all.map(c => `${c.kind[0]}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}`).join(";");
+		const key = `${g.deck}|` + all.map(c => `${c.kind}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}`).join(";");
 		if (key === this.key) return;
 		this.key = key;
 		this.clear();

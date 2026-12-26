@@ -1,7 +1,14 @@
 import * as THREE from "three";
 
-/** Fire as it looks from above: soft glowing specks that rise, shrink and cool, and a few sparks. One draw for all that burns. */
-const EACH = 34, MAX = 48;
+let sheet: THREE.Texture | null = null;
+/** The painted puffs of the engine: 6 x 6, each column one that thins away row by row. */
+function puffs(): THREE.Texture {
+	if (sheet) return sheet;
+	sheet = new THREE.TextureLoader().load("textures/smoke1/puffs.png"); sheet.magFilter = THREE.NearestFilter; sheet.minFilter = THREE.LinearFilter; sheet.generateMipmaps = false;
+	return sheet;
+}
+/** Fire as it looks from above: painted puffs that leap up in tongues, thin out and cool, and a few sparks. One draw for all that burns. */
+const EACH = 40, MAX = 48;
 export interface Burning { x: number; y: number; /** height of its foot */ up: number; size: number }
 
 export class Fire {
@@ -15,26 +22,29 @@ export class Fire {
 		for (let i = 0; i < MAX * EACH; i++) seeds.set([chance(i + 0.1), chance(i + 0.4), chance(i + 0.7), i % EACH < EACH - 7 ? 0 : 1], i * 4);
 		geometry.setAttribute("position", this.at); geometry.setAttribute("seed", new THREE.BufferAttribute(seeds, 4));
 		this.material = new THREE.ShaderMaterial({
-			transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, uniforms: { time: { value: 0 }, cell: { value: 40 } },
+			transparent: true, depthWrite: false, toneMapped: false, uniforms: { time: { value: 0 }, cell: { value: 40 }, puffs: { value: puffs() } },
 			vertexShader: `
-				attribute vec4 seed; attribute float size; uniform float time, cell; varying vec4 vTint;
+				attribute vec4 seed; attribute float size; uniform float time, cell; varying vec4 vTint; varying vec2 vTile;
 				void main() {
-					vec4 at = vec4(position, 1.0);
-					float spark = seed.w, life = fract(time * mix(0.75 + 0.5 * seed.z, 0.45 + 0.4 * seed.z, spark) + seed.x);
-					float turn = seed.y * 6.283 + life * mix(1.2, 3.0, spark) + sin(time * 2.1 + seed.x * 9.0) * 0.3, off = sqrt(seed.z) * mix(0.3 * (1.0 - 0.75 * life), 0.16 + 0.3 * life, spark);
-					at.x += cos(turn) * off * size; at.z += sin(turn) * off * size * 0.8;
-					at.y += life * mix(0.6 + 0.5 * seed.y, 1.4, spark) * size;
-					gl_Position = projectionMatrix * modelViewMatrix * at;
-					gl_PointSize = max(1.0, cell * size * mix(0.56 * pow(1.0 - life, 0.7), 0.055, spark));
-					vec3 hot = mix(vec3(1.0, 0.46, 0.09), vec3(1.0, 0.2, 0.02), smoothstep(0.0, 0.35, life));
-					vTint = vec4(mix(hot, vec3(0.5, 0.06, 0.02), smoothstep(0.4, 1.0, life)), smoothstep(0.0, 0.12, life) * (1.0 - life) * mix(0.55, 1.7, spark));
+					float spark = seed.w, life = fract(time * mix(1.15 + 0.7 * seed.z, 0.8 + 0.5 * seed.z, spark) + seed.x);
+					// tongues: a few places from which it leaps, wide at the foot and one point at the top
+					float tongue = floor(seed.y * 3.0), a = tongue * 2.1 + position.x, lick = sin(time * 5.0 + tongue * 2.0 + life * 4.0) * 0.1 * life;
+					vec3 at = position;
+					at.x += (cos(a) * 0.17 + (seed.z - 0.5) * 0.24 * (1.0 - life) + lick + spark * (seed.x - 0.5) * 0.7 * life) * size;
+					at.z += (sin(a) * 0.1 + (fract(seed.y * 7.0) - 0.5) * 0.16 * (1.0 - life)) * size;
+					at.y += (0.12 + life * mix(1.05 + 0.55 * fract(tongue * 0.37 + 0.2 * sin(time * 1.7 + tongue)), 2.3, spark)) * size;
+					gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
+					gl_PointSize = max(1.5, cell * size * mix(0.52 - 0.24 * life, 0.05, spark));
+					vec3 hot = mix(vec3(1.0, 0.62, 0.13), vec3(1.0, 0.25, 0.012), smoothstep(0.0, 0.3, life));
+					vTint = vec4(mix(hot, vec3(0.5, 0.025, 0.004), smoothstep(0.3, 0.9, life)), mix(0.7, 1.0, spark) * smoothstep(0.0, 0.08, life) * (1.0 - smoothstep(0.75, 1.0, life)));
+					vTile = spark > 0.5 ? vec2(-1.0) : vec2(floor(seed.z * 5.99), floor(life * 3.6));
 				}`,
 			fragmentShader: `
-				varying vec4 vTint;
+				uniform sampler2D puffs; varying vec4 vTint; varying vec2 vTile;
 				void main() {
-					float d = 1.0 - length(gl_PointCoord - 0.5) * 2.0;
-					if (d <= 0.0) discard;
-					gl_FragColor = vec4(vTint.rgb, vTint.a * d * d * (3.0 - 2.0 * d));
+					float d = vTile.x < 0.0 ? 1.0 : texture2D(puffs, vec2(vTile.x + gl_PointCoord.x, 6.0 - vTile.y - gl_PointCoord.y) / 6.0).a;
+					if (d < 0.03) discard;
+					gl_FragColor = vec4(vTint.rgb * (0.7 + 0.6 * d), vTint.a * d);
 					#include <colorspace_fragment>
 				}`,
 		});
@@ -48,6 +58,58 @@ export class Fire {
 		this.at.needsUpdate = this.foot.needsUpdate = true; this.points.geometry.setDrawRange(0, n * EACH); this.points.visible = n > 0;
 	}
 	/** cell: how many pixels a cell is wide on the screen */
+	frame(now: number, cell: number) { this.material.uniforms.time.value = now / 1000 % 3600; this.material.uniforms.cell.value = cell; }
+	dispose() { this.points.geometry.dispose(); this.material.dispose(); }
+}
+
+const PUFFS = 30, OUTLETS = 28;
+/** Where steam comes out: which way it blows (it rises in any case), and how much of it. */
+export interface Outlet extends Pos3 { dx: number; dz: number; size: number; color: string }
+interface Pos3 { x: number; y: number; up: number }
+/** Steam and smoke out of gratings and pipes, made to be seen from above: soft puffs that rise, grow and thin out. */
+export class Steam {
+	readonly points: THREE.Points;
+	private at = new THREE.BufferAttribute(new Float32Array(OUTLETS * PUFFS * 3), 3);
+	private blow = new THREE.BufferAttribute(new Float32Array(OUTLETS * PUFFS * 3), 3);
+	private tint = new THREE.BufferAttribute(new Float32Array(OUTLETS * PUFFS * 3), 3);
+	private material: THREE.ShaderMaterial;
+	constructor() {
+		const geometry = new THREE.BufferGeometry(), chance = (i: number) => { const v = Math.sin(i * 78.233) * 43758.5453; return v - Math.floor(v); }, seeds = new Float32Array(OUTLETS * PUFFS * 3);
+		// (evenly apart in time, or it would come in gusts)
+		for (let i = 0; i < OUTLETS * PUFFS; i++) seeds.set([(i % PUFFS + chance(i)) / PUFFS + chance(Math.floor(i / PUFFS) + 0.5), chance(i + 0.3), chance(i + 0.6)], i * 3);
+		geometry.setAttribute("position", this.at); geometry.setAttribute("blow", this.blow); geometry.setAttribute("tint", this.tint); geometry.setAttribute("seed", new THREE.BufferAttribute(seeds, 3));
+		this.material = new THREE.ShaderMaterial({
+			transparent: true, depthWrite: false, toneMapped: false, uniforms: { time: { value: 0 }, cell: { value: 40 }, puffs: { value: puffs() } },
+			vertexShader: `
+				attribute vec3 seed, blow, tint; uniform float time, cell; varying vec4 vTint; varying vec2 vTile;
+				void main() {
+					float life = fract(time * 0.24 + seed.x), push = 1.0 - pow(1.0 - life, 2.4), turn = seed.y * 6.283 + life * 1.6;
+					vec3 at = position;
+					at.xz += blow.xy * push + vec2(cos(turn), sin(turn)) * (0.1 + 0.28 * life) * seed.z * blow.z + vec2(0.16, 0.05) * life * sin(time * 0.35 + position.x);
+					at.y += life * (0.75 + 0.6 * seed.z) * blow.z;
+					gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
+					gl_PointSize = cell * blow.z * mix(0.4, 1.35, sqrt(life));
+					vTile = vec2(floor(seed.y * 5.99), floor(life * 2.6));
+					vTint = vec4(tint, 0.36 * smoothstep(0.0, 0.1, life) * pow(1.0 - life, 1.3));
+				}`,
+			fragmentShader: `
+				uniform sampler2D puffs; varying vec4 vTint; varying vec2 vTile;
+				void main() {
+					float d = texture2D(puffs, vec2(vTile.x + gl_PointCoord.x, 6.0 - vTile.y - gl_PointCoord.y) / 6.0).a;
+					if (d < 0.03) discard;
+					gl_FragColor = vec4(vTint.rgb, vTint.a * d);
+					#include <colorspace_fragment>
+				}`,
+		});
+		geometry.setDrawRange(0, 0);
+		this.points = new THREE.Points(geometry, this.material); this.points.frustumCulled = false; this.points.raycast = () => {}; this.points.renderOrder = 5;
+	}
+	/** light: how bright it is where they are */
+	set(all: Outlet[], light: number) {
+		const n = Math.min(OUTLETS, all.length), c = new THREE.Color();
+		for (let f = 0; f < n; f++) { const q = all[f]; c.set(q.color).multiplyScalar(light); for (let i = f * PUFFS; i < (f + 1) * PUFFS; i++) { this.at.setXYZ(i, q.x, q.up, q.y); this.blow.setXYZ(i, q.dx, q.dz, q.size); this.tint.setXYZ(i, c.r, c.g, c.b); } }
+		this.at.needsUpdate = this.blow.needsUpdate = this.tint.needsUpdate = true; this.points.geometry.setDrawRange(0, n * PUFFS); this.points.visible = n > 0;
+	}
 	frame(now: number, cell: number) { this.material.uniforms.time.value = now / 1000 % 3600; this.material.uniforms.cell.value = cell; }
 	dispose() { this.points.geometry.dispose(); this.material.dispose(); }
 }

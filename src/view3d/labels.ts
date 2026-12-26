@@ -68,7 +68,7 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	const plate = (q: Pos, up: number, text: string, color: string) => { const [x, y] = at(q.x, up, q.y); if (known(q) && y > top + S * 0.3 && y < bottom - S * 0.3) sign(c, x, y, text, color, S); };
 	for (const x of l.lifts) if (!same(x, p)) plate(x, 1, `Lift to ${x.name}`, "#ffc65c");
 	if (l.pod) plate(l.pod, 1, "Lifeboat", "#ffffff");
-	for (const d of l.doors) if (d.lock && known(d)) lockMark(c, ...at(d.x, 0.62, d.y), d.lock, S);
+	for (const d of l.doors) if (d.lock && known(d)) lockMark(c, ...at(d.x, 0.62, d.y), d.lock, g.p.cards.includes(d.lock) ? S * (1.25 + 0.12 * Math.sin(now / 260)) : S, g.p.cards.includes(d.lock));
 
 	if (g.alarm) { c.fillStyle = `rgb(255 30 30 / ${0.04 + 0.07 * pulse})`; c.fillRect(0, 0, w, h); }
 
