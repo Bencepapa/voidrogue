@@ -1,4 +1,4 @@
-import { armed, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
+import { armed, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
 import { BLASTS, nameOfCover } from "./core/rooms.ts";
@@ -184,7 +184,7 @@ function hud() {
 	$("cards").innerHTML = (held.length ? `Cards you carry: ${held.map(c => chip(c)).join(" ")} ` : "") + (p.overrides ? `<span class="chip" style="--c:#7fe9ff"><i>&#9636;</i>Override box${p.overrides > 1 ? ` x${p.overrides}` : ""}</span>` : "");
 	const go = $<HTMLButtonElement>("go"); go.hidden = goal.deck === g.deck || !canTravel(goal.deck); go.dataset.deck = String(goal.deck);
 	const bar = (name: string, v: number, max: number, color: string, note = "") => `<div class="bar" style="--v:${Math.min(100, 100 * v / max)}%;--c:${color}">${name} ${v}/${max}${note}<i></i></div>`;
-	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, p.shield > p.maxShield ? "#b9ecff" : "#62c4ff", p.shield < p.maxShield && p.calm < 6 ? ` (${6 - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#d59bff");
+	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, p.shield > p.maxShield ? "#b9ecff" : "#62c4ff", p.shield < p.maxShield && p.calm < shieldWait(g) ? ` (${shieldWait(g) - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#d59bff");
 	const n = small.matches ? 3 : 6, first = g.msgs.findLastIndex(m => m.turn < g.turn - 1);
 	// A log just found stands here in full, over the picture, so that neither the buttons nor the picture move. A few turns later,
 	// or if it is really long, there is only how it begins, and a tap opens the whole of it.
@@ -200,10 +200,10 @@ function hud() {
 		return `<button class="read${now ? " now" : old}" data-page="${page}"><span>${markNames(m.text)}</span><b>Read</b></button>`;
 	}).join("");
 	const active = document.activeElement?.id, key = (k: string | number) => small.matches ? "" : `${k} `, all = carried(), now = throwing ?? all[0], self = !!target && same(target, p);
-	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}" aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${label(w)}<small>${weaponDamage(w)} dmg${WEAPONS[w.id].max ? `, ${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${p.calmLaser})` : ""}</small></button>`).join("")
+	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}"${aiming && !throwing && i === p.hand ? ' class="live"' : ""} aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${label(w)}<small>${weaponDamage(w)} dmg${WEAPONS[w.id].max ? `, ${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${p.calmLaser})` : ""}</small></button>`).join("")
 		+ p.wares.map(id => `<button id="${id}" aria-pressed="${p.on === id}" title="${esc(WARES[id].help)}">${key(id === "aegis" ? "Q" : "E")}${WARES[id].name}<small>${id === "aegis" ? "1/2 loss" : g.half ? "1 more" : "2 actions"}</small></button>`).join("")
-		+ (now ? `<button id="toss" aria-pressed="${!!throwing}" title="${esc(GRENADES[now].help)}">${key("G")}${GRENADES[now].name}<small>${p.grenades![now]} left${all.length > 1 ? " &#9656;" : ""}</small></button>` : "")
-		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : ""} aria-pressed="${aiming}">${key("F")}${throwing ? self ? "Set" : "Throw" : aiming ? "Fire" : "Aim"}<small>${aiming ? !small.matches ? "Esc: cancel" : throwing && self ? "as trap" : "at target" : "any cell"}</small></button><button id="wait">Wait<small>${small.matches ? "1 turn" : "Space"}</small></button>${on ? `<button id="ride">${key("R")}Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
+		+ (now ? `<button id="toss"${throwing ? ' class="live"' : ""} aria-pressed="${!!throwing}" title="${esc(GRENADES[now].help)}">${key("G")}${GRENADES[now].name}<small>${p.grenades![now]} left${all.length > 1 ? " &#9656;" : ""}</small></button>` : "")
+		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}">${key("F")}${throwing ? self ? "Set" : "Throw" : aiming ? "Fire" : "Aim"}<small>${aiming ? !small.matches ? "Esc: cancel" : throwing && self ? "as trap" : "at target" : "any cell"}</small></button><button id="wait">${aiming ? `Cancel<small>${small.matches ? "no shot" : "Esc"}</small>` : `Wait<small>${small.matches ? "1 turn" : "Space"}</small>`}</button>${on ? `<button id="ride">${key("R")}Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
 	if (active) document.getElementById(active)?.focus();
 	// the station as far as you know it, as a tree of lifts
 	const know = (d: number) => d === g.deck || g.left[d] >= 0, rows: string[] = [];
@@ -309,7 +309,7 @@ function press(id: string) {
 	halt();
 	if (id === "aim") { if (aiming && target) shoot(target); else startAim(); }
 	else if (id === "toss") { if (throwing || carried().length) nextGrenade(); }
-	else if (id === "wait") step({ type: "wait" });
+	else if (id === "wait") { if (aiming) { stopAim(); hud(); } else step({ type: "wait" }); }
 	else if (id === "ride") step({ type: "lift" });
 	else if (id === "aegis" || id === "surge") step({ type: "ware", id });
 	else if (/^w\d$/.test(id) && throwing) stopAim();
@@ -363,7 +363,7 @@ $("o-menu").onclick = () => { $<HTMLDialogElement>("settings").close(); menu(); 
 $<HTMLDialogElement>("end").addEventListener("close", e => { const d = e.target as HTMLDialogElement; if (d.returnValue === "menu") menu(); else restart(); d.returnValue = ""; });
 
 // ---------------------------------------------------------------- title
-const title = $<HTMLDialogElement>("title"), sky = new Title($<HTMLCanvasElement>("sky")), HARD = ["Calm", "Normal", "Hard"];
+const title = $<HTMLDialogElement>("title"), sky = new Title($<HTMLCanvasElement>("sky")), HARD = ["Calm", "Normal", "Hard", "Nightmare"];
 const turnTo = (view: "main" | "new" | "credits") => { title.dataset.view = view; title.querySelector<HTMLElement>(`[data-for=${view}] :is(button:not([hidden]):not(.back), input:checked)`)?.focus(); };
 /** The game goes on where it is: it is saved after every turn. */
 function menu() {
@@ -474,6 +474,7 @@ function frame(now: number) {
 function arrows(r: number, now: number) {
 	if (filming() || g.over) { marks = []; return; }
 	const side = small.matches ? 8 : 0, free = { left: 4, top: $("top").offsetHeight + 4, right: innerWidth - view().right - side, bottom: $("bars").getBoundingClientRect().top - 4 };
+	if (!set.rings) { marks = []; return; }
 	marks = drawMarkers(ctx, r, threats(g).map(t => ({ id: t.id, name: nameOf(t), far: steps(t, g.p), at: onScreen(t), color: t.kind === "camera" ? "#ffdc5a" : "#ff5a3c", since: performance.now() - (noticed.get(t.id) ?? -1e9) })), free, now);
 }
 hud(); requestAnimationFrame(frame);

@@ -3,8 +3,9 @@ import { armed, backOf, CAMERA_ARC, danger, rangeOf, TURRET_ARC, visible } from 
 import { COLOR_HEX } from "../core/gen.ts";
 import { idx, inCone, inside, low, opaque, same, sees, tile } from "../core/grid.ts";
 import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
-import { flame, item, lift, type Overlay } from "../render.ts";
+import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
+import { Fire } from "./fire.ts";
 import { alight, redLamps } from "./air.ts";
 import { floorAt, floorOf, glassOf, guide, pillars, starOf, windows, wreck, type Window } from "./level.ts";
 import { getStarfield } from "@engine/render/space";
@@ -40,7 +41,7 @@ export class Things {
 	private kinds = new Map<string, THREE.Material>();
 	private lit = new Map<string, THREE.Material>();
 	private pulse: THREE.Object3D[] = [];
-	private flames: { s: THREE.Sprite; at: number }[] = [];
+	private fire = new Fire();
 	private turning: { o: THREE.Object3D; yaw: number }[] = [];
 	private level: Level | null = null;
 	private cones = new Map<number, Cone>();
@@ -86,7 +87,7 @@ export class Things {
 		this.root.add(this.built);
 		// (marks and lights are for the player, not for what the walls mirror)
 		this.root.userData.excludeFromReflectionCapture = true;
-		scene.add(this.root);
+		this.root.add(this.fire.points); scene.add(this.root);
 	}
 
 	/** A plain painted metal the deck's lamps shine on. */
@@ -230,7 +231,7 @@ export class Things {
 	sync(g: Game) {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
 		if (l !== this.level) { this.level = l; this.shaded = new Set(pillars(l).filter(p => tile(l, p.x, p.y - 1) !== WALL).map(p => idx(l, p.x, p.y - 1))); const deep = l.pit; if (deep) for (let i = 0; i < deep.w; i++) this.shaded.add(idx(l, deep.x + i, deep.y + deep.h - 1)); this.yaws.clear(); for (const cone of this.cones.values()) { this.root.remove(cone.root); cone.dispose(); } this.cones.clear(); }
-		this.built.clear(); this.flames = []; this.pulse = []; this.turning = [];
+		this.built.clear(); this.pulse = []; this.turning = [];
 		for (const a of l.actors) if (known(a)) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "egg") this.egg(a, visible(g, a)); else if (a.kind === "camera") this.camera(l, a, visible(g, a)); }
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
@@ -259,8 +260,8 @@ export class Things {
 		}
 		for (const m of l.mines ?? []) if (known(m)) m.ids.slice(0, 4).forEach((id, i, all) => { this.sprite("grenade " + id, { x: m.x + (i - (all.length - 1) / 2) * 0.24, y: m.y }, 0.24, 0.55, false, c => item(c, { kind: "grenade", id, n: 1, x: 0, y: 0 }, 0)); });
 		// what burns for a while (the fires that stay are the engine's), and doors the deck has shut
-		for (const [q, up, size] of [...(l.pools ?? []).filter(q => q.fire).map(q => [q, 0.42, 1.15] as const), ...(l.fires ?? []).map(q => [q, 0.46, 1.35] as const), ...alight(l, g.deck).map(q => [q, 0.98, 0.95] as const)])
-			if (visible(g, q)) this.flames.push({ s: this.sprite("flame0", q, up, size, false, c => flame(c, 0, false)), at: q.x * 5 + q.y * 3 });
+		const deep = (q: Pos) => floorAt(l, q);
+		this.fire.set([...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 })), ...alight(l, g.deck).map(q => ({ ...q, up: 0.7 + deep(q), size: 0.8 }))].filter(q => visible(g, q)));
 		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
 		for (const x of [...l.lifts, ...(l.pod ? [l.pod] : [])]) if (known(x)) {
 			// a lit bar over the door and one down each side
@@ -301,7 +302,7 @@ export class Things {
 			this.cells.setMatrixAt(n, m); this.cells.setColorAt(n++, color.set(hex).multiplyScalar(strength ** 2));
 		};
 		for (const a of l.actors) {
-			if ((a.kind !== "camera" && a.kind !== "turret") || a.state === "off" || a.stun || !visible(g, a)) continue;
+			if ((a.kind !== "camera" && a.kind !== "turret") || a.state === "off" || a.stun || !visible(g, a) || (a.kind === "camera" && (g.hard ?? 1) > 1)) continue;
 			const [range, arc] = [rangeOf(l, a), a.kind === "camera" ? CAMERA_ARC : TURRET_ARC];
 			const [hex, strength] = a.kind === "camera" ? g.suspicion ? ["#ff9a28", 0.28] as const : ["#ffdc5a", 0.22] as const : a.ally ? ["#4ab8ff", 0.26] as const : a.state === "cool" ? ["#5aa0ff", 0.25] as const : a.state === "aim" ? ["#ff3c28", 0.36] as const : ["#ff5a3c", 0.24] as const;
 			for (let y = a.y - range; y <= a.y + range; y++) for (let x = a.x - range; x <= a.x + range; x++) {
@@ -309,7 +310,7 @@ export class Things {
 				if (inside(l, x, y) && g.explored[idx(l, x, y)] && !opaque(l, x, y) && !same(q, a) && Math.hypot(x - a.x, y - a.y) <= range && inCone(a, a.dir, q, arc) && sees(l, a, q)) cell(q, hex, strength);
 			}
 		}
-		for (const q of danger(g)) cell(q, q.fire ? "#ff7a1e" : q.acid ? "#a8f04a" : "#ff3c28", q.acid || q.fire ? 0.55 : 0.68);
+		for (const q of danger(g)) if (!q.fire) cell(q, q.acid ? "#a8f04a" : "#ff3c28", q.acid ? 0.55 : 0.68);
 		for (const a of l.actors) if (a.kind === "turret" && a.state !== "off" && !a.ally && visible(g, a)) cell(backOf(a), "#4dffa0", a.state === "cool" ? 0.75 : 0.5);
 		for (const d of l.doors) if (d.lock && g.explored[idx(l, d.x, d.y)]) cell(d, COLOR_HEX[d.lock], 0.75);
 		for (const q of o.route) cell(q, "#ffffff", 0.7, 0.3);
@@ -327,8 +328,7 @@ export class Things {
 		for (const i of l.items) if (g.explored[idx(l, i.x, i.y)]) behind(i, "#ffc65c");
 		this.through.count = t; this.through.instanceMatrix.needsUpdate = true; if (this.through.instanceColor) this.through.instanceColor.needsUpdate = true;
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
-		// (a few pictures one after the other)
-		for (const { s, at } of this.flames) { const k = Math.floor(now / 85 + at) % 8, key = "flame" + k; if (!this.kinds.has(key)) this.kinds.set(key, new THREE.SpriteMaterial({ map: picture(128, c => flame(c, k * 85, false)), fog: false, toneMapped: false })); s.material = this.kinds.get(key) as THREE.SpriteMaterial; }
+		this.fire.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		for (const p of this.pulse) p.position.y = p.userData.up + 0.05 * Math.sin(now / 330);
 		for (const { o: head, yaw } of this.turning) {
 			const d = Math.atan2(Math.sin(yaw - head.rotation.y), Math.cos(yaw - head.rotation.y));
@@ -337,12 +337,12 @@ export class Things {
 		}
 		for (const [id, cone] of this.cones) {
 			const a = l.actors.find(a => a.id === id), on = !film && !!a && a.state !== "off" && visible(g, a);
-			cone.frame(-(this.yaws.get(id) ?? 0), g.alarm ? "#ff4a30" : g.suspicion ? "#ff9a28" : "#ffd870", on ? (g.suspicion ? 0.55 : 0.5) : 0, now, Math.max(2, zoom * 0.07) * Math.min(devicePixelRatio || 1, 2));
+			cone.frame(-(this.yaws.get(id) ?? 0), g.alarm ? "#ff4a30" : g.suspicion ? "#ff9a28" : "#ffd870", on ? (g.suspicion ? 0.55 : 0.5) * ((g.hard ?? 1) > 1 ? 0.5 : 1) : 0, now, Math.max(2, zoom * 0.07) * Math.min(devicePixelRatio || 1, 2));
 		}
 	}
 
 	dispose() {
-		this.scene.remove(this.root);
+		this.scene.remove(this.root); this.fire.dispose();
 		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }

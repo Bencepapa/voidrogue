@@ -25,8 +25,19 @@ const SW = 13, SH = 11;
 export const COLOR_HEX: Record<Color, string> = { red: "#ff4d5e", blue: "#4aa8ff", green: "#5fe08a", violet: "#c58bff", white: "#f2f5ff", orange: "#ff7f2a" };
 export const LIFT_HEX = "#ffc65c";
 
-export function makeActor(id: number, kind: ActorKind, at: Pos, dir: Dir, elite = false): Actor {
-	const hp = Math.round(ENEMIES[kind].hp * (elite ? ELITE.hp : 1));
+/** From hard on they come in better company: shooters with those that bite, biters with those that shoot; in a nightmare also somebody from farther down. */
+export function mix(rng: Rng, pack: ActorKind[], deck: number, hard: Hardness): ActorKind[] {
+	if (hard < 2 || !pack.length || !deck) return pack;
+	const more: ActorKind[] = [], has = (kinds: ActorKind[]) => pack.some(k => kinds.includes(k)), odds = hard === 3 ? 0.75 : 0.5;
+	const bites = has(["crawler", "skitter", "stalker", "rewired", "brute"]), shoots = has(["trooper", "robot", "spitter"]);
+	if (bites && !shoots && rng.next() < odds) for (let n = hard === 3 && rng.next() < 0.5 ? 2 : 1; n > 0; n--) more.push(rng.pick(deck > 2 ? ["trooper", "robot", "spitter"] : deck === 2 ? ["trooper", "spitter"] : ["trooper"]));
+	else if (shoots && !bites && rng.next() < odds) more.push(...rng.pick<ActorKind[]>(deck > 2 ? [["skitter", "skitter"], ["crawler", "crawler", "crawler"], ["bomb"]] : [["skitter"], ["crawler", "crawler", "crawler"]]));
+	if (hard === 3 && rng.next() < 0.2) { const here = PACKS[deck].flatMap(([, who]) => who), below = [...new Set(PACKS.slice(deck + 1, deck + 4).flatMap(p => p.flatMap(([, who]) => who)))].filter(k => ENEMIES[k].dmg && !here.includes(k)); if (below.length) more.push(rng.pick(below)); }
+	return [...more, ...pack, ...(rng.next() < (hard === 3 ? 0.8 : 0.6) ? [pack[pack.length - 1]] : [])];
+}
+export function makeActor(id: number, kind: ActorKind, at: Pos, dir: Dir, elite = false, hard: Hardness = 1): Actor {
+	// (a crawler always falls to one shot. A camera takes more than one, where it matters)
+	const tough = kind === "camera" ? hard > 1 ? 3 : 1 : hard === 3 && kind !== "crawler" && kind !== "egg" && kind !== "bomb" ? 1.25 : 1, hp = Math.round(ENEMIES[kind].hp * (elite ? ELITE.hp : 1) * tough);
 	return { id, kind, x: at.x, y: at.y, hp, max: hp, dir, home: dir, state: "idle", t: 0, goal: null, ...(elite ? { elite: true as const } : {}) };
 }
 
@@ -69,8 +80,8 @@ function traits(rng: Rng, n: number, dark: number[], hard: Hardness): Traits[] {
 	give("seal", [4, 4, 4, 2, 1]); give("nest", [2, 4, 1]); give("store", [3, 5, 6]); give("ducts", [1, 2, 5, 6]);
 	// (smoke goes with anything but the dark)
 	taken.clear(); for (const d of dark) taken.add(d);
-	if (hard === 2 || (hard === 1 && rng.next() < 0.6)) give("smoke", [1, 2, 3, 5, 6]);
-	if (hard === 2) give("smoke", [1, 2, 3, 4, 5, 6]);
+	if (hard > 1 || (hard === 1 && rng.next() < 0.6)) give("smoke", [1, 2, 3, 5, 6]);
+	if (hard > 1) give("smoke", [1, 2, 3, 4, 5, 6]);
 	return out;
 }
 
@@ -86,7 +97,7 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	const stocks = stock(rng, station, room, hard, known);
 	const told = tales(rng, station.decks.length, known), hoard = station.decks.find(d => d.vault !== null)!.deck;
 	// the lights are out on one deck (on two, if it is to be hard), never on the first or the last
-	const inner = rng.shuffle(station.decks.slice(1, -1).map(d => d.deck)), dark = inner.slice(0, hard === 2 ? 2 : 1), special = traits(rng, station.decks.length, dark, hard);
+	const inner = rng.shuffle(station.decks.slice(1, -1).map(d => d.deck)), dark = inner.slice(0, hard > 1 ? 2 : 1), special = traits(rng, station.decks.length, dark, hard);
 	const levels = station.decks.map((d, i) => makeLevel(rng, d, names[i], stocks[i], told[i], i === hoard, special[i]));
 	for (const d of dark) darken(rng, levels[d]);
 	return { station, levels };
@@ -281,7 +292,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	if (special.seal) rule(SEAL_LOG);
 
 	const enemy = (kind: ActorKind, at: Pos, dir: Dir, elite = false): Actor => {
-		const a = makeActor(l.actors.length + 1, kind, at, dir, elite);
+		const a = makeActor(l.actors.length + 1, kind, at, dir, elite, g.deck ? hard : Math.min(2, hard) as Hardness);
 		l.actors.push(a);
 		return a;
 	};
@@ -310,7 +321,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	for (let n = 0; n < 20 && shuts(l.terminal); n++) l.terminal = { ...claim(console_), used: false };
 
 	// cameras hang in the upper or lower wall of a room and sweep it
-	let cameras = 2 + (deck > 1 ? 1 : 0) + (hard - 1) * (g.deck ? 1 : 0);
+	let cameras = 2 + (deck > 1 ? 1 : 0) + Math.min(1, hard - 1) * (g.deck ? 1 : 0);
 	for (const r of [...rng.shuffle(lived.filter(r => !guarded.has(r))), ...guarded, ...l.rooms.filter(r => calm.has(r) && r !== start)]) {
 		if (!cameras) break;
 		const first = rng.next() < 0.5;
@@ -336,18 +347,18 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	if (hoard && g.vault !== null) staged.set(bySlot.get(g.vault)!, ["hoard", 0]);
 	let homes = rng.shuffle(lived.filter(r => r !== deep && !guarded.has(r) && !staged.has(r))).sort((a, b) => (g.deck ? 0 : b.zone - a.zone) || Number(isSmall(a)) - Number(isSmall(b)));
 	// a nest, or robots in store: rooms with floor enough, and never the last one that shows what the deck is known for
-	const roomy = homes.slice(1).filter(r => sizes[r.id] >= 34).sort((a, b) => sizes[b.id] - sizes[a.id]), nest = special.nest ? roomy[0] : undefined, stores = special.store ? roomy.slice(0, 1 + hard) : [];
+	const roomy = homes.slice(1).filter(r => sizes[r.id] >= 34).sort((a, b) => sizes[b.id] - sizes[a.id]), nest = special.nest ? roomy[0] : undefined, stores = special.store ? roomy.slice(0, 1 + Math.min(2, hard)) : [];
 	homes = homes.filter(r => r !== nest && !stores.includes(r));
 	const packs = PACKS[g.deck];
 	let elites = 0;
 	const settle = (r: Room, pack: ActorKind[]) => {
 		// (one more of them, or one less)
-		if (hard === 2 && pack.length && g.deck && rng.next() < 0.6) pack = [...pack, pack[pack.length - 1]];
+		pack = mix(rng, pack, g.deck, hard);
 		if (hard === 0 && pack.length > 2 && r !== homes[0]) pack = pack.slice(0, -1);
 		who.set(r, pack);
-		const stronger = deck > 1 && pack.length && (!elites || rng.next() < 0.1 * deck) ? (pack.length > 3 ? 2 : 1) : 0;
+		const stronger = deck > 1 && pack.length && (!elites || rng.next() < 0.1 * deck + (hard > 1 ? 0.12 * (hard - 1) : 0)) ? (pack.length > 3 ? 2 : 1) : 0;
 		elites += stronger;
-		pack.slice(0, isSmall(r) ? 3 : 5).forEach((kind, i) => enemy(kind, claim(r, r === deep ? (x, y) => low(l, x, y) !== WHEELS.has(kind) : undefined), rng.int(8) as Dir, i < stronger));
+		pack.slice(0, (isSmall(r) ? 3 : 5) + (hard > 1 ? hard - 1 : 0)).forEach((kind, i) => enemy(kind, claim(r, r === deep ? (x, y) => low(l, x, y) !== WHEELS.has(kind) : undefined), rng.int(8) as Dir, i < stronger));
 	};
 	if (deep) settle(deep, rng.pick(PIT_PACKS));
 	if (nest) { enemy("queen", claim(nest), rng.int(8) as Dir); who.set(nest, ["queen"]); rule(NEST_LOG); l.items.push({ kind: "med", ...claim(nest) }, { kind: "cell", ...claim(nest) }); }
@@ -409,12 +420,12 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	}
 	if (nest) {
 		const queen = l.actors.find(a => a.kind === "queen")!;
-		let eggs = 4 + 2 * hard;
+		let eggs = 4 + 2 * Math.min(2, hard);
 		for (const c of cells(nest, (x, y) => { const n = Math.max(Math.abs(x - queen.x), Math.abs(y - queen.y)); return n > 0 && n <= 5; })) if (eggs && stand("egg", c, 4)) eggs--;
 	}
 	for (const r of stores) {
 		// (in rows, with room to walk between them)
-		let robots = 4 + hard;
+		let robots = 4 + Math.min(2, hard);
 		for (const c of cells(r, (x, y) => (x - r.x) % 2 === 1 && (y - r.y) % 2 === 0).sort((a, b) => a.y - b.y)) if (robots && stand("robot", c, 4)) robots--;
 	}
 	if (special.ducts) for (const r of l.rooms) {
@@ -426,7 +437,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		(l.traps ??= []).push({ ...v, room: r.id, vents: [v], kind: "crawler", n: rng.next() < 0.5 ? 0 : 1 + rng.int(1 + hard), duct: true });
 	}
 	// floor that burns: never where you have to walk
-	let fires = [0, 0, 0, 1, 0, 2, 0][g.deck] + (special.smoke ? 2 : 0) + (g.deck ? [-1, 0, 2][hard] : 0);
+	let fires = [0, 0, 0, 1, 0, 2, 0][g.deck] + (special.smoke ? 2 : 0) + (g.deck ? [-1, 0, 2, 3][hard] : 0);
 	for (const r of rng.shuffle(l.rooms.filter(r => !calm.has(r)))) {
 		if (fires <= 0) break;
 		const c = cells(r)[0];

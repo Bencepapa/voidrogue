@@ -89,13 +89,6 @@ export const stateOf = (a: Actor): string => a.stun ? `off ${a.stun}` : a.kind =
 export const LEADS = "#4ab8ff";
 /** Who is led by a controller: pairs that can both be seen. */
 export const links = (g: Game): [Actor, Actor][] => g.level.actors.flatMap(a => { const by = visible(g, a) ? leaderOf(g, a) : undefined; return by && visible(g, by) && by.state !== "idle" ? [[by, a] as [Actor, Actor]] : []; });
-/** Fire on the floor of a cell. */
-export function flame(c: CanvasRenderingContext2D, t: number, floor = true) {
-	if (floor) { c.fillStyle = "rgb(255 110 30 / .28)"; c.fillRect(-0.5, -0.5, 1, 1); }
-	for (const [x, size, color, n] of [[-0.18, 0.8, "#ff6a1e", 0], [0.2, 0.7, "#ff6a1e", 2], [0, 1, "#ff8a28", 4], [0, 0.55, "#ffe07a", 1]] as const) {
-		const h = size * (0.42 + 0.08 * Math.sin(t / 95 + n * 2)); c.fillStyle = color; c.beginPath(); c.moveTo(x - size * 0.2, 0.34); c.quadraticCurveTo(x - size * 0.2, 0.05, x + 0.05 * Math.sin(t / 120 + n), 0.34 - h * 1.5); c.quadraticCurveTo(x + size * 0.22, 0.05, x + size * 0.2, 0.34); c.fill();
-	}
-}
 /** The whole deck, small: rooms, locks, cards seen, lift. */
 export function drawMini(canvas: HTMLCanvasElement, g: Game) {
 	const l = g.level, s = 5, c = canvas.getContext("2d")!, edge = EDGE[g.deck];

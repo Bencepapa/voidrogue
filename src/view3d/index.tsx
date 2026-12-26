@@ -54,7 +54,8 @@ const EYE_SETTINGS = { ...SETTINGS, wallBacking: true };
 /** The tread plate swallows light: decks with that floor get more. */
 const BRIGHTER = { brightness: 3.9, ambientIntensity: 2.6 }, DARK_FLOOR = { ...SETTINGS, ...BRIGHTER }, DARK_FLOOR_EYES = { ...EYE_SETTINGS, ...BRIGHTER };
 /** With the lamps out: a faint blue glow around the hero, and hardly anything else that is not lit by a lamp of its own. */
-const DARK = { headlamp: true, headlampColor: "#7ea6ff", pointLightIntensity: 1.1, ambientIntensity: 0.55 }, NIGHT = { ...SETTINGS, ...DARK }, NIGHT_EYES = { ...EYE_SETTINGS, ...DARK }, NIGHT_PLATE = { ...NIGHT, brightness: BRIGHTER.brightness }, NIGHT_PLATE_EYES = { ...NIGHT_EYES, brightness: BRIGHTER.brightness };
+// (no reflections: a room would take on the colour of the one lamp its picture was taken beside, all of its floor red)
+const DARK = { roomMaterialReflections: false, headlamp: true, headlampColor: "#7ea6ff", pointLightIntensity: 1.1, ambientIntensity: 0.55 }, NIGHT = { ...SETTINGS, ...DARK }, NIGHT_EYES = { ...EYE_SETTINGS, ...DARK }, NIGHT_PLATE = { ...NIGHT, brightness: BRIGHTER.brightness }, NIGHT_PLATE_EYES = { ...NIGHT_EYES, brightness: BRIGHTER.brightness };
 const settingsFor = ({ dark }: Level, deck: number, eyes: boolean) => dark ? floorOf(deck) === "floor2" ? eyes ? NIGHT_PLATE_EYES : NIGHT_PLATE : eyes ? NIGHT_EYES : NIGHT : floorOf(deck) === "floor2" ? eyes ? DARK_FLOOR_EYES : DARK_FLOOR : eyes ? EYE_SETTINGS : SETTINGS;
 /** The same without the bright line around enemies. (One object for each, or the engine would start over.) */
 const plain = new Map<object, Record<string, unknown>>();

@@ -1,5 +1,5 @@
 import { BLASTS, nameOfCover } from "./rooms.ts";
-import { makeActor, makeRng, makeStation, type Rng } from "./gen.ts";
+import { makeActor, mix, makeRng, makeStation, type Rng } from "./gen.ts";
 import { CHAIN } from "./station.ts";
 import { actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, ray, same, sees, steps, tile } from "./grid.ts";
 import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, PACKS, PATROL, STILL, WARES, WEAPONS, WHEELS, WILD } from "./text.ts";
@@ -15,6 +15,8 @@ export const rangeOf = (l: Level, a: Actor) => Math.min(a.kind === "camera" ? CA
 const burns = (l: Level, x: number, y: number) => !!l.fires?.some(q => q.x === x && q.y === y) || !!l.pools?.some(q => q.fire && q.x === x && q.y === y);
 export const TURRET_ARC = Math.PI / 4, CAMERA_ARC = Math.PI / 5;
 const SHOTGUN_ARC = Math.PI / 6, SHIELD_WAIT = 6, LASER_TURNS = 12;
+/** Turns without a hit until the shield comes back. */
+export const shieldWait = (g: Game) => SHIELD_WAIT + [0, 0, 2, 3][g.hard ?? 1];
 
 export function newGame(seed: number, hard: Hardness = 1, known: ReadonlySet<string> = new Set()): Game {
 	const g: Game = {
@@ -61,7 +63,7 @@ function enterDeck(g: Game, deck: number) {
 	}
 	for (const a of l.actors) if (a.kind !== "camera") { a.goal = null; a.t = 0; delete a.mark; if (a.state !== "off") a.state = "idle"; }
 	g.events.push({ type: "deck" });
-	if (!first && away > 150) patrol(g);
+	if (!first && away > [220, 150, 70, 40][g.hard ?? 1]) patrol(g);
 	look(g);
 	return first;
 }
@@ -72,17 +74,41 @@ function openLift(l: Level, at: Pos) { const d = doorAt(l, at.x, at.y + 1); if (
 /** Come back after a long time and somebody new walks the rooms you emptied: one or two, never near the lift. */
 function patrol(g: Game) {
 	const l = g.level, walkers = l.actors.filter(a => ENEMIES[a.kind].dmg && a.kind !== "turret").length;
-	if (walkers > 2) return;
+	const hard = g.hard ?? 1;
+	if (walkers > [2, 2, 4, 6][hard]) return;
 	const spots = l.rooms.map(r => ({ x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) })).filter(c => free(g, c.x, c.y) && tile(l, c.x, c.y) === FLOOR && steps(c, g.p) > SIGHT + 2);
-	for (const kind of l.danger > 1 ? PATROL[g.deck] : PACKS[g.deck][0][1].slice(0, 1)) {
+	for (const kind of hard > 1 && g.deck ? squad(g) : l.danger > 1 ? PATROL[g.deck] : PACKS[g.deck][0][1].slice(0, 1)) {
 		if (!spots.length) return;
 		const at = spots.splice(withRng(g, r => r.int(spots.length)), 1)[0];
 		add(g, kind, at, null);
 	}
 	say(g, "Something has moved in here while you were away.", "warn");
 }
+/** Who comes, on hard and beyond: one of the packs of this deck, in better company. */
+function squad(g: Game): ActorKind[] {
+	return withRng(g, r => mix(r, r.pick(PACKS[g.deck].map(([, who]) => who).filter(who => who.length && who.some(k => ENEMIES[k].dmg))), g.deck, g.hard ?? 1)).slice(0, 6);
+}
+/** They come up in a lift (in quarantine, out of the ward), but not in one beside you, and look for you at a place. */
+function arrive(g: Game, kinds: ActorKind[], goal: Pos): number {
+	const l = g.level; let n = 0;
+	for (const kind of kinds) {
+		const at = [l.start, ...l.lifts].flatMap(s => liftAt(l, s) ? [{ x: s.x, y: s.y }, ...[2, 3].flatMap(k => [0, -1, 1].map(dx => ({ x: s.x + dx, y: s.y + k })))] : [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: s.x + dx, y: s.y + dy }))).find(c => inside(l, c.x, c.y) && free(g, c.x, c.y) && steps(c, g.p) > 5 && !visible(g, c));
+		if (at) { add(g, kind, at, { x: goal.x, y: goal.y }); openLift(l, at); n++; }
+	}
+	return n;
+}
+/** On hard and beyond a deck never stays empty: every so often more of them come and look for you. */
+function visits(g: Game) {
+	const l = g.level, hard = g.hard ?? 1;
+	if (hard < 2 || !g.deck) return;
+	l.visit ??= hard === 3 ? 60 : 100;
+	if (--l.visit > 0) return;
+	l.visit = (hard === 3 ? 45 : 80) + withRng(g, r => r.int(40));
+	if (l.actors.filter(a => ENEMIES[a.kind].dmg && !STILL.has(a.kind) && !a.dormant && !a.down).length > 12) return;
+	if (arrive(g, squad(g), g.p)) { say(g, "Somewhere on this deck a lift opens.", "warn"); cue(g, "door", l.lifts[0] ?? l.start); }
+}
 function add(g: Game, kind: ActorKind, at: Pos, goal: Pos | null) {
-	const a = makeActor(g.nextId++, kind, at, 4);
+	const a = makeActor(g.nextId++, kind, at, 4, false, g.deck ? g.hard : 1);
 	if (goal) { a.state = "hunt"; a.goal = goal; }
 	g.level.actors.push(a);
 }
@@ -147,15 +173,15 @@ export const weaponDamage = (w: Weapon) => Math.round(WEAPONS[w.id].dmg * (1 + 0
 
 /** Half of every blocked hit goes into the cover, so its health tells how long it will hold. */
 export const coverCost = (dmg: number) => Math.ceil(dmg / 2);
-const EDGE = "edge of the pit 1/2";
+const EDGE = "edge of the pit -50%";
 export interface Hit { dmg: number; cover: Cover | undefined; why: string[] }
 /** The whole damage rule for the player. The preview and the real hit both come from here. */
 export function hitOnPlayer(g: Game, from: Pos, base: number, melee = false): Hit {
 	const cover = melee ? undefined : coverFor(g.level, from, g.p), why: string[] = [];
 	let dmg = base;
-	if (cover) { dmg /= 2; why.push(`${nameOfCover(cover.kind)} 1/2`); }
+	if (cover) { dmg /= 2; why.push(`${nameOfCover(cover.kind)} -50%`); }
 	else if (!melee && overEdge(g.level, from, g.p)) { dmg /= 2; why.push(EDGE); }
-	if (g.p.moved) { const surge = g.p.on === "surge"; dmg *= surge ? 0.5 : 0.75; why.push(surge ? "moving with Surge 1/2" : "moving 3/4"); }
+	if (g.p.moved) { const surge = g.p.on === "surge"; dmg *= surge ? 0.5 : 0.75; why.push(surge ? "you moved, with Surge -50%" : "you moved -25%"); }
 	return { dmg: Math.round(dmg), cover, why };
 }
 function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, melee = false) {
@@ -169,7 +195,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 		p.calm = 0;
 		if (p.shield > 0) {
 			const loss = p.on === "aegis" ? Math.ceil(h.dmg / 2) : h.dmg, taken = Math.min(p.shield, loss);
-			if (p.on === "aegis") why.add("Aegis 1/2");
+			if (p.on === "aegis") why.add("Aegis -50%");
 			p.shield -= taken; shield += taken;
 			float(g, p, `-${taken}`, "shield", delay);
 			if (!p.shield) { held = true; float(g, p, "SHIELD DOWN", "hurt", delay + 120); }
@@ -333,10 +359,10 @@ function tread(g: Game, a: Actor) {
 export function hitOnActor(g: Game, a: Actor, base: number, pierce = false): { dmg: number; why: string[]; cover: Cover | undefined } {
 	const why: string[] = [], cover = pierce ? undefined : coverFor(g.level, g.p, a);
 	let dmg = base;
-	if (cover) { dmg /= 2; why.push(`${nameOfCover(cover.kind)} 1/2`); }
+	if (cover) { dmg /= 2; why.push(`${nameOfCover(cover.kind)} -50%`); }
 	else if (!pierce && overEdge(g.level, g.p, a)) { dmg /= 2; why.push(EDGE); }
 	if (a.kind === "turret" && a.state !== "off" && !a.ally) {
-		if (inCone(a, a.dir, g.p, Math.PI / 4)) { dmg /= 2; why.push("front armour 1/2"); }
+		if (inCone(a, a.dir, g.p, Math.PI / 4)) { dmg /= 2; why.push("front armour -50%"); }
 		else if (behind(a, g.p)) { dmg *= 2; why.push("open back x2"); }
 	}
 	return { dmg: Math.round(dmg), why, cover };
@@ -364,6 +390,7 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 	if (a.down) { say(g, "The light at its neck goes out. This one stays down.", "good"); return; }
 	g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: a.kind === "turret" ? 1 : 0, delay });
 	say(g, `${nameOf(a)} destroyed.`, "good");
+	if (a.kind === "camera" && a.state !== "off" && (g.hard ?? 1) > 1 && arrive(g, PATROL[g.deck], g.p)) say(g, "Its picture went dead. Somebody is coming up to look.", "warn");
 	if (a.kind === "overseer") {
 		// what kept them on their feet is gone
 		const husks = g.level.actors.filter(o => o.kind === "trooper" || o.kind === "rewired" || o.kind === "cantor");
@@ -648,20 +675,25 @@ function endTurn(g: Game) {
 		if (a.kind === "camera") camera(g, a);
 		else if (a.kind === "turret") (a.ally ? ally : turret)(g, a);
 		else if (a.kind === "egg") egg(g, a);
-		else walker(g, a);
+		else {
+			// (a crawler is quick: it goes two cells, but does not bite at the end of them)
+			const quick = a.kind === "crawler" && a.state === "hunt" && (g.hard ?? 1) > 0 && steps(a, p) > 1;
+			walker(g, a);
+			if (quick && l.actors.includes(a) && g.over === "" && steps(a, p) > 1) { tread(g, a); if (l.actors.includes(a)) walker(g, a); }
+		}
 		tread(g, a);
 	}
 	if (!l.actors.some(a => a.kind === "camera" && a.state !== "off" && !a.stun && cameraSees(g, a))) g.suspicion = 0;
 	for (const d of l.doors) if (d.open && !same(d, p) && !actorAt(l, d.x, d.y)) d.open--;
-	seal(g);
+	seal(g); visits(g);
 	if (g.alarm && !--g.alarm) say(g, "The alarm dies down.");
 
 	if (p.on) {
 		p.energy = Math.max(0, p.energy - WARES[p.on].drain);
 		if (p.energy < WARES[p.on].drain) { say(g, `Out of energy: ${WARES[p.on].name} switches off.`, "warn"); p.on = null; }
 	} else p.energy = Math.min(p.maxEnergy, p.energy + 1);
-	if (p.calm + 1 === SHIELD_WAIT && p.shield < p.maxShield) cue(g, "shield", p);
-	if (++p.calm >= SHIELD_WAIT) p.shield = Math.max(p.shield, Math.min(p.maxShield, p.shield + 4));
+	if (p.calm + 1 === shieldWait(g) && p.shield < p.maxShield) cue(g, "shield", p);
+	if (++p.calm >= shieldWait(g)) p.shield = Math.max(p.shield, Math.min(p.maxShield, p.shield + 4));
 	const laser = p.weapons.find(w => w.id === "laser");
 	if (laser && laser.ammo < WEAPONS.laser.max) { p.calmLaser = (p.calmLaser || LASER_TURNS) - 1; if (!p.calmLaser) laser.ammo++; } else p.calmLaser = 0;
 	look(g);
@@ -688,11 +720,7 @@ function alarm(g: Game) {
 	const near = l.actors.filter(a => a.dormant && steps(a, g.p) <= 12).sort((a, b) => steps(a, g.p) - steps(b, g.p)).slice(0, 2);
 	start(g, a => near.includes(a));
 	for (const a of l.actors) if (!STILL.has(a.kind) && a.state !== "off") { a.goal = { x: g.p.x, y: g.p.y }; if (a.state === "idle") a.state = "hunt"; }
-	if ((l.alarms = (l.alarms ?? 0) + 1) <= 2) for (const kind of PATROL[g.deck]) {
-		// they come up in a lift (in quarantine, out of the ward), but not in one beside you
-		const at = [l.start, ...l.lifts].flatMap(s => liftAt(l, s) ? [{ x: s.x, y: s.y }, { x: s.x, y: s.y + 2 }] : [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: s.x + dx, y: s.y + dy }))).find(c => free(g, c.x, c.y) && steps(c, g.p) > 5);
-		if (at) { add(g, kind, at, { x: g.p.x, y: g.p.y }); openLift(l, at); }
-	}
+	if ((l.alarms = (l.alarms ?? 0) + 1) <= [1, 2, 4, 6][g.hard ?? 1]) arrive(g, (g.hard ?? 1) > 1 && g.deck ? squad(g) : PATROL[g.deck], g.p);
 }
 
 /**

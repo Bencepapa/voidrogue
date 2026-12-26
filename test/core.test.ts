@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, threats, toss, visible } from "../src/core/game.ts";
-import { makeActor, makeRng, makeStation } from "../src/core/gen.ts";
-import { ENEMIES } from "../src/core/text.ts";
+import { act, aim, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible } from "../src/core/game.ts";
+import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
+import { ENEMIES, PACKS } from "../src/core/text.ts";
 import { coverAt, doorAt, flood, idx, line, low, path, same, sees, steps, tile } from "../src/core/grid.ts";
 import { DIRS, FLOOR, WALL, type Action, type Actor, type Color, type Game, type Level, type Pos } from "../src/core/types.ts";
 
@@ -407,4 +407,20 @@ test("generators and galleys blow up, a rack stops machines, and a grenade sets 
 	assert.deepEqual(g.level.cover, []); assert.equal(g.level.mines.length, 0); assert.ok(900 - a.hp >= 50 + 28); assert.ok(g.level.pools!.some(q => q.fire));
 	const h = hall(); put(h, "rack", 10, 10); const m = foe(h, "robot", 11, 6); m.dormant = undefined; m.state = "hunt"; act(h, { type: "fire", x: 10, y: 5 }); assert.deepEqual(h.level.cover, []); assert.equal(m.stun, 3);
 	const k = hall(); put(k, "kitchen", 10, 34); give(k, 1); act(k, { type: "throw", id: "frag", x: 9, y: 5 }); assert.deepEqual(k.level.cover, []); assert.ok(k.msgs.some(q => /galley blows up/.test(q.text)));
+});
+test("a crawler goes two cells a turn, and bites only when it was beside you", () => {
+	const g = hall(), a = hunting(foe(g, "crawler", 12, 5)); act(g, { type: "wait" }); assert.equal(a.x, 10); act(g, { type: "wait" }); act(g, { type: "wait" }); assert.equal(a.x, 6); assert.equal(g.p.shield, 36);
+	act(g, { type: "wait" }); assert.ok(g.p.shield < 36);
+	const c = hall(); c.hard = 0; const b = hunting(foe(c, "crawler", 12, 5)); act(c, { type: "wait" }); assert.equal(b.x, 11);
+});
+test("hard: they keep coming, a shot camera brings somebody, the shield waits longer; packs are mixed, and in a nightmare some are from below", () => {
+	const come = [0, 0, 0, 0], far = [0, 0, 0, 0], mixed = [0, 0, 0, 0], own = PACKS.map(p => new Set(p.flatMap(([, who]) => who)));
+	for (const hard of [0, 1, 2, 3] as const) {
+		const g = newGame(5, hard); g.p.hp = g.p.maxHp = 1e6; const x = g.level.lifts.find(x => x.to === 1)!; g.level.actors = []; g.p.x = x.x; g.p.y = x.y; act(g, { type: "lift" });
+		for (let i = 0; i < 400; i++) { g.level.actors = g.level.actors.filter(a => a.id < 1000 ? false : (come[hard]++, false)); act(g, { type: "wait" }); }
+		const r = makeRng(hard + 1); for (let i = 0; i < 700; i++) { const d = i % 7, pack = r.pick(PACKS[d].filter(([, who]) => who.length))[1], out = mix(r, pack, d, hard); if (out.some(k => !pack.includes(k))) mixed[hard]++; if (out.some(k => d < 3 && ["brute", "controller", "stalker"].includes(k) && !own[d].has(k))) far[hard]++; }
+	}
+	assert.deepEqual(come.slice(0, 2), [0, 0]); assert.ok(come[2] >= 6 && come[3] > come[2], come.join()); assert.deepEqual(mixed.slice(0, 2), [0, 0]); assert.ok(mixed[2] > 100 && mixed[3] > mixed[2], mixed.join()); assert.equal(far[2], 0); assert.ok(far[3] > 3, far.join());
+	assert.equal(shieldWait({ hard: 1 } as Game), 6); assert.equal(shieldWait({ hard: 3 } as Game), 9);
+	const g = newGame(5, 2), c = g.level.actors.find(a => a.kind === "camera")!; assert.equal(c.hp, 15);
 });
