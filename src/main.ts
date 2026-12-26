@@ -185,6 +185,9 @@ function hud() {
 	const go = $<HTMLButtonElement>("go"); go.hidden = goal.deck === g.deck || !canTravel(goal.deck); go.dataset.deck = String(goal.deck);
 	const bar = (name: string, v: number, max: number, color: string, note = "") => `<div class="bar" style="--v:${Math.min(100, 100 * v / max)}%;--c:${color}">${name} ${v}/${max}${note}<i></i></div>`;
 	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, p.shield > p.maxShield ? "#b9ecff" : "#62c4ff", p.shield < p.maxShield && p.calm < shieldWait(g) ? ` (${shieldWait(g) - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#d59bff");
+	// No shield left and less than half of your health: the edges of the picture beat red, the worse the stronger.
+	const bad = !g.over && p.shield <= 0 && p.hp < p.maxHp / 2;
+	$("hurt").classList.toggle("on", bad); if (bad) $("hurt").style.setProperty("--bad", (1 - 0.8 * p.hp / p.maxHp).toFixed(2));
 	const n = small.matches ? 3 : 6, first = g.msgs.findLastIndex(m => m.turn < g.turn - 1);
 	// A log just found stands here in full, over the picture, so that neither the buttons nor the picture move. A few turns later,
 	// or if it is really long, there is only how it begins, and a tap opens the whole of it.
