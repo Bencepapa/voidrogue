@@ -1,4 +1,5 @@
 import { low, tile } from "../core/grid.ts";
+import { PILLARS } from "../core/rooms.ts";
 import { DIRS, FLOOR, WALL, type Level, type Pos } from "../core/types.ts";
 import { chances } from "./air.ts";
 import { windows } from "./level.ts";
@@ -23,6 +24,7 @@ function once<T>(make: (l: Level, deck: number) => T): (l: Level, deck?: number)
 	const known = new WeakMap<number[], T>();
 	return (l, deck = 0) => { let t = known.get(l.tiles); if (!t) known.set(l.tiles, t = make(l, deck)); return t; };
 }
+export interface Post { prop: string; x: number; y: number; at: string; offset?: [number, number] }
 export interface Grate extends Pos { side: Side | "floor" }
 /** Floor cells with a plain piece of wall on one side, with nothing on it or in front of it yet. */
 function free(l: Level): { floor: Pos[]; wall: Record<Side, Pos[]> } {
@@ -83,16 +85,31 @@ function hangDecals(l: Level, deck: number): object[] {
 	return out;
 }
 
-/** Posts: heavy ones in the upper corners of the bigger rooms, slim ones along the corridors, which look narrower for it. They stand at the edge of their cell: nobody has to go round them. */
-function standPosts(l: Level): object[] {
-	const out: object[] = [], wall = (x: number, y: number) => tile(l, x, y) === WALL, busy = new Set([...l.doors, ...(l.broken ?? []), ...l.lifts, ...l.cover, l.terminal, ...(l.chairs ?? [])].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
+/** Pillars: free ones that hold the ceiling up (they are cover, see gen.ts), and on some decks others let into walls and corners, half of them in the wall: nobody has to go round those. */
+function standPosts(l: Level, deck: number): Post[] {
+	const out: Post[] = l.cover.filter(c => c.kind === "pillar").map(c => ({ prop: "post", x: c.x, y: c.y, at: "center" })), much = PILLARS[deck].walls;
+	if (!much) return out;
+	const wall = (x: number, y: number) => tile(l, x, y) === WALL, busy = new Set([...l.doors, ...(l.broken ?? []), ...l.lifts, ...l.cover, l.terminal, ...(l.chairs ?? []), ...(l.remains ?? []).filter(q => q.kind.startsWith("vent"))].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
+	// (nothing stands before a sign; the long ones reach over their neighbours)
+	const signs = new Set((decals(l, deck) as { decal: string; x: number; y: number; surface: string }[]).filter(d => d.surface !== "floor").flatMap(d => [-1, 0, 1].map(k => d.surface === "N" ? `N${d.x + k},${d.y}` : `${d.surface}${d.x},${d.y + k}`)));
 	const plain = (x: number, y: number) => tile(l, x, y) === FLOOR && !low(l, x, y) && !busy.has(y * l.w + x) && !glass.has(y * l.w + x);
+	const rib = (x: number, y: number, dx: number, dy: number) => out.push({ prop: "rib", x, y, at: "center", offset: [dx, dy] });
+	const upper = (x: number, y: number) => plain(x, y) && wall(x, y - 1) && !signs.has(`N${x},${y}`), side = (x: number, y: number, s: number) => plain(x, y) && wall(x + s, y) && !signs.has(`${s < 0 ? "W" : "E"}${x},${y}`);
+	const chosen = l.rooms.map(r => ((r.x * 31 + r.y * 17 + r.id * 7) % 10) / 10 < much);
 	for (let y = 1; y < l.h - 1; y++) for (let x = 1; x < l.w - 1; x++) {
-		if (!plain(x, y)) continue;
-		if (l.roomAt[y * l.w + x] >= 0) {
-			if (wall(x, y - 1)) for (const [side, at] of [[-1, "NW"], [1, "NE"]] as const) if (wall(x + side, y) && wall(x + side, y - 1) && plain(x - side, y) && plain(x, y + 1)) out.push({ prop: "pillar2", x, y, at });
-		} else if (wall(x - 1, y) && wall(x + 1, y) && y % 3 === 0 && plain(x, y + 1) && plain(x, y - 1)) for (const at of ["W", "E"]) out.push({ prop: "pillar1", x, y, at });
-		else if (wall(x, y - 1) && wall(x, y + 1) && x % 3 === 0 && plain(x - 1, y) && plain(x + 1, y)) out.push({ prop: "pillar1", x, y, at: "N" });
+		const id = l.roomAt[y * l.w + x], r = l.rooms[id];
+		if (r) {
+			if (!chosen[id]) continue;
+			for (const s of [-1, 1]) if (upper(x, y) && side(x, y, s) && wall(x + s, y - 1)) rib(x, y, s / 2, -0.5);
+			// (between two cells, where the panels of the wall meet)
+			if ((x - r.x) % 3 === 2 && x + 2 < r.x + r.w && upper(x, y) && upper(x + 1, y)) rib(x, y, 0.5, -0.5);
+			for (const s of [-1, 1]) if ((y - r.y) % 3 === 2 && y + 2 < r.y + r.h && side(x, y, s) && side(x, y + 1, s)) rib(x, y, s / 2, 0.5);
+		} else if (wall(x - 1, y) && wall(x + 1, y) && y % 3 === 0 && plain(x, y + 1)) for (const s of [-1, 1]) { if (side(x, y, s) && side(x, y + 1, s)) rib(x, y, s / 2, 0.5); }
+		else if (wall(x, y + 1) && x % 3 === 0 && upper(x, y) && upper(x + 1, y)) rib(x, y, 0.5, -0.5);
 	}
 	return out;
 }
+/** What the engine has to know of them: as high as the room (in panels) and a bit, with a top, since we look at them from above. */
+export const postTypes = () => Object.fromEntries([1, 1.5, 2].flatMap(h => [
+	[`post_${h}`, { kind: "pillar", size: [0.5, 1, 0.5], shaft: 0.34, flare: 0.14, height: h + 0.02 }], [`rib_${h}`, { kind: "pillar", size: [0.42, 1, 0.42], shaft: 0.28, flare: 0.14, height: h + 0.02 }],
+]));

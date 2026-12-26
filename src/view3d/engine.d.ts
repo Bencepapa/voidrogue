@@ -20,5 +20,6 @@ declare module "@engine/game/clock" { export const gameClock: { now(): number } 
 declare module "@engine/game/sharedBuiltins" { export const bundledDefinitions: { door: Record<string, { rev: number; definition: unknown }> } }
 declare module "@engine/editor/sharedDoorTypes" { export function installBundledDoors(): void }
 declare module "@engine/render/space" { export function getStarfield(): import("three").CubeTexture }
+declare module "@engine/game/props" { export const PROP_TYPES: Record<string, object> }
 declare module "@engine/game/actors" { export const ACTOR_TYPES: Record<string, Record<string, unknown>> }
 declare module "@engine/render/lens" { import type { PerspectiveCamera } from "three"; export function cameraLens(c: PerspectiveCamera): number; export function pickPoint<P extends { x: number; y: number }>(c: PerspectiveCamera, p: P): P; export function shownPoint<P extends { x: number; y: number }>(c: PerspectiveCamera, p: P): P }

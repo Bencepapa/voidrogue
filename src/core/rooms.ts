@@ -58,6 +58,17 @@ export const BLASTS: Partial<Record<CoverKind, { foes: number; you: number; fire
 	generator: { foes: 50, you: 35, fire: true, help: "Cover, but not for long. Broken, it explodes: 50 damage to everything near, 35 to you." },
 	rack: { foes: 0, you: 10, fire: false, help: "Cover. Broken, it lets off its charge: machines beside it stop for 3 turns, and it does 10 to you." },
 };
+/** How often a bigger room of each deck has pillars that hold its ceiling up, and how often they stand half in the walls of a room (or passage). */
+export const PILLARS: { free: number; walls: number }[] = [
+	/* Quarantine */ { free: 0, walls: 0.3 }, /* Concourse */ { free: 0.85, walls: 0.5 }, /* Hydroponics */ { free: 0, walls: 0 }, /* Cargo Hold */ { free: 0.7, walls: 0.9 },
+	/* Laboratories */ { free: 0, walls: 0 }, /* Reactor */ { free: 0.35, walls: 1 }, /* Signal Deck */ { free: 0.6, walls: 0 },
+];
+/** What catches fire. (What has fuel or gas in it, see BLASTS, does as well, and blows up a turn later.) */
+export const BURNS: ReadonlySet<CoverKind> = new Set(["crate", "pallet", "bed", "bunk", "table", "desk", "seat", "counter", "cabinet", "shelf", "planter", "plant", "bench", "rack"]);
+/** What burns with so much smoke that nobody sees through it. */
+export const SMOKY: ReadonlySet<CoverKind> = new Set(["bench", "rack"]);
+/** Metal and stone: a hit on it strikes grey dust and sparks, on the rest splinters. */
+export const HARD: ReadonlySet<CoverKind> = new Set(["pillar", "barrier", "barrel", "locker", "cabinet", "generator", "rack", "kitchen", "fountain", "tank", "shelf"]);
 export const nameOfCover = (kind: CoverKind) => COVER_NAME[kind] ?? kind;
 /** Who sits where. */
 export const CHAIR: Partial<Record<FurnitureKind, ChairKind>> = { desk: "swivel", counter: "swivel", table: "stool", bench: "stool" };

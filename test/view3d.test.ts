@@ -1,4 +1,4 @@
-import { decals, posts } from "../src/view3d/decals.ts";
+import { decals, posts, postTypes } from "../src/view3d/decals.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -62,6 +62,7 @@ test("the engine reads 300 decks as they are", { skip: !engine && "no engine: gi
 	const server = await createServer({ root: root.pathname, configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
 	try {
 		const { parseMap } = await server.ssrLoadModule("/engine/src/game/mapFormat.ts");
+		Object.assign((await server.ssrLoadModule("/engine/src/game/props.ts")).PROP_TYPES, postTypes());
 		for (let seed = 1; seed <= 300; seed++) {
 			const l = deckOf(seed), m = parseMap("t", toMapFile(l, seed % 7, "high"));
 			// (what stands inside a room is raised floor)
@@ -150,7 +151,13 @@ test("signs, gratings and posts: on walls and floors that are there, by the same
 	for (let seed = 1; seed <= 12; seed++) makeStation(makeRng(seed)).levels.forEach((l, deck) => {
 		const all = decals(l, deck) as { decal: string; x: number; y: number; surface: string; px: number }[]; assert.deepEqual(all, decals(l, deck)); assert.ok(all.length >= 8, `${seed}/${deck}: ${all.length}`);
 		for (const d of all) { assert.ok(tile(l, d.x, d.y) !== WALL); const [dx, dy] = ({ N: [0, -1], E: [1, 0], W: [-1, 0] } as Record<string, number[]>)[d.surface] ?? []; if (dx !== undefined) assert.equal(tile(l, d.x + dx, d.y + dy), WALL, d.decal); assert.ok(d.px < 128, d.decal); }
-		for (const p of posts(l) as { x: number; y: number }[]) assert.ok(tile(l, p.x, p.y) === FLOOR && !l.doors.some(d => d.x === p.x && d.y === p.y));
+		const types = postTypes(), free = l.cover.filter(c => c.kind === "pillar"), ribs = posts(l, deck).filter(p => p.offset);
+		for (const p of posts(l, deck)) assert.ok(tile(l, p.x, p.y) === FLOOR && !l.doors.some(d => d.x === p.x && d.y === p.y));
+		// (half of a sunken one is in the wall; those in the middle of a room are cover, and even in number)
+		for (const p of ribs) { const [dx, dy] = p.offset!; assert.ok(tile(l, p.x + Math.sign(dx), p.y) === WALL || tile(l, p.x, p.y + Math.sign(dy)) === WALL); }
+		assert.equal(posts(l, deck).length, ribs.length + free.length); assert.ok(free.every(c => c.fixed) && free.length % 2 === 0);
+		if (deck === 2 || deck === 4) assert.equal(posts(l, deck).length, 0);
+		for (const walls of ["low", "halls", "high"] as const) for (const p of toMapFile(l, deck, walls).props as unknown as { prop: string }[]) if (/^(post|rib)/.test(p.prop)) assert.ok(types[p.prop], p.prop);
 		assert.ok(outlets(l, deck).length >= 1);
 	});
 });

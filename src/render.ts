@@ -7,19 +7,21 @@ import { WALL, type Actor, type Color, type Ev, type Game, type GrenadeId, type 
 /** How each deck shows on the small map. */
 const EDGE = ["#6d8fb3", "#a8946c", "#6fa58f", "#8d94a2", "#6aa9b8", "#b57a69", "#9284bf"];
 export const FLOATS = { hurt: "#ff5a6a", shield: "#62c4ff", block: "#ffffff", hit: "#ffe08a", info: "#ffffff" };
-export const SHOTS = { pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff6a4a", acid: "#a8f04a" };
+export const SHOTS = { pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff2436", acid: "#a8f04a", ally: "#62c4ff" };
 const GLOW = "#ffe9a8";
 export interface View { zoom: number; pan: Pos; left: number; right: number; top: number; bottom: number; /** where names may stand, in pixels down the screen: clear of the panels */ names?: [number, number] }
 export interface Overlay { shot: Shot | null; at: Pos | null; route: Pos[]; aiming: boolean; /** show what furniture has taken, and would take */ wear?: boolean }
+/** How long a shot is to be seen: theirs longer than yours, which you expect. */
+export const shotMs = (by: keyof typeof SHOTS) => by === "enemy" ? 480 : by === "acid" ? 320 : 170;
 interface Live { ev: Ev; start: number }
 let live: Live[] = [];
 
 export function addEvents(events: Ev[], now: number) {
-	for (const ev of events) { if (ev.type === "deck") { live = []; } else if (ev.type !== "alarm" && ev.type !== "cue") live.push({ ev, start: now + ev.delay }); }
+	for (const ev of events) { if (ev.type === "deck") { live = []; } else if (ev.type !== "alarm" && ev.type !== "cue" && ev.type !== "dust") live.push({ ev, start: now + ev.delay }); }
 }
 /** The shots, bangs and numbers to show now, with their age in ms. */
 export function liveEvents(now: number): { ev: Ev; t: number }[] {
-	live = live.filter(({ ev, start }) => now - start < (ev.type === "float" ? ev.hold ?? 1000 : ev.type === "boom" ? 380 : ev.type === "toss" ? 260 : 170));
+	live = live.filter(({ ev, start }) => now - start < (ev.type === "float" ? ev.hold ?? 1000 : ev.type === "boom" ? 380 : ev.type === "toss" ? 260 : ev.type === "shot" ? shotMs(ev.by) : 170));
 	return live.map(({ ev, start }) => ({ ev, t: now - start })).filter(e => e.t >= 0);
 }
 
@@ -66,7 +68,7 @@ export function item(c: CanvasRenderingContext2D, i: Item, pulse: number) {
 	if (i.kind === "card") { round(c, -0.36, -0.24, 0.72, 0.48, 0.06); c.fill(); c.stroke(); mark(c, i.color, 0.14); }
 	else if (i.kind === "grenade") {
 		if (i.id === "frag") { c.beginPath(); c.ellipse(0, 0.05, 0.2, 0.25, 0, 0, 7); c.fill(); c.stroke(); c.lineWidth = 0.035; for (const y of [-0.05, 0.05, 0.15]) { c.beginPath(); c.moveTo(-0.18, y); c.lineTo(0.18, y); c.stroke(); } }
-		else { round(c, -0.15, -0.16, 0.3, 0.46, 0.05); c.fill(); c.stroke(); c.fillStyle = color; if (i.id === "emp") { c.beginPath(); c.moveTo(0.06, -0.08); c.lineTo(-0.08, 0.1); c.lineTo(0, 0.1); c.lineTo(-0.06, 0.24); c.lineTo(0.08, 0.05); c.lineTo(0, 0.05); c.fill(); } else for (const y of [-0.04, 0.12]) c.fillRect(-0.15, y, 0.3, 0.06); }
+		else { round(c, -0.15, -0.16, 0.3, 0.46, 0.05); c.fill(); c.stroke(); c.fillStyle = color; if (i.id === "emp") { c.beginPath(); c.moveTo(0.06, -0.08); c.lineTo(-0.08, 0.1); c.lineTo(0, 0.1); c.lineTo(-0.06, 0.24); c.lineTo(0.08, 0.05); c.lineTo(0, 0.05); c.fill(); } else if (i.id === "napalm") { c.beginPath(); c.moveTo(0, -0.1); c.quadraticCurveTo(0.14, 0.08, 0.08, 0.2); c.quadraticCurveTo(0, 0.28, -0.08, 0.2); c.quadraticCurveTo(-0.13, 0.08, 0, -0.1); c.fill(); } else for (const y of [-0.04, 0.12]) c.fillRect(-0.15, y, 0.3, 0.06); }
 		c.fillStyle = color; c.fillRect(-0.07, -0.32, 0.14, 0.12); c.fillRect(0.05, -0.32, 0.18, 0.05);
 	}
 	else if (i.kind === "med") { round(c, -0.28, -0.26, 0.56, 0.52, 0.06); c.fill(); c.stroke(); c.fillStyle = color; c.fillRect(-0.05, -0.17, 0.1, 0.34); c.fillRect(-0.17, -0.05, 0.34, 0.1); }
@@ -87,7 +89,7 @@ export function shieldMark(c: CanvasRenderingContext2D) {
 	c.beginPath(); c.moveTo(0, -0.3); c.lineTo(0.24, -0.2); c.quadraticCurveTo(0.24, 0.16, 0, 0.3); c.quadraticCurveTo(-0.24, 0.16, -0.24, -0.2); c.closePath();
 	c.fillStyle = "#1e7fd0"; c.fill(); c.strokeStyle = "#fff"; c.lineWidth = 0.06; c.stroke();
 }
-export const GRENADE: Record<GrenadeId, string> = { frag: "#ff9a5c", emp: "#6fd0ff", smoke: "#c3cad4" };
+export const GRENADE: Record<GrenadeId, string> = { frag: "#ff9a5c", emp: "#6fd0ff", smoke: "#c3cad4", napalm: "#ff5a1f" };
 export const stateOf = (a: Actor): string => a.stun ? `off ${a.stun}` : a.kind === "turret" ? a.state === "cool" ? `cools ${a.t}` : a.state === "aim" ? "aims" : "" : a.kind === "bomb" && a.state === "aim" ? "beeps" : a.kind === "egg" && a.state === "aim" ? `hatches ${a.t}` : "";
 export const LEADS = "#4ab8ff";
 /** Who is led by a controller: pairs that can both be seen. */

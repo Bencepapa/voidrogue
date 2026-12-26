@@ -19,6 +19,7 @@ export const GRENADES: Record<GrenadeId, { name: string; noise: number; help: st
 	frag: { name: "Frag", noise: 13, help: "75 damage in the middle, 20 less with each cell outward, two cells far. Cover halves it. It hurts you as well." },
 	emp: { name: "EMP", noise: 5, help: "7 by 7 cells, through walls: machines, sentries and cameras stand still for 6 turns, husks for 2, and a husk that lies down never gets up. In it, you lose your shield and your energy." },
 	smoke: { name: "Smoke", noise: 3, help: "3 by 3 cells for 8 turns. Nobody sees farther than one step into it, out of it or through it." },
+	napalm: { name: "Napalm", noise: 6, help: "3 by 3 cells of floor burn for 6 turns, with all the fuel and furniture there. Fire does 15 a turn to all that lives, you as well, and 5 to machines; beside it, a third of that." },
 };
 export const TRAP_HELP = "At your feet it is a trap: you never set it off yourself. It sleeps while you stand beside it. Once you have stepped away, it goes off when an enemy is beside it, when it is shot, or when anything else blows up near it. Set as many as you like, side by side or on one cell: the force adds up.";
 export const WARES: Record<WareId, { name: string; drain: number; help: string }> = {
@@ -49,6 +50,7 @@ export const ENEMIES: Record<ActorKind, Foe> = {
 	robot: { name: "Security robot", elite: "Riot robot", hp: 40, dmg: 9, shots: 2, reach: "shot", opens: true, slow: true, machine: true, help: "Aims, fires twice, then cools for a turn. Slow, and does not look for cover." },
 	bomb: { name: "Rolling charge", elite: "Heavy charge", hp: 8, dmg: 24, shots: 1, reach: "area", machine: true, help: "Rolls up to you, beeps for a turn, then blows up. Step away when it beeps, or shoot it early: the blast hurts the others too." },
 	mender: { name: "Repair drone", elite: "Master drone", hp: 14, dmg: 0, shots: 0, reach: "none", opens: true, help: "Harmless, but it repairs machines, with parts of its own, and switches turrets on again. Shoot it first." },
+	cleaner: { name: "Cleaning robot", elite: "Cleaning robot", hp: 12, dmg: 0, shots: 0, reach: "none", opens: true, slow: true, machine: true, help: "Harmless. It mops up fuel and acid, one cell after the other, and minds nobody. Walk into it and it makes room. Shot while it stands in fuel, its sparks set fire to it." },
 	turret: { name: "Sentry turret", elite: "Sentry turret", hp: 60, dmg: 12, shots: 3, reach: "shot", help: "Sees only what is in its red cone. Aims for a turn, fires three shots, then cools for three turns and cannot turn: go around it. Strike it from behind (green cell) and it is off for good. Front armour halves shots, the back takes double." },
 	camera: { name: "Camera", elite: "Camera", hp: 5, dmg: 0, shots: 0, reach: "none", help: "Sweeps the floor. Two turns in its light raise the alarm and bring a patrol. From Hard on it takes more than one shot, and somebody comes to look when its picture goes dead: the console switches all of them off quietly." },
 };
@@ -99,8 +101,25 @@ export const REMAINS_TEXT: Record<RemainsKind, [name: string, text: string]> = {
 	vent: ["Loose grating", "Something may live behind it. Or not."], vent_open: ["Open duct", "Whatever lived in there is out."],
 };
 
+/** They walk through fire: too simple to mind, or not made to feel it. The others go round it. */
+export const HEEDLESS: ReadonlySet<ActorKind> = new Set(["crawler", "skitter", "rewired", "robot", "brute", "bomb"]);
+/** Left near fuel on the floor, on some of the decks that have any. */
+export const FUEL_LOGS = [
+	["Loader Bram", "A drum tipped over in {room} and now there is fuel all over the floor. I put up a sign. A robot walked through the sign. Please nobody shoot at anything in there, and please nobody shoot the robots in there either. They spark when they go."],
+	["Shift Lead Abara", "To whoever welds near {room}: the floor is wet, and it is not water. One spark, and the whole of it burns for as long as it takes to say a prayer. A short one. Then you can walk through again."],
+	["Guard Ferreira", "Six of them came at us through {room}. Ruiz waited until they all had wet feet and fired one shot at the floor. One shot. I have stopped counting bullets. I count puddles."],
+	["Porter Anselm", "Fuel on the floor in {room} again. The husks walk straight through it, burning or not. The clever ones wait at the edge until it is out. I have learned to tell them apart that way."],
+] as const;
+export const GRATE_LOGS = [
+	["Stoker Reyes", "The idea of a grated floor is that what you spill runs away. The drains under it have been blocked since spring. So it does not run away, it only looks as if it had, and we walk on a lid over a pan of fuel. I have asked for a plumber. They sent a poster about tidiness."],
+	["Shift Lead Abara", "Notice for the lower deck. The gratings do not drain. Whatever you pour out stays right under your boots, and it burns up through the holes. Whoever drops one more cigarette will be asked to go down there and look for it."],
+] as const;
+export const CLEANER_LOGS = [
+	["Quartermaster Lund", "We have one cleaning robot left on this deck. It mops up fuel, acid and, last week, my lunch. It is slow, but it never stops. If you need a floor to stay dirty, you will have to be quicker than it is."],
+	["Tech Okoro", "Do not hit the cleaning robot while it is at work. It stands in fuel for a living and it sparks when it breaks. Mops, on the other hand, are free, and nobody has ever taken one."],
+] as const;
 /** They roll: no ladder for them. (A brute does go over the edge, and stays below.) */
-export const WHEELS: ReadonlySet<ActorKind> = new Set(["brute", "bomb", "mender"]);
+export const WHEELS: ReadonlySet<ActorKind> = new Set(["brute", "bomb", "mender", "cleaner"]);
 /** What the seals of a deck take for alien. */
 export const WILD: ReadonlySet<ActorKind> = new Set(["crawler", "skitter", "stalker", "spitter", "queen"]);
 /** They stay where they are, whatever they hear. */

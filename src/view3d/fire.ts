@@ -8,7 +8,7 @@ function puffs(): THREE.Texture {
 	return sheet;
 }
 /** Fire as it looks from above: painted puffs that leap up in tongues, thin out and cool, and a few sparks. One draw for all that burns. */
-const EACH = 40, MAX = 48;
+const EACH = 40, MAX = 72;
 export interface Burning { x: number; y: number; /** height of its foot */ up: number; size: number }
 
 export class Fire {
@@ -111,5 +111,61 @@ export class Steam {
 		this.at.needsUpdate = this.blow.needsUpdate = this.tint.needsUpdate = true; this.points.geometry.setDrawRange(0, n * PUFFS); this.points.visible = n > 0;
 	}
 	frame(now: number, cell: number) { this.material.uniforms.time.value = now / 1000 % 3600; this.material.uniforms.cell.value = cell; }
+	dispose() { this.points.geometry.dispose(); this.material.dispose(); }
+}
+
+const HITS = 14, BITS = 44, CHIPS = 16;
+/** Where cover took half of a hit: chips fly back to where it came from, and a cloud of dust hangs there and sinks slowly to the floor. */
+export class Dust {
+	readonly points: THREE.Points;
+	private at = new THREE.BufferAttribute(new Float32Array(HITS * BITS * 3), 3);
+	/** which way it flies, and when it was struck */
+	private fly = new THREE.BufferAttribute(new Float32Array(HITS * BITS * 3), 3);
+	private tint = new THREE.BufferAttribute(new Float32Array(HITS * BITS * 3), 3);
+	private material: THREE.ShaderMaterial;
+	private next = 0;
+	private until = 0;
+	constructor() {
+		const geometry = new THREE.BufferGeometry(), chance = (i: number) => { const v = Math.sin(i * 41.719) * 43758.5453; return v - Math.floor(v); }, seeds = new Float32Array(HITS * BITS * 4);
+		for (let i = 0; i < HITS * BITS; i++) seeds.set([chance(i + 0.2), chance(i + 0.5), chance(i + 0.8), i % BITS < CHIPS ? 1 : 0], i * 4);
+		this.fly.array.fill(-1e6);
+		geometry.setAttribute("position", this.at); geometry.setAttribute("fly", this.fly); geometry.setAttribute("tint", this.tint); geometry.setAttribute("seed", new THREE.BufferAttribute(seeds, 4));
+		this.material = new THREE.ShaderMaterial({
+			transparent: true, depthWrite: false, toneMapped: false, uniforms: { time: { value: 0 }, cell: { value: 40 }, puffs: { value: puffs() } },
+			vertexShader: `
+				attribute vec4 seed; attribute vec3 fly, tint; uniform float time, cell; varying vec4 vTint; varying vec2 vTile;
+				void main() {
+					float chip = seed.w, t = time - fly.z, whole = mix(2.2 + 1.2 * seed.z, 0.55 + 0.35 * seed.z, chip), life = clamp(t / whole, 0.0, 1.0), turn = seed.x * 6.283;
+					vec3 at = position, out_ = vec3(fly.x, 0.0, fly.y);
+					vec3 side = vec3(cos(turn), 0.0, sin(turn));
+					// chips: thrown, and down again. Dust: a push, then it hangs and sinks
+					vec3 thrown = (out_ * (1.0 + 1.6 * seed.y) + side * 0.9 * seed.z) * t; thrown.y = (1.6 + 1.5 * seed.y) * t - 4.6 * t * t;
+					float push = 1.0 - exp(-t * 5.0);
+					vec3 cloud = (out_ * 0.42 * seed.y + side * (0.16 + 0.34 * seed.z)) * push; cloud.y = (0.12 + 0.4 * seed.y) * push - 0.16 * t;
+					at += mix(cloud, thrown, chip); at.y = max(at.y, position.y - 0.42);
+					bool off = t < 0.0 || life >= 1.0;
+					gl_Position = off ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * modelViewMatrix * vec4(at, 1.0);
+					gl_PointSize = off ? 0.0 : max(2.0, cell * mix(0.24 + 0.3 * sqrt(life), 0.055, chip));
+					vTile = chip > 0.5 ? vec2(-1.0) : vec2(floor(seed.y * 5.99), floor(life * 3.4));
+					vTint = vec4(tint * mix(1.0, 1.25, chip), mix(0.62 * smoothstep(0.0, 0.04, life) * pow(1.0 - life, 1.1), 1.0 - life * life, chip));
+				}`,
+			fragmentShader: `
+				uniform sampler2D puffs; varying vec4 vTint; varying vec2 vTile;
+				void main() {
+					float d = vTile.x < 0.0 ? 1.0 : texture2D(puffs, vec2(vTile.x + gl_PointCoord.x, 6.0 - vTile.y - gl_PointCoord.y) / 6.0).a;
+					if (d < 0.03) discard;
+					gl_FragColor = vec4(vTint.rgb, vTint.a * d);
+					#include <colorspace_fragment>
+				}`,
+		});
+		this.points = new THREE.Points(geometry, this.material); this.points.frustumCulled = false; this.points.raycast = () => {}; this.points.renderOrder = 6; this.points.visible = false;
+	}
+	/** `up`: the height of the floor there. When: as in frame, in ms */
+	strike(at: { x: number; y: number }, from: { x: number; y: number }, up: number, hard: boolean, light: number, when: number) {
+		const d = Math.hypot(from.x - at.x, from.y - at.y) || 1, dx = (from.x - at.x) / d, dz = (from.y - at.y) / d, f = this.next++ % HITS, dust = new THREE.Color(hard ? "#b9bec6" : "#b48a58").multiplyScalar(light), chip = new THREE.Color(hard ? "#ffd58a" : "#7a4f28");
+		for (let i = f * BITS; i < (f + 1) * BITS; i++) { const c = i % BITS < CHIPS ? chip : dust; this.at.setXYZ(i, at.x + dx * 0.3, up + 0.5, at.y + dz * 0.3); this.fly.setXYZ(i, dx, dz, when / 1000 % 3600); this.tint.setXYZ(i, c.r, c.g, c.b); }
+		this.at.needsUpdate = this.fly.needsUpdate = this.tint.needsUpdate = true; this.until = Math.max(this.until, when + 3600);
+	}
+	frame(now: number, cell: number) { this.points.visible = now < this.until; this.material.uniforms.time.value = now / 1000 % 3600; this.material.uniforms.cell.value = cell; }
 	dispose() { this.points.geometry.dispose(); this.material.dispose(); }
 }

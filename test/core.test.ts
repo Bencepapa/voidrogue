@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush } from "../src/core/game.ts";
+import { act, aim, HEAT, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
 import { ENEMIES, PACKS } from "../src/core/text.ts";
 import { coverAt, doorAt, flood, idx, line, low, path, same, sees, steps, tile } from "../src/core/grid.ts";
@@ -296,13 +296,50 @@ test("on a sealed deck the doors lock while something alien is in the room, and 
 	l.actors = []; g.p.x = 9; g.p.y = 5; assert.equal(act(g, { type: "move", dx: 1, dy: 0 }), false);
 	act(g, { type: "wait" }); assert.ok(!l.doors[0].sealed); assert.equal(act(g, { type: "move", dx: 1, dy: 0 }), true);
 });
-test("fire burns you and beasts, who go round it; machines walk through", () => {
+const wall = (x: number, fire?: true) => Array.from({ length: 9 }, (_, i) => ({ x, y: i + 1, ...(fire ? { t: 99, fire } : {}) }));
+test("fire burns you and all that lives, machines less, and those beside it a little", () => {
 	const g = hall(), l = g.level; l.fires = [{ x: 5, y: 5 }];
-	act(g, { type: "wait" }); assert.equal(g.p.shield, 30); assert.ok(danger(g).some(q => q.fire));
-	g.p.x = 3; l.fires = Array.from({ length: 9 }, (_, i) => ({ x: 8, y: i + 1 }));
-	const beast = hunting(foe(g, "skitter", 12, 5)), robot = hunting(foe(g, "bomb", 12, 7)); robot.id = 2;
-	for (let i = 0; i < 6; i++) act(g, { type: "wait" });
-	assert.ok(beast.x > 8, "a wall of fire holds beasts"); assert.ok(!l.actors.includes(robot) || robot.x < 8);
+	act(g, { type: "wait" }); assert.equal(g.p.shield, 36 - HEAT.live); assert.ok(danger(g).some(q => q.fire));
+	const h = hall(); h.level.pools = [{ x: 5, y: 6, t: 3, fire: true }]; act(h, { type: "wait" }); assert.equal(h.p.shield, 36 - HEAT.besideLive);
+	const k = hall(); k.level.pools = [{ x: 12, y: 5, t: 9, fire: true }, { x: 12, y: 7, t: 9, fire: true }]; const a = foe(k, "rewired", 12, 5), b = foe(k, "robot", 12, 7); a.stun = b.stun = 9;
+	act(k, { type: "wait" }); assert.equal(a.hp, 50 - HEAT.live); assert.equal(b.hp, 50 - HEAT.machine);
+});
+test("the simple ones walk through fire, the others round it, or wait until it is out", () => {
+	const run = (kind: Actor["kind"], hp: number, fires: Pos[], turns = 7) => { const g = hall(); g.p.x = 2; g.p.hp = g.p.maxHp = 999; const a = hunting(foe(g, kind, 12, 5)); a.hp = a.max = hp; g.level.pools = fires as never; for (let i = 0; i < turns; i++) act(g, { type: "wait" }); return { a, g }; };
+	assert.ok(run("rewired", 50, wall(8, true)).a.x < 8); assert.ok(run("robot", 50, wall(8, true), 14).a.x <= 12);
+	assert.equal(run("skitter", 10, wall(8, true)).g.level.actors.length, 0, "it runs in and dies");
+	assert.ok(run("queen", 10, wall(8, true), 20).a.x > 8, "she would die, so she waits"); assert.ok(run("queen", 90, wall(8, true), 20).a.x < 8, "she can take it");
+	const round = run("queen", 90, wall(8, true).slice(0, 7), 26); assert.ok(round.a.x < 8 && round.a.hp > 90 - HEAT.live, "round the end of it, singed at most");
+	const g = hall(), t = foe(g, "trooper", 12, 5); t.state = "aim"; g.level.pools = [{ x: 12, y: 5, t: 9, fire: true }]; act(g, { type: "wait" }); assert.ok(t.x !== 12 || t.y !== 5, "nobody clever stands in it");
+});
+test("fuel burns as one: from a shot, a dying robot, or a hit on you while you stand in it", () => {
+	const spill = () => { const g = hall(); g.level.spills = [9, 10, 11, 12, 13].map(x => ({ x, y: 5 })); return g; };
+	const g = spill(), s = aim(g, { x: 10, y: 5 }); assert.equal(s.fuel!.length, 5); assert.equal(act(g, { type: "fire", x: 10, y: 5 }), true); assert.equal(g.level.spills!.length, 0);
+	assert.equal(g.level.pools!.filter(q => q.fire).length, 5); for (let i = 0; i < 6; i++) act(g, { type: "wait" }); assert.equal(g.level.pools!.length, 0, "out after six turns");
+	const h = spill(), r = foe(h, "robot", 11, 5); r.hp = 1; r.stun = 9; h.p.weapons[0].id = "pistol"; act(h, { type: "fire", x: 11, y: 5 }); assert.ok(h.level.pools!.length > 3);
+	const k = hall(); k.level.spills = [{ x: 5, y: 5 }, { x: 5, y: 6 }]; const t = foe(k, "trooper", 11, 5); t.state = "aim"; act(k, { type: "wait" }); assert.ok(k.level.pools!.some(q => q.fire && same(q, k.p))); assert.ok(k.p.shield >= 36 - 15, "and you have a turn to get out");
+});
+test("furniture burns for eight turns, sets fire to its neighbours now and then, and what holds fuel blows up a turn later", () => {
+	const g = hall(), l = g.level; give(g, 1); l.cover = [{ x: 10, y: 5, kind: "crate", hp: 30, max: 30 }, { x: 11, y: 5, kind: "bed", hp: 1, max: 1, fixed: true }, { x: 10, y: 6, kind: "locker", hp: 34, max: 34 }];
+	act(g, { type: "throw", id: "napalm", x: 10, y: 5 }); assert.ok(l.cover[0].lit && l.cover[1].lit && !l.cover[2].lit); assert.equal(l.pools!.filter(q => q.fire).length, 6);
+	for (let i = 0; i < 8; i++) act(g, { type: "wait" }); assert.deepEqual(l.cover.map(c => c.kind), ["bed", "locker"]); assert.ok(l.cover[0].burnt && !l.cover[0].lit); assert.equal(l.pools!.length, 0);
+	const h = hall(); give(h, 1); h.level.cover = [{ x: 11, y: 5, kind: "barrel", hp: 8, max: 8 }]; act(h, { type: "throw", id: "napalm", x: 10, y: 5 }); assert.equal(h.level.cover.length, 1); act(h, { type: "wait" }); assert.equal(h.level.cover.length, 0);
+	let caught = 0; for (let i = 0; i < 200; i++) { const k = hall(); k.rng = i * 7919; k.level.cover = [{ x: 10, y: 5, kind: "crate", hp: 30, max: 30, lit: 8 }, { x: 11, y: 5, kind: "crate", hp: 30, max: 30 }]; for (let n = 0; n < 8; n++) act(k, { type: "wait" }); caught += Number(!!k.level.cover[0]?.lit || !k.level.cover.length); }
+	assert.ok(caught > 100 && caught < 155, `${caught} of 200`);
+});
+test("what comes out of a duct into napalm does not get far", () => {
+	const g = hall(), v = { x: 12, y: 1 }; g.hard = 3; g.p.hp = g.p.maxHp = 999; give(g, 2); g.level.traps = [{ ...v, room: 0, vents: [v], kind: "crawler", n: 0, sprung: true, more: 10 } as never]; g.p.x = 8; g.p.y = 5; look(g);
+	let most = 0; for (let i = 0; i < 12; i++) { act(g, i === 0 || i === 6 ? { type: "throw", id: "napalm", x: 12, y: 1 } : { type: "wait" }); most = Math.max(most, g.level.actors.length); }
+	assert.ok(g.kills >= 5, `${g.kills}`); assert.ok(most <= 3, `${most}`);
+});
+test("the cleaning robot mops up fuel and minds nobody", () => {
+	const g = hall(); g.level.spills = [{ x: 10, y: 5 }, { x: 11, y: 5 }]; const a = foe(g, "cleaner", 14, 5); assert.equal(threats(g).length, 0);
+	for (let i = 0; i < 40; i++) act(g, { type: "wait" }); assert.equal(g.level.spills.length, 0); assert.equal(g.p.shield, 36); assert.equal(a.state, "idle");
+	a.x = 6; a.y = 5; act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(g.p.x === 6 && a.x === 5, "it changes places with you");
+});
+test("cover shows that it took half: dust, and a word", () => {
+	const g = hall(); g.level.cover = [{ x: 6, y: 5, kind: "crate", hp: 30, max: 30 }]; foe(g, "trooper", 12, 5).state = "aim"; act(g, { type: "wait" });
+	assert.ok(g.events.some(e => e.type === "dust" && !e.hard && e.at.x === 6)); assert.ok(g.events.some(e => e.type === "float" && /-50%/.test(e.text)));
 });
 test("in smoke nobody sees far", () => {
 	const g = hall(); g.level.smoke = true; const a = foe(g, "trooper", 12, 5); look(g);
@@ -340,7 +377,7 @@ test("the Overseer: his signal misses who steps off, he calls twice, holds the c
 	for (let seed = 1; seed <= 30; seed++) { const { levels } = makeStation(makeRng(seed)), at = levels.filter(l => l.actors.some(a => a.kind === "overseer")); assert.equal(at.length, 1); assert.ok(at[0].items.some(i => i.kind === "card" && i.color === "white")); }
 });
 
-const give = (g: Game, n: number) => { g.p.grenades = { frag: n, emp: n, smoke: n }; };
+const give = (g: Game, n: number) => { g.p.grenades = { frag: n, emp: n, smoke: n, napalm: n }; };
 test("a frag: 75, 55, 35, cover halves it, and what is shown is what happens", () => {
 	const g = hall(), [a, b, c, d] = [[10, 5], [11, 5], [12, 5], [13, 5]].map(([x, y], i) => { const f = foe(g, "brute", x, y); f.id = i + 1; f.hp = f.max = 500; return f; }); give(g, 2);
 	const s = toss(g, "frag", a); assert.deepEqual(s.hits.map(h => h.dmg), [75, 55, 35]); assert.ok(!s.self);

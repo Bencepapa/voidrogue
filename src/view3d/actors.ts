@@ -11,7 +11,7 @@ const SHEETS: Partial<Record<Actor["kind"], [sheet: string, look: Look]>> = {
 	crawler: ["alien2", { size: 2.5, floor: true }], skitter: ["alien1", { size: 0.9 }], stalker: ["alien1", { size: 1.25, color: "#c4a8ff" }], spitter: ["alien1", { color: "#c2ff5e" }],
 	trooper: ["zombie1", {}], cantor: ["zombie1", { size: 1.05, color: "#b98aff" }],
 	rewired: ["zombie1", { size: 1.05, color: "#d8e27a" }], queen: ["alien1", { size: 1.75, color: "#ff8fc0" }], overseer: ["survivor1", { size: 1.5, color: "#e6b8ff" }], controller: ["robot1", { size: 1.15, color: "#6fd0ff" }],
-	brute: ["robot2", {}], robot: ["robot1", {}], bomb: ["vacuum2", { size: 1.3 }], mender: ["vacuum1", { size: 1.2 }],
+	brute: ["robot2", {}], robot: ["robot1", {}], bomb: ["vacuum2", { size: 1.3 }], mender: ["vacuum1", { size: 1.2 }], cleaner: ["vacuum1", { size: 1, color: "#8fe8a8" }],
 };
 const lookOf = (a: Actor, look: Look): Look => a.elite ? { ...look, size: (look.size ?? 1) * 1.25, color: look.color ?? "#ff9c80" } : look;
 // the hero: the engine's survivor, with rows of his own for walking (tools/hero_sheet.py)
@@ -69,7 +69,7 @@ export class Figures {
 			// (a rewired husk that fell lies there until it gets up)
 			if (a.down) { const f = this.known.get(a.id); if (!f) { this.set(a.id, sheet[0], a, a.dir, true, lookOf(a, sheet[1])); this.known.set(a.id, { ...this.known.get(a.id)!, diedAt: now - 60000 }); } continue; }
 			alive.add(a.id);
-			this.set(a.id, sheet[0], a, a.dir, !a.dormant, a.dormant ? { ...sheet[1], color: "#6d7684" } : lookOf(a, sheet[1]));
+			this.set(a.id, sheet[0], a, a.dir, !a.dormant && a.kind !== "cleaner", a.dormant ? { ...sheet[1], color: "#6d7684" } : lookOf(a, sheet[1]));
 		}
 		// those who were dead before you came
 		(g.level.remains ?? []).forEach((r, i) => {

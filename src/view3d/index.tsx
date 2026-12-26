@@ -1,3 +1,5 @@
+import { PROP_TYPES } from "@engine/game/props";
+import { postTypes } from "./decals.ts";
 import { DEFAULT_SETTINGS, GameViewport, type CellReveal, type ExternalView } from "@engine/components/GameViewport";
 import { parseMap } from "@engine/game/mapFormat";
 import { installBundledDoors } from "@engine/editor/sharedDoorTypes";
@@ -93,6 +95,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	// (as if they had come with the engine)
 	for (const [id, definition] of Object.entries(doorTypes())) bundledDefinitions.door[id] = { rev: 1, definition };
 	installBundledDoors();
+	Object.assign(PROP_TYPES, postTypes());
 	const idOf = (g: Game) => `voidrogue-${g.seed}-${g.deck}`;
 
 	const external: ExternalView = {

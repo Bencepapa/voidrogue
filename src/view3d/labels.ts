@@ -3,7 +3,7 @@ import { coverFor, idx, same } from "../core/grid.ts";
 import type { Cover, Game, Pos } from "../core/types.ts";
 import { ENEMIES } from "../core/text.ts";
 import { floorAt } from "./level.ts";
-import { FLOATS, GRENADE, liveEvents, lockMark, SHOTS, shieldMark, sign, LEADS, links, stateOf, tag, type Overlay } from "../render.ts";
+import { FLOATS, GRENADE, liveEvents, lockMark, SHOTS, shotMs, shieldMark, sign, LEADS, links, stateOf, tag, type Overlay } from "../render.ts";
 
 /** A place on the deck (x, height, y) to device pixels. */
 export type Project = (x: number, up: number, y: number) => [number, number];
@@ -76,7 +76,16 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	for (const { ev, t } of liveEvents(now)) {
 		if (ev.type === "shot") {
 			const dx = ev.to.x - ev.from.x, dy = ev.to.y - ev.from.y;
-			c.globalAlpha = 1 - t / 170; c.strokeStyle = SHOTS[ev.by]; c.lineWidth = T * (ev.by === "laser" ? 0.2 : 0.09);
+			if (ev.by === "enemy") {
+				// a red streak that races to where it hits, white hot inside; the line it leaves cools slowly
+				const long = shotMs(ev.by), k = Math.min(1, t / 110), tail = Math.max(0, (t - 60) / 160), fade = 1 - Math.max(0, t - 150) / (long - 150), a = at(ev.from.x, 0.45, ev.from.y), b = at(ev.to.x, 0.42, ev.to.y), on = (f: number): [number, number] => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+				const stroke = (from: number, to: number, color: string, width: number, alpha: number) => { c.globalAlpha = alpha; c.strokeStyle = color; c.lineWidth = Math.max(2, T * width); c.beginPath(); c.moveTo(...on(from)); c.lineTo(...on(to)); c.stroke(); };
+				stroke(0, k, "#ff1020", 0.34, 0.28 * fade); stroke(0, k, SHOTS.enemy, 0.13, 0.95 * fade); if (tail < 1) stroke(Math.min(k, tail), k, "#fff0e8", 0.07, 1);
+				const flash = (p: [number, number], r: number, alpha: number) => { const glow = c.createRadialGradient(...p, 0, ...p, r); glow.addColorStop(0, "#fff"); glow.addColorStop(0.3, "#ff5a48"); glow.addColorStop(1, "transparent"); c.globalAlpha = alpha; c.fillStyle = glow; c.fillRect(p[0] - r, p[1] - r, 2 * r, 2 * r); };
+				if (t < 140) flash(a, T * 0.5, 1 - t / 140); if (t > 90 && t < 330) flash(b, T * 0.55, 1 - (t - 90) / 240);
+				continue;
+			}
+			c.globalAlpha = 1 - t / shotMs(ev.by); c.strokeStyle = SHOTS[ev.by]; c.lineWidth = T * (ev.by === "laser" ? 0.2 : 0.09);
 			for (const spread of ev.by === "shotgun" ? [-0.35, -0.12, 0.12, 0.35] : [0]) {
 				c.beginPath(); c.moveTo(...at(ev.from.x, 0.45, ev.from.y));
 				c.lineTo(...at(ev.from.x + dx * Math.cos(spread) - dy * Math.sin(spread), 0.4, ev.from.y + dx * Math.sin(spread) + dy * Math.cos(spread))); c.stroke();

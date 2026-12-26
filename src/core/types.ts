@@ -12,9 +12,9 @@ export interface Pit extends Pos { w: number; h: number; ladders: (Pos & { dir: 
 /** open: turns until the door shuts by itself (0 = shut) */
 export interface Door extends Pos { open: number; lock: Color | null; /** shut by the deck itself, because something alien is in the room with you */ sealed?: true; /** of a lift or the lifeboat: nobody tears it out */ lift?: true }
 export type FurnitureKind = "bed" | "bunk" | "wheelchair" | "counter" | "cabinet" | "locker" | "tank" | "bench" | "desk" | "table" | "shelf" | "kitchen" | "rack" | "planter" | "seat" | "pallet" | "generator" | "fountain" | "plant";
-export type CoverKind = "crate" | "barrier" | "barrel" | FurnitureKind;
+export type CoverKind = "crate" | "barrier" | "barrel" | "pillar" | FurnitureKind;
 /** dir: the way its front looks. fixed: bolted down, it takes no harm */
-export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; dir?: Dir; fixed?: true }
+export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; dir?: Dir; fixed?: true; /** on fire, for so many turns more */ lit?: number; /** bolted down, and nothing left in it to burn */ burnt?: true }
 export type ChairKind = "swivel" | "stool";
 /** What lies about and is in nobody's way. */
 export type RemainsKind = "body" | "husk" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "lantern" | "torch";
@@ -23,7 +23,7 @@ export interface Remains extends Pos { kind: RemainsKind; dir: Dir }
 export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true; /** turns more in which others may come out of it (hard) */ more?: number; /** one loose grating: you never know (n may be 0) */ duct?: true }
 
 export type WeaponId = "pistol" | "shotgun" | "laser";
-export type GrenadeId = "frag" | "emp" | "smoke";
+export type GrenadeId = "frag" | "emp" | "smoke" | "napalm";
 /** Grenades set on the floor of one cell. They go off together. */
 export interface Mine extends Pos { ids: GrenadeId[] }
 export type WareId = "aegis" | "surge";
@@ -35,7 +35,7 @@ export type Item = Pos & (
 	| { kind: "plate" } | { kind: "override" } | { kind: "med" } | { kind: "shells" } | { kind: "cell" }
 	| { kind: "log"; title: string; text: string; clue: Clue | null });
 
-export type ActorKind = "crawler" | "skitter" | "stalker" | "spitter" | "trooper" | "rewired" | "queen" | "egg" | "cantor" | "controller" | "overseer" | "brute" | "robot" | "bomb" | "mender" | "turret" | "camera";
+export type ActorKind = "crawler" | "skitter" | "stalker" | "spitter" | "trooper" | "rewired" | "queen" | "egg" | "cantor" | "controller" | "overseer" | "brute" | "robot" | "bomb" | "mender" | "cleaner" | "turret" | "camera";
 export interface Actor extends Pos {
 	id: number; kind: ActorKind; hp: number; max: number; dir: Dir;
 	/** idle: unaware · hunt: knows where you were · aim: shoots next turn · move: takes a new position · cool: overheated · off */
@@ -69,7 +69,7 @@ export interface Level {
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
 	/** the lamps are out */ dark?: true; /** smoke: nobody sees far */ smoke?: true; /** its doors shut you in with what is alien */ seal?: true; /** floor that burns, for good */ fires?: Pos[]; pit?: Pit;
 	/** doors a brute tore out: where, and which way the pieces flew */
-	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** turns until the next ones come up in a lift (hard) */ visit?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number; /** burning, not acid */ fire?: true })[];
+	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** turns until the next ones come up in a lift (hard) */ visit?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number; /** burning, not acid */ fire?: true })[]; /** fuel on the floor, until something sets fire to it */ spills?: Pos[];
 	/** smoke of a grenade, cell by cell */ clouds?: (Pos & { t: number })[]; mines?: Mine[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];
 	/** the stories told on this deck (see scenes.ts) */ tales?: string[];
@@ -85,14 +85,16 @@ export interface Player extends Pos {
 }
 export interface Msg { turn: number; text: string; tone: "info" | "good" | "bad" | "warn" }
 export type Ev =
-	| { type: "shot"; from: Pos; to: Pos; by: "pistol" | "shotgun" | "laser" | "enemy" | "acid"; delay: number }
+	| { type: "shot"; from: Pos; to: Pos; by: "pistol" | "shotgun" | "laser" | "enemy" | "acid" | "ally"; delay: number }
 	| { type: "float"; at: Pos; text: string; tone: "hurt" | "shield" | "block" | "hit" | "info"; delay: number; /** ms it stays, if longer than usual */ hold?: number }
 	| { type: "toss"; id: GrenadeId; from: Pos; to: Pos; delay: number }
 	| { type: "boom"; at: Pos; r: number; delay: number; /** a grenade that is not one of fire */ hue?: "emp" | "smoke" }
+	/** a hit that cover took half of */
+	| { type: "dust"; at: Pos; from: Pos; hard: boolean; delay: number }
 	| { type: "alarm" } | { type: "deck" }
 	/** only to be heard */
 	| { type: "cue"; what: Cue; at: Pos; kind?: ActorKind };
-export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally" | "set";
+export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally" | "set" | "burn";
 export type Hardness = 0 | 1 | 2 | 3;
 export interface Game {
 	seed: number; rng: number; deck: number; turn: number; level: Level;
