@@ -301,6 +301,22 @@ export class Things {
 		this.guides(g);
 	}
 
+	/**
+	 * The engine draws its signs nearer to the eye than they are, more so from far off: at some zooms they hid the lines painted
+	 * over them. So they keep out of the depth buffer and are drawn in turn instead: surfaces, then signs, then our lines.
+	 */
+	private signsUnder(now: number) {
+		if (now < this.signsAt) return;
+		this.signsAt = now + 300;
+		this.scene.traverse(o => {
+			if (o.userData.decalIndex === undefined || this.under.has(o)) return;
+			this.under.add(o);
+			const m = (o as THREE.Mesh).material as THREE.Material, i = Math.min(900, o.userData.decalIndex as number) / 1000;
+			m.depthWrite = false; o.renderOrder = m.transparent ? i - 3 : i + 1;
+		});
+	}
+	private under = new WeakSet<THREE.Object3D>();
+	private signsAt = 0;
 	/** The lines on the floor. */
 	private guides(g: Game) {
 		const l = g.level, strokes: Stroke[] = [], lanes = 1 + Math.max(0, ...l.stripes.map(s => s.lane)), drawn = new Set<string>();
@@ -319,6 +335,7 @@ export class Things {
 
 	/** Every frame: the cells that are watched, aimed at and walked to; what turns and bobs. */
 	frame(g: Game, o: Overlay, now: number, zoom: number, film: boolean, place: (id: number, or: Pos) => Pos) {
+		this.signsUnder(now);
 		// (in the film at a lift there is nothing to play: only the deck itself)
 		this.cells.visible = this.rings.visible = this.through.visible = !film; this.puddles.frame(now); this.spills.frame(now);
 		const l = g.level, m = new THREE.Matrix4(), color = new THREE.Color();

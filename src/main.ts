@@ -17,7 +17,9 @@ import type { View3D } from "./view3d/index.tsx";
 declare const __VERSION__: string;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const SAVE = "voidrogue.save.6", canvas = $<HTMLCanvasElement>("map"), ctx = canvas.getContext("2d")!;
-const small = matchMedia("(max-width: 820px)");
+const small = matchMedia("(max-width: 820px), (max-height: 500px)");
+/** A phone on its side: all buttons stand at the right (as in style.css). */
+const lying = matchMedia("(max-height: 500px) and (min-aspect-ratio: 13/10)");
 const esc = (s: string) => s.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
 
 function load(): Game | null { try { const g = JSON.parse(localStorage.getItem(SAVE) ?? "null") as Game | null; return g && !g.over ? { ...g, events: [] } : null; } catch { return null; } }
@@ -203,7 +205,7 @@ function hud() {
 		return `<button class="read${now ? " now" : old}" data-page="${page}"><span>${markNames(m.text)}</span><b>Read</b></button>`;
 	}).join("");
 	const active = document.activeElement?.id, key = (k: string | number) => small.matches ? "" : `${k} `, all = carried(), now = throwing ?? all[0], self = !!target && same(target, p);
-	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}"${aiming && !throwing && i === p.hand ? ' class="live"' : ""} aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${label(w)}<small>${weaponDamage(w)} dmg${WEAPONS[w.id].max ? `, ${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${p.calmLaser})` : ""}</small></button>`).join("")
+	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}"${aiming && !throwing && i === p.hand ? ' class="live"' : ""} aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${label(w)}<small>${w.id === "laser" && p.calmLaser && small.matches ? "" : `${weaponDamage(w)} dmg`}${WEAPONS[w.id].max ? `${w.id === "laser" && p.calmLaser && small.matches ? "" : ", "}${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${p.calmLaser})` : ""}</small></button>`).join("")
 		+ p.wares.map(id => `<button id="${id}" aria-pressed="${p.on === id}" title="${esc(WARES[id].help)}">${key(id === "aegis" ? "Q" : "E")}${WARES[id].name}<small>${id === "aegis" ? "1/2 loss" : g.half ? "1 more" : "2 actions"}</small></button>`).join("")
 		+ (now ? `<button id="toss"${throwing ? ' class="live"' : ""} aria-pressed="${!!throwing}" title="${esc(GRENADES[now].help)}">${key("G")}${GRENADES[now].name}<small>${p.grenades![now]} left${all.length > 1 ? " &#9656;" : ""}</small></button>` : "")
 		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}">${key("F")}${throwing ? self ? "Set" : "Throw" : aiming ? "Fire" : "Aim"}<small>${aiming ? !small.matches ? "Esc: cancel" : throwing && self ? "as trap" : "at target" : "any cell"}</small></button><button id="wait">${aiming ? `Cancel<small>${small.matches ? "no shot" : "Esc"}</small>` : `Wait<small>${small.matches ? "1 turn" : "Space"}</small>`}</button>${on ? `<button id="ride">${key("R")}Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
@@ -355,7 +357,7 @@ function options() {
 	for (const k of ["details", "rings", "outlines", "wear", "glow"] as const) (field(k) as HTMLInputElement).checked = set[k];
 	for (const k of ["sound", "music", "pace", "fisheye"] as const) (field(k) as HTMLInputElement).value = String(set[k]);
 	numbers(); $("o-menu").hidden = !playing;
-	$<HTMLDialogElement>("settings").showModal();
+	$<HTMLDialogElement>("settings").showModal(); $("settings").scrollTop = 0;
 }
 form.addEventListener("input", () => {
 	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], pace: Number((field("pace") as HTMLInputElement).value), fisheye: Number((field("fisheye") as HTMLInputElement).value), details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, wear: (field("wear") as HTMLInputElement).checked, glow: (field("glow") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value) });
@@ -445,7 +447,11 @@ canvas.addEventListener("contextmenu", e => { e.preventDefault(); if (!filming()
 canvas.addEventListener("wheel", e => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)); }, { passive: false });
 
 // ---------------------------------------------------------------- picture
-function view(): View { return { zoom, pan, left: 0, right: small.matches ? 0 : 290, top: 50, bottom: $("bottom").offsetHeight * 0.8, names: [$("top").offsetHeight, innerHeight - $("bottom").offsetHeight] }; }
+function view(): View {
+	// (the height of the words is always the same there: the picture must not jump)
+	if (lying.matches) { const words = 56; return { zoom, pan, left: 0, right: $("bottom").offsetWidth, top: 30, bottom: words * 0.6, names: [$("top").offsetHeight, innerHeight - words] }; }
+	return { zoom, pan, left: 0, right: small.matches ? 0 : 290, top: 50, bottom: $("bottom").offsetHeight * 0.8, names: [$("top").offsetHeight, innerHeight - $("bottom").offsetHeight] };
+}
 let dpr = 0, then = 0;
 let view3d: View3D | null = null, loading = false;
 /** The picture stands: until then the page says that it loads. */
@@ -479,13 +485,13 @@ function frame(now: number) {
 /** Over the picture: where the foes are that it does not show. */
 function arrows(r: number, now: number) {
 	if (filming() || g.over) { marks = []; return; }
-	const side = small.matches ? 8 : 0, free = { left: 4, top: $("top").offsetHeight + 4, right: innerWidth - view().right - side, bottom: $("bars").getBoundingClientRect().top - 4 };
+	const side = small.matches ? 8 : 0, free = { left: 4, top: $("top").offsetHeight + 4, right: innerWidth - view().right - side, bottom: lying.matches ? innerHeight - 60 : $("bars").getBoundingClientRect().top - 4 };
 	if (!set.rings) { marks = []; return; }
 	marks = drawMarkers(ctx, r, threats(g).map(t => ({ id: t.id, name: nameOf(t), far: steps(t, g.p), at: onScreen(t), color: t.kind === "camera" ? "#ffdc5a" : "#ff5a3c", since: performance.now() - (noticed.get(t.id) ?? -1e9) })), free, now);
 }
 hud(); requestAnimationFrame(frame);
 // (a seed in the address goes right into that game: for tests)
 if (asked) play(); else { menu(); void parts().catch(() => { /* it is asked for again, and then it tells */ }); }
-small.addEventListener("change", hud);
+small.addEventListener("change", hud); lying.addEventListener("change", hud);
 // for tests and tinkering in the console
 Object.assign(window, { voidrogue: { get game() { return g; }, step, goTo, travel, view, startAim, get view3d() { return shows3d() ? view3d : null; }, nextGrenade } });
