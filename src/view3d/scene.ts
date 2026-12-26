@@ -6,7 +6,7 @@ import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, typ
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
 import { Dust, Fire, Steam } from "./fire.ts";
-import { alight, deckLights, outlets, redLamps } from "./air.ts";
+import { alight, glints, outlets, redLamps } from "./air.ts";
 import { floorAt, floorOf, glassOf, guide, pillars, starOf, windows, wreck, type Window } from "./level.ts";
 import { getStarfield } from "@engine/render/space";
 import { Furniture } from "./furniture.ts";
@@ -260,7 +260,7 @@ export class Things {
 		if (g.events !== this.seenEvents) { this.seenEvents = g.events; for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.hard, l.dark ? 0.55 : 0.9, performance.now() + e.delay); }
 		for (const c of this.red.get(l.tiles) ?? this.red.set(l.tiles, redLamps(l)).get(l.tiles)!) if (known(c)) { const o = this.at(c); this.part(o, this.box, this.bright("#2b323b"), [0.3, 0.12, 0.05], [0, 0.84, -0.47]); this.part(o, this.box, visible(g, c) ? this.glow("#ff3826") : this.bright("#5a1812"), [0.22, 0.07, 0.06], [0, 0.84, -0.44]); }
 		for (const w of this.panes.get(l.tiles) ?? this.panes.set(l.tiles, windows(l)).get(l.tiles)!) if (w.cells.some(known)) this.outside(w, g.deck, w.cells.some(c => visible(g, c)));
-		if (l.dark && this.shine) for (const q of deckLights(l, g.deck)) if (visible(g, { x: Math.round(q.x), y: Math.round(q.y) })) {
+		if (l.dark && this.shine) for (const q of glints(l, g.deck)) if (visible(g, { x: Math.round(q.x), y: Math.round(q.y) })) {
 			const key = "flare" + q.color, [dx, dy, dz] = q.pos ?? [0, 0.9, 0];
 			if (!this.kinds.has(key)) this.kinds.set(key, new THREE.SpriteMaterial({ map: streak(), color: q.color, blending: THREE.AdditiveBlending, transparent: true, opacity: 1, depthWrite: false, fog: false, toneMapped: false }));
 			const s = new THREE.Sprite(this.kinds.get(key) as THREE.SpriteMaterial); s.scale.set(4.2, 0.8, 1); s.position.set(q.x + dx, dy + floorAt(l, q), q.y + dz); s.raycast = () => {}; this.built.add(s);
@@ -268,6 +268,10 @@ export class Things {
 		for (const i of l.items) if (known(i)) {
 			const dim = !visible(g, i), what = i.kind + ("color" in i ? i.color : "id" in i ? i.id : "") + dim;
 			this.pulse.push(this.sprite(what, i, 0.42, 0.85, dim, c => item(c, i as Item, 0.6)));
+			// (behind a pillar the hidden part shows through it, faintly)
+			if (!this.shaded.has(idx(l, i.x, i.y))) continue;
+			const ghost = this.sprite(what + "behind", i, 0.42, 0.85, dim, c => item(c, i as Item, 0.6)), m = ghost.material as THREE.SpriteMaterial;
+			m.depthFunc = THREE.GreaterDepth; m.depthWrite = false; m.opacity = 0.4; this.pulse.push(ghost);
 		}
 		if (l.pit) {
 			// a painted rim, so that the edge is seen before you stand at it; open where the ladders are
@@ -371,7 +375,6 @@ export class Things {
 		const ring = (p: Pos, hex: string, id: number) => { behind(p, hex); if (r >= 64) return; const at = place(id, p); m.makeTranslation(at.x, UP + 0.02 + floorAt(l, p), at.y); this.rings.setMatrixAt(r, m); this.rings.setColorAt(r++, color.set(hex)); };
 		ring(g.p, "#7fe3ff", 0);
 		for (const a of l.actors) if (a.kind !== "camera" && a.kind !== "egg" && !a.down && visible(g, a) && (this.marks || a.ally)) ring(a, a.ally ? "#4ab8ff" : a.kind === "cleaner" ? "#7fae8c" : a.stun ? "#8dc8ff" : a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c", a.id);
-		for (const i of l.items) if (g.explored[idx(l, i.x, i.y)]) behind(i, "#ffc65c");
 		this.through.count = t; this.through.instanceMatrix.needsUpdate = true; if (this.through.instanceColor) this.through.instanceColor.needsUpdate = true;
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
 		this.steam.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));

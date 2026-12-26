@@ -54,6 +54,13 @@ export function redLamps(l: Level): Pos[] {
 export interface Lamp extends Pos { color: string; pos?: number[] }
 /** All lamps of the deck, the plain ones too. */
 export const deckLights = (l: Level, deck: number): Lamp[] => [...(l.dark ? [] : lamps(l).map(p => ({ ...p, color: deckOf(deck).light }))), ...air(l, deck).lights as Lamp[]];
+/** Where a streak crosses the picture: at each lamp of a dark deck, and at the glass of a flashlight, not where its beam lands. */
+export function glints(l: Level, deck: number): Lamp[] {
+	const torches = (l.remains ?? []).filter(q => q.kind === "torch");
+	return [...deckLights(l, deck).filter(q => q.color !== BEAM), ...torches.map(q => { const [dx, dy] = DIRS[q.dir], n = Math.hypot(dx, dy); return { x: q.x, y: q.y, pos: [dx / n * 0.14, 0.08, dy / n * 0.14], color: BEAM } as Lamp; })];
+}
+/** the light of a flashlight, and of nothing else */
+const BEAM = "#dfeaff";
 export interface Puddle extends Pos { size: number; seed: number }
 /** Where water stands: not on the painted lines, and best where a lamp shows in it, which is a cell nearer to you than the lamp. */
 export function puddles(l: Level, deck: number): Puddle[] {
@@ -101,8 +108,8 @@ export function air(l: Level, deck: number): { smokes: object[]; lights: object[
 		const [dx, dy] = DIRS[q.dir], n = Math.hypot(dx, dy);
 		// as far as the floor is free
 		let far = 1; while (far < 4 && sees(l, q, { x: q.x + dx * far, y: q.y + dy * far })) far++;
-		smokes.push({ x: q.x, y: q.y, pos: [dx / n * 0.2, 0.1, dy / n * 0.2], effect: "beam", color: "#dfeaff", beam: { yaw: q.dir * 45, pitch: 3, length: Math.max(1, far * n - 0.4), width: 0.14, height: 0.14, round: true, flare: 4, strength: 1.3, dust: 0.8, swirl: 0.7, light: 2 } });
-		lights.push({ x: q.x + (tile(l, q.x + dx, q.y + dy) === WALL ? 0 : dx), y: q.y + (tile(l, q.x + dx, q.y + dy) === WALL ? 0 : dy), pos: [0, 0.25, 0], color: "#dfeaff", intensity: 0.8, range: 2 });
+		smokes.push({ x: q.x, y: q.y, pos: [dx / n * 0.2, 0.1, dy / n * 0.2], effect: "beam", color: BEAM, beam: { yaw: q.dir * 45, pitch: 3, length: Math.max(1, far * n - 0.4), width: 0.14, height: 0.14, round: true, flare: 4, strength: 1.3, dust: 0.8, swirl: 0.7, light: 2 } });
+		lights.push({ x: q.x + (tile(l, q.x + dx, q.y + dy) === WALL ? 0 : dx), y: q.y + (tile(l, q.x + dx, q.y + dy) === WALL ? 0 : dy), pos: [0, 0.25, 0], color: BEAM, intensity: 0.8, range: 2 });
 	}
 	return { smokes, lights };
 }

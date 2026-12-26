@@ -6,7 +6,7 @@ import { newGame, visible } from "../src/core/game.ts";
 import { sees, tile } from "../src/core/grid.ts";
 import { DIRS, DOOR, WALL, type Level, FLOOR } from "../src/core/types.ts";
 import { readSettings } from "../src/settings.ts";
-import { air, isClear, mood, outlets } from "../src/view3d/air.ts";
+import { air, glints, isClear, mood, outlets } from "../src/view3d/air.ts";
 import { edgeOf } from "../src/markers.ts";
 import { makeRng, makeStation } from "../src/core/gen.ts";
 import { doorTypes, guide, heights, lamps, levelKey, openDoors, pillars, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
@@ -160,4 +160,10 @@ test("signs, gratings and posts: on walls and floors that are there, by the same
 		for (const walls of ["low", "halls", "high"] as const) for (const p of toMapFile(l, deck, walls).props as unknown as { prop: string }[]) if (/^(post|rib)/.test(p.prop)) assert.ok(types[p.prop], p.prop);
 		assert.ok(outlets(l, deck).length >= 1);
 	});
+});
+
+test("a flashlight glints at its glass, not where its beam lands", () => {
+	let n = 0;
+	for (let seed = 1; seed <= 12; seed++) makeStation(makeRng(seed)).levels.forEach((l, deck) => { if (l.dark) for (const q of l.remains ?? []) if (q.kind === "torch") { n++; assert.equal(glints(l, deck).filter(o => o.color === "#dfeaff" && o.x === q.x && o.y === q.y).length, 1); } });
+	assert.ok(n > 0);
 });
