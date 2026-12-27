@@ -40,3 +40,4 @@ declare module "@engine/audio/soundField" {
 	export function behindness(ears: { x: number; z: number; fx: number; fz: number }, x: number, z: number): number;
 }
 declare module "@engine/audio/reverbBus" { export interface ReverbBus { input: AudioNode; setRoom(decay: number, softness: number): void; level(): number } export function createReverbBus(c: BaseAudioContext, to: AudioNode): ReverbBus }
+declare module "@engine/game/lightEffects" { export function lightLevel(effect: "flicker" | "spark" | "pulse", seed: number, t: number): number }

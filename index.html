@@ -7,6 +7,11 @@
 	<meta name="description" content="Voidrogue: a turn-based sci-fi roguelike about cover, sentry turrets and reading the station.">
 	<title>Voidrogue</title>
 	<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b0e14'/><path d='M3 4l5 9 5-9' fill='none' stroke='%23ffc65c' stroke-width='2.5'/></svg>">
+	<link rel="manifest" href="/manifest.webmanifest">
+	<link rel="apple-touch-icon" href="/icon-192.png">
+	<meta name="mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 	<link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
@@ -59,6 +64,7 @@
 			<li>On one deck <b>the lights are out</b>. Those who hid there left lanterns by what they put down.</li>
 			<li><b>Loose gratings</b> in a wall, and scratching behind them: take what lies there and five come out. Leave a door at your back.</li>
 			<li>Some stand with their <b>face to the wall</b>. They do not mind you, unless you come beside them, shoot or make them turn round.</li>
+			<li><b>A generator that burns</b> is overloading. Walk into it three times to turn its wheel, and it stops and fills your energy. Or leave it, and let the others stand beside it.</li>
 			<li><b>A lift bell</b> far off: in three turns more of them step out, and look for you where you stood when it rang.</li>
 			<li><b>A purple frame</b> is the Overseer. What he says may be true, a lie or a threat. Something on fire or overloading gives you a few turns to get three steps away.</li>
 			<li><b>Listen</b>: what you cannot see sounds dull, from its own side.</li>
@@ -96,6 +102,7 @@
 			<label class="row only3d"><input type="checkbox" name="rings">Rings under enemies</label>
 			<label class="row only3d"><input type="checkbox" name="outlines">Bright outline of enemies</label>
 			<label class="row">Walking speed <input type="range" name="pace" min="1" max="5"><output id="pace-now"></output></label>
+			<label class="row" id="o-full"><input type="checkbox" name="full">Full screen on this phone</label>
 			<label class="row"><input type="checkbox" name="glow">Glowing lamps on dark decks</label>
 			<label class="row"><input type="checkbox" name="wear">Damage to furniture</label>
 			<label class="row"><input type="checkbox" name="details">Show all about an enemy</label>

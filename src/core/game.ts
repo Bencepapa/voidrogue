@@ -141,7 +141,7 @@ function speak(g: Game, way: Way, text: string) {
 	say(g, `${MARR}: "${text}"`, "bad"); if (way !== "face") cue(g, way === "head" ? "voice" : "tannoy", g.p);
 }
 /** What of the furniture he can turn against you: it burns when it blows up, and you are near, but not beside it. */
-const fuse = (g: Game) => g.level.cover.filter(c => BLASTS[c.kind]?.fire && !c.lit && !c.leak && steps(c, g.p) >= 2 && steps(c, g.p) <= 4 && visible(g, c)).sort((a, b) => steps(a, g.p) - steps(b, g.p))[0];
+const fuse = (g: Game) => g.level.cover.filter(c => BLASTS[c.kind]?.fire && !c.lit && !c.over && !c.leak && steps(c, g.p) >= 2 && steps(c, g.p) <= 4 && visible(g, c)).sort((a, b) => steps(a, g.p) - steps(b, g.p))[0];
 /** By what somebody could come into a room: its doors, and the gaps in its walls (of a wide one, one cell). */
 function ways(l: Level, room: number): Pos[] {
 	const beside = (x: number, y: number) => SIDES.some(([dx, dy]) => l.roomAt[idx(l, x + dx, y + dy)] === room), out: Pos[] = [];
@@ -159,6 +159,25 @@ function can(g: Game, deed: Deed): boolean {
 	if (deed === "blast") return !!fuse(g) && p.hp + p.shield > 45;
 	return l.actors.some(a => a.dormant && steps(a, p) > 4 && steps(a, p) <= 18);
 }
+/** The antenna takes more than they can give: some generators burn when you first see them, and only a hand on the wheel stops it. The more decks you have seen, the more often. */
+const OVERLOAD = 14, WHEEL = 3;
+function overloads(g: Game) {
+	const l = g.level, p = g.p;
+	for (const c of l.cover.filter(c => c.over)) {
+		if (--c.over! > 0) { if (c.over! <= 5 || c.over! % 3 === 0) float(g, c, String(c.over), "hurt"); if (c.over! <= 3) cue(g, "beep", c); continue; }
+		delete c.over;
+		if (g.over === "") damageCover(g, c, 999);
+	}
+	if (!g.deck || g.over || (l.surges ?? 0) >= (g.deck === 5 ? 2 : 1) || l.cover.some(c => c.over)) return;
+	for (const c of l.cover) if (c.kind === "generator" && !c.tried && !c.lit && steps(c, p) <= 8 && visible(g, c)) {
+		c.tried = true;
+		if (withRng(g, r => r.next()) >= Math.min(0.7, 0.15 + 0.07 * g.left.filter(t => t >= 0).length)) continue;
+		c.over = OVERLOAD; l.surges = (l.surges ?? 0) + 1;
+		float(g, c, "OVERLOADING", "hurt"); cue(g, "beep", c); cue(g, "burn", c);
+		say(g, `The generator howls and catches fire. It blows up in ${OVERLOAD} turns, unless somebody turns its wheel: walk into it ${WHEEL} times.`, "bad");
+		return;
+	}
+}
 /** Between the fights he talks to you, and now and then he does more than that. */
 function overhead(g: Game) {
 	const l = g.level, p = g.p, m = g.marr ??= { said: [], quiet: 12 };
@@ -173,7 +192,7 @@ function overhead(g: Game) {
 		const deed = withRng(g, r => r.pick(deeds)), d = DEEDS[deed], thing = deed === "blast" ? fuse(g)! : undefined;
 		m.said.push(deed); m.quiet = 50 + withRng(g, r => r.int(30));
 		speak(g, d.way, d.said.replace("{thing}", thing ? nameOfCover(thing.kind) : ""));
-		if (thing) { thing.lit = 4; float(g, thing, "OVERLOADING", "info"); cue(g, "beep", thing); }
+		if (thing) { if (thing.kind === "generator") { thing.over = 7; thing.tried = true; } else thing.lit = 4; float(g, thing, "OVERLOADING", "info"); cue(g, "beep", thing); }
 		else if (deed === "sleepers") { const near = l.actors.filter(a => a.dormant && steps(a, p) > 4).sort((a, b) => steps(a, p) - steps(b, p)).slice(0, [1, 2, 3, 4][g.hard ?? 1]); start(g, a => near.includes(a)); }
 		else m.now = { deed: deed as "help" | "offer", t: deed === "help" ? 4 : 12, room: l.roomAt[idx(l, p.x, p.y)], still: 0 };
 	} else if (word.id !== "hello") {
@@ -267,6 +286,8 @@ export function danger(g: Game): { x: number; y: number; acid: boolean; fire?: b
 		else if (a.mark) out.push({ x: a.mark.x, y: a.mark.y, acid: false });
 		else if (a.kind === "bomb") for (const [dx, dy] of [[0, 0], ...DIRS]) if (tile(l, a.x + dx, a.y + dy) !== WALL) out.push({ x: a.x + dx, y: a.y + dy, acid: false });
 	}
+	// (what blows up on the next turn)
+	for (const c of l.cover) if ((c.over === 1 || c.lit === 1) && BLASTS[c.kind] && c.leak?.length !== 0) for (const q of around(l, c, 2)) if (Math.hypot(q.x - c.x, q.y - c.y) <= 2.3 && clear(l, c, q)) out.push({ ...q, acid: false });
 	return out;
 }
 /** Where the Overseer's signal burns: a cell and the four beside it. */
@@ -445,6 +466,7 @@ function runOut(g: Game) {
 /** A piece of furniture catches fire, if it can. */
 function kindle(g: Game, c: Cover) {
 	if (c.lit || c.burnt || c.leak?.length === 0) return;
+	delete c.over;
 	if (BLASTS[c.kind]?.fire) {
 		// (a turn's warning)
 		c.lit = 2; float(g, c, "ABOUT TO BLOW", "info");
@@ -844,6 +866,14 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		if (!free(g, on.x, on.y) || tile(l, on.x, on.y) !== FLOOR || l.items.some(i => same(i, on)) || !canCut(l, cover.x, cover.y, dx, dy)) { say(g, "The wheelchair is stuck. Shoot it, or push it from another side."); return "no"; }
 		Object.assign(cover, on);
 		cover.dir = dirTo(p, on) as Dir; cue(g, "roll", on);
+	} else if (cover?.over) {
+		cover.hand = (cover.hand ?? 0) + 1; cue(g, "roll", cover); float(g, cover, `${cover.hand}/${WHEEL}`, "info");
+		if (cover.hand < WHEEL) say(g, `You turn the wheel of the generator. ${WHEEL - cover.hand} more.`, "good");
+		else {
+			delete cover.over; delete cover.hand; g.saved = (g.saved ?? 0) + 1; p.energy = p.maxEnergy;
+			say(g, "The howling dies down, and the flames with it. What was too much for the generator is just right for your implant: energy full.", "good"); cue(g, "off", cover);
+		}
+		return "used";
 	} else if (cover) { say(g, `A ${nameOfCover(cover.kind)} is in the way. ${cover.kind === "pillar" ? "It holds the ceiling up: good cover." : cover.fixed ? "It is bolted down: good cover." : "Shoot it, or use it as cover."}`); return "no"; }
 	if (door) { if (!door.open) cue(g, "door", to); door.open = 3; }
 	if (spilled(l, to) && !spilled(l, p)) say(g, "You stand in fuel. One shot at you, and it burns.", "warn");
@@ -993,6 +1023,7 @@ function endTurn(g: Game) {
 	const laser = p.weapons.find(w => w.id === "laser");
 	if (laser && laser.ammo < WEAPONS.laser.max) { p.calmLaser = Math.max(0, (p.calmLaser || LASER_TURNS) - (fed ? 4 : 1)); if (!p.calmLaser) laser.ammo++; } else p.calmLaser = 0;
 	look(g);
+	overloads(g);
 	overhead(g);
 }
 

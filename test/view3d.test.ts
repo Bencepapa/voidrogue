@@ -111,7 +111,7 @@ test("a high wall hides no floor: behind it lies as much wall as it is high", ()
 test("settings: what makes no sense falls back", () => {
 	const plain = readSettings(null);
 	assert.deepEqual(readSettings("{"), plain); assert.deepEqual(readSettings('{"tilt":5,"walls":"x","camera":1,"details":"yes"}'), plain);
-	assert.deepEqual(readSettings('{"tilt":60,"walls":"low","camera":"return","details":true,"sound":0,"music":11,"echo":3,"rings":false,"hard":2}'), { tilt: 60, walls: "low", camera: "return", details: true, sound: 0, music: 6, echo: 3, rings: false, outlines: true, wear: false, pace: 3, fisheye: 0, glow: true, hard: 2 });
+	assert.deepEqual(readSettings('{"tilt":60,"walls":"low","camera":"return","details":true,"sound":0,"music":11,"echo":3,"rings":false,"hard":2}'), { tilt: 60, walls: "low", camera: "return", details: true, sound: 0, music: 6, echo: 3, rings: false, outlines: true, wear: false, pace: 3, fisheye: 0, glow: true, full: true, hard: 2 });
 	assert.deepEqual(readSettings("null"), plain);
 });
 
@@ -166,4 +166,12 @@ test("a flashlight glints at its glass, not where its beam lands", () => {
 	let n = 0;
 	for (let seed = 1; seed <= 12; seed++) makeStation(makeRng(seed)).levels.forEach((l, deck) => { if (l.dark) for (const q of l.remains ?? []) if (q.kind === "torch") { n++; assert.equal(glints(l, deck).filter(o => o.color === "#dfeaff" && o.x === q.x && o.y === q.y).length, 1); } });
 	assert.ok(n > 0);
+});
+
+test("a pillar in a wall is cut where the wall begins", async () => {
+	const THREE = await import("three"), { slice } = await import("../src/view3d/ribs.ts");
+	const box = new THREE.BoxGeometry(0.4, 1, 0.4), size = (cut: [number, number]) => { const g = slice(box, new THREE.Matrix4(), cut); let area = 0; const p = g.getAttribute("position"), t = new THREE.Triangle(), i = g.index!; const b = new THREE.Box3(); for (let k = 0; k < i.count; k += 3) { t.setFromAttributeAndIndices(p, i.getX(k), i.getX(k + 1), i.getX(k + 2)); area += t.getArea(); b.expandByPoint(t.a).expandByPoint(t.b).expandByPoint(t.c); } return { area, b }; };
+	const half = size([1, 0]), corner = size([-1, -1]);
+	assert.ok(Math.abs(half.b.max.x) < 1e-6 && Math.abs(half.b.min.x + 0.2) < 1e-6 && Math.abs(half.area - (0.4 + 0.2 * 2 + 0.08 * 2)) < 1e-6, `${half.area}`);
+	assert.ok(Math.abs(corner.b.min.x) < 1e-6 && Math.abs(corner.b.min.z) < 1e-6 && Math.abs(corner.area - (0.2 * 2 + 0.04 * 2)) < 1e-6, `${corner.area}`);
 });

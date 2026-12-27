@@ -1,9 +1,9 @@
 import { feeds, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
-import { actorAt, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
+import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
 import { BLASTS, nameOfCover } from "./core/rooms.ts";
 import { DECKS, ENEMIES, GRENADES, REMAINS_TEXT, STORY_LOGS, TRAP_HELP, WARES, WEAPONS } from "./core/text.ts";
-import { LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type GrenadeId, type Pos } from "./core/types.ts";
+import { DIRS, LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type GrenadeId, type Pos } from "./core/types.ts";
 import { drawMarkers, type Mark } from "./markers.ts";
 import { CREDITS, TRACKS } from "./credits.ts";
 import { addEvents, drawMini, GLYPH, type Overlay, type View } from "./render.ts";
@@ -47,6 +47,11 @@ let pointed: Pos | null = null;
 const noticed = new Map<number, number>();
 let marks: Mark[] = [];
 const sound = new Sound(set);
+// The whole screen of a phone. A browser gives it only to a tap, so the first one asks for it; whoever leaves it is not asked again until the page is loaded anew.
+const phone = matchMedia("(pointer: coarse)").matches && !!document.documentElement.requestFullscreen;
+function fill(on: boolean) { if (phone) void (on ? document.fullscreenElement ? null : document.documentElement.requestFullscreen({ navigationUI: "hide" }) : document.fullscreenElement && document.exitFullscreen())?.catch(() => { /* then it stays as it is */ }); }
+$("o-full").hidden = !phone;
+addEventListener("click", () => { if (set.full && !matchMedia("(display-mode: fullscreen)").matches) fill(true); }, { capture: true, once: true });
 const STORY = STORY_LOGS.flat().map(q => q[1]);
 /** the deck the player is walking to, over as many lifts as it takes */
 let bound: number | null = null;
@@ -70,7 +75,7 @@ function step(a: Action): boolean {
 	save();
 	if (g.over) setTimeout(end, g.over === "won" ? 2800 : 900);
 	// walking stops for a foe that comes into sight, for harm, for what scratches behind a wall, and for something to read
-	return used && !g.over && g.p.hp + g.p.shield >= hp && now.every(t => seen.has(t.id)) && g.logs.length === logs && !g.events.some(e => e.type === "cue" && (e.what === "scratch" || e.what === "bell"));
+	return used && !g.over && g.p.hp + g.p.shield >= hp && now.every(t => seen.has(t.id)) && g.logs.length === logs && !g.events.some(e => e.type === "cue" && (e.what === "scratch" || e.what === "bell" || e.what === "beep"));
 }
 /** How long a step takes, in ms: a short way is walked, a longer one run, and to a lift you fly. The others move at the same pace. */
 const WALK = 380, FIGHT = 240, RUN = 150, FLY = 75, SHORT = 5, HASTE = [1.6, 1.25, 1, 0.75, 0.5];
@@ -126,8 +131,12 @@ function goTo(to: Pos, deck: number | null = null) {
 	// (a tap on a lift's door means the lift, unless you are in it)
 	if (doorAt(g.level, to.x, to.y)?.lift && !same(g.p, { x: to.x, y: to.y - 1 })) to = { x: to.x, y: to.y - 1 };
 	bound = deck;
+	// (to a generator that burns: up to it, and from there each tap turns the wheel)
+	if (coverAt(g.level, to.x, to.y)?.over && steps(g.p, to) > 1) { const near = DIRS.map(([dx, dy]) => ({ x: to.x + dx, y: to.y + dy })).map(q => ({ q, n: way(q).length })).filter(o => o.n).sort((a, b) => a.n - b.n)[0]; if (near) to = near.q; }
 	// (beside the pit's edge the way may lead round to a ladder)
-	if (steps(g.p, to) === 1 && deck === null && low(g.level, g.p.x, g.p.y) === low(g.level, to.x, to.y)) { strides(1, null); step({ type: "move", dx: to.x - g.p.x, dy: to.y - g.p.y }); pace = RUN; return; }
+	// (round a corner the next cell but one is one step off as well, and there is no cutting through the wall)
+	const round = steps(g.p, to) === 1 && !canCut(g.level, g.p.x, g.p.y, to.x - g.p.x, to.y - g.p.y) && way(to).length > 0;
+	if (steps(g.p, to) === 1 && !round && deck === null && low(g.level, g.p.x, g.p.y) === low(g.level, to.x, to.y)) { strides(1, null); step({ type: "move", dx: to.x - g.p.x, dy: to.y - g.p.y }); pace = RUN; return; }
 	walking = way(to); strides(walking.length, tile(g.level, to.x, to.y) === LIFT ? 0 : deck);
 	walk();
 }
@@ -264,7 +273,7 @@ function info() {
 		show(`${a.ally ? "Your sentry" : nameOf(a)}, ${a.hp}/${a.max}`, p(a.stun ? `Stopped for ${a.stun} more turn${a.stun === 1 ? "" : "s"}` : a.ally ? "Fires at your enemies" : a.kind === "egg" ? a.state === "aim" ? `Hatches in ${a.t}` : "Quiet, as long as no queen calls" : state + (leader ? ". Led by the controller" : ""), "dim") + (yours || its ? `<p>${[yours, its].filter(Boolean).join(" &middot; ")}</p>` : ""),
 			(mine && s.ok && mine.why.length ? p(`Your ${WEAPONS[g.p.weapons[g.p.hand].id].name.toLowerCase()}: ${mine.why.join(", ")}`, "hit") : "") + (hit?.why.length ? p(`Its hit: ${hit.why.join(", ")}`, "in") : "") + p(def.help));
 	} else if (mine) show(`Trap: ${mine.ids.map(id => GRENADES[id].name).join(", ")}`, p(armed(g, mine) ? "Armed. Goes off when one of them is beside it, never for you." : "Sleeps while you stand beside it."), p("Shoot it to set it off. Walk onto it to take it up again."));
-	else if (c) show(`${c.leak ? c.leak.length ? "Leaking " : "Empty " : ""}${c.kind === "barrel" ? "Fuel barrel" : c.leak ? nameOfCover(c.kind) : nameOfCover(c.kind)[0].toUpperCase() + nameOfCover(c.kind).slice(1)}${c.fixed ? "" : `, ${c.hp}/${c.max}`}`, (c.lit ? p(BLASTS[c.kind]?.fire ? `ABOUT TO BLOW UP: ${c.lit === 1 ? "next turn" : `in ${c.lit} turns`}. Get three steps away` : `On fire for ${c.lit} more turn${c.lit === 1 ? "" : "s"}`, "in") : "") + p(c.fixed ? `${c.kind === "pillar" ? "Holds the ceiling up" : "Bolted down"}. Beside you, it takes half of each hit, for as long as you like.` : c.kind === "wheelchair" ? "Light cover on wheels: walk into it and it rolls ahead of you." : c.kind === "tank" ? "Beside you, it takes half of each hit, but it bursts easily and leaves acid." : BLASTS[c.kind] ? BLASTS[c.kind]!.help : `Beside you, it takes half of each hit. Holds about ${Math.ceil(c.hp / 18)} more turret burst${c.hp > 18 ? "s" : ""}.`));
+	else if (c) show(`${c.leak ? c.leak.length ? "Leaking " : "Empty " : ""}${c.kind === "barrel" ? "Fuel barrel" : c.leak ? nameOfCover(c.kind) : nameOfCover(c.kind)[0].toUpperCase() + nameOfCover(c.kind).slice(1)}${c.fixed ? "" : `, ${c.hp}/${c.max}`}`, (c.over ? p(`OVERLOADING: blows up in ${c.over} turn${c.over === 1 ? "" : "s"}. Walk into it ${3 - (c.hand ?? 0)} more time${c.hand === 2 ? "" : "s"} to shut it down by hand, or get three steps away`, "in") : "") + (c.lit ? p(BLASTS[c.kind]?.fire ? `ABOUT TO BLOW UP: ${c.lit === 1 ? "next turn" : `in ${c.lit} turns`}. Get three steps away` : `On fire for ${c.lit} more turn${c.lit === 1 ? "" : "s"}`, "in") : "") + p(c.fixed ? `${c.kind === "pillar" ? "Holds the ceiling up" : "Bolted down"}. Beside you, it takes half of each hit, for as long as you like.` : c.kind === "wheelchair" ? "Light cover on wheels: walk into it and it rolls ahead of you." : c.kind === "tank" ? "Beside you, it takes half of each hit, but it bursts easily and leaves acid." : BLASTS[c.kind] ? BLASTS[c.kind]!.help : `Beside you, it takes half of each hit. Holds about ${Math.ceil(c.hp / 18)} more turret burst${c.hp > 18 ? "s" : ""}.`));
 	else if (tube && (aiming || at === pointed || !same(tube.at, at))) show("Fuel pipe", p(tube.pipe.t ? tube.pipe.lit ? `Burns for ${tube.pipe.t} more turn${tube.pipe.t === 1 ? "" : "s"}` : `Runs for ${tube.pipe.t} more turn${tube.pipe.t === 1 ? "" : "s"}` : tube.pipe.hole ? "Dry" : aiming ? "Shoot it to make a hole" : "Full", tube.pipe.t ? "in" : "dim"), p(tube.pipe.hole && !tube.pipe.t ? "Nothing comes out of it any more." : "With a hole in it, it sprays 4 cells into the room for 6 turns. Set fire to that, or use the laser, and it is a jet of flame. If they hit you while you stand before it, they hit the pipe too."));
 	else if (fire) show("Fire", p(`Burns for ${fire.t} more turn${fire.t === 1 ? "" : "s"}. ${HEAT.live} damage a turn, ${HEAT.besideLive} beside it.`));
 	else if (l.spills?.some(q => same(q, at)) && !it) show("Fuel on the floor", p("A shot at it, an explosion or a robot that breaks in it sets fire to all of it. Then it burns for 6 turns."));
@@ -366,13 +375,14 @@ function options() {
 	const tilt = field("tilt") as HTMLInputElement;
 	tilt.min = String(TILTS.min); tilt.max = String(TILTS.max); tilt.step = String(TILTS.step); tilt.value = String(set.tilt);
 	(field("walls") as RadioNodeList).value = set.walls; (field("camera") as RadioNodeList).value = set.camera;
-	for (const k of ["details", "rings", "outlines", "wear", "glow"] as const) (field(k) as HTMLInputElement).checked = set[k];
+	for (const k of ["details", "rings", "outlines", "wear", "glow", "full"] as const) (field(k) as HTMLInputElement).checked = set[k];
 	for (const k of ["sound", "echo", "music", "pace", "fisheye"] as const) (field(k) as HTMLInputElement).value = String(set[k]);
 	numbers(); $("o-menu").hidden = !playing;
 	$<HTMLDialogElement>("settings").showModal(); $("settings").scrollTop = 0;
 }
 form.addEventListener("input", () => {
-	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], pace: Number((field("pace") as HTMLInputElement).value), fisheye: Number((field("fisheye") as HTMLInputElement).value), details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, wear: (field("wear") as HTMLInputElement).checked, glow: (field("glow") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value), echo: Number((field("echo") as HTMLInputElement).value) });
+	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], pace: Number((field("pace") as HTMLInputElement).value), fisheye: Number((field("fisheye") as HTMLInputElement).value), details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, wear: (field("wear") as HTMLInputElement).checked, glow: (field("glow") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value), echo: Number((field("echo") as HTMLInputElement).value), full: (field("full") as HTMLInputElement).checked });
+	if (set.full !== !!document.fullscreenElement) fill(set.full);
 	numbers();
 });
 $("b-set").onclick = options;

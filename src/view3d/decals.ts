@@ -24,7 +24,7 @@ function once<T>(make: (l: Level, deck: number) => T): (l: Level, deck?: number)
 	const known = new WeakMap<number[], T>();
 	return (l, deck = 0) => { let t = known.get(l.tiles); if (!t) known.set(l.tiles, t = make(l, deck)); return t; };
 }
-export interface Post { prop: string; x: number; y: number; at: string; offset?: [number, number] }
+export interface Post { prop: string; x: number; y: number; at: string; offset?: [number, number]; /** on which sides the wall is: what would stand in it is cut off (ribs.ts) */ cut?: [number, number] }
 export interface Grate extends Pos { side: Side | "floor" }
 /** Floor cells with a plain piece of wall on one side, with nothing on it or in front of it yet. */
 function free(l: Level): { floor: Pos[]; wall: Record<Side, Pos[]> } {
@@ -98,7 +98,7 @@ function standPosts(l: Level, deck: number): Post[] {
 	const signs = new Set((decals(l, deck) as { decal: string; x: number; y: number; surface: string }[]).filter(d => d.surface !== "floor").flatMap(d => [-1, 0, 1].map(k => d.surface === "N" ? `N${d.x + k},${d.y}` : `${d.surface}${d.x},${d.y + k}`)));
 	const plain = (x: number, y: number) => tile(l, x, y) === FLOOR && !low(l, x, y) && !busy.has(y * l.w + x) && !glass.has(y * l.w + x);
 	// (two cells may want one in the same corner)
-	const stood = new Set<string>(), rib = (x: number, y: number, dx: number, dy: number) => { const at = `${x + dx},${y + dy}`; if (!stood.has(at)) { stood.add(at); out.push({ prop: "rib", x, y, at: "center", offset: [dx, dy] }); } };
+	const stood = new Set<string>(), rib = (x: number, y: number, dx: number, dy: number) => { const cut: [number, number] = [wall(x + 2 * dx, y) ? Math.sign(dx) : 0, dy < 0 || wall(x, y + 2 * dy) ? Math.sign(dy) : 0]; const at = `${x + dx},${y + dy}`; if (!stood.has(at)) { stood.add(at); out.push({ prop: "rib", x, y, at: "center", offset: [dx, dy], cut }); } };
 	const upper = (x: number, y: number) => plain(x, y) && wall(x, y - 1) && !signs.has(`N${x},${y}`), side = (x: number, y: number, s: number) => plain(x, y) && wall(x + s, y) && !signs.has(`${s < 0 ? "W" : "E"}${x},${y}`);
 	const chosen = l.rooms.map(r => ((r.x * 31 + r.y * 17 + r.id * 7) % 10) / 10 < much);
 	for (let y = 1; y < l.h - 1; y++) for (let x = 1; x < l.w - 1; x++) {

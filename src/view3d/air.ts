@@ -37,13 +37,13 @@ const FOG = new Set(["Mist Hall", "Cold Store", "Fume Hall", "Coolant Pumps", "W
 /** Puddles, failing lamps: how many on each deck. */
 const PUDDLES = [2, 1, 4, 1, 1, 4, 0], SPARKS = [1, 0, 0, 1, 0, 1, 2];
 
-export interface Lamp extends Pos { color: string; pos?: number[] }
+export interface Lamp extends Pos { color: string; pos?: number[]; effect?: "flicker" | "spark" | "pulse"; /** which of the deck's lamps it is: the engine times its flicker by that */ nth?: number }
 /** All lamps of the deck, the plain ones too. */
 export const deckLights = (l: Level, deck: number): Lamp[] => [...(l.dark ? [] : lamps(l).map(p => ({ ...p, color: deckOf(deck).light }))), ...air(l, deck).lights as Lamp[]];
 /** Where a streak crosses the picture: at each lamp of a dark deck, and at the glass of a flashlight, not where its beam lands. */
 export function glints(l: Level, deck: number): Lamp[] {
 	const torches = (l.remains ?? []).filter(q => q.kind === "torch");
-	return [...deckLights(l, deck).filter(q => q.color !== BEAM), ...torches.map(q => { const [dx, dy] = DIRS[q.dir], n = Math.hypot(dx, dy); return { x: q.x, y: q.y, pos: [dx / n * 0.14, 0.08, dy / n * 0.14], color: BEAM } as Lamp; })];
+	return [...deckLights(l, deck).map((q, nth) => ({ ...q, nth })).filter(q => q.color !== BEAM), ...torches.map(q => { const [dx, dy] = DIRS[q.dir], n = Math.hypot(dx, dy); return { x: q.x, y: q.y, pos: [dx / n * 0.14, 0.08, dy / n * 0.14], color: BEAM } as Lamp; })];
 }
 /** the light of a flashlight, and of nothing else */
 const BEAM = "#dfeaff";

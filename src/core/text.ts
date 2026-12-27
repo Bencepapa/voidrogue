@@ -117,6 +117,18 @@ export const GRATE_LOGS = [
 	["Stoker Reyes", "The idea of a grated floor is that what you spill runs away. The drains under it have been blocked since spring. So it does not run away, it only looks as if it had, and we walk on a lid over a pan of fuel. I have asked for a plumber. They sent a poster about tidiness."],
 	["Shift Lead Abara", "Notice for the lower deck. The gratings do not drain. Whatever you pour out stays right under your boots, and it burns up through the holes. Whoever drops one more cigarette will be asked to go down there and look for it."],
 ] as const;
+/** Near a generator: what happens when the Signal Deck asks for more than they can give, and what to do about it. */
+export const SURGE_LOGS = [
+	["Stoker Reyes", "{room} again. It began to howl, then it burned, and we had about as long as it takes to lace a pair of boots. The switch does nothing. You have to go right up to it and turn the wheel by hand, three times round. Burnt fingers are normal."],
+	["Shift Lead Abara", "Fourth overload this week, in {room}. The Signal Deck asks for more, and the generators give it until they burst. The automatic shutdown has been taken out, by order. Whoever is nearest shuts it down by hand. Whoever is second nearest runs."],
+	["Tech Okoro", "I put the safety fuse back into the generator in {room}. In the morning it was gone, and there was a note in very neat handwriting: Please do not worry. So now I sleep beside it, with one hand on the wheel."],
+	["Night watch Pell", "A generator that hums is fine. One that howls and burns has a dozen breaths left. If you cannot get to the wheel, get three steps away, and let the ones who hum stand beside it. They never look up."],
+] as const;
+/** What he thinks of it, one on the Reactor deck and one on his own. */
+export const GRID_LOGS = [
+	["Overseer Marr", "Abara worries about the generators. Let them burn out, one by one. The head office is pleased with our figures, and everybody here is happy. My colleagues make their own current: a warm body and a little of batch nine are quite enough."],
+	["Overseer Marr", "At first I needed the antenna, and the antenna needed every generator we have. Now there are so many of us that we hear it with all our heads at once. When the last lamp on this station goes out, nobody will notice but the pilot."],
+] as const;
 export const CLEANER_LOGS = [
 	["Quartermaster Lund", "We have one cleaning robot left on this deck. It mops up fuel, acid and, last week, my lunch. It is slow, but it never stops. If you need a floor to stay dirty, you will have to be quicker than it is."],
 	["Tech Okoro", "Do not hit the cleaning robot while it is at work. It stands in fuel for a living and it sparks when it breaks. Mops, on the other hand, are free, and nobody has ever taken one."],

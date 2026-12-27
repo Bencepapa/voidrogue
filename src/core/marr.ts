@@ -30,6 +30,7 @@ export const WORDS: { id: string; way: Way; text: string; when?: (g: Game) => bo
 	{ id: "abara", way: "head", text: "Abara pulled my breaker down here, twice. The second time I came myself. She was so surprised that I was not angry. It was over very quickly.", when: g => g.deck === 5 },
 	{ id: "ilse", way: "head", text: "Ilse cut hers out with a garden knife, in here, among her tomatoes. I had them put in a new one. She thanked me. They all do, afterwards.", when: g => g.deck === 2 },
 	{ id: "edda", way: "head", text: "Edda was afraid of the dark, so I had her read to the animals. She was with them to the very end. So were they.", when: g => g.deck === 4 },
+	{ id: "wheel", way: "speaker", text: "Somebody has shut down one of my generators, by hand. How thorough. I have not needed them for days, but it was kind of you to worry.", when: g => !!g.saved },
 	{ id: "chair", way: "speaker", text: "Good evening, everyone. The pilot is on our deck. I have kept a chair free, beside mine. Please make sure that nobody else sits on it.", when: g => g.deck === 6 },
 ];
 

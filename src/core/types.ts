@@ -14,7 +14,7 @@ export interface Door extends Pos { open: number; lock: Color | null; /** shut b
 export type FurnitureKind = "bed" | "bunk" | "wheelchair" | "counter" | "cabinet" | "locker" | "tank" | "bench" | "desk" | "table" | "shelf" | "kitchen" | "rack" | "planter" | "seat" | "pallet" | "generator" | "fountain" | "plant";
 export type CoverKind = "crate" | "barrier" | "barrel" | "fueltank" | "pillar" | FurnitureKind;
 /** dir: the way its front looks. fixed: bolted down, it takes no harm */
-export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; dir?: Dir; fixed?: true; /** on fire, for so many turns more */ lit?: number; /** a fuel tank with a hole: the cells it will still run into, next ones first; none left: it is empty */ leak?: Pos[]; /** bolted down, and nothing left in it to burn */ burnt?: true }
+export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; dir?: Dir; fixed?: true; /** on fire, for so many turns more */ lit?: number; /** a generator that takes more than it can: turns until it blows up, and how often its wheel has been turned; tried: it has had its chance */ over?: number; hand?: number; tried?: true; /** a fuel tank with a hole: the cells it will still run into, next ones first; none left: it is empty */ leak?: Pos[]; /** bolted down, and nothing left in it to burn */ burnt?: true }
 /** A thick fuel pipe along a wall: the floor cells it runs over, and on which side of them the wall is. Shot, it sprays into the room for a while, once. */
 export interface Pipe { cells: Pos[]; side: 0 | 2 | 6; /** where it was hit, and the turns it still runs */ hole?: Pos; t?: number; /** what comes out burns */ lit?: true }
 export type ChairKind = "swivel" | "stool";
@@ -69,7 +69,7 @@ export interface Lift extends Pos { to: number; name: string }
 export interface Level {
 	w: number; h: number; name: string; danger: number;
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
-	/** the lamps are out */ dark?: true; /** smoke: nobody sees far */ smoke?: true; /** its doors shut you in with what is alien */ seal?: true; /** floor that burns, for good */ fires?: Pos[]; pit?: Pit; /** hatched floor: where the fuel is kept */ pads?: { x: number; y: number; w: number; h: number }[]; /** the turn a fuel tank blew up last */ blown?: number;
+	/** the lamps are out */ dark?: true; /** smoke: nobody sees far */ smoke?: true; /** its doors shut you in with what is alien */ seal?: true; /** floor that burns, for good */ fires?: Pos[]; pit?: Pit; /** hatched floor: where the fuel is kept */ pads?: { x: number; y: number; w: number; h: number }[]; /** generators that overloaded here */ surges?: number; /** the turn a fuel tank blew up last */ blown?: number;
 	/** doors a brute tore out: where, and which way the pieces flew */
 	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** they are in the lift: turns until it opens, who, and where they will look for you */ coming?: { t: number; who: ActorKind[]; goal: Pos }; /** turns until the next ones come up in a lift (hard) */ visit?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number; /** burning, not acid */ fire?: true })[]; /** fuel on the floor, until something sets fire to it */ spills?: Pos[]; pipes?: Pipe[];
 	/** smoke of a grenade, cell by cell */ clouds?: (Pos & { t: number })[]; mines?: Mine[];
@@ -105,7 +105,7 @@ export interface Game {
 	/** the other decks as you left them (null: the one you are on), and when that was (-1: never seen) */
 	decks: ({ level: Level; explored: number[] } | null)[]; left: number[]; p: Player; facts: Fact[]; logs: { title: string; text: string; deck: string; /** not found but heard: the Overseer, and by which way */ way?: "head" | "speaker" | "face" }[];
 	explored: number[]; vis: number[]; alarm: number; suspicion: number; half: boolean; nextId: number;
-	msgs: Msg[]; events: Ev[]; over: "" | "dead" | "won"; killer: string; kills: number; /** the Overseer: what he has said and done, how long he keeps quiet, and what he is about to do */ marr?: { said: string[]; quiet: number; now?: { deed: "help" | "offer"; t: number; room: number; still: number } }; /** 0 calm, 1 normal, 2 hard, 3 nightmare */ hard?: Hardness;
+	msgs: Msg[]; events: Ev[]; over: "" | "dead" | "won"; killer: string; kills: number; /** generators shut down by hand */ saved?: number; /** the Overseer: what he has said and done, how long he keeps quiet, and what he is about to do */ marr?: { said: string[]; quiet: number; now?: { deed: "help" | "offer"; t: number; room: number; still: number } }; /** 0 calm, 1 normal, 2 hard, 3 nightmare */ hard?: Hardness;
 }
 export type Action =
 	| { type: "move"; dx: number; dy: number } | { type: "wait" } | { type: "fire"; x: number; y: number }

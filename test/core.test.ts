@@ -548,7 +548,7 @@ test("the Overseer: his deeds come when they fit, and each ends as he said", asy
 					if (e.text === DEEDS.offer.then) { ends.offer++; assert.ok(g.p.hp > 200); }
 					if (e.text === DEEDS.offer.no) ends.refused++;
 					if (e.text === DEEDS.sleepers.said) ends.sleepers++;
-					if (e.text.startsWith("I would have liked")) { ends.blast++; assert.ok(l.cover.some(c => c.lit)); assert.doesNotMatch(e.text, /[{}]/); }
+					if (e.text.startsWith("I would have liked")) { ends.blast++; assert.ok(l.cover.some(c => c.lit || c.over)); assert.doesNotMatch(e.text, /[{}]/); }
 				}
 				if (g.events.some(e => e.type === "cue" && e.what === "bell")) { bells++; assert.equal(l.coming!.t >= 2, true); }
 				l.actors = l.actors.filter(a => a.dormant);
@@ -590,4 +590,22 @@ test("you wake beside a bed in a ward, somebody has a long table, and fuel stand
 	// four that go up at once do not kill a healthy one three steps away, nor one beside them outright
 	const g = hall(); g.p.hp = g.p.maxHp = 50; g.p.shield = 36; g.level.cover = [[7, 5], [8, 5], [7, 6], [8, 6]].map(([x, y]) => ({ x, y, kind: "fueltank" as const, hp: 24, max: 24 }));
 	g.p.weapons[0] = { id: "laser", mk: 1, ammo: 2 }; act(g, { type: "fire", x: 7, y: 5 }); assert.equal(g.level.cover.length, 0); assert.ok(!g.over && g.p.hp > 0);
+});
+
+test("a generator overloads: turned three times by hand it stops, left alone it blows up", () => {
+	const gen = () => { const g = hall(); g.p.x = 5; g.p.y = 5; g.p.hp = g.p.maxHp = 200; g.level.cover = [{ x: 6, y: 5, kind: "generator", hp: 50, max: 50, over: 14, tried: true }]; return g; };
+	const g = gen(); g.p.energy = 0; for (let i = 0; i < 3; i++) assert.ok(act(g, { type: "move", dx: 1, dy: 0 }));
+	assert.ok(!g.level.cover[0].over && g.p.energy >= g.p.maxEnergy - 1 && g.p.x === 5 && g.saved === 1);
+	for (let i = 0; i < 20; i++) act(g, { type: "wait" }); assert.equal(g.level.cover.length, 1); assert.equal(g.p.hp, 200);
+	const k = gen(); let n = 0; while (k.level.cover.length && n < 30) { if (k.level.cover[0].over === 1) assert.ok(danger(k).some(q => same(q, k.p))); act(k, { type: "wait" }); n++; } assert.equal(n, 14); assert.ok(k.p.hp + k.p.shield < 236);
+	// in real stations they do so on their own, and somebody tells how to stop it
+	let some = 0, told = 0, grid = 0;
+	for (let seed = 1; seed <= 24; seed++) {
+		const g = newGame(seed), l = g.decks[5]!.level; if (l.items.some(i => i.kind === "log" && /wheel|by hand/.test(i.text))) told++; if ([5, 6].some(d => g.decks[d]!.level.items.some(i => i.kind === "log" && /generators\. Let them|heads at once/.test(i.text)))) grid++;
+		const e = l.cover.find(c => c.kind === "generator"); if (!e) continue;
+		g.decks[0] = { level: g.level, explored: g.explored }; g.level = l; g.decks[5] = null; g.deck = 5; g.left = [0, 1, 2, 3, 4, -1, -1]; l.actors = []; g.explored = new Array(l.w * l.h).fill(0);
+		const by = DIRS.map(([dx, dy]) => ({ x: e.x + dx * 2, y: e.y + dy * 2 })).find(q => tile(l, q.x, q.y) === FLOOR && !coverAt(l, q.x, q.y)); if (!by) continue;
+		Object.assign(g.p, by); act(g, { type: "wait" }); if (l.cover.some(c => c.over)) some++;
+	}
+	console.log(`overloads ${some}, told ${told}, grid ${grid} of 24`); assert.ok(some >= 5 && told >= 12 && grid >= 10);
 });

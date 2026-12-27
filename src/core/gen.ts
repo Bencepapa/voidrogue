@@ -3,7 +3,7 @@ import { BUILD, CHAIR, COVER_HP, inShape, KITS, PILLARS, PLACE, SHAPE_SIZE, type
 import { KEY, LAYOUTS } from "./layouts.ts";
 import { HOARD_PLAN, litter, LORE, MARR_LOGS, SCENES, SIGNATURE, TRAP_LOGS, type SceneId, type Stage } from "./scenes.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
-import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, many, PACKS, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
+import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, SURGE_LOGS, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, many, PACKS, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room } from "./types.ts";
 
 export interface Rng { next(): number; int(n: number): number; pick<T>(a: readonly T[]): T; shuffle<T>(a: readonly T[]): T[]; state(): number }
@@ -76,7 +76,7 @@ function tales(rng: Rng, decks: number, known: ReadonlySet<string>): Tales[] {
 export interface Stock { slot: number; item: Record<string, unknown> }
 
 /** What is special about one deck of this station, drawn anew for each. */
-export interface Traits { /** a queen and her eggs */ nest?: boolean; /** loose gratings in many rooms */ ducts?: boolean; /** rooms full of robots that are off */ store?: boolean; seal?: boolean; smoke?: boolean; hard?: Hardness; /** the logs about fuel and the robot that mops it up, if this deck tells any: none twice */ fuel?: (readonly [string, string] | undefined)[] }
+export interface Traits { /** the logs about generators that burn, if there is one */ surge?: readonly (readonly [string, string])[]; /** a queen and her eggs */ nest?: boolean; /** loose gratings in many rooms */ ducts?: boolean; /** rooms full of robots that are off */ store?: boolean; seal?: boolean; smoke?: boolean; hard?: Hardness; /** the logs about fuel and the robot that mops it up, if this deck tells any: none twice */ fuel?: (readonly [string, string] | undefined)[] }
 function traits(rng: Rng, n: number, dark: number[], hard: Hardness): Traits[] {
 	const out: Traits[] = Array.from({ length: n }, () => ({ hard })), taken = new Set<number>();
 	const give = (what: "nest" | "ducts" | "store" | "seal" | "smoke", decks: number[]) => {
@@ -91,6 +91,9 @@ function traits(rng: Rng, n: number, dark: number[], hard: Hardness): Traits[] {
 	if (hard > 1) give("smoke", [1, 2, 3, 4, 5, 6]);
 	const spills = rng.shuffle([...FUEL_LOGS]), mops = rng.shuffle([...CLEANER_LOGS]);
 	rng.shuffle([1, 3, 4, 5, 6]).forEach((d, i) => { if (out[d]) out[d].fuel = [spills[i], mops[i]]; });
+	// (each of the four at most once: two in the reactor, one in the hold, one on some other deck)
+	const wheels = rng.shuffle([...SURGE_LOGS]);
+	for (const [d, all] of [[5, wheels.slice(0, 2)], [3, rng.next() < 0.7 ? [wheels[2]] : []], [rng.pick([2, 4, 6]), [wheels[3]]]] as const) if (out[d]) out[d].surge = all;
 	return out;
 }
 
@@ -556,7 +559,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	};
 	for (const r of ample) {
 		if (!full) break;
-		if (tank) { if (!cells(r, tidy).some(p => put(p, r, "fueltank", 4))) continue; }
+		if (tank) { if (!cells(r, (x, y) => tidy(x, y) && !l.pads?.some(q => x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h)).some(p => put(p, r, "fueltank", 4))) continue; }
 		else {
 			const [side, pipe] = ([0, ...rng.shuffle([2, 6])] as (0 | 2 | 6)[]).map(s => [s, run3(r, s)] as const).find(([, c]) => c.length >= 3) ?? [0, []];
 			if (!pipe.length) continue;
@@ -576,6 +579,11 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 			if (at) { taken.add(idx(l, at.x, at.y)); enemy("cleaner", at, rng.int(8) as Dir); if (mop) tell(mop); }
 		}
 	}
+	// beside a generator, or not far off: that they burn, and how to stop it
+	const engines = rng.shuffle(l.rooms.filter(r => l.cover.some(c => c.kind === "generator" && l.roomAt[idx(l, c.x, c.y)] === r.id)));
+	const page = ([title, text]: readonly [string, string], rooms: Room[], name = "") => { const d = walkable(), at = rooms.flatMap(r => cells(r, (x, y) => d[idx(l, x, y)] >= 0 && tidy(x, y)).slice(0, 1))[0]; if (at) { taken.add(idx(l, at.x, at.y)); l.items.push({ ...at, kind: "log", title, text: text.replaceAll("{room}", name), clue: null }); } };
+	if (engines.length && g.deck) for (const log of special.surge ?? []) page(log, [engines[0], ...rng.shuffle(lived)], engines[0].name);
+	if (g.deck > 4 && rng.next() < 0.6) page(GRID_LOGS[g.deck - 5], rng.shuffle(lived));
 	return l;
 }
 
