@@ -13,7 +13,7 @@ export const ROOMS = [
 export const WEAPONS: Record<WeaponId, { name: string; dmg: number; range: number; noise: number; max: number; help: string }> = {
 	pistol: { name: "Pistol", dmg: 10, range: 9, noise: 9, max: 0, help: "One accurate shot. Never runs dry." },
 	shotgun: { name: "Shotgun", dmg: 26, range: 5, noise: 13, max: 6, help: "Hits everything in a cone, weaker with distance. Double damage to cover." },
-	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, help: "Burns through everything in line and ignores cover. Two charges, one returns every 12 turns." },
+	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, help: "Burns through everything in line and ignores cover. Two charges. One returns in 3 turns for 9 of your energy, as long as you have 8 and no wetware is on. Without that it takes 12 turns." },
 };
 export const GRENADES: Record<GrenadeId, { name: string; noise: number; help: string }> = {
 	frag: { name: "Frag", noise: 13, help: "75 damage in the middle, 20 less with each cell outward, two cells far. Cover halves it. It hurts you as well." },
@@ -23,7 +23,7 @@ export const GRENADES: Record<GrenadeId, { name: string; noise: number; help: st
 };
 export const TRAP_HELP = "At your feet it is a trap: you never set it off yourself. It sleeps while you stand beside it. Once you have stepped away, it goes off when an enemy is beside it, when it is shot, or when anything else blows up near it. Set as many as you like, side by side or on one cell: the force adds up.";
 export const WARES: Record<WareId, { name: string; drain: number; help: string }> = {
-	aegis: { name: "Aegis", drain: 1, help: "Hits drain only half as much shield. Uses 1 energy a turn." },
+	aegis: { name: "Aegis", drain: 1, help: "Hits drain only half as much shield. Uses 1 energy a turn. It switches itself on at the first hit, and off after the fight." },
 	surge: { name: "Surge", drain: 2, help: "You act twice each turn, and moving halves the damage you take (normally -25%). Uses 2 energy a turn." },
 };
 export interface Foe {
@@ -78,19 +78,22 @@ export const CLUE_LOGS: [string, string][] = [
 	["Surveyor Pike", "I hid the {c} card in {card}. They all walk past {door} now, very slowly, and try the handle."],
 ];
 /** For the two locks that matter most, and for the vaults. */
-export const WHITE_LOG: [string, string] = ["Pilot Sorensen", "One lifeboat left, on the Concourse, behind the white lock at {door}. The Overseer keeps the white card in {card}. I have seen the boat from the promenade every day. It is the only thing up here that does not hum."];
+export const WHITE_LOG: [string, string] = ["Steward Sorensen", "One lifeboat left, on the Concourse, behind the white lock at {door}. The Overseer keeps the white card in {card}. I have seen the boat from the promenade every day. It is the only thing up here that does not hum."];
 export const ORANGE_LOG: [string, string] = ["Armourer Tull", "All the vaults on this station take the same orange card. Very practical, they said. It is in {card}, if the loaders have not eaten it. The nearest vault is {door}."];
 export const STORY_LOGS: [string, string][][] = [
-	[["Dr. Halloran", "Batch nine of the implants came with no maker's name. The Overseer signed for them in person. Nineteen crew fitted this week, all of them volunteers. All of them smiling."]],
-	[["Guard Ferreira", "The Overseer had every lock on the station changed in one night. Five colours. One for each day, he said. It has been much longer than five days."]],
+	[["Dr. Halloran", "Batch nine came up from Kestrel Base in crate 4471. It is meant for the animals in the laboratories, and for nobody else. Nineteen crew have been fitted with it this week. The Overseer signed for that in person. All of them are volunteers. All of them are smiling."],
+		["Nurse Ivo", "Bed four, the pilot from the wreck. Breathing, not waking. The Overseer brought the implant down himself, and held the pilot's hand while it went in. All the others hummed within the hour. Bed four is quiet. I have pushed it away from the others, so that they do not notice."]],
+	[["Guard Ferreira", "The Overseer had every lock on the station changed in one night. Five colours. One for each day, he said. It has been much longer than five days."],
+		["Clerk Rosalind", "First you hear it. You can hear it for weeks and still be yourself. Then it calls, and you say goodbye to everyone and go, and you are not even sad. After that only the habits are left. They queue. They sit down to eat. Let them, and they let you. They come only for those who fight, and for those who do not hum."]],
 	[["Gardener Ilse", "The bees went first. They flew in a perfect ring for an hour, then dropped. Now the loaders walk the rows in the same ring."]],
-	[["Quartermaster Lund", "Crate 4471, no sender. Forty kilos on the way in, thirty-one on the way out. Nobody has opened it. Nobody will tell me what it weighed yesterday."],
+	[["Quartermaster Lund", "Crate 4471, Kestrel Base to the laboratories. Forty kilos when it came in, thirty-one when I weighed it again. The seal was whole. There is one person on this station who can put a seal back, and I am not going to write down his name."],
 		["Loader Bram", "The machines do not need us to drive them any more. Mine came back from its shift with somebody's shoe in the grab."]],
-	[["Dr. Halloran", "Under the lens the lattice in batch nine is not circuitry. It is grown. It is still growing."]],
+	[["Dr. Halloran", "Batch nine was made so that two animals could share one thought, and the calm one could quiet the wild one. It is not circuitry. It is grown, like a nerve. Under my lens it is still growing, and there is no second animal. I should like to know who it is sharing with."],
+		["Dr. Halloran", "The host dies and the implant does not. It goes on growing along the nerves, and after some days it finds out what a hand is for. I want to be clear about this, because people have begun to hope. The dead are not coming back. Something is trying them on."]],
 	[["Shift Lead Abara", "Output is up nine percent and nothing we run needs it. All of it goes to the Signal Deck. I pulled the breaker. Somebody very calm came down and put it back."],
-		["Tech Okoro", "It is not a virus. It is a broadcast. Everyone with a batch nine implant hears it. The sick ones are only the ones who listen."]],
-	[["Overseer Marr", "I asked it for one thing: that nobody on this station would ever be alone again. It has kept its side."],
-		["Dr. Halloran", "We put one in the pilot from the wreck, before we knew. No reaction. The implant works, but nobody seems to be home. If the pilot ever wakes, tell them it can hear them too."]],
+		["Tech Okoro", "It is not a virus. It is a broadcast, and it was here long before we were. Nobody could hear it properly, because nobody had the right sort of ear. Then Kestrel grew one. The sick ones are only the ones who listen."]],
+	[["Overseer Marr", "It told me that there was a way for all of us to think together, and that it was already in our stores, in a crate meant for animals. I asked for one thing in return: that nobody on this station would ever be alone again. It has kept its side."],
+		["Dr. Halloran", "The pilot was sent by Kestrel to take batch nine back. We put it into the pilot's head instead. It works, and it does nothing. I think the pilot heard the voice all the way here, and had plenty of time to learn how to say no. If you ever wake and read this: be careful. It can hear you, too."]],
 ];
 
 /** What a long press on it says. */

@@ -76,6 +76,8 @@ function hangDecals(l: Level, deck: number): object[] {
 	// the number of the deck, on the floor where you come in
 	const near = floor.filter(c => Math.hypot(c.x - l.start.x, c.y - l.start.y) < 7 && !lines.has(c.y * l.w + c.x) && DIRS.every(([dx, dy]) => tile(l, c.x + dx, c.y + dy) === FLOOR && !l.cover.some(q => q.x === c.x + dx && q.y === c.y + dy)));
 	if (near.length) put("vr_deck" + deck, pick(near), "floor", 0.5, 1.1, 0, 0.7);
+	// where the fuel is kept (drawn at half size; between two cells, if it is an even number of them)
+	for (const q of l.pads ?? []) { const [a, b] = [Math.min(q.w, q.h), Math.max(q.w, q.h)], decal = `vr_pad${b}${a}`, [w, h] = SIZE[decal]; for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) used.add(`floor${x},${y}`); out.push({ decal, x: q.x + (q.w >> 1), y: q.y + (q.h >> 1), surface: "floor", px: Math.round((q.w % 2 ? 128 : 0) - w / 2), py: Math.round((q.h % 2 ? 128 : 0) - h / 2), scale: 2, rotation: q.h > q.w ? 90 : 0, opacity: 0.8 }); }
 	for (const x of l.lifts) if (tile(l, x.x, x.y + 2) === FLOOR) put("hazard_stripes", { x: x.x, y: x.y + 2 }, "floor", 0.82, 1.5, 0, 0.85);
 	// what happened here has left its marks on the walls near by
 	for (const r of l.remains ?? []) {

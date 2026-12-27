@@ -55,8 +55,8 @@ export const COVER_NAME: Partial<Record<CoverKind, string>> = {
 export const BLASTS: Partial<Record<CoverKind, { foes: number; you: number; fire: boolean; help: string }>> = {
 	barrel: { foes: 28, you: 20, fire: true, help: "Explodes when shot: 28 damage to everything near, 20 to you." },
 	fueltank: { foes: 40, you: 28, fire: true, help: "A pistol or a shotgun only makes a hole: 8 cells of fuel run out, 2 a turn. A second hit strikes sparks. A laser, a grenade or fire blows it up, as long as it is not empty: 40 damage to everything near, 28 to you. Their shots do the same as yours." },
-	kitchen: { foes: 28, you: 20, fire: true, help: "Cover, but there is gas in it. Broken, it explodes: 28 damage to everything near, 20 to you." },
-	generator: { foes: 50, you: 35, fire: true, help: "Cover, but not for long. Broken, it explodes: 50 damage to everything near, 35 to you." },
+	kitchen: { foes: 28, you: 20, fire: true, help: "There is gas in it. It is good cover until something breaks it or sets fire to it. Then it explodes: 28 damage to everything near, 20 to you." },
+	generator: { foes: 50, you: 35, fire: true, help: "It runs quietly until something breaks it: about five pistol shots, or fire. Then it explodes: 50 damage to everything near, 35 to you. Good to shoot when they stand beside it, bad to hide behind." },
 	rack: { foes: 0, you: 10, fire: false, help: "Cover. Broken, it lets off its charge: machines beside it stop for 3 turns, and it does 10 to you." },
 };
 /** How often a bigger room of each deck has pillars that hold its ceiling up, and how often they stand half in the walls of a room (or passage). */
@@ -75,7 +75,7 @@ export const nameOfCover = (kind: CoverKind) => COVER_NAME[kind] ?? kind;
 export const CHAIR: Partial<Record<FurnitureKind, ChairKind>> = { desk: "swivel", counter: "swivel", table: "stool", bench: "stool" };
 
 type Kit = Partial<Record<FurnitureKind, number>>;
-const WARD: Kit = { bed: 5, wheelchair: 2, cabinet: 1 }, OFFICE: Kit = { desk: 1, cabinet: 3, plant: 2 }, LAB: Kit = { bench: 4, tank: 3, desk: 1 }, FREIGHT: Kit = { pallet: 6 }, GREEN: Kit = { planter: 8, locker: 1 }, MACHINES: Kit = { generator: 2, locker: 2, desk: 1 }, SERVERS: Kit = { rack: 8, desk: 1 }, MESS: Kit = { table: 3, kitchen: 3, plant: 1 }, HALL: Kit = { seat: 6, plant: 3 };
+const WARD: Kit = { bed: 4, wheelchair: 2, cabinet: 1 }, OFFICE: Kit = { desk: 1, cabinet: 3, plant: 2 }, LAB: Kit = { bench: 4, tank: 3, desk: 1 }, FREIGHT: Kit = { pallet: 6 }, GREEN: Kit = { planter: 8, locker: 1 }, MACHINES: Kit = { generator: 2, locker: 2, desk: 1 }, SERVERS: Kit = { rack: 8, desk: 1 }, MESS: Kit = { kitchen: 3, table: 1, plant: 2 }, HALL: Kit = { seat: 6, plant: 3 };
 /** The rooms that would be high on a real station. Only the 3D view knows. */
 export const HALLS: ReadonlySet<string> = new Set(["Waiting Hall", "Arrivals", "Ticket Hall", "Promenade", "Chapel", "Fountain Court", "Baggage", "Mist Hall", "Orchard", "Bay 1", "Bay 2", "Bay 3", "Crane Pit", "Loader Garage", "Fume Hall", "Centrifuge", "Turbine Hall", "Coolant Pumps", "Heat Exchange", "Relay Hall", "Server Nave"]);
 

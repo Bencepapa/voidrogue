@@ -28,4 +28,7 @@ export const SIGN_SIZE: Record<string, readonly [number, number]> = {
 	vr_back: [293, 166],
 	vr_home: [270, 166],
 	vr_days: [293, 87],
+	vr_pad33: [360, 360],
+	vr_pad43: [488, 360],
+	vr_pad44: [488, 488],
 };

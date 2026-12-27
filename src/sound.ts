@@ -1,6 +1,6 @@
 import { createReverbBus, type ReverbBus } from "@engine/audio/reverbBus";
 import type { ActorKind, Ev, Game, Pos } from "./core/types.ts";
-import { ringOf, voicesOf, type Voice, type Ways } from "./ears.ts";
+import { distant, ringOf, voicesOf, type Voice, type Ways } from "./ears.ts";
 import type { Settings } from "./settings.ts";
 
 /** What you hear. Only the footstep, the rumble of a door and the music are recordings: all else is made here, from noise and simple waves. */
@@ -55,6 +55,11 @@ export class Synth {
 		n.buffer = this.noise; n.loop = true; f.type = type; f.Q.value = q;
 		f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len);
 		n.connect(f).connect(this.swell(out, t, len, loud, a)); n.start(t, Math.random() * 0.9); n.stop(t + len);
+	}
+	/** A man who talks calmly behind a door: about nine syllables, and it goes down at the end. */
+	private murmur(out: AudioNode, t: number, loud: number, mouth: number, q: number) {
+		const f = this.c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = mouth; f.Q.value = q; f.connect(out);
+		for (let i = 0, at = t; i < 9; i++) { const len = 0.13 + Math.random() * 0.12, p = 104 + Math.random() * 16 - i * 2.4; this.tone(f, at, len, loud, "sawtooth", p, p * 0.94, 0.03); at += len + (i === 4 ? 0.16 : 0.02); }
 	}
 	private sample(name: keyof Samples, out: AudioNode, t: number, loud: number, rate: number) {
 		const b = this.samples[name];
@@ -111,6 +116,10 @@ export class Synth {
 			case "mend": this.hiss(out, t, 0.35, 0.2, "highpass", 5200, 3500, 1, 0.03); this.tone(out, t, 0.35, 0.06, "sawtooth", 118, 122, 0.03, [40, 50]); break;
 			// a note with no breath in it, a little off
 			case "hum": for (const [f, v] of [[146.8, 0.2], [148.1, 0.18], [220.5, 0.09], [293, 0.05]]) this.tone(out, t, 2.6, v, "sine", f, f * 0.995, 0.7, [1.4, 4.6]); break;
+			// he speaks: no words, only how a voice goes up and down, in your head or out of a tin cone
+			case "voice": for (const f of [73.4, 74.1, 110.3]) this.tone(out, t, 3, 0.16, "sine", f, f * 1.01, 1, [1.2, 5]); this.murmur(out, t + 0.8, 0.5, 420, 1.2); break;
+			case "tannoy": this.tone(out, t, 0.5, 0.2, "sine", 659, 657, 0.01); this.tone(out, t + 0.32, 0.8, 0.2, "sine", 523, 521, 0.01); this.hiss(out, t + 0.7, 2.2, 0.05, "bandpass", 2200, 2000, 1, 0.1); this.murmur(out, t + 0.9, 0.4, 1300, 3); break;
+			case "bell": for (const [f, v] of [[1175, 0.3], [2350, 0.09], [3290, 0.05]]) this.tone(out, t, 1.7, v, "sine", f, f, 0.003); for (const [f, v] of [[880, 0.3], [1760, 0.08]]) this.tone(out, t + 0.45, 2.2, v, "sine", f, f, 0.003); break;
 			case "wake": for (const f of [110, 113, 164]) this.tone(out, t, 1.6, 0.2, "sawtooth", f, f * 0.55, 0.25, [5, 6]); this.hiss(out, t, 1.2, 0.2, "bandpass", 500, 260, 3, 0.4); break;
 			case "notice":
 				if (kind === "cantor") this.play("hum", out, t);
@@ -124,10 +133,10 @@ export class Synth {
 }
 
 /** The names Synth.play knows, for tests. */
-export const NAMES = ["step", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "wake", "notice"];
+export const NAMES = ["step", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
 
 /** What has to be heard over the shots although it is a small sound (measured: these came out faint). */
-const LOUDER: Record<string, number> = { hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, break: 1.8, locked: 1.5, acid: 1.5 };
+const LOUDER: Record<string, number> = { bell: 2.4, voice: 1.4, tannoy: 1.4, hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, break: 1.8, locked: 1.5, acid: 1.5 };
 
 /** What an event sounds like; null: like nothing. */
 export function soundOf(ev: Ev, p: Pos): { name: string; at: Pos; delay: number; kind?: ActorKind } | null {
@@ -217,7 +226,7 @@ export class Sound {
 			const s = soundOf(ev, g.p);
 			if (!s) continue;
 			// (of a swarm that bites three are heard, not five at the same instant)
-			const n = count.get(s.name) ?? 0, voices = voicesOf(g.level, g.p, s.at, ways);
+			const n = count.get(s.name) ?? 0, voices = s.name === "bell" ? [distant(g.p, s.at)] : voicesOf(g.level, g.p, s.at, ways);
 			if (!voices.length || n >= 3) continue;
 			count.set(s.name, n + 1);
 			this.synth.play(s.name, this.synth.place(voices, LOUDER[s.name] ?? 1), t + s.delay / 1000 + (s.delay ? 0 : n * 0.06), s.kind);

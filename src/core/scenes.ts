@@ -125,7 +125,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	specimen: {
 		rooms: ["Animal House", "Tissue Bank", "Sample Store", "Isolation"], size: 26,
-		logs: [["Dr. Halloran", "Specimen six has been dead for four days. This morning it asked me what I was writing. I have told Edda to stay away from the glass. She says it only wants to be read to."]],
+		logs: [["Dr. Halloran", "Specimen six was the first animal we fitted with batch nine. It has been dead for four days. This morning it asked me what I was writing. It has no throat for words. I have told Edda to stay away from the glass. She says that it only wants to be read to."]],
 		play(s, tell) {
 			// the empty tank, and the one who stood nearest
 			const tank = s.spot(p => upperWall(s.l, p)) ?? s.spot();
@@ -307,7 +307,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	smuggler: {
 		rooms: ["Lost Freight", "Strapping Room", "Pallet Store", "Customs"], size: 26, decks: [3, 1],
-		logs: [["Quartermaster Lund", "Crate 4471 came back. I opened it, against regulations. Drink, cartridges, and a hand-written list of who had paid. Half of the names are officers. I have signed for all of it myself and put it in {room}. Let them ask me."]],
+		logs: [["Quartermaster Lund", "Crate 4417 is not what it says on the lid. I opened it, against regulations. Drink, cartridges, and a hand-written list of who had paid. Half of the names are officers. I have signed for all of it myself and put it in {room}. Let them ask me."]],
 		play(s, tell) {
 			const far = deepest(s), at = s.spot(undefined, far); if (!at) return tell(null);
 			for (const k of ["crate", "crate", "barrel", "crate"] as const) { const c = near(s, at, 3); if (c) { s.put(c, k); } }
@@ -403,7 +403,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	radio: {
 		rooms: ["Listening Post", "Array Control", "Tape Archive", "Control Room"], size: 26, decks: [6, 5],
-		logs: [["Listener Farid", "I have turned the dish round, away from the planet. It is louder there. So it does not come from us, and it is not sent to us. We are only standing in the way, and we have begun to ring."]],
+		logs: [["Listener Farid", "I have turned the big antenna round, away from the planet. It is louder there. So it does not come from us, and it is not sent to us. We are only standing in the way, and we have begun to ring."]],
 		play(s, tell) {
 			const at = s.spot(p => upperWall(s.l, p)) ?? s.spot(); if (!at) return tell(null);
 			s.enemy("cantor", at, 0, true); body(s, at, p => steps(p, at) >= 2); around(s, at, ["papers", "papers", "debris"]);
@@ -413,7 +413,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	wreck: {
 		rooms: ["Baggage", "Lost Freight", "Loader Garage", "Workshop", "Assay Room"], size: 26, decks: [1, 3, 4, 6], w: 0.6,
-		logs: [["Surveyor Pike", "We took the wreck apart in {room}. One seat, and a log with nine words in it, all of them the same word. The pilot was still breathing. I want it on record that some of us said to leave the hatch shut."]],
+		logs: [["Surveyor Pike", "We took the wreck apart in {room}. One seat, and a log with nine entries in it, one for each day of the flight. All nine are the same word: No. The pilot was still breathing. I want it on record that some of us said to leave the hatch shut."]],
 		play(s, tell) {
 			const at = s.spot(undefined, middle(s.r)); if (!at) return tell(null);
 			for (const k of ["debris", "debris", "glass", "scorch", "debris", "implant"] as RemainsKind[]) lay(s, k, near(s, at, 3));
@@ -470,7 +470,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	letters: {
 		size: 18, calm: true,
-		logs: [["Tape clerk Ottilie", "The post still comes in from Earth, sixteen minutes late, as ever. I print it and put it in heaps, by name. The tallest heap belongs to a pilot who is not on any of our lists."],
+		logs: [["Tape clerk Ottilie", "The post still comes in from Kestrel Base, sixteen days late, as ever. I print it and put it in heaps, by name. The tallest heap is for a pilot who is not on any of our lists. The same question is in every letter: have you got the crate back?"],
 			["Porter Anselm", "I read my wife's letters aloud in the evening. The others come and stand at the door and listen. I do not think they follow the words any more, but they leave when I stop, and nobody has been hurt so far."]],
 		play(s, tell) { const at = s.spot(undefined, middle(s.r)); if (!at) return; tell(at); around(s, at, ["papers", "papers", "papers", "papers"]); give(s, { kind: s.rng.pick(["med", "shells", "cell"]) }, near(s, at, 3)); },
 	},
@@ -499,11 +499,20 @@ export const LORE: [who: string, text: string][] = [
 	["Guard Ferreira", "New order: we are no longer to say zombie, monster or husk. The approved word is colleague."],
 	["Barber Nils", "You can tell from the hair. It goes on growing, but all at one length, on all of them. I have not had an honest customer in weeks."],
 	["Tech Okoro", "I measured the hum. It is a little below the lowest key on a piano, and it is not quite steady. Slow it down enough, and there are gaps in it. I am fairly sure that they are commas."],
-	["Loader Bram", "The company pays a bonus for every month without an accident. We have had eleven. Nobody has had an accident since they stopped being able to."],
+	["Loader Bram", "The company pays a bonus for every week without an accident. We have had three in a row. The ones who hum never slip, never drop anything and are never in a hurry. I have spent my bonus on a second lock for my door."],
 	["Dr. Halloran", "A dream that everybody has: a long corridor, a door at the end, light under the door. In mine somebody on the other side is having the same dream."],
 	["Shift Lead Abara", "I asked the reactor for a report and got a poem. It was not bad. I have asked for no more reports."],
-	["Listener Farid", "There is a second voice. Very faint, only since the wreck came in. The first one stops sometimes, as if to let it speak."],
+	["Listener Farid", "There is a second voice in the signal. Very faint, and only since the wreck came in. The first one asks something and stops. The second one says: No. It comes from bed four, in quarantine, and the pilot is asleep."],
 	["Overseer Marr", "People ask me if I am not afraid. Of what? I was alone in a room with forty people every day of my life. That is what I was afraid of."],
+	["Assistant Edda", "We raised them here, from eggs that the first crew brought up from the planet. They bite, but they are not wicked. Last night all the cages were opened, one after the other, with a key, by somebody who then hung the key back on its hook."],
+];
+/** How Marr came to be what he is, in order. Three of them in each station, the earlier ones on the earlier decks. */
+export const MARR_LOGS: [who: string, text: string][] = [
+	["Overseer Marr", "Relay Four, day 212. One man, one antenna, one chair. The supply boat is late again. I have begun to whistle while I work, so that there is somebody in the room."],
+	["Overseer Marr", "Relay Four, day 340. Last night I whistled the first half of a tune and stopped, because I was tired. Something in the headphones finished it."],
+	["Overseer Marr", "They fetched me home after two years and gave me a dinner. Forty people, all of them kind, each one shut up in his own head. I whistled the first half, very quietly. Nobody knew that it was a question."],
+	["Overseer Marr", "They asked me why anybody would want this station. I said that I liked the view. It has the largest antenna the company ever built, and on my first night here I sat down under it and whistled."],
+	["Overseer Marr", "I took nine kilos out of the crate and put the seal back. I am not a thief. I have not kept any of it. I have given it all away."],
 ];
 /** Three people who found out what can be done with a grenade besides throwing it. In half of the stations one of them tells. */
 export const TRAP_LOGS: [who: string, text: string][] = [

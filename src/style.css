@@ -41,6 +41,10 @@ h2 { font-size: 13px; margin: 16px 0 6px; color: var(--dim); }
 @media (prefers-reduced-motion: reduce) { .show { animation: none; box-shadow: 0 0 0 4px #4fe0c066; } }
 .name { font-weight: 600; }
 #msgs .found { padding: 7px 10px; line-height: 1.4; border: 1px solid #6f93a6; border-radius: 6px; background: #1a2231eb; }
+/* the Overseer: over the loudspeakers, or in your head */
+#msgs .voice { color: #f3dcff; border-color: #b06fe0; background: #2a1238f0; } #msgs .voice small { display: block; margin-bottom: 3px; color: #cf9cf2; font-style: italic; } #msgs .voice q { quotes: "\201c" "\201d"; }
+#msgs .voice.head { border-style: dashed; animation: hum 1.4s ease-in-out infinite alternate; } @keyframes hum { to { box-shadow: 0 0 14px 1px #b06fe088; } } @media (prefers-reduced-motion: reduce) { #msgs .voice.head { animation: none; } }
+#logs h3 { margin: 12px 0 4px; font-size: 13px; font-weight: 600; } .log.voice { border-left: 3px solid #b06fe0; padding-left: 8px; }
 .read span { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .read.now span { -webkit-line-clamp: 6; } .read > b { padding: 6px 10px; border-radius: 4px; background: #c7f0ff; color: #0b0e14; text-shadow: none; }
 #info { left: 14px; top: 78px; width: 270px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; pointer-events: none; font-size: 14px; }
 #info b { font-size: 15px; } #more { float: right; min-height: 0; margin: -4px -6px 0 8px; padding: 2px 12px; font-size: 16px; } #info p { margin: 4px 0 0; } #info .hit { color: var(--green); } #info .in { color: var(--red); } #info .dim { color: var(--dim); }
@@ -57,6 +61,9 @@ button { font: inherit; color: var(--text); background: #1a2231; border: 1px sol
 button:hover { background: #232e42; }
 button:focus-visible, summary:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
 button[aria-pressed=true] { border-color: var(--yellow); background: #3a3018; }
+/* wetware runs on energy and has its blue: dark while it is off, bright while it is on */
+#slots .ware { border-color: #2f55a8; background: #0c1c44; color: #a9c5ff; } #slots .ware[aria-pressed=true] { border-color: #d3e4ff; background: #5c9bff; color: #04102b; } #slots .ware[aria-pressed=true] small { color: #0a1d47; }
+#slots .ware.now { border-color: #7fb0ff; animation: ware .8s infinite alternate; } @keyframes ware { to { box-shadow: 0 0 0 4px #4d8dff88; background: #1d3f8c; } } @media (prefers-reduced-motion: reduce) { #slots .ware.now { animation: none; box-shadow: 0 0 0 3px #4d8dff88; } }
 button.live { border-color: #ff4a3c; background: #4a1512; }
 button:disabled { opacity: .45; cursor: default; }
 button small { display: block; color: var(--dim); font-size: 12px; line-height: 1.2; }

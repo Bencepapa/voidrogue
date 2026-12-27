@@ -35,7 +35,7 @@ function shafts(l: Level, deck: number, m: Mood) {
 
 const FOG = new Set(["Mist Hall", "Cold Store", "Fume Hall", "Coolant Pumps", "Waste Lock", "Autoclave", "Morgue", "Tissue Bank"]), LEAVES = new Set(["Orchard", "Apiary", "Drying Loft", "Seed Vault", "Fountain Court"]);
 /** Puddles, failing lamps: how many on each deck. */
-const PUDDLES = [2, 1, 4, 1, 1, 4, 0], SPARKS = [1, 0, 0, 1, 0, 1, 2], FIRES = [0, 0, 0, 1, 0, 2, 0];
+const PUDDLES = [2, 1, 4, 1, 1, 4, 0], SPARKS = [1, 0, 0, 1, 0, 1, 2];
 
 export interface Lamp extends Pos { color: string; pos?: number[] }
 /** All lamps of the deck, the plain ones too. */
@@ -72,8 +72,6 @@ export function outlets(l: Level, deck: number): Outlet[] {
 	return [...grates(l, deck).map((q, i) => q.side === "floor" ? { x: q.x, y: q.y, up: 0.03, dx: 0, dz: -0.1, size: deck === 5 ? 1.25 : 1, color } : { x: q.x, y: q.y - 0.42, up: 0.6, dx: i % 2 ? 0.25 : -0.25, dz: 0.9, size: deck === 5 ? 1 : 0.8, color }),
 		...(deck === 5 ? l.cover.filter(c => c.kind === "generator").map(q => ({ x: q.x, y: q.y, up: 1, dx: 0.1, dz: 0, size: 0.9, color })) : [])];
 }
-/** The generators that burn. */
-export const alight = (l: Level, deck: number) => l.cover.filter(c => c.kind === "generator").slice(0, FIRES[deck]);
 export function air(l: Level, deck: number): { smokes: object[]; lights: object[] } {
 	const next = chances(l), m = mood(l, deck), smokes: object[] = shafts(l, deck, m), lights: object[] = [];
 	for (let i = 0; i < 7; i++) next();
@@ -90,7 +88,6 @@ export function air(l: Level, deck: number): { smokes: object[]; lights: object[
 	}
 	for (let i = 0; i < SPARKS[deck] + (l.dark ? 2 : 0); i++) { const c = any(upper); if (c) lights.push({ ...c, pos: [0, 0.8, -0.4], color: "#a9d4ff", intensity: 1.6, range: 3, effect: next() < 0.5 ? "spark" : "flicker" }); }
 	// (the flames are scene.ts's: the engine's are made to be seen from the side)
-	for (const c of alight(l, deck)) lights.push({ x: c.x, y: c.y, pos: [0, 1.1, 0], color: "#ff8a3a", intensity: 0.8, range: 3, effect: "flicker" });
 	// what burns on the floor, and the smoke it makes
 	for (const c of l.fires ?? []) lights.push({ x: c.x, y: c.y, pos: [0, 0.5, 0], color: "#ff7a2a", intensity: 1, range: 3.2, effect: "flicker" });
 	if (!l.dark) return { smokes, lights };

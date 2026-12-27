@@ -6,7 +6,7 @@ import { WALL, type Actor, type Color, type Ev, type Game, type GrenadeId, type 
 
 /** How each deck shows on the small map. */
 const EDGE = ["#6d8fb3", "#a8946c", "#6fa58f", "#8d94a2", "#6aa9b8", "#b57a69", "#9284bf"];
-export const FLOATS = { hurt: "#ff5a6a", shield: "#62c4ff", block: "#ffffff", hit: "#ffe08a", info: "#ffffff" };
+export const FLOATS = { hurt: "#ff5a6a", shield: "#7fe6ee", block: "#ffffff", hit: "#ffe08a", info: "#ffffff" };
 export const SHOTS = { pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff2436", acid: "#a8f04a", ally: "#62c4ff" };
 const GLOW = "#ffe9a8";
 export interface View { zoom: number; pan: Pos; /** how steeply it looks down, in degrees, if not as set */ tilt?: number; left: number; right: number; top: number; bottom: number; /** where names may stand, in pixels down the screen: clear of the panels */ names?: [number, number] }
@@ -60,7 +60,7 @@ export function lift(c: CanvasRenderingContext2D, color: string, dir: number, no
 	for (let i = 0; i < 2; i++) { const y = (-0.12 + i * 0.24 + (now ? ((now / 1400) % 1) * 0.1 : 0)) * dir; c.beginPath(); c.moveTo(-0.22, y - 0.08 * dir); c.lineTo(0, y + 0.1 * dir); c.lineTo(0.22, y - 0.08 * dir); c.stroke(); }
 }
 export function item(c: CanvasRenderingContext2D, i: Item, pulse: number) {
-	const color = i.kind === "grenade" ? GRENADE[i.id] : i.kind === "card" ? COLOR_HEX[i.color] : i.kind === "med" ? "#7dffa0" : i.kind === "log" ? "#c7f0ff" : i.kind === "ware" ? "#d59bff" : i.kind === "cell" ? "#62c4ff" : i.kind === "plate" ? "#ffd0c0" : i.kind === "override" ? "#7fe9ff" : GLOW;
+	const color = i.kind === "grenade" ? GRENADE[i.id] : i.kind === "card" ? COLOR_HEX[i.color] : i.kind === "med" ? "#7dffa0" : i.kind === "log" ? "#c7f0ff" : i.kind === "ware" ? "#4d8dff" : i.kind === "cell" ? "#62c4ff" : i.kind === "plate" ? "#ffd0c0" : i.kind === "override" ? "#7fe9ff" : GLOW;
 	const halo = c.createRadialGradient(0, 0, 0.05, 0, 0, 0.62);
 	halo.addColorStop(0, color); halo.addColorStop(1, "transparent");
 	c.globalAlpha = 0.28 + 0.3 * pulse; c.fillStyle = halo; c.fillRect(-0.62, -0.62, 1.24, 1.24); c.globalAlpha = 1;

@@ -47,4 +47,10 @@ for g in range(4):
     for k in range(4): d.line((20 + g * 78 + k * 13 + random.uniform(-2, 2), 14, 20 + g * 78 + k * 13 + random.uniform(-4, 4), 100), fill=PALE + (220,), width=5)
     d.line((12 + g * 78, 88, 66 + g * 78, 26), fill=PALE + (220,), width=5)
 save("vr_days", worn(im, 4, 0))
+# where the fuel is kept: a hatched square, 128 pixels to a cell
+for w, h in ((3, 3), (4, 3), (4, 4)):
+    W, H = w * 128 - 24, h * 128 - 24; im = Image.new("RGBA", (W, H), YELLOW + (0,)); d = ImageDraw.Draw(im)
+    for k in range(-H, W, 58): d.line((k, H, k + H, 0), fill=YELLOW + (225,), width=17)
+    d.rectangle((0, 0, W - 1, H - 1), outline=YELLOW + (240,), width=13)
+    save(f"vr_pad{w}{h}", worn(im, w * 7 + h, 1))
 open("src/view3d/signs.ts", "w").write("/** Made by tools/decals.py: how big each sign is, in pixels. */\nexport const SIGN_SIZE: Record<string, readonly [number, number]> = {\n" + "".join(f"\t{k}: [{w}, {h}],\n" for k, (w, h) in sizes.items()) + "};\n")

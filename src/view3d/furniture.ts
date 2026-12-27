@@ -35,7 +35,7 @@ const MODELS: Partial<Record<Kind, (add: Add, r: (k: number) => number) => void>
 	papers(add, r) { for (let i = 0; i < 5; i++) add("box", [0.17, 0.006, 0.23], [(r(i) - 0.5) * 0.7, 0.016 + i * 0.004, (r(i + 5) - 0.5) * 0.7], i % 3 ? "#efe9d4" : "#cfe0ea", false, [0, r(i + 10) * 3, 0]); },
 	glass(add, r) { add("can", [0.7, 0.008, 0.6], [0, 0.012, 0], "#2f8f6a"); for (let i = 0; i < 9; i++) add("cone", [0.1, 0.1 + 0.12 * r(i), 0.03], [(r(i + 9) - 0.5) * 0.75, 0.05, (r(i + 18) - 0.5) * 0.75], "#8ff0d0", true, [r(i) * 2, r(i + 3) * 3, 0]); },
 	bottle(add) { add("can", [0.1, 0.24, 0.1], [0, 0.07, 0], "#3f8a55", false, [Math.PI / 2, 0, 0.4]); add("can", [0.04, 0.1, 0.04], [0.06, 0.07, -0.15], "#3f8a55", false, [Math.PI / 2, 0, 0.4]); },
-	implant(add) { add("box", [0.12, 0.04, 0.16], [0, 0.04, 0], "#c8d0d8"); add("ball", [0.07, 0.05, 0.07], [0, 0.07, 0], "#d59bff", true); for (const x of [-0.08, 0.08]) add("box", [0.09, 0.01, 0.02], [x, 0.03, 0.03], "#e0a92e"); },
+	implant(add) { add("box", [0.12, 0.04, 0.16], [0, 0.04, 0], "#c8d0d8"); add("ball", [0.07, 0.05, 0.07], [0, 0.07, 0], "#4d8dff", true); for (const x of [-0.08, 0.08]) add("box", [0.09, 0.01, 0.02], [x, 0.03, 0.03], "#e0a92e"); },
 	// (lying on its side in a cradle, yellow: a barrel stands and is red)
 	fueltank(add) {
 		add("can", [0.52, 0.74, 0.52], [0, 0.36, 0], FUEL, false, [0, 0, Math.PI / 2]); for (const x of [-0.37, 0.37]) add("ball", [0.2, 0.52, 0.52], [x, 0.36, 0], FUEL);

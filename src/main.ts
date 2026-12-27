@@ -1,14 +1,15 @@
-import { HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
+import { feeds, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
 import { BLASTS, nameOfCover } from "./core/rooms.ts";
-import { DECKS, ENEMIES, GRENADES, REMAINS_TEXT, TRAP_HELP, WARES, WEAPONS } from "./core/text.ts";
+import { DECKS, ENEMIES, GRENADES, REMAINS_TEXT, STORY_LOGS, TRAP_HELP, WARES, WEAPONS } from "./core/text.ts";
 import { LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type GrenadeId, type Pos } from "./core/types.ts";
 import { drawMarkers, type Mark } from "./markers.ts";
 import { CREDITS, TRACKS } from "./credits.ts";
 import { addEvents, drawMini, GLYPH, type Overlay, type View } from "./render.ts";
 import { readSettings, TILTS, type Settings } from "./settings.ts";
-import { LORE, TRAP_LOGS } from "./core/scenes.ts";
+import { WAYS } from "./core/marr.ts";
+import { LORE, MARR_LOGS, TRAP_LOGS } from "./core/scenes.ts";
 import { markNames } from "./names.ts";
 import { Sound } from "./sound.ts";
 import { Title } from "./title.ts";
@@ -46,6 +47,7 @@ let pointed: Pos | null = null;
 const noticed = new Map<number, number>();
 let marks: Mark[] = [];
 const sound = new Sound(set);
+const STORY = STORY_LOGS.flat().map(q => q[1]);
 /** the deck the player is walking to, over as many lifts as it takes */
 let bound: number | null = null;
 
@@ -68,7 +70,7 @@ function step(a: Action): boolean {
 	save();
 	if (g.over) setTimeout(end, g.over === "won" ? 2800 : 900);
 	// walking stops for a foe that comes into sight, for harm, for what scratches behind a wall, and for something to read
-	return used && !g.over && g.p.hp + g.p.shield >= hp && now.every(t => seen.has(t.id)) && g.logs.length === logs && !g.events.some(e => e.type === "cue" && e.what === "scratch");
+	return used && !g.over && g.p.hp + g.p.shield >= hp && now.every(t => seen.has(t.id)) && g.logs.length === logs && !g.events.some(e => e.type === "cue" && (e.what === "scratch" || e.what === "bell"));
 }
 /** How long a step takes, in ms: a short way is walked, a longer one run, and to a lift you fly. The others move at the same pace. */
 const WALK = 380, FIGHT = 240, RUN = 150, FLY = 75, SHORT = 5, HASTE = [1.6, 1.25, 1, 0.75, 0.5];
@@ -186,7 +188,7 @@ function hud() {
 	$("cards").innerHTML = (held.length ? `Cards you carry: ${held.map(c => chip(c)).join(" ")} ` : "") + (p.overrides ? `<span class="chip" style="--c:#7fe9ff"><i>&#9636;</i>Override box${p.overrides > 1 ? ` x${p.overrides}` : ""}</span>` : "");
 	const go = $<HTMLButtonElement>("go"); go.hidden = goal.deck === g.deck || !canTravel(goal.deck); go.dataset.deck = String(goal.deck);
 	const bar = (name: string, v: number, max: number, color: string, note = "") => `<div class="bar" style="--v:${Math.min(100, 100 * v / max)}%;--c:${color}">${name} ${v}/${max}${note}<i></i></div>`;
-	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, p.shield > p.maxShield ? "#b9ecff" : "#62c4ff", p.shield < p.maxShield && p.calm < shieldWait(g) ? ` (${shieldWait(g) - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#d59bff");
+	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, p.shield > p.maxShield ? "#d6fbff" : "#7fe6ee", p.shield < p.maxShield && p.calm < shieldWait(g) ? ` (${shieldWait(g) - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#4d8dff", feeds(p) ? " (laser)" : "");
 	// No shield left and less than half of your health: the edges of the picture beat red, the worse the stronger.
 	const bad = !g.over && p.shield <= 0 && p.hp < p.maxHp / 2;
 	$("hurt").classList.toggle("on", bad); if (bad) $("hurt").style.setProperty("--bad", (1 - 0.8 * p.hp / p.maxHp).toFixed(2));
@@ -194,19 +196,22 @@ function hud() {
 	// A log just found stands here in full, over the picture, so that neither the buttons nor the picture move. A few turns later,
 	// or if it is really long, there is only how it begins, and a tap opens the whole of it.
 	const pages = new Map(g.logs.map((e, i) => [`${e.title}: "${e.text}"`, i])), last = g.msgs.slice(-n);
-	const fresh = last.findLastIndex(m => pages.has(m.text) && m.turn >= g.turn - (on ? 1 : 6)); // (at a lift its button needs the room)
+	const fresh = last.findLastIndex(m => pages.has(m.text) && m.turn >= g.turn - (on ? 1 : g.logs[pages.get(m.text)!].way ? 3 : 6)); // (at a lift its button needs the room)
 	$("msgs").classList.toggle("page", fresh >= 0); $("msgs").classList.toggle("beside", !!on);
 	const hint = fresh < 0 ? lesson() : "";
 	$("msgs").classList.toggle("page", fresh >= 0 || !!hint);
 	$("msgs").innerHTML = hint + last.slice(hint ? -1 : Math.max(0, fresh)).map((m, i) => {
 		const old = g.msgs.length - last.length + Math.max(0, fresh) + i <= first ? " old" : "", page = pages.get(m.text), now = fresh >= 0 && i === 0;
 		if (page === undefined) return `<div class="${m.tone}${old}">${esc(m.text)}</div>`;
+		// (what is heard and not found has a frame of its own, and says how it reaches you)
+		const { way, text } = g.logs[page];
+		if (now && way) return `<div class="found voice ${way}">${way === "face" ? "" : `<small>${esc(WAYS[way])}:</small>`}<q>${markNames(text)}</q></div>`;
 		if (now && m.text.length <= 320) return `<div class="found">${markNames(m.text)}</div>`;
-		return `<button class="read${now ? " now" : old}" data-page="${page}"><span>${markNames(m.text)}</span><b>Read</b></button>`;
+		return `<button class="read${way ? " voice" : ""}${now ? " now" : old}" data-page="${page}"><span>${markNames(m.text)}</span><b>Read</b></button>`;
 	}).join("");
-	const active = document.activeElement?.id, key = (k: string | number) => small.matches ? "" : `${k} `, all = carried(), now = throwing ?? all[0], self = !!target && same(target, p);
-	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}"${aiming && !throwing && i === p.hand ? ' class="live"' : ""} aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${label(w)}<small>${w.id === "laser" && p.calmLaser && small.matches ? "" : `${weaponDamage(w)} dmg`}${WEAPONS[w.id].max ? `${w.id === "laser" && p.calmLaser && small.matches ? "" : ", "}${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${p.calmLaser})` : ""}</small></button>`).join("")
-		+ p.wares.map(id => `<button id="${id}" aria-pressed="${p.on === id}" title="${esc(WARES[id].help)}">${key(id === "aegis" ? "Q" : "E")}${WARES[id].name}<small>${id === "aegis" ? "1/2 loss" : g.half ? "1 more" : "2 actions"}</small></button>`).join("")
+	const surge = surgeHelps(g), active = document.activeElement?.id, key = (k: string | number) => small.matches ? "" : `${k} `, all = carried(), now = throwing ?? all[0], self = !!target && same(target, p);
+	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}"${aiming && !throwing && i === p.hand ? ' class="live"' : ""} aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${label(w)}<small>${w.id === "laser" && p.calmLaser && small.matches ? "" : `${weaponDamage(w)} dmg`}${WEAPONS[w.id].max ? `${w.id === "laser" && p.calmLaser && small.matches ? "" : ", "}${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${feeds(p) ? Math.ceil(p.calmLaser / 4) : p.calmLaser})` : ""}</small></button>`).join("")
+		+ p.wares.map(id => `<button id="${id}" class="ware${id === "surge" && surge ? " now" : ""}" aria-pressed="${p.on === id}" title="${esc(WARES[id].help)}">${key(id === "aegis" ? "Q" : "E")}${WARES[id].name}<small>${id === "aegis" ? p.on === id ? "on: 1/2 loss" : p.hold ? "off" : "auto" : p.on === id ? g.half ? "on: 1 more" : "on: 2 acts" : surge ? "good now" : "2 actions"}</small></button>`).join("")
 		+ (now ? `<button id="toss"${throwing ? ' class="live"' : ""} aria-pressed="${!!throwing}" title="${esc(GRENADES[now].help)}">${key("G")}${GRENADES[now].name}<small>${p.grenades![now]} left${all.length > 1 ? " &#9656;" : ""}</small></button>` : "")
 		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}">${key("F")}${throwing ? self ? "Set" : "Throw" : aiming ? "Fire" : "Aim"}<small>${aiming ? !small.matches ? "Esc: cancel" : throwing && self ? "as trap" : "at target" : "any cell"}</small></button><button id="wait">${aiming ? `Cancel<small>${small.matches ? "no shot" : "Esc"}</small>` : `Wait<small>${small.matches ? "1 turn" : "Space"}</small>`}</button>${on ? `<button id="ride">${key("R")}Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
 	if (active) document.getElementById(active)?.focus();
@@ -228,7 +233,10 @@ function hud() {
 	$("facts").innerHTML = group("You carry", facts.filter(f => f.have && !f.opened), f => f.doors.length ? `Opens ${what(f)} at ${doorsOf(f)}.` : `Opens ${what(f)} you have not found yet.`)
 		+ group("Still to find", facts.filter(f => !f.have && !f.opened), f => `${f.card ? `Lies in <b>${esc(where(g, f.card))}</b>.` : "You do not know where it is."} ${f.doors.length ? `Opens ${what(f)} at ${doorsOf(f)}.` : ""}`)
 		+ (done.length ? `<h3>Already opened</h3><p class="chips">${done.map(f => chip(f.color)).join(" ")}</p>` : "") || `<p style="color:var(--dim)">You know of no locks yet.</p>`;
-	$("logs").innerHTML = g.logs.length ? g.logs.map((e, i) => `<details class="log" data-page="${i}"${i === g.logs.length - 1 ? " open" : ""}><summary>${markNames(e.title)}, ${markNames(e.deck)}</summary><p>${markNames(e.text)}</p></details>`).reverse().join("") : `<p style="color:var(--dim)">None yet. Look for the pale glowing pages.</p>`;
+	// what the station's own story is told by comes in its order, then what the Overseer said, then all the rest, the last first
+	const page = ({ e, i }: { e: Game["logs"][number]; i: number }) => `<details class="log${e.way ? " voice" : ""}" data-page="${i}"${i === g.logs.length - 1 ? " open" : ""}><summary>${markNames(e.title)}, ${markNames(e.deck)}</summary><p>${markNames(e.text)}</p></details>`;
+	const told = g.logs.map((e, i) => ({ e, i, at: STORY.indexOf(e.text) })), part = (title: string, all: typeof told) => all.length ? `<h3>${title}</h3>${all.map(page).join("")}` : "";
+	$("logs").innerHTML = g.logs.length ? part(`The story, ${told.filter(q => q.at >= 0).length} of ${STORY.length}`, told.filter(q => q.at >= 0).sort((a, b) => a.at - b.at)) + part("What Marr said to you", told.filter(q => q.e.way)) + part("Other pages", told.filter(q => q.at < 0 && !q.e.way).reverse()) : `<p style="color:var(--dim)">None yet. Look for the pale glowing pages.</p>`;
 	drawMini($<HTMLCanvasElement>("mini"), g);
 }
 function info() {
@@ -256,7 +264,7 @@ function info() {
 		show(`${a.ally ? "Your sentry" : nameOf(a)}, ${a.hp}/${a.max}`, p(a.stun ? `Stopped for ${a.stun} more turn${a.stun === 1 ? "" : "s"}` : a.ally ? "Fires at your enemies" : a.kind === "egg" ? a.state === "aim" ? `Hatches in ${a.t}` : "Quiet, as long as no queen calls" : state + (leader ? ". Led by the controller" : ""), "dim") + (yours || its ? `<p>${[yours, its].filter(Boolean).join(" &middot; ")}</p>` : ""),
 			(mine && s.ok && mine.why.length ? p(`Your ${WEAPONS[g.p.weapons[g.p.hand].id].name.toLowerCase()}: ${mine.why.join(", ")}`, "hit") : "") + (hit?.why.length ? p(`Its hit: ${hit.why.join(", ")}`, "in") : "") + p(def.help));
 	} else if (mine) show(`Trap: ${mine.ids.map(id => GRENADES[id].name).join(", ")}`, p(armed(g, mine) ? "Armed. Goes off when one of them is beside it, never for you." : "Sleeps while you stand beside it."), p("Shoot it to set it off. Walk onto it to take it up again."));
-	else if (c) show(`${c.leak ? c.leak.length ? "Leaking " : "Empty " : ""}${c.kind === "barrel" ? "Fuel barrel" : c.leak ? nameOfCover(c.kind) : nameOfCover(c.kind)[0].toUpperCase() + nameOfCover(c.kind).slice(1)}${c.fixed ? "" : `, ${c.hp}/${c.max}`}`, (c.lit ? p(BLASTS[c.kind]?.fire ? "ON FIRE: blows up next turn" : `On fire for ${c.lit} more turn${c.lit === 1 ? "" : "s"}`, "in") : "") + p(c.fixed ? `${c.kind === "pillar" ? "Holds the ceiling up" : "Bolted down"}. Beside you, it takes half of each hit, for as long as you like.` : c.kind === "wheelchair" ? "Light cover on wheels: walk into it and it rolls ahead of you." : c.kind === "tank" ? "Beside you, it takes half of each hit, but it bursts easily and leaves acid." : BLASTS[c.kind] ? BLASTS[c.kind]!.help : `Beside you, it takes half of each hit. Holds about ${Math.ceil(c.hp / 18)} more turret burst${c.hp > 18 ? "s" : ""}.`));
+	else if (c) show(`${c.leak ? c.leak.length ? "Leaking " : "Empty " : ""}${c.kind === "barrel" ? "Fuel barrel" : c.leak ? nameOfCover(c.kind) : nameOfCover(c.kind)[0].toUpperCase() + nameOfCover(c.kind).slice(1)}${c.fixed ? "" : `, ${c.hp}/${c.max}`}`, (c.lit ? p(BLASTS[c.kind]?.fire ? `ABOUT TO BLOW UP: ${c.lit === 1 ? "next turn" : `in ${c.lit} turns`}. Get three steps away` : `On fire for ${c.lit} more turn${c.lit === 1 ? "" : "s"}`, "in") : "") + p(c.fixed ? `${c.kind === "pillar" ? "Holds the ceiling up" : "Bolted down"}. Beside you, it takes half of each hit, for as long as you like.` : c.kind === "wheelchair" ? "Light cover on wheels: walk into it and it rolls ahead of you." : c.kind === "tank" ? "Beside you, it takes half of each hit, but it bursts easily and leaves acid." : BLASTS[c.kind] ? BLASTS[c.kind]!.help : `Beside you, it takes half of each hit. Holds about ${Math.ceil(c.hp / 18)} more turret burst${c.hp > 18 ? "s" : ""}.`));
 	else if (tube && (aiming || at === pointed || !same(tube.at, at))) show("Fuel pipe", p(tube.pipe.t ? tube.pipe.lit ? `Burns for ${tube.pipe.t} more turn${tube.pipe.t === 1 ? "" : "s"}` : `Runs for ${tube.pipe.t} more turn${tube.pipe.t === 1 ? "" : "s"}` : tube.pipe.hole ? "Dry" : aiming ? "Shoot it to make a hole" : "Full", tube.pipe.t ? "in" : "dim"), p(tube.pipe.hole && !tube.pipe.t ? "Nothing comes out of it any more." : "With a hole in it, it sprays 4 cells into the room for 6 turns. Set fire to that, or use the laser, and it is a jet of flame. If they hit you while you stand before it, they hit the pipe too."));
 	else if (fire) show("Fire", p(`Burns for ${fire.t} more turn${fire.t === 1 ? "" : "s"}. ${HEAT.live} damage a turn, ${HEAT.besideLive} beside it.`));
 	else if (l.spills?.some(q => same(q, at)) && !it) show("Fuel on the floor", p("A shot at it, an explosion or a robot that breaks in it sets fire to all of it. Then it burns for 6 turns."));
@@ -273,13 +281,13 @@ function end() {
 	const dlg = $<HTMLDialogElement>("end");
 	if (!g.over || dlg.open) return;
 	$("end-title").textContent = g.over === "won" ? "You got out" : "You died";
-	$("end-text").textContent = g.over === "won" ? `The lifeboat falls away from the station after ${g.turn} turns and ${g.kills} kills. Behind your eyes, the hum goes on. Somebody signed for your implant too.` : `${g.killer} killed you on ${g.level.name}, after ${g.turn} turns and ${g.kills} kills. ${g.msgs.filter(m => m.tone === "bad").at(-2)?.text ?? ""}`;
+	$("end-text").textContent = g.over === "won" ? `The lifeboat falls away from the station after ${g.turn} turns and ${g.kills} kills. Behind your eyes somebody whistles the first half of a tune, and waits. You are the only one left who knows the rest.` : `${g.killer} killed you on ${g.level.name}, after ${g.turn} turns and ${g.kills} kills. ${g.msgs.filter(m => m.tone === "bad").at(-2)?.text ?? ""}`;
 	dlg.showModal();
 }
 /** The stories of the decks he has seen: the next stations tell them less often. */
 function remember() {
 	const met = [...g.decks.map((d, i) => g.left[i] >= 0 || i === g.deck ? d?.level ?? g.level : null)].flatMap(l => l?.tales ?? []);
-	for (const [all, key] of [[LORE, "lore"], [TRAP_LOGS, "trap"]] as const) all.forEach((q, i) => { if (g.logs.some(e => e.text === q[1])) met.push(key + i); });
+	for (const [all, key] of [[LORE, "lore"], [TRAP_LOGS, "trap"], [MARR_LOGS, "marr"]] as const) all.forEach((q, i) => { if (g.logs.some(e => e.text === q[1])) met.push(key + i); });
 	try { localStorage.setItem(KNOWN, JSON.stringify([...new Set([...kept<string[]>(KNOWN, []).filter(t => !met.includes(t)), ...met])].slice(-90))); } catch { /* it only matters for variety */ }
 }
 function restart() { remember(); halt(); noticed.clear(); stopAim(); hover = null; pan = { x: 0, y: 0 }; g = fresh(); sound.turnDone(g, false); addEvents(g.events, performance.now()); hud(); save(); }
@@ -406,7 +414,7 @@ let start: Pos | null = null, dragged = false, pinch = 0;
 let fingers: { y: number; from: number; on: boolean } | null = null;
 /** The tilt while it is held or on its way back; otherwise it is as set. */
 let leaning: number | null = null;
-const FREE_TILT = { min: 12, max: 89 }, TILT_FROM = 14, TILT_BY = 0.22;
+const FREE_TILT = { min: 12, max: 80 }, TILT_FROM = 14, TILT_BY = 0.22;
 /** Let go past the end of a scale, the camera goes back to it. */
 function settle(ms: number) {
 	if (pointers.size > 1) return;

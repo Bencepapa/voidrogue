@@ -6,7 +6,7 @@ import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, typ
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
 import { Dust, Fire, Steam } from "./fire.ts";
-import { alight, glints, outlets, redLamps } from "./air.ts";
+import { glints, outlets, redLamps } from "./air.ts";
 import { floorAt, floorOf, glassOf, guide, pillars, starOf, windows, wreck, type Window } from "./level.ts";
 import { getStarfield } from "@engine/render/space";
 import { Furniture } from "./furniture.ts";
@@ -294,7 +294,7 @@ export class Things {
 		// what burns for a while (the fires that stay are the engine's), and doors the deck has shut
 		const deep = (q: Pos) => floorAt(l, q);
 		this.steam.set(outlets(l, g.deck).filter(q => visible(g, { x: q.x, y: Math.round(q.y) })), l.dark ? 0.45 : 1);
-		this.fire.set([...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 })), ...alight(l, g.deck).map(q => ({ ...q, up: 0.7 + deep(q), size: 0.8 }))].concat(l.cover.filter(c => c.lit).map(c => ({ x: c.x, y: c.y, up: 0.4 + deep(c), size: 1.25 }))).filter(q => visible(g, q)));
+		this.fire.set([...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 }))].concat(l.cover.filter(c => c.lit).map(c => ({ x: c.x, y: c.y, up: 0.4 + deep(c), size: 1.25 }))).filter(q => visible(g, q)));
 		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
 		for (const x of [...l.lifts, ...(l.pod ? [l.pod] : [])]) if (known(x)) {
 			// a lit bar over the door and one down each side

@@ -69,9 +69,9 @@ export interface Lift extends Pos { to: number; name: string }
 export interface Level {
 	w: number; h: number; name: string; danger: number;
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
-	/** the lamps are out */ dark?: true; /** smoke: nobody sees far */ smoke?: true; /** its doors shut you in with what is alien */ seal?: true; /** floor that burns, for good */ fires?: Pos[]; pit?: Pit;
+	/** the lamps are out */ dark?: true; /** smoke: nobody sees far */ smoke?: true; /** its doors shut you in with what is alien */ seal?: true; /** floor that burns, for good */ fires?: Pos[]; pit?: Pit; /** hatched floor: where the fuel is kept */ pads?: { x: number; y: number; w: number; h: number }[]; /** the turn a fuel tank blew up last */ blown?: number;
 	/** doors a brute tore out: where, and which way the pieces flew */
-	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** turns until the next ones come up in a lift (hard) */ visit?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number; /** burning, not acid */ fire?: true })[]; /** fuel on the floor, until something sets fire to it */ spills?: Pos[]; pipes?: Pipe[];
+	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** they are in the lift: turns until it opens, who, and where they will look for you */ coming?: { t: number; who: ActorKind[]; goal: Pos }; /** turns until the next ones come up in a lift (hard) */ visit?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number; /** burning, not acid */ fire?: true })[]; /** fuel on the floor, until something sets fire to it */ spills?: Pos[]; pipes?: Pipe[];
 	/** smoke of a grenade, cell by cell */ clouds?: (Pos & { t: number })[]; mines?: Mine[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];
 	/** the stories told on this deck (see scenes.ts) */ tales?: string[];
@@ -84,6 +84,8 @@ export interface Player extends Pos {
 	moved: boolean; dir: Dir;
 	/** turns since the last hit; turns until the laser gets a charge back */
 	calm: number; calmLaser: number;
+	/** Aegis came on by itself, and goes off by itself; you switched something off, so it stays off for this fight */
+	auto?: boolean; hold?: boolean;
 }
 export interface Msg { turn: number; text: string; tone: "info" | "good" | "bad" | "warn" }
 export type Ev =
@@ -96,14 +98,14 @@ export type Ev =
 	| { type: "alarm" } | { type: "deck" }
 	/** only to be heard */
 	| { type: "cue"; what: Cue; at: Pos; kind?: ActorKind };
-export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally" | "set" | "burn" | "leak";
+export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally" | "set" | "burn" | "leak" | "voice" | "tannoy" | "bell";
 export type Hardness = 0 | 1 | 2 | 3;
 export interface Game {
 	seed: number; rng: number; deck: number; turn: number; level: Level;
 	/** the other decks as you left them (null: the one you are on), and when that was (-1: never seen) */
-	decks: ({ level: Level; explored: number[] } | null)[]; left: number[]; p: Player; facts: Fact[]; logs: { title: string; text: string; deck: string }[];
+	decks: ({ level: Level; explored: number[] } | null)[]; left: number[]; p: Player; facts: Fact[]; logs: { title: string; text: string; deck: string; /** not found but heard: the Overseer, and by which way */ way?: "head" | "speaker" | "face" }[];
 	explored: number[]; vis: number[]; alarm: number; suspicion: number; half: boolean; nextId: number;
-	msgs: Msg[]; events: Ev[]; over: "" | "dead" | "won"; killer: string; kills: number; /** 0 calm, 1 normal, 2 hard, 3 nightmare */ hard?: Hardness;
+	msgs: Msg[]; events: Ev[]; over: "" | "dead" | "won"; killer: string; kills: number; /** the Overseer: what he has said and done, how long he keeps quiet, and what he is about to do */ marr?: { said: string[]; quiet: number; now?: { deed: "help" | "offer"; t: number; room: number; still: number } }; /** 0 calm, 1 normal, 2 hard, 3 nightmare */ hard?: Hardness;
 }
 export type Action =
 	| { type: "move"; dx: number; dy: number } | { type: "wait" } | { type: "fire"; x: number; y: number }

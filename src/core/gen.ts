@@ -1,6 +1,7 @@
 import { dirTo, flood, idx, low, path, same, tile } from "./grid.ts";
 import { BUILD, CHAIR, COVER_HP, inShape, KITS, PILLARS, PLACE, SHAPE_SIZE, type Shape } from "./rooms.ts";
-import { HOARD_PLAN, litter, LORE, SCENES, SIGNATURE, TRAP_LOGS, type SceneId, type Stage } from "./scenes.ts";
+import { KEY, LAYOUTS } from "./layouts.ts";
+import { HOARD_PLAN, litter, LORE, MARR_LOGS, SCENES, SIGNATURE, TRAP_LOGS, type SceneId, type Stage } from "./scenes.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
 import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, many, PACKS, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room } from "./types.ts";
@@ -102,6 +103,10 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	const station = planStation(rng), names = station.decks.map((_, d) => rng.shuffle(ROOMS[d])), room = (deck: number, slot: number) => names[deck][station.decks[deck].slots.indexOf(slot)];
 	const pits = pitSlots(station.decks[PIT_DECK]), called = names[PIT_DECK];
 	if (pits.length) { const i = station.decks[PIT_DECK].slots.indexOf(rng.pick(pits)), j = called.indexOf(PIT_ROOM); [called[i], called[j]] = [called[j], called[i]]; }
+	// you always wake in a ward, and there is always a canteen somewhere
+	const swap = (deck: number, i: number, name: string) => { const all = names[deck], j = all.indexOf(name); [all[i], all[j]] = [all[j], all[i]]; };
+	swap(0, station.decks[0].slots.indexOf(station.decks[0].root), rng.pick(["Ward A", "Ward B"]));
+	{ const d = station.decks[2], some = d.slots.filter(s => !d.special.includes(s)); if (names[2].indexOf("Canteen") >= d.slots.length) swap(2, d.slots.indexOf(rng.pick(some)), "Canteen"); }
 	const stocks = stock(rng, station, room, hard, known);
 	const told = tales(rng, station.decks.length, known), hoard = station.decks.find(d => d.vault !== null)!.deck;
 	// the lights are out on one deck (on two, if it is to be hard), never on the first or the last
@@ -146,7 +151,10 @@ function stock(rng: Rng, st: Station, room: (deck: number, slot: number) => stri
 
 	// what does not hang on a place, on any deck; and perhaps a word about what to do with a grenade
 	const words = (all: [string, string][], key: string, n: number) => { for (const i of [...rng.shuffle([...all.keys()])].sort((a, b) => Number(known.has(key + a)) - Number(known.has(key + b))).slice(0, n)) { const d = rng.pick(st.decks); put(d.deck, rng.pick(plain[d.deck]), { kind: "log", title: all[i][0], text: all[i][1], clue: null }); } };
-	words(LORE, "lore", 3); words(TRAP_LOGS, "trap", rng.next() < 0.5 ? 1 : 0);
+	words(LORE, "lore", 3);
+	{ const met = (i: number) => Number(known.has("marr" + i)), some = rng.shuffle([...MARR_LOGS.keys()]).sort((a, b) => met(a) - met(b)).slice(0, 3).sort(), where = rng.shuffle(st.decks.filter(d => d.deck > 0)).slice(0, 3).sort((a, b) => a.deck - b.deck);
+		some.forEach((i, n) => put(where[n].deck, rng.pick(plain[where[n].deck]), { kind: "log", title: MARR_LOGS[i][0], text: MARR_LOGS[i][1], clue: null })); }
+	words(TRAP_LOGS, "trap", rng.next() < 0.5 ? 1 : 0);
 
 	// one of the vaults has somebody in it (see "hoard" in scenes.ts), who told a page on another deck
 	const vault = st.decks.find(d => d.vault !== null)!, by = vault.edges.find(e => e.b === vault.vault)!, others = st.decks.filter(d => d.deck !== vault.deck && d.deck > 0).flatMap(d => plain[d.deck].filter(s => d.order.get(s)! <= 3).map(slot => ({ deck: d.deck, slot })));
@@ -464,11 +472,40 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		const at = (r.h >= 8 ? [-2, 2] : [0]).flatMap(dy => [-dx, dx].map(x => ({ x: m.x + x, y: m.y + dy })));
 		if (!at.every(p => put(p, r, "pillar"))) for (const c of l.cover.splice(before)) taken.delete(idx(l, c.x, c.y));
 	}
-	furnish(rng, l, l.rooms, sizes, put, (p, r, kind, dir) => {
+	const sit = (p: Pos, r: Room, kind: NonNullable<typeof CHAIR[FurnitureKind]>, dir: Dir) => {
 		const i = idx(l, p.x, p.y);
 		if (l.roomAt[i] !== r.id || taken.has(i)) return;
 		(l.chairs ??= []).push({ x: p.x, y: p.y, kind, dir }); taken.add(i);
-	});
+	};
+	// the bed you woke on: always right beside you
+	if (!g.deck) for (const k of rng.shuffle([2, 6, 0, 4])) if (put({ x: l.start.x + DIRS[k][0], y: l.start.y + DIRS[k][1] }, start, "bed", 4)) break;
+	let fuelled = 0;
+	/** One group of furniture into a room, as near to its middle as it fits. */
+	const stamp = (r: Room, plan: string[], pad: boolean): boolean => {
+		const turned = [...plan[0]].map((_, x) => plan.map(row => row[x]).join("")), m = center(r);
+		const fits = [plan, ...(plan.length === plan[0].length ? [] : [turned])].flatMap(q => [...Array(r.w * r.h).keys()].map(i => ({ q, x: r.x + i % r.w, y: r.y + Math.floor(i / r.w) })))
+			.filter(({ q, x, y }) => q.every((row, j) => [...row].every((c, i) => c === " " || (l.roomAt[idx(l, x + i, y + j)] === r.id && tile(l, x + i, y + j) === FLOOR && !low(l, x + i, y + j) && !l.cover.some(o => same(o, { x: x + i, y: y + j })) && (c === "." || c === "s" || (!taken.has(idx(l, x + i, y + j)) && !nearDoor(x + i, y + j)))))))
+			.sort((a, b) => { const off = (f: typeof a) => Math.hypot(f.x + (f.q[0].length - 1) / 2 - m.x, f.y + (f.q.length - 1) / 2 - m.y); return off(a) - off(b); });
+		for (const { q, x, y } of fits.slice(0, 6)) {
+			const before = l.cover.length, solid: Pos[] = [], seats: Pos[] = [];
+			q.forEach((row, j) => [...row].forEach((c, i) => { const k = KEY[c]; if (!k || rng.next() >= k.odds) return; const at = { x: x + i, y: y + j }; if (k.what === "stool") seats.push(at); else if (put(at, r, k.what as CoverKind, 4)) solid.push(at); }));
+			if (solid.length < q.join("").replace(/[. s]/g, "").length) { for (const c of l.cover.splice(before)) taken.delete(idx(l, c.x, c.y)); continue; }
+			for (const at of seats) { const k = [0, 2, 4, 6].find(k => solid.some(o => o.x === at.x + DIRS[k][0] && o.y === at.y + DIRS[k][1])); if (k !== undefined) sit(at, r, "stool", k as Dir); }
+			if (pad) (l.pads ??= []).push({ x, y, w: q[0].length, h: q.length });
+			return true;
+		}
+		return false;
+	};
+	for (const o of LAYOUTS) {
+		if (o.decks && !o.decks.includes(g.deck) || rng.next() >= o.odds) continue;
+		const some = o.rooms ? l.rooms.filter(r => o.rooms!.includes(r.name)) : rng.shuffle(l.rooms.filter(r => !calm.has(r) && !isSmall(r) && !staged.has(r) && !guarded.has(r) && r !== deep));
+		for (const r of some) {
+			let n = 0;
+			for (let i = 0; i < (o.times ?? 1); i++) if ((o.pick === "any" ? rng.shuffle([...o.plans]) : o.plans).some(p => stamp(r, p, !!o.pad))) n++;
+			if (n && o.pad) { fuelled++; break; }
+		}
+	}
+	furnish(rng, l, l.rooms, sizes, put, sit);
 	for (const r of l.rooms) {
 		if (calm.has(r) && r !== start) continue;
 		const stands = l.cover.filter(c => l.roomAt[idx(l, c.x, c.y)] === r.id).length, groups = Math.max(guarded.has(r) ? 2 : 0, (guarded.has(r) ? 5 : r === start || isSmall(r) ? 1 : 2 + rng.int(3)) - (stands >> 1));
@@ -507,7 +544,8 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		(l.spills ??= []).push(...pool); spills--; first ??= r;
 	}
 	// tanks and pipes with fuel still in them: two or three on the decks that run on it, one at most on some others
-	let full = g.deck === 3 || g.deck === 5 ? 2 + rng.int(2) : [1, 4, 6].includes(g.deck) && rng.next() < 0.6 ? 1 : 0, tank = full > 1 || rng.next() < 0.5;
+	let full = g.deck === 3 || g.deck === 5 ? 2 + rng.int(2) : [1, 4, 6].includes(g.deck) && rng.next() < 0.6 ? 1 : 0, tank = !fuelled && (full > 1 || rng.next() < 0.5);
+	full = Math.max(0, full - fuelled);
 	const ample = rng.shuffle(l.rooms.filter(r => !calm.has(r) && !isSmall(r)));
 	const run3 = (r: Room, side: 0 | 2 | 6): Pos[] => {
 		const [dx, dy] = DIRS[side], n = side ? r.h : r.w, busy = [...l.doors, ...l.lifts, l.terminal, ...(l.remains ?? []).filter(q => q.kind.startsWith("vent")), ...l.actors.filter(a => a.kind === "camera" || a.kind === "turret")];

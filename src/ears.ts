@@ -61,3 +61,5 @@ export function voicesOf(l: Level, p: Pos, at: Pos, ways: Ways = {}): Voice[] {
 	if (path && path.length > 1) { const dir = portalDirection({ x: p.x, z: p.y }, path, blocked), way = Math.max(d, path.length - 1); voice(p.x + dir.x, p.y + dir.z, way, loud(way) * 0.8, 18000, true); }
 	return out;
 }
+/** A sound that carries through the whole deck, by the halls and shafts: always heard, always far off, from its own side. */
+export const distant = (p: Pos, at: Pos): Voice => ({ gain: 0.2, pan: Math.max(-0.6, Math.min(0.6, (at.x - p.x) / 16)), cutoff: 3800, wet: 0.55 });

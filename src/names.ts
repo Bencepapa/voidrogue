@@ -4,7 +4,7 @@ import type { Color } from "./core/types.ts";
 
 /** Who is spoken of in the logs, by the shortest name used. A title before it is part of it. */
 export const PEOPLE = ["Vance", "Anselm", "Ilse", "Ferreira", "Lund", "Pell", "Halloran", "Edda", "Okoro", "Abara", "Marr", "Pike", "Bram", "Tomo", "Ruiz", "Anton", "Mira", "Nils", "Sanne", "Sorensen", "Tull", "Tove", "Reyes", "Amadou", "Jonas", "Rosalind", "Idris", "Imre", "Hedda", "Ottilie", "Farid", "Ivo", "Joost", "Odile", "Bo", "Biscuit"];
-const TITLES = ["Orderly", "Porter", "Gardener", "Guard", "Dr\\.", "Tech", "Overseer", "Surveyor", "Cook", "Barber", "Quartermaster", "Pilot", "Armourer", "Loader", "Shift Lead", "Rigger", "Stoker", "Beekeeper", "Night watch", "Visitor", "Clerk", "Sapper", "Student", "Tape clerk", "Listener", "Nurse", "Cleaner"];
+const TITLES = ["Orderly", "Porter", "Gardener", "Guard", "Dr\\.", "Tech", "Overseer", "Surveyor", "Cook", "Barber", "Quartermaster", "Pilot", "Armourer", "Loader", "Shift Lead", "Rigger", "Stoker", "Beekeeper", "Night watch", "Visitor", "Clerk", "Sapper", "Student", "Tape clerk", "Listener", "Nurse", "Cleaner", "Steward", "Assistant"];
 /** Each deck has a colour of its own, and its rooms with it. */
 export const DECK_HEX = ["#8fb8e6", "#e0c07f", "#83d6b4", "#b9c4dc", "#7fdcf0", "#f09a86", "#bfaef5"];
 
