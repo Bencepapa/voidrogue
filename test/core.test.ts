@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
+import { DRAWER_LOGS, HOLDS, STASH_LOGS } from "../src/core/loot.ts";
+import { markNames } from "../src/names.ts";
 import { ENEMIES, PACKS } from "../src/core/text.ts";
 import { coverAt, doorAt, flood, idx, line, low, path, same, sees, steps, tile } from "../src/core/grid.ts";
 import { litAt } from "../src/core/lamps.ts";
@@ -678,5 +680,30 @@ test("furniture shuts no corner of a room off, and none stands under a camera", 
 		const bare = flood(l, l.start, (x, y) => idx(l, x, y) !== idx(l, l.terminal.x, l.terminal.y)), d = flood(l, l.start, (x, y) => !solid.has(idx(l, x, y)));
 		l.tiles.forEach((t, i) => { if (t === FLOOR && l.roomAt[i] >= 0 && !solid.has(i) && bare[i] >= 0) assert.ok(d[i] >= 0, `seed ${seed} ${l.name}: ${i % l.w},${Math.floor(i / l.w)} in ${l.rooms.find(r => r.id === l.roomAt[i])?.name}`); });
 		for (const a of l.actors) if (a.kind === "camera") assert.ok(!coverAt(l, a.x + DIRS[a.home][0], a.y + DIRS[a.home][1]), `seed ${seed} ${l.name}: under a camera`);
+	}
+});
+
+test("finds in furniture are rare; each station has one or two stashes, and a page in reach tells which piece it is", () => {
+	let small = 0, big = 0, decks = 0;
+	for (let seed = 1; seed <= 40; seed++) {
+		const { levels } = makeStation(makeRng(seed * 11), 1), stashes = levels.flatMap(l => l.cover.filter(c => c.stash).map(c => ({ l, c }))), pages = levels.flatMap(l => l.items.filter(i => i.kind === "log" && STASH_LOGS.some(q => q[0] === i.title && i.text.startsWith(q[1].slice(0, 20)))));
+		assert.equal(pages.length, stashes.length, `seed ${seed}`); assert.ok(stashes.length <= 2); big += stashes.length;
+		for (const { l, c } of stashes) {
+			const room = l.rooms.find(r => r.id === l.roomAt[idx(l, c.x, c.y)])!.name;
+			assert.ok(pages.some(i => i.kind === "log" && i.text.includes(`${room}, ${l.name}`) && !/[{}]/.test(i.text) && i.text.length < 300), `seed ${seed}: ${room}`); assert.ok(c.loot!.length >= 6);
+		}
+		for (const l of levels) { decks++; const n = l.cover.filter(c => c.loot && !c.stash); small += n.length; assert.ok(n.length <= 2); for (const c of n) assert.ok(HOLDS.has(c.kind)); }
+	}
+	assert.ok(big >= 50, `${big} stashes in 40 stations`); assert.ok(small / decks > 0.4 && small / decks < 1, `${small / decks} a deck`);
+	for (const q of [...STASH_LOGS, ...DRAWER_LOGS]) assert.match(markNames(q[0]), /class="name"/, q[0]);
+});
+test("a piece of furniture gives what is in it when you walk into it, and when it breaks", () => {
+	for (const how of ["open", "break"] as const) {
+		const g = hall(), desk = { x: 6, y: 5, kind: "desk" as const, hp: 5, max: 28, loot: [{ kind: "med" as const }, { kind: "grenade" as const, id: "frag" as const, n: 2 }] };
+		g.level.cover = [desk]; g.level.items = []; look(g); const turn = g.turn;
+		if (how === "open") act(g, { type: "move", dx: 1, dy: 0 }); else act(g, { type: "fire", x: 6, y: 5 });
+		assert.equal(g.level.items.length, 2, how); assert.equal(g.turn, turn + 1); assert.equal(g.level.cover.length, how === "open" ? 1 : 0); assert.ok(!desk.loot);
+		assert.ok(g.level.items.every(i => !same(i, g.p) && tile(g.level, i.x, i.y) === FLOOR && !coverAt(g.level, i.x, i.y)));
+		if (how === "open") { act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(g.level.items.length, 2, "only once"); assert.equal(g.turn, turn + 1); }
 	}
 });

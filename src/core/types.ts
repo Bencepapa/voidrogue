@@ -14,7 +14,7 @@ export interface Door extends Pos { open: number; lock: Color | null; /** shut b
 export type FurnitureKind = "bed" | "bunk" | "wheelchair" | "counter" | "cabinet" | "locker" | "tank" | "bench" | "desk" | "table" | "shelf" | "kitchen" | "rack" | "planter" | "seat" | "pallet" | "generator" | "fountain" | "plant";
 export type CoverKind = "crate" | "barrier" | "barrel" | "fueltank" | "pillar" | FurnitureKind;
 /** dir: the way its front looks. fixed: bolted down, it takes no harm */
-export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; dir?: Dir; fixed?: true; /** on fire, for so many turns more */ lit?: number; /** a generator that takes more than it can: turns until it blows up, and how often its wheel has been turned; tried: it has had its chance */ over?: number; hand?: number; tried?: true; /** a fuel tank with a hole: the cells it will still run into, next ones first; none left: it is empty */ leak?: Pos[]; /** bolted down, and nothing left in it to burn */ burnt?: true }
+export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; dir?: Dir; fixed?: true; /** what is in it, until somebody opens or breaks it; stash: a lot, and nothing shows that it is there */ loot?: Find[]; stash?: true; /** on fire, for so many turns more */ lit?: number; /** a generator that takes more than it can: turns until it blows up, and how often its wheel has been turned; tried: it has had its chance */ over?: number; hand?: number; tried?: true; /** a fuel tank with a hole: the cells it will still run into, next ones first; none left: it is empty */ leak?: Pos[]; /** bolted down, and nothing left in it to burn */ burnt?: true }
 /** A thick fuel pipe along a wall: the floor cells it runs over, and on which side of them the wall is. Shot, it sprays into the room for a while, once. */
 export interface Pipe { cells: Pos[]; side: 0 | 2 | 6; /** where it was hit, and the turns it still runs */ hole?: Pos; t?: number; /** what comes out burns */ lit?: true }
 export type ChairKind = "swivel" | "stool";
@@ -29,13 +29,14 @@ export type GrenadeId = "frag" | "emp" | "smoke" | "napalm";
 /** Grenades set on the floor of one cell. They go off together. */
 export interface Mine extends Pos { ids: GrenadeId[] }
 export type WareId = "aegis" | "surge";
-export type Item = Pos & (
+export type Item = Pos & Find;
+export type Find =
 	| { kind: "card"; color: Color }
 	| { kind: "weapon"; id: WeaponId; mk: number }
 	| { kind: "ware"; id: WareId }
 	| { kind: "grenade"; id: GrenadeId; n: number }
 	| { kind: "plate" } | { kind: "override" } | { kind: "med" } | { kind: "shells" } | { kind: "cell" }
-	| { kind: "log"; title: string; text: string; clue: Clue | null });
+	| { kind: "log"; title: string; text: string; clue: Clue | null };
 
 export type ActorKind = "crawler" | "skitter" | "stalker" | "spitter" | "trooper" | "rewired" | "queen" | "egg" | "cantor" | "controller" | "overseer" | "brute" | "robot" | "bomb" | "mender" | "cleaner" | "turret" | "camera";
 export interface Actor extends Pos {

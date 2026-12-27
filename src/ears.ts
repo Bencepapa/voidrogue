@@ -2,8 +2,8 @@ import { rearFilter } from "@engine/audio/rear";
 import { insulationFactor, wetSend } from "@engine/audio/roomMix";
 import { muffle, pathField, pathTo, portalDirection, behindness, wallsBetween, type PathField } from "@engine/audio/soundField";
 import { stereoPan } from "@engine/audio/stereo";
-import { PRESETS, type Acoustics } from "@engine/game/acousticZones";
-import { doorAt, inside, low, tile } from "./core/grid.ts";
+import type { Acoustics } from "@engine/game/acousticZones";
+import { doorAt, inside, tile } from "./core/grid.ts";
 import { HALLS } from "./core/rooms.ts";
 import { DOOR, WALL, type Level, type Pos } from "./core/types.ts";
 
@@ -22,26 +22,39 @@ export interface Voice { gain: number; /** -1 left, 1 right */ pan: number; /** 
 /** A wall or a shut door stops sound. */
 const shut = (l: Level) => (x: number, y: number) => !inside(l, x, y) || tile(l, x, y) === WALL || (tile(l, x, y) === DOOR && !doorAt(l, x, y)?.open);
 
-const mix = (a: Acoustics, b: Acoustics, t: number): Acoustics => ({ reverb: a.reverb + (b.reverb - a.reverb) * t, decay: a.decay * (b.decay / a.decay) ** t, softness: a.softness + (b.softness - a.softness) * t, insulation: a.insulation + (b.insulation - a.insulation) * t });
-const known = new WeakMap<number[], Map<number, Acoustics>>();
-/** How a place rings: VoidCrew's corridor, room, hall and cave, and what lies between them by how big it is. */
+/**
+ * How places ring. VoidCrew's own numbers are made for headphones and for sounds some way off: of your own step or shot a tenth went
+ * into the echo, and on a phone every room was the same. So here the places are farther apart, and what is close by rings as well.
+ */
+export const RINGS = {
+	/** a dull small room */ small: { reverb: 0.22, decay: 0.35, softness: 0.6, insulation: 0.3 },
+	big: { reverb: 0.62, decay: 1.2, softness: 0.4, insulation: 0.25 },
+	hall: { reverb: 0.85, decay: 2.3, softness: 0.3, insulation: 0.2 },
+	/** two panels high */ high: { reverb: 1, decay: 3.1, softness: 0.35, insulation: 0.2 },
+	/** metal on all sides, and near: short and bright */ corridor: { reverb: 0.75, decay: 0.8, softness: 0.05, insulation: 0.2 },
+	/** over a pit it goes down a long way */ pit: { reverb: 1.15, decay: 3.9, softness: 0.6, insulation: 0.1 },
+} satisfies Record<string, Acoustics>;
+const known = new WeakMap<number[], Map<number, number>>();
+/** How much floor lies open round a place, through every gap and open door. */
+function open(l: Level, at: Pos): number {
+	const stop = shut(l), rays = 24; let area = 0;
+	for (let i = 0; i < rays; i++) { const a = (i + 0.5) / rays * 2 * Math.PI; let r = 0; while (r < 16 && !stop(Math.round(at.x + Math.cos(a) * (r + 0.5)), Math.round(at.y + Math.sin(a) * (r + 0.5)))) r += 0.5; area += r * r * Math.PI / rays; }
+	return area;
+}
+/** What the place you stand in is like: by its size, its height, and what lies open to it. */
 export function ringOf(l: Level, at: Pos): Acoustics {
+	const id = l.roomAt[at.y * l.w + at.x] ?? -1;
 	let all = known.get(l.tiles);
 	if (!all) known.set(l.tiles, all = new Map());
-	const id = l.roomAt[at.y * l.w + at.x] ?? -1;
-	let out = all.get(id);
-	if (!out) {
-		let cells = 0, deep = 0;
-		if (id >= 0) l.roomAt.forEach((r, i) => { if (r === id && l.tiles[i] !== WALL) { cells++; if (low(l, i % l.w, Math.floor(i / l.w))) deep++; } });
-		out = id < 0 ? PRESETS.corridor : mix(PRESETS.room, PRESETS.hall, Math.max(HALLS.has(l.rooms.find(r => r.id === id)?.name ?? "") ? 0.7 : 0, Math.min(1, (cells - 30) / 60)));
-		// (over a pit it goes down a long way)
-		if (deep > 5) out = mix(out, PRESETS.cave, 0.6);
-		// (smoke swallows the highs)
-		if (l.smoke) out = { ...out, softness: Math.min(1, out.softness + 0.25), reverb: out.reverb * 0.8 };
-		all.set(id, out);
-	}
-	return out;
+	let cells = all.get(id);
+	if (cells === undefined) { cells = 0; if (id >= 0) l.roomAt.forEach((r, i) => { if (r === id && l.tiles[i] !== WALL) cells!++; }); all.set(id, cells); }
+	const area = Math.max(cells, open(l, at)), tall = HALLS.has(l.rooms.find(r => r.id === id)?.name ?? ""), pit = !!l.pit && id >= 0 && l.roomAt[l.pit.y * l.w + l.pit.x] === id;
+	const out: Acoustics = pit ? RINGS.pit : tall ? RINGS.high : area >= 75 ? RINGS.hall : area >= 38 ? RINGS.big : id < 0 ? RINGS.corridor : RINGS.small;
+	// (smoke swallows the highs)
+	return l.smoke ? { ...out, softness: Math.min(1, out.softness + 0.25), reverb: out.reverb * 0.8 } : out;
 }
+/** The share of a sound that goes into the echo: more from far off, but never little. */
+const share = (reverb: number, way: number) => reverb * (0.5 + 0.5 * wetSend(1, way));
 
 /** The ways round corners and through doors from where the hero stands; made once a turn, and only if something is behind a wall. */
 export type Ways = { field?: PathField };
@@ -53,7 +66,7 @@ export function voicesOf(l: Level, p: Pos, at: Pos, ways: Ways = {}): Voice[] {
 	const loud = (way: number) => 1 / (1 + way * 0.16), air = (way: number) => 18000 * 0.4 ** (way / REACH);
 	const voice = (x: number, z: number, way: number, gain: number, cutoff: number, portal: boolean) => {
 		const rear = rearFilter(behindness(ears, x, z));
-		out.push({ gain: gain * rear.gain, pan: stereoPan(ears, x, z, { distance: way, level: gain, portal }), cutoff: Math.min(cutoff, rear.cutoff, air(way)), wet: wetSend(ring.reverb, way) });
+		out.push({ gain: gain * rear.gain, pan: stereoPan(ears, x, z, { distance: way, level: gain, portal }), cutoff: Math.min(cutoff, rear.cutoff, air(way)), wet: share(ring.reverb, way) });
 	};
 	if (d <= REACH) { const wall = muffle(walls, insulationFactor(Math.max(ring.insulation, ringOf(l, at).insulation))); voice(at.x, at.y, d, loud(d) * wall.gain, wall.cutoff, false); }
 	if (!walls) return out;
