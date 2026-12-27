@@ -27,10 +27,10 @@ export class Sheet {
 	readonly pos: number[] = []; readonly normal: number[] = []; readonly uv: number[] = []; readonly tone: number[] = []; readonly index: number[] = [];
 	private n = new THREE.Matrix3(); private v = new THREE.Vector3();
 	/** corners from the lower left round; u and v are parts of the picture, v from its upper edge */
-	quad(m: THREE.Matrix4, corners: V[], normal: V, name: string, [u0, u1, v0, v1]: number[], tone = 1, at?: [number, number][]) {
+	quad(m: THREE.Matrix4, corners: V[], normal: V, name: string, [u0, u1, v0, v1]: number[], tone = 1, at?: [number, number][], round?: V[]) {
 		const [x, y, w, h] = AT[name], base = this.pos.length / 3, spots = at ?? [[u0, v1], [u1, v1], [u1, v0], [u0, v0]], v = this.v;
-		v.set(...normal).applyMatrix3(this.n.getNormalMatrix(m)).normalize(); const [nx, ny, nz] = v.toArray();
-		corners.forEach((c, i) => { v.set(...c).applyMatrix4(m); this.pos.push(v.x, v.y, v.z); this.normal.push(nx, ny, nz); this.tone.push(tone, tone, tone); this.uv.push((x + spots[i][0] * w) / SIZE[0], 1 - (y + spots[i][1] * h) / SIZE[1]); });
+		this.n.getNormalMatrix(m);
+		corners.forEach((c, i) => { v.set(...(round?.[i] ?? normal)).applyMatrix3(this.n).normalize(); const [nx, ny, nz] = v.toArray(); v.set(...c).applyMatrix4(m); this.pos.push(v.x, v.y, v.z); this.normal.push(nx, ny, nz); this.tone.push(tone, tone, tone); this.uv.push((x + spots[i][0] * w) / SIZE[0], 1 - (y + spots[i][1] * h) / SIZE[1]); });
 		for (let i = 2; i < corners.length; i++) this.index.push(base, base + i - 1, base + i);
 	}
 	/** One picture that stands there and leans back to face the viewer, who looks down on it. Its foot is where it stands. */
@@ -63,11 +63,11 @@ export class Sheet {
 					// a and b go round the axis: [toward the front, up]
 					const c = (q: number[], x: number): V => [x, mix(y0, y1, k(q[1])), mix(z0, z1, k(q[0]))], up = n[1] > 0.5;
 					const v = (q: number[]) => up ? mix(t[2], t[3], k(q[0])) : mix(f[3], f[2], k(q[1]));
-					this.quad(m, [c(a, x0), c(a, x1), c(b, x1), c(b, x0)], [0, n[1], n[0]], up ? T : F, f, tone, [[f[0], v(a)], [f[1], v(a)], [f[1], v(b)], [f[0], v(b)]]);
+					this.quad(m, [c(a, x0), c(a, x1), c(b, x1), c(b, x0)], [0, n[1], n[0]], up ? T : F, f, tone, [[f[0], v(a)], [f[1], v(a)], [f[1], v(b)], [f[0], v(b)]], [a, a, b, b].map(([z, y]): V => [0, y, z]));
 				} else {
 					const c = (q: number[], y: number): V => [mix(x0, x1, k(q[0])), y, mix(z0, z1, k(q[1]))], side = Math.abs(n[0]) > Math.abs(n[1]);
 					const u = (q: number[]) => side ? mix(s[1], s[0], k(q[1])) : mix(f[0], f[1], k(q[0]));
-					this.quad(m, [c(a, y0), c(b, y0), c(b, y1), c(a, y1)], [n[0], 0, n[1]], side ? S : F, f, tone, [[u(a), f[3]], [u(b), f[3]], [u(b), f[2]], [u(a), f[2]]]);
+					this.quad(m, [c(a, y0), c(b, y0), c(b, y1), c(a, y1)], [n[0], 0, n[1]], side ? S : F, f, tone, [[u(a), f[3]], [u(b), f[3]], [u(b), f[2]], [u(a), f[2]]], [a, b, b, a].map(([x, z]): V => [x, 0, z]));
 				}
 			}
 			const round = ring.slice(0, N);

@@ -37,7 +37,9 @@ GLOW = {"desk": [(195, 225)], "rack": [(20, 50), (100, 175)], "counter": [(165, 
 def load(sheet, kind):
     p = f"{SRC}/{sheet}_{kind}.png"; return Image.open(p).convert("RGB") if os.path.exists(p) else None
 def shrink(a, w, h): return np.asarray(Image.fromarray(a.astype("uint8")).resize((w, h), Image.BOX)).astype(float)
-def cut(sheet, box, w, h, red=False):
+# (these bodies are really round in the game: the bands that paint the bulge into their depth go, and only what sits on them stays)
+ROUND = {"fountain_f": "x", "fountain_s": "x", "tank_f": "x", "tank_s": "x", "fueltank_f": "y", "fueltank_t": "y", "fueltank_s": "x"}
+def cut(sheet, box, w, h, red=False, bulge=""):
     """one piece: colour with holes, normal, glow"""
     x0, y0, x1, y1 = [round(v) for v in box]; im = np.asarray(load(sheet, "color")).astype(int)[y0:y1, x0:x1]
     solid = np.abs(im - [255, 0, 255]).max(2) >= 60
@@ -52,13 +54,14 @@ def cut(sheet, box, w, h, red=False):
         z = nd.gaussian_filter(shrink(np.asarray(d.convert("L").resize(load(sheet, "color").size))[y0:y1, x0:x1], w, h) / 255, .6); z = np.where(a, z, z[a].mean() if a.any() else 0)
         # (their depth is a few flat bands: what stands alone bulges from its outline as well)
         if sheet in ("chairs", "small_standing", "turret", "pickups"): z = z + nd.gaussian_filter(.9 * np.sqrt(np.clip(nd.distance_transform_edt(np.pad(a, 1))[1:-1, 1:-1] / 7, 0, 1)), .7)
-        gx, gy = nd.sobel(z, 1) * 1.1, nd.sobel(z, 0) * 1.1; l = np.sqrt(gx ** 2 + gy ** 2 + 1); n = np.dstack([(-gx / l + 1) * 127.5, (gy / l + 1) * 127.5, (1 / l + 1) * 127.5])
+        gx, gy = nd.sobel(z, 1) * 1.1, nd.sobel(z, 0) * 1.1; gx, gy = gx * (bulge != "x"), gy * (bulge != "y"); l = np.sqrt(gx ** 2 + gy ** 2 + 1); n = np.dstack([(-gx / l + 1) * 127.5, (gy / l + 1) * 127.5, (1 / l + 1) * 127.5])
     e = np.zeros((h, w, 3)); g = load(sheet, "glow")
     if g: e = shrink(np.asarray(g.resize(load(sheet, "color").size))[y0:y1, x0:x1], w, h)
-    elif sheet in GLOW:
+    # (the liquid of the tank shines as well, though its own sheet has only the lamps)
+    if sheet in GLOW and (not g or sheet == "tank"):
         hi, lo = c.max(2), c.min(2); s = (hi - lo) / np.maximum(1, hi); r, gg, b = c[..., 0], c[..., 1], c[..., 2]; k = np.maximum(1, hi - lo)
         hue = np.where(hi == r, ((gg - b) / k) % 6, np.where(hi == gg, (b - r) / k + 2, (r - gg) / k + 4)) * 60
-        e = c * ((s > .28) & (hi > 90) & np.any([(hue >= p) & (hue <= q) for p, q in GLOW[sheet]], 0))[..., None]
+        e = np.maximum(e, (.55 if g else 1) * c * ((s > .28) & (hi > 90) & np.any([(hue >= p) & (hue <= q) for p, q in GLOW[sheet]], 0))[..., None])
     m = [np.full((h, w), v) for v in (.72, .12)]; gl, mt = load(sheet, "gloss"), load(sheet, "metal")
     size = load(sheet, "color").size
     if gl: m[0] = 1 - shrink(np.asarray(gl.convert("L").resize(size))[y0:y1, x0:x1], w, h) / 255 * .85
@@ -97,7 +100,7 @@ for n in sorted(pieces, key=lambda n: (-pieces[n][3], n)):
 HEIGHT = 1 << int(np.ceil(np.log2(y + shelf + PAD)))
 C, N, E, M = np.zeros((HEIGHT, WIDTH, 4)), np.full((HEIGHT, WIDTH, 3), (128., 128., 255.)), np.zeros((HEIGHT, WIDTH, 3)), np.full((HEIGHT, WIDTH, 3), (0., 184., 30.))
 for n, (px, py, w, h) in at.items():
-    for whole, part in zip((C, N, E, M), cut(pieces[n][0], pieces[n][1], w, h, n.startswith("blood"))):
+    for whole, part in zip((C, N, E, M), cut(pieces[n][0], pieces[n][1], w, h, n.startswith("blood"), ROUND.get(n, ""))):
         whole[py - PAD:py + h + PAD, px - PAD:px + w + PAD] = np.pad(part, ((PAD, PAD), (PAD, PAD), (0, 0)), "edge")
 os.makedirs(OUT, exist_ok=True)
 for n, a in (("color", C), ("normal", N), ("glow", E), ("surface", M)):
