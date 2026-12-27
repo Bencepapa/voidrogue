@@ -1,6 +1,7 @@
 import { BLASTS, BURNS, HARD, nameOfCover, SMOKY } from "./rooms.ts";
 import { makeActor, mix, makeRng, makeStation, type Rng } from "./gen.ts";
 import { CHAIN } from "./station.ts";
+import { litAt } from "./lamps.ts";
 import { actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, path, ray, same, sees, steps, tile } from "./grid.ts";
 import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, STILL, WARES, WEAPONS, WHEELS, WILD } from "./text.ts";
 import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Pos, type Weapon , type Trap } from "./types.ts";
@@ -124,7 +125,7 @@ function ride(g: Game, lift: Lift) {
 		for (const w of p.weapons) if (w.id === "laser") w.ammo = WEAPONS.laser.max;
 	}
 	say(g, first ? `The lift opens on ${g.level.name}. Your shield is charged again.` : `Back on ${g.level.name}.`, first ? "good" : "info");
-	if (first && g.level.dark) say(g, "The lights are out here. Somebody left lanterns.", "warn");
+	if (first && g.level.dark) say(g, g.hard === 3 ? "The lights are out here. You only see what is close to you, or in the light of something." : "The lights are out here. Somebody left lanterns.", "warn");
 	if (first && g.level.smoke) say(g, "Thick smoke. You see five steps far, and so do they.", "warn");
 }
 
@@ -148,7 +149,10 @@ function noteDoor(g: Game, color: Color, at: Place) {
 	const f = g.facts.find(f => f.color === color)!;
 	if (!f.doors.some(d => d.deck === at.deck) && levelOf(g, at.deck).doors.some(d => d.lock === color)) f.doors.push(at);
 }
-export const visible = (g: Game, at: Pos) => !!g.vis[idx(g.level, at.x, at.y)];
+export const visible = (g: Game, at: Pos | Actor) => !!g.vis[idx(g.level, at.x, at.y)] && !("state" in at && inTheDark(g, at));
+/** In a nightmare the dark hides who is in it: you see them close by, in the light of something, when they take aim, or by the lamps they carry. */
+export const DARK_SIGHT = 4;
+const inTheDark = (g: Game, a: Actor) => !!g.level.dark && g.hard === 3 && !a.ally && a.state !== "aim" && !ENEMIES[a.kind].machine && a.kind !== "mender" && a.kind !== "turret" && a.kind !== "camera" && Math.hypot(a.x - g.p.x, a.y - g.p.y) > DARK_SIGHT + 0.5 && !litAt(g.level, a);
 /** What a figure is called and how hard it hits. */
 export const nameOf = (a: Actor) => a.elite ? ENEMIES[a.kind].elite : ENEMIES[a.kind].name;
 export const damageOf = (a: Actor) => Math.round(ENEMIES[a.kind].dmg * (a.elite ? ELITE.dmg : 1));

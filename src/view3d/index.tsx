@@ -1,3 +1,4 @@
+import { ShaderChunk } from "three";
 import { PROP_TYPES } from "@engine/game/props";
 import { postTypes } from "./decals.ts";
 import { DEFAULT_SETTINGS, GameViewport, type CellReveal, type ExternalView } from "@engine/components/GameViewport";
@@ -41,6 +42,14 @@ export interface View3D {
 	draw(c: CanvasRenderingContext2D, ratio: number, g: Game, o: Overlay, now: number): void;
 }
 
+/**
+ * The engine lights the metal of a room with one picture of it, taken in its middle. In a room of an odd shape every cell shows
+ * that same picture as it is: taken right beside a lamp, it made the whole floor glare. So no reflection is brighter than this.
+ */
+const BRIGHTEST = 0.75;
+ShaderChunk.envmap_physical_pars_fragment = ShaderChunk.envmap_physical_pars_fragment.replace("return envMapColor.rgb * envMapIntensity;", `
+			vec3 shown = envMapColor.rgb * envMapIntensity; float most = max(shown.r, max(shown.g, shown.b));
+			return most > 0.0 ? shown * (${BRIGHTEST.toFixed(2)} * (1.0 - exp(-most / ${BRIGHTEST.toFixed(2)})) / most) : shown;`);
 const RAD = Math.PI / 180;
 /** How far the figures lean back toward the camera, of its tilt: fully, they would stick into the wall behind them. */
 const LEAN = 0.5;
@@ -48,6 +57,7 @@ const LEAN = 0.5;
 const SHADOW = { opacity: 0.4, size: 0.75 };
 /** A little light of their own, so dark figures stand out from a dark floor; those that fell need more of it. */
 const GLOW = { alive: 0.9, fallen: 1.5 };
+const GLOW_BLACK = { alive: 0.45, fallen: 0.5 };
 const FOV = 30;
 const SETTINGS = {
 	...DEFAULT_SETTINGS, fisheye: 0, bobEnabled: false, viewDistance: 120, viewDistanceCap: 120, fogStart: 110, wallBacking: false, brightness: 2.6, ambientIntensity: 1.8, enemyScanner: true, decalsEnabled: true, playerSunBeams: false, sunBeams: false, roomMaterialReflections: true,
@@ -62,9 +72,9 @@ const DARK = { roomMaterialReflections: false, headlamp: true, headlampColor: "#
 const settingsFor = ({ dark }: Level, deck: number, eyes: boolean) => dark ? floorOf(deck) === "floor2" ? eyes ? NIGHT_PLATE_EYES : NIGHT_PLATE : eyes ? NIGHT_EYES : NIGHT : floorOf(deck) === "floor2" ? eyes ? DARK_FLOOR_EYES : DARK_FLOOR : eyes ? EYE_SETTINGS : SETTINGS;
 /** The same as the player wants it. (One object for each, or the engine would start over.) */
 const made = new Map<string, Record<string, unknown>>();
-function wanted(l: Level, deck: number, eyes: boolean, outlines: boolean, fisheye: number, glow: boolean) {
-	const shine = glow && !!l.dark, key = [!!l.dark, floorOf(deck), eyes, outlines, fisheye, shine].join();
-	return made.get(key) ?? made.set(key, { ...settingsFor(l, deck, eyes), enemyScanner: outlines, fisheye: eyes ? 0 : fisheye * 0.12, ...(shine ? { bloom: true, deviceBloom: true, playerBloom: 1, glowStrength: 0.9, glowThreshold: 0.75 } : {}) }).get(key)!;
+function wanted(l: Level, deck: number, eyes: boolean, outlines: boolean, fisheye: number, glow: boolean, nightmare: boolean) {
+	const shine = glow && !!l.dark, black = nightmare && !!l.dark, key = [black, !!l.dark, floorOf(deck), eyes, outlines, fisheye, shine].join();
+	return made.get(key) ?? made.set(key, { ...settingsFor(l, deck, eyes), enemyScanner: outlines, fisheye: eyes ? 0 : fisheye * 0.12, ...(black ? { ambientIntensity: 0.2, headlampColor: "#8fb0ff" } : {}), ...(shine ? { bloom: true, deviceBloom: true, playerBloom: 1, glowStrength: 0.9, glowThreshold: 0.75 } : {}) }).get(key)!;
 }
 const NO_OVERLAY: Overlay = { shot: null, at: null, route: [], aiming: false };
 
@@ -114,7 +124,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			}
 			// as far off as makes a cell `zoom` pixels wide in the middle; a drag moves the floor with the finger
 			const w = innerWidth, h = innerHeight, far = h / (2 * view.zoom * Math.tan(FOV * Math.PI / 360));
-			const x = eye.x - view.pan.x / view.zoom, SIN = Math.sin(tilt * RAD), COS = Math.cos(tilt * RAD), z = eye.z - view.pan.y / (view.zoom * SIN);
+			const x = eye.x - view.pan.x / view.zoom, lean = view.tilt ?? tilt, SIN = Math.sin(lean * RAD), COS = Math.cos(lean * RAD), z = eye.z - view.pan.y / (view.zoom * SIN);
 			cam.fov = FOV; cam.aspect = w / h; cam.up.set(0, 1, 0);
 			cam.position.set(x, far * SIN, z + far * COS);
 			cam.lookAt(x, 0, z);
@@ -123,7 +133,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			if (cut && document.querySelector("dialog[open]") === null) cut.step(dt);
 			if (cut && (up = cut.height) < 1) {
 				over.at.copy(cam.position); over.look.copy(cam.quaternion);
-				eyes.at.set(eye.x, 0.62, eye.z); eyes.look.setFromEuler(turn.set(-0.06, -cut.yaw, 0));
+				eyes.at.set(eye.x, 0.62, eye.z); eyes.look.setFromEuler(turn.set(-0.06, -cut.yaw - cut.look, 0));
 				// (most of the way is far off, where it hardly shows: so slower and slower toward the eyes)
 				cam.position.lerpVectors(eyes.at, over.at, up ** 3);
 				cam.quaternion.slerpQuaternions(eyes.look, over.look, Math.min(1, up * 1.25));
@@ -139,7 +149,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	};
 	const render = () => root.render(
 		<Guard failed={failed}>
-			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={GLOW} settings={wanted(game!.level, game!.deck, near, outlines, fisheye, glow)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
+			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={game!.level.dark && game!.hard === 3 ? GLOW_BLACK : GLOW} settings={wanted(game!.level, game!.deck, near, outlines, fisheye, glow, game!.hard === 3)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
 		</Guard>,
 	);
 	const project = (x: number, up: number, y: number, w = innerWidth, h = innerHeight): [number, number] => {
@@ -221,7 +231,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 					if (!cut.left) return;
 					if (g.over) return; // out of the last lift: it stays dark
 					cut.go("load", wayOut(g));
-				} else if (cut.phase === "load" && isReady(g)) cut.go("arrive");
+				} else if (cut.phase === "load" && isReady(g)) { if (cut.warmed(now)) cut.go("arrive"); }
 				else if (cut.done) cut = null;
 			} else if (game && watched && isReady(game) && game.seed === g.seed && !game.over) {
 				if (g.deck !== game.deck) return leave(g);
@@ -239,6 +249,9 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 				const [x, y] = project(a.x, (a.kind === "camera" ? 0.8 : 0.4) + floorAt(g.level, a), a.y), d = Math.hypot(x - px, (y - py) * 0.8);
 				if (d < near) { near = d; best = { x: a.x, y: a.y }; }
 			}
+			// (the console stands up as well: a tap on it must not mean the wall behind)
+			const { terminal: t } = g.level;
+			if (g.explored[t.y * g.level.w + t.x]) { const [x, y] = project(t.x, 0.45 + floorAt(g.level, t), t.y), d = Math.hypot(x - px, (y - py) * 0.8); if (d < near) best = { x: t.x, y: t.y }; }
 			if (best) return best;
 			pickPoint(camera!, point.set(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2, 0.5)).unproject(camera!).sub(camera!.position);
 			const hit = (height: number): Pos => { const t = (height - camera!.position.y) / point.y; return { x: Math.round(camera!.position.x + point.x * t), y: Math.round(camera!.position.z + point.z * t) }; };

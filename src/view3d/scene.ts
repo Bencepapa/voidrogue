@@ -12,6 +12,7 @@ import { getStarfield } from "@engine/render/space";
 import { Furniture } from "./furniture.ts";
 import { Puddles } from "./puddles.ts";
 import { Spills } from "./spills.ts";
+import { Haze } from "./haze.ts";
 import { FloorPaint, type Stroke } from "./paint.ts";
 
 /** What the engine does not have: the marks on the floor, pickups, turrets, cameras, barriers, the console and the lifts. */
@@ -68,6 +69,7 @@ export class Things {
 	private furniture: Furniture;
 	private puddles = new Puddles();
 	private spills = new Spills();
+	private haze = new Haze();
 	private dust = new Dust();
 	private seenEvents: unknown = null;
 	private red = new WeakMap<number[], Pos[]>();
@@ -101,7 +103,7 @@ export class Things {
 		this.lines = new FloorPaint(m => light(m, 0, this.flat));
 		this.root.add(this.lines.mesh);
 		this.furniture = new Furniture(light, this.flat);
-		this.root.add(this.furniture.root, this.puddles.root, this.spills.root);
+		this.root.add(this.furniture.root, this.puddles.root, this.spills.root, this.haze.root);
 		this.rings = mark(new THREE.RingGeometry(0.36, 0.45, 28).rotateX(-Math.PI / 2), 64, {});
 		this.through = mark(this.rings.geometry, 64, { depthFunc: THREE.GreaterDepth, opacity: 0.75 });
 		this.root.add(this.built);
@@ -256,7 +258,7 @@ export class Things {
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
 		for (const c of l.cover) if ((c.kind === "barrel" || c.kind === "barrier") && known(c)) this.block(c);
-		this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g);
+		this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g); this.haze.sync(g);
 		if (g.events !== this.seenEvents) { this.seenEvents = g.events; for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.hard, l.dark ? 0.55 : 0.9, performance.now() + e.delay); }
 		for (const c of this.red.get(l.tiles) ?? this.red.set(l.tiles, redLamps(l)).get(l.tiles)!) if (known(c)) { const o = this.at(c); this.part(o, this.box, this.bright("#2b323b"), [0.3, 0.12, 0.05], [0, 0.84, -0.47]); this.part(o, this.box, visible(g, c) ? this.glow("#ff3826") : this.bright("#5a1812"), [0.22, 0.07, 0.06], [0, 0.84, -0.44]); }
 		for (const w of this.panes.get(l.tiles) ?? this.panes.set(l.tiles, windows(l)).get(l.tiles)!) if (w.cells.some(known)) this.outside(w, g.deck, w.cells.some(c => visible(g, c)));
@@ -341,7 +343,7 @@ export class Things {
 	frame(g: Game, o: Overlay, now: number, zoom: number, film: boolean, place: (id: number, or: Pos) => Pos) {
 		this.signsUnder(now);
 		// (in the film at a lift there is nothing to play: only the deck itself)
-		this.cells.visible = this.rings.visible = this.through.visible = !film; this.puddles.frame(now); this.spills.frame(now);
+		this.cells.visible = this.rings.visible = this.through.visible = !film; this.puddles.frame(now); this.spills.frame(now); this.haze.frame(now);
 		const l = g.level, m = new THREE.Matrix4(), color = new THREE.Color();
 		let n = 0;
 		const cell = (p: Pos, hex: string, strength: number, size = 0.96) => {
@@ -396,7 +398,7 @@ export class Things {
 
 	dispose() {
 		this.scene.remove(this.root); this.fire.dispose(); this.steam.dispose();
-		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.dust.dispose();
+		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.haze.dispose(); this.dust.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }
 		for (const m of [this.cells, this.rings, this.through]) { (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }

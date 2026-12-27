@@ -1,3 +1,5 @@
+import { windows, type Window } from "../core/lamps.ts";
+export { windows, type Window };
 import { decals, posts } from "./decals.ts";
 import { air, mood } from "./air.ts";
 import { doorAt, low as sunken, sees, tile } from "../core/grid.ts";
@@ -69,32 +71,6 @@ export function lamps(now: Level): Pos[] {
 	return out;
 }
 
-/** A window: the floor cells along it, and the side it is in (0 north, 2 east, 6 west). */
-export interface Window { cells: Pos[]; side: 0 | 2 | 6 }
-
-/**
- * Windows in the outer walls: where nothing of the deck lies behind, all the way to its edge. None to the south, as that
- * wall has its back to the viewer. They only show: no rule knows about them.
- */
-export function windows(l: Level): Window[] {
-	const out: Window[] = [];
-	const space = (x: number, y: number, [dx, dy]: readonly [number, number]) => { for (x += dx, y += dy; x >= 0 && y >= 0 && x < l.w && y < l.h; x += dx, y += dy) if (tile(l, x, y) !== WALL) return false; return true; };
-	for (const r of l.rooms) for (const side of [0, 2, 6] as const) {
-		const v = DIRS[side], n = side === 0 ? r.w : r.h;
-		const at = (i: number): Pos => side === 0 ? { x: r.x + i, y: r.y } : { x: side === 2 ? r.x + r.w - 1 : r.x, y: r.y + i };
-		const free = (i: number) => {
-			const c = at(i);
-			return tile(l, c.x, c.y) !== WALL && !l.pipes?.some(q => q.side === side && q.cells.some(o => o.x === c.x && o.y === c.y)) && space(c.x, c.y, v) && !l.actors.some(a => a.kind === "camera" && Math.abs(a.x - c.x - v[0]) + Math.abs(a.y - c.y - v[1]) <= 1) && !(side === 0 && l.remains?.some(q => (q.kind === "vent" || q.kind === "vent_open") && q.y === c.y && q.x === c.x));
-		};
-		// the longest run, short of the corners; three panels of it at most
-		let best = 0, from = 0;
-		for (let i = 1, run = 0; i < n - 1; i++) { run = free(i) ? run + 1 : 0; if (run > best) { best = run; from = i - run + 1; } }
-		if (!best || (side !== 0 && hash(r.x, r.y + side) % 3 === 0)) continue;
-		const size = Math.min(3, best), first = from + ((best - size) >> 1);
-		out.push({ side, cells: Array.from({ length: size }, (_, i) => at(first + i)) });
-	}
-	return out;
-}
 
 const FACE = { 0: "N", 2: "E", 6: "W" } as const;
 function windowParts(l: Level, deck: number) {

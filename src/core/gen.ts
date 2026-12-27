@@ -325,8 +325,10 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	const console_ = rng.pick([lived.filter(r => !guarded.has(r)), lived].find(a => a.length)!);
 	// (not in the mouth of a narrow corner: what lies there would be out of reach)
 	const shuts = (at: Pos) => { const d = flood(l, l.start, (x, y) => !same(at, { x, y })); return [...l.items, ...l.rooms.map(center)].some(i => !same(i, at) && d[idx(l, i.x, i.y)] < 0); };
-	l.terminal = { ...claim(console_, (x, y) => y === console_.y && !shuts({ x, y })), used: false };
-	for (let n = 0; n < 20 && shuts(l.terminal); n++) l.terminal = { ...claim(console_), used: false };
+	// (and with free floor before it: you press it from there, and nothing hides it)
+	const handyFor = (x: number, y: number) => tile(l, x, y + 1) === FLOOR && !shuts({ x, y });
+	l.terminal = { ...claim(console_, (x, y) => y === console_.y && handyFor(x, y)), used: false };
+	for (let n = 0; n < 60 && !handyFor(l.terminal.x, l.terminal.y); n++) l.terminal = { ...claim(n < 20 ? console_ : rng.pick(lived)), used: false };
 
 	// cameras hang in the upper or lower wall of a room and sweep it
 	let cameras = 2 + (deck > 1 ? 1 : 0) + Math.min(1, hard - 1) * (g.deck ? 1 : 0);
@@ -393,9 +395,9 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	};
 	const blocked = () => {
 		const d = walkable();
-		return goals().some(p => d[idx(l, p.x, p.y)] < 0) || !DIRS.some(([dx, dy]) => d[idx(l, l.terminal.x + dx, l.terminal.y + dy)] >= 0);
+		return goals().some(p => d[idx(l, p.x, p.y)] < 0) || d[idx(l, l.terminal.x, l.terminal.y + 1)] < 0;
 	};
-	taken.add(idx(l, l.terminal.x, l.terminal.y));
+	taken.add(idx(l, l.terminal.x, l.terminal.y)); taken.add(idx(l, l.terminal.x, l.terminal.y + 1));
 	for (const r of l.rooms) taken.add(idx(l, center(r).x, center(r).y));
 	/** Puts something down, unless it is in the way. */
 	const put = (p: Pos, r: Room, kind: CoverKind, dir?: Dir): boolean => {

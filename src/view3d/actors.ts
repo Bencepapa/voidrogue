@@ -1,3 +1,4 @@
+import { visible } from "../core/game.ts";
 import { gameClock } from "@engine/game/clock";
 import { ACTOR_TYPES } from "@engine/game/actors";
 import { floorAt } from "./level.ts";
@@ -62,13 +63,13 @@ export class Figures {
 		// (who was hit is told by the cell the number floats over, before anybody moves on)
 		if (fresh) for (const e of g.events) if (e.type === "float" && (e.tone === "hit" || e.tone === "hurt")) { const f = at(e.at); if (f) this.known.set(f.id, { ...f, hitAt: now + e.delay }); }
 		this.set(PLAYER, "hero1", g.p, g.p.dir, false);
-		const alive = new Set([PLAYER]);
+		const alive = new Set([PLAYER]), dark = new Set<number>();
 		for (const a of g.level.actors) {
 			const sheet = SHEETS[a.kind];
 			if (!sheet) continue;
 			// (a rewired husk that fell lies there until it gets up)
 			if (a.down) { const f = this.known.get(a.id); if (!f) { this.set(a.id, sheet[0], a, a.dir, true, lookOf(a, sheet[1])); this.known.set(a.id, { ...this.known.get(a.id)!, diedAt: now - 60000 }); } continue; }
-			alive.add(a.id);
+			alive.add(a.id); if (!visible(g, a)) dark.add(a.id);
 			this.set(a.id, sheet[0], a, a.dir, !a.dormant && a.kind !== "cleaner", a.dormant ? { ...sheet[1], color: "#6d7684" } : lookOf(a, sheet[1]));
 		}
 		// those who were dead before you came
@@ -79,6 +80,6 @@ export class Figures {
 		});
 		if (fresh) for (const e of g.events) if (e.type === "shot") { const f = at(e.from); if (f) this.known.set(f.id, { ...f, lastAttack: now + e.delay }); }
 		for (const f of this.known.values()) if (f.diedAt === null && (!alive.has(f.id) || (f.id === PLAYER && g.over === "dead"))) this.known.set(f.id, { ...f, diedAt: now + 90 });
-		return [...this.known.values()].filter(f => f.id === PLAYER || (f.diedAt !== null ? g.explored[f.cell.y * g.level.w + f.cell.x] : seen(f.cell)));
+		return [...this.known.values()].filter(f => f.id === PLAYER || (f.diedAt !== null ? g.explored[f.cell.y * g.level.w + f.cell.x] : seen(f.cell) && !dark.has(f.id)));
 	}
 }

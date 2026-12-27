@@ -29,12 +29,28 @@ export class Cut {
 	go(phase: Phase, yaw = this.yaw) { this.phase = phase; this.t = 0; this.yaw = yaw; }
 	skip() { if (this.phase === "leave") this.t = LENGTH.leave; else if (this.phase === "arrive") this.done = true; }
 
+	private frames = 0;
+	private smooth = 0;
+	private began = 0;
+	private last = 0;
+	/**
+	 * Behind the dark the new deck is looked at once from everywhere, from the eyes all round and from above: what the device
+	 * does for the first time then (shaders, pictures of the rooms) would make the film stumble. True when it runs smoothly.
+	 */
+	warmed(now: number): boolean {
+		if (!this.frames++) this.began = this.last = now;
+		this.smooth = now - this.last < 60 ? this.smooth + 1 : 0; this.last = now;
+		return (this.frames > 16 && this.smooth >= 5) || now - this.began > 2800;
+	}
+	/** Which way the eyes turn from where they look, behind the dark. */
+	get look() { return this.phase === "load" && this.frames < 5 ? this.frames * Math.PI / 2 : 0; }
+
 	/** The door of the lift is shut. */
 	get shut() { return this.phase === "leave" ? this.t >= SHUT : this.phase === "load" || this.t < OPEN; }
 	/** 0: at the hero's eyes, 1: at its place above. */
 	get height() {
 		if (this.calm) return 1;
-		return this.phase === "leave" ? 1 - smooth(this.t / DOWN) : this.phase === "load" ? 0 : smooth((this.t - HOLD_UP) / UP);
+		return this.phase === "leave" ? 1 - smooth(this.t / DOWN) : this.phase === "load" ? this.frames >= 5 && this.frames < 11 ? this.frames < 8 ? 1 : 0.7 : 0 : smooth((this.t - HOLD_UP) / UP);
 	}
 	/** Dark for a moment on the way through the lift's roof, 0 to 1. */
 	get roof() { const h = this.height; return smooth((h - 0.04) / 0.1) * (1 - smooth((h - 0.5) / 0.16)); }

@@ -95,7 +95,8 @@ function standPosts(l: Level, deck: number): Post[] {
 	// (nothing stands before a sign; the long ones reach over their neighbours)
 	const signs = new Set((decals(l, deck) as { decal: string; x: number; y: number; surface: string }[]).filter(d => d.surface !== "floor").flatMap(d => [-1, 0, 1].map(k => d.surface === "N" ? `N${d.x + k},${d.y}` : `${d.surface}${d.x},${d.y + k}`)));
 	const plain = (x: number, y: number) => tile(l, x, y) === FLOOR && !low(l, x, y) && !busy.has(y * l.w + x) && !glass.has(y * l.w + x);
-	const rib = (x: number, y: number, dx: number, dy: number) => out.push({ prop: "rib", x, y, at: "center", offset: [dx, dy] });
+	// (two cells may want one in the same corner)
+	const stood = new Set<string>(), rib = (x: number, y: number, dx: number, dy: number) => { const at = `${x + dx},${y + dy}`; if (!stood.has(at)) { stood.add(at); out.push({ prop: "rib", x, y, at: "center", offset: [dx, dy] }); } };
 	const upper = (x: number, y: number) => plain(x, y) && wall(x, y - 1) && !signs.has(`N${x},${y}`), side = (x: number, y: number, s: number) => plain(x, y) && wall(x + s, y) && !signs.has(`${s < 0 ? "W" : "E"}${x},${y}`);
 	const chosen = l.rooms.map(r => ((r.x * 31 + r.y * 17 + r.id * 7) % 10) / 10 < much);
 	for (let y = 1; y < l.h - 1; y++) for (let x = 1; x < l.w - 1; x++) {

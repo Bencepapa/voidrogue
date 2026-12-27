@@ -9,7 +9,7 @@ const EDGE = ["#6d8fb3", "#a8946c", "#6fa58f", "#8d94a2", "#6aa9b8", "#b57a69", 
 export const FLOATS = { hurt: "#ff5a6a", shield: "#62c4ff", block: "#ffffff", hit: "#ffe08a", info: "#ffffff" };
 export const SHOTS = { pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff2436", acid: "#a8f04a", ally: "#62c4ff" };
 const GLOW = "#ffe9a8";
-export interface View { zoom: number; pan: Pos; left: number; right: number; top: number; bottom: number; /** where names may stand, in pixels down the screen: clear of the panels */ names?: [number, number] }
+export interface View { zoom: number; pan: Pos; /** how steeply it looks down, in degrees, if not as set */ tilt?: number; left: number; right: number; top: number; bottom: number; /** where names may stand, in pixels down the screen: clear of the panels */ names?: [number, number] }
 export interface Overlay { shot: Shot | null; at: Pos | null; route: Pos[]; aiming: boolean; /** show what furniture has taken, and would take */ wear?: boolean }
 /** How long a shot is to be seen: theirs longer than yours, which you expect. */
 export const shotMs = (by: keyof typeof SHOTS) => by === "enemy" ? 480 : by === "acid" ? 320 : 170;

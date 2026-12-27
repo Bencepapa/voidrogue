@@ -1,16 +1,12 @@
+import { chances, redLamps, windows, type Window } from "../core/lamps.ts";
+export { chances, redLamps };
 import { low, sees, tile } from "../core/grid.ts";
 import { DIRS, FLOOR, WALL, type Level, type Pos } from "../core/types.ts";
 import { grates } from "./decals.ts";
 import type { Outlet } from "./fire.ts";
-import { deckOf, lamps, windows, type Window } from "./level.ts";
+import { deckOf, lamps } from "./level.ts";
 
 /** What hangs in the air of a deck and lies wet on its floor, and the lights of the dark one. Only to look at: no rule knows of it. The same for a deck every time. */
-
-/** Numbers from 0 to 1 that belong to this deck. */
-export function chances(l: Level): () => number {
-	let s = l.rooms.reduce((n, r) => Math.imul(n ^ (r.x * 31 + r.y * 7 + r.w * 131 + r.h), 0x5bd1e995), l.start.x * 97 + l.start.y + 1) >>> 0;
-	return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
 
 export interface Mood { /** light falls in through the windows as shafts */ shafts: boolean; /** 0 to 1: how the dust in them drifts in clouds */ swirl: number; dust: number; /** the colour of the painted stripes on walls and doors, in degrees; null: as painted */ hue: number | null }
 /** Drawn for each deck of each station anew. */
@@ -41,16 +37,6 @@ const FOG = new Set(["Mist Hall", "Cold Store", "Fume Hall", "Coolant Pumps", "W
 /** Puddles, failing lamps: how many on each deck. */
 const PUDDLES = [2, 1, 4, 1, 1, 4, 0], SPARKS = [1, 0, 0, 1, 0, 1, 2], FIRES = [0, 0, 0, 1, 0, 2, 0];
 
-/** Where the red lamps of a dark deck hang: a floor cell with the upper wall behind it. */
-export function redLamps(l: Level): Pos[] {
-	if (!l.dark) return [];
-	const next = chances(l), lit = new Set(windows(l).flatMap(w => w.cells.map(c => `${c.x},${c.y}`)));
-	return l.rooms.flatMap(r => {
-		const all = [...Array(r.w).keys()].map(i => ({ x: r.x + i, y: r.y })).filter(c => l.roomAt[c.y * l.w + c.x] === r.id && tile(l, c.x, c.y - 1) === WALL && !lit.has(`${c.x},${c.y}`)), n = next();
-		return all.length && n < 0.7 ? [all[Math.floor(n / 0.7 * all.length)]] : [];
-	});
-}
-
 export interface Lamp extends Pos { color: string; pos?: number[] }
 /** All lamps of the deck, the plain ones too. */
 export const deckLights = (l: Level, deck: number): Lamp[] => [...(l.dark ? [] : lamps(l).map(p => ({ ...p, color: deckOf(deck).light }))), ...air(l, deck).lights as Lamp[]];
@@ -71,6 +57,15 @@ export function puddles(l: Level, deck: number): Puddle[] {
 	return out;
 }
 
+/** What lies over the floor (haze.ts draws it): thick smoke all over the deck, or the mist of some rooms. How thick in each cell, 0 to 1. */
+export function haze(l: Level, deck: number): { color: string; at: Float32Array } | null {
+	const at = new Float32Array(l.tiles.length);
+	if (l.smoke) { l.tiles.forEach((t, i) => { if (t !== WALL) at[i] = 1; }); return { color: "#9aa0a8", at }; }
+	const misty = new Set(l.rooms.filter(r => FOG.has(r.name)).map(r => r.id));
+	if (!misty.size) return null;
+	l.tiles.forEach((t, i) => { if (t !== WALL && misty.has(l.roomAt[i])) at[i] = 0.62; });
+	return { color: { 2: "#c8f0d0", 4: "#cfe0ff", 5: "#ffd9bd" }[deck] ?? "#dbe6f2", at };
+}
 /** Where steam comes out: gratings in floor and walls, and the generators of the reactor. */
 export function outlets(l: Level, deck: number): Outlet[] {
 	const color = deck === 5 ? "#c9ad98" : deck === 2 ? "#b9cdbd" : "#b4bec9";
@@ -91,7 +86,6 @@ export function air(l: Level, deck: number): { smokes: object[]; lights: object[
 	for (const r of l.rooms) {
 		const at = { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) };
 		if (tile(l, at.x, at.y) === WALL) continue;
-		if (FOG.has(r.name)) smokes.push({ ...at, pos: [0, 0.08, 0], effect: "groundfog", color: { 2: "#c8f0d0", 4: "#cfe0ff", 5: "#ffd9bd" }[deck] ?? "#dbe6f2", spread: Math.min(4, Math.max(r.w, r.h) / 2), height: 1, density: 1.7, size: 1.3 });
 		if (LEAVES.has(r.name)) smokes.push({ ...at, pos: [0, 0.9, 0], effect: "petals", ...(deck === 1 ? {} : { sprite: "leaf1.png" }), color: deck === 1 ? "#ffd0dc" : "#a8d86a", spread: Math.min(r.w, r.h) - 1, density: 0.5, size: 2.2, ownLight: 0 });
 	}
 	for (let i = 0; i < SPARKS[deck] + (l.dark ? 2 : 0); i++) { const c = any(upper); if (c) lights.push({ ...c, pos: [0, 0.8, -0.4], color: "#a9d4ff", intensity: 1.6, range: 3, effect: next() < 0.5 ? "spark" : "flicker" }); }
@@ -99,7 +93,6 @@ export function air(l: Level, deck: number): { smokes: object[]; lights: object[
 	for (const c of alight(l, deck)) lights.push({ x: c.x, y: c.y, pos: [0, 1.1, 0], color: "#ff8a3a", intensity: 0.8, range: 3, effect: "flicker" });
 	// what burns on the floor, and the smoke it makes
 	for (const c of l.fires ?? []) lights.push({ x: c.x, y: c.y, pos: [0, 0.5, 0], color: "#ff7a2a", intensity: 1, range: 3.2, effect: "flicker" });
-	if (l.smoke) for (const r of l.rooms) { const at = { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }; if (tile(l, at.x, at.y) !== WALL) smokes.push({ ...at, pos: [0, 0.25, 0], effect: "groundfog", color: "#9aa0a8", spread: Math.min(5, Math.max(r.w, r.h) / 2 + 0.5), height: 1.8, density: 4, size: 2.2 }); }
 	if (!l.dark) return { smokes, lights };
 	redLamps(l).forEach((c, i) => lights.push({ ...c, pos: [0, 0.82, -0.36], color: "#ff2616", intensity: 1.5, range: 4, ...(i % 4 === 1 ? { effect: "pulse" } : {}) }));
 	for (const q of l.remains ?? []) {

@@ -4,6 +4,7 @@ import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftT
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
 import { ENEMIES, PACKS } from "../src/core/text.ts";
 import { coverAt, doorAt, flood, idx, line, low, path, same, sees, steps, tile } from "../src/core/grid.ts";
+import { litAt } from "../src/core/lamps.ts";
 import { DIRS, FLOOR, WALL, type Action, type Actor, type Color, type Game, type Level, type Pos } from "../src/core/types.ts";
 
 test("sight and cover lines are the same both ways", () => {
@@ -507,4 +508,16 @@ test("tanks and pipes stand where decks run on fuel", () => {
 		for (const q of pipes) for (const c of q.cells) { const [dx, dy] = DIRS[q.side]; assert.ok(tile(l, c.x, c.y) === FLOOR && tile(l, c.x + dx, c.y + dy) === WALL && spray(l, q, c).length >= 3); }
 	});
 	assert.equal(n[0] + n[2], 0); assert.ok(n[3] >= 28 && n[5] >= 28 && n[1] > 3, n.join()); assert.ok(kinds[0] > 15 && kinds[1] > 15, kinds.join());
+});
+test("in a nightmare the dark hides who is in it: not close by, in light, taking aim, or with lamps of its own", () => {
+	const g = hall(), l = g.level; l.dark = true; g.hard = 3; g.p.x = 3; g.p.y = 5; look(g); const x = 12, a = foe(g, "trooper", x, 5), r = foe(g, "robot", x, 7);
+	assert.ok(!litAt(l, a)); assert.ok(!visible(g, a) && visible(g, { x, y: 5 }) && visible(g, r)); assert.deepEqual(threats(g).map(t => t.kind), ["robot"]);
+	a.state = "aim"; assert.ok(visible(g, a)); a.state = "hunt"; l.pools = [{ x: x + 1, y: 5, t: 3, fire: true }]; assert.ok(visible(g, a)); l.pools = [];
+	g.hard = 2; assert.ok(visible(g, a)); g.hard = 3; a.x = 6; assert.ok(visible(g, a));
+});
+test("a camera console is pressed from the free cell before it", () => {
+	for (let seed = 1; seed <= 20; seed++) for (const l of makeStation(makeRng(seed)).levels) {
+		const t = l.terminal, solid = new Set([...l.cover, ...l.actors.filter(a => a.kind === "turret")].map(c => idx(l, c.x, c.y)));
+		assert.equal(tile(l, t.x, t.y + 1), FLOOR); assert.ok(!solid.has(idx(l, t.x, t.y + 1))); assert.ok(flood(l, l.start, (x, y) => !solid.has(idx(l, x, y)) && !same(t, { x, y }))[idx(l, t.x, t.y + 1)] >= 0);
+	}
 });

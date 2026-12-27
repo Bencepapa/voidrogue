@@ -131,7 +131,7 @@ function goTo(to: Pos, deck: number | null = null) {
 }
 /** What a tap does with bare hands, from beside it: a sentry's back, a robot in store. */
 /** Who stands there. One that lies on the floor is not shown as anything but a body. */
-function standing(at: Pos) { const a = actorAt(g.level, at.x, at.y); return a?.down ? undefined : a; }
+function standing(at: Pos) { const a = actorAt(g.level, at.x, at.y); return a && !a.down && visible(g, a) ? a : undefined; }
 const byHand = (a: Actor) => steps(a, g.p) === 1 && (!!a.dormant || !!a.ally || (a.kind === "turret" && (a.state === "off" ? !!g.p.overrides : behind(a, g.p))));
 const clear = () => { target = null; };
 function stopAim() { aiming = false; throwing = null; clear(); info(); }
@@ -236,7 +236,7 @@ function info() {
 	box.hidden = true; document.body.classList.remove("asked");
 	if (!at || !inside(l, at.x, at.y) || !g.explored[idx(l, at.x, at.y)]) return;
 	const mine = l.mines?.find(m => same(m, at));
-	const a = visible(g, at) ? actorAt(l, at.x, at.y) : undefined, c = coverAt(l, at.x, at.y), it = l.items.find(i => same(i, at)), d = doorAt(l, at.x, at.y);
+	const who = actorAt(l, at.x, at.y), a = who && visible(g, who) ? who : undefined, c = coverAt(l, at.x, at.y), it = l.items.find(i => same(i, at)), d = doorAt(l, at.x, at.y);
 	/** `more` is shown when the panel is open */
 	const show = (title: string, line = "", more = "") => {
 		box.innerHTML = `<b>${esc(title)}</b>${more ? `<button id="more" aria-expanded="${set.details}" aria-label="${set.details ? "Less" : "More"}">${set.details ? "&#9652;" : "&#9662;"}</button>` : ""}${line}${set.details ? more : ""}`;
@@ -289,7 +289,9 @@ const MOVES: Record<string, [number, number]> = {
 	ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0],
 	Numpad8: [0, -1], Numpad2: [0, 1], Numpad4: [-1, 0], Numpad6: [1, 0], Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1],
 };
-const setZoom = (z: number) => { const was = zoom; zoom = Math.max(18, Math.min(150, Math.round(z))); pan = { x: pan.x * zoom / was, y: pan.y * zoom / was }; };
+const ZOOMS = { min: 18, max: 150 };
+/** `free`: held by two fingers it may go past its ends for as long (see `settle`), but not so far off that the deck is out of the camera's reach. */
+const setZoom = (z: number, free = false) => { const was = zoom; zoom = free ? Math.max(Math.min(ZOOMS.min, Math.max(9, innerHeight / 55)), Math.min(320, z)) : Math.max(ZOOMS.min, Math.min(ZOOMS.max, Math.round(z))); pan = { x: pan.x * zoom / was, y: pan.y * zoom / was }; };
 addEventListener("keydown", e => {
 	if (filming()) { if (!e.repeat) view3d!.skip(); return e.preventDefault(); }
 	if (document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -400,6 +402,21 @@ $("reload").onclick = () => location.reload();
 
 const pointers = new Map<number, Pos>();
 let start: Pos | null = null, dragged = false, pinch = 0;
+/** Two fingers up or down tilt the camera: where they were, and how steep it was then. */
+let fingers: { y: number; from: number; on: boolean } | null = null;
+/** The tilt while it is held or on its way back; otherwise it is as set. */
+let leaning: number | null = null;
+const FREE_TILT = { min: 12, max: 89 }, TILT_FROM = 14, TILT_BY = 0.22;
+/** Let go past the end of a scale, the camera goes back to it. */
+function settle(ms: number) {
+	if (pointers.size > 1) return;
+	const k = 1 - Math.exp(-Math.min(100, ms) / 90), z = Math.max(ZOOMS.min, Math.min(ZOOMS.max, zoom));
+	if (z !== zoom) { const next = zoom + (z - zoom) * k; setZoom(Math.abs(next - z) < 0.4 ? z : next, true); if (Math.abs(zoom - z) < 0.4) zoom = z; }
+	if (leaning === null) return;
+	const t = Math.max(TILTS.min, Math.min(TILTS.max, Math.round(leaning)));
+	leaning += (t - leaning) * k;
+	if (Math.abs(leaning - t) < 0.15) { leaning = null; if (t !== set.tilt) change({ tilt: t }); }
+}
 const cellAt = (e: PointerEvent | MouseEvent) => shows3d() ? view3d!.toCell(g, e.clientX, e.clientY) : { x: -1, y: -1 };
 const onScreen = (p: Pos) => view3d!.toScreen(p);
 canvas.addEventListener("pointerdown", e => {
@@ -411,14 +428,22 @@ canvas.addEventListener("pointerdown", e => {
 	canvas.setPointerCapture(e.pointerId);
 	pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 	if (pointers.size === 1) { start = { x: e.clientX - pan.x, y: e.clientY - pan.y }; dragged = false; }
-	else { dragged = true; const [a, b] = [...pointers.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y) / zoom; }
+	else { dragged = true; const [a, b] = [...pointers.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y) / zoom; fingers = { y: (a.y + b.y) / 2, from: leaning ?? set.tilt, on: false }; }
 });
 canvas.addEventListener("pointermove", e => {
 	if (e.pointerType === "mouse" && !pointers.size) { hover = cellAt(e); info(); return; }
 	const was = pointers.get(e.pointerId);
 	if (!was || !start) return;
 	pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-	if (pointers.size > 1) { const [a, b] = [...pointers.values()]; setZoom(Math.hypot(a.x - b.x, a.y - b.y) / pinch); return; }
+	if (pointers.size > 1) { const [a, b] = [...pointers.values()]; setZoom(Math.hypot(a.x - b.x, a.y - b.y) / pinch, true);
+		if (fingers) {
+			// (a pinch is never quite level: only a clear way up or down tilts)
+			const far = (a.y + b.y) / 2 - fingers.y;
+			if (!fingers.on && Math.abs(far) > TILT_FROM) { fingers.on = true; fingers.y += Math.sign(far) * TILT_FROM; }
+			if (fingers.on) leaning = Math.max(FREE_TILT.min, Math.min(FREE_TILT.max, fingers.from + ((a.y + b.y) / 2 - fingers.y) * TILT_BY));
+		}
+		return;
+	}
 	const next = { x: e.clientX - start.x, y: e.clientY - start.y };
 	const far = Math.hypot(next.x - pan.x, next.y - pan.y);
 	// (on a slow device the press can come before the first move: then it was a drag after all)
@@ -451,8 +476,8 @@ canvas.addEventListener("wheel", e => { e.preventDefault(); setZoom(zoom * (e.de
 // ---------------------------------------------------------------- picture
 function view(): View {
 	// (the height of the words is always the same there: the picture must not jump)
-	if (lying.matches) { const words = 56; return { zoom, pan, left: 0, right: $("bottom").offsetWidth, top: 30, bottom: words * 0.6, names: [$("top").offsetHeight, innerHeight - words] }; }
-	return { zoom, pan, left: 0, right: small.matches ? 0 : 290, top: 50, bottom: $("bottom").offsetHeight * 0.8, names: [$("top").offsetHeight, innerHeight - $("bottom").offsetHeight] };
+	if (lying.matches) { const words = 56; return { zoom, pan, tilt: leaning ?? set.tilt, left: 0, right: $("bottom").offsetWidth, top: 30, bottom: words * 0.6, names: [$("top").offsetHeight, innerHeight - words] }; }
+	return { zoom, pan, tilt: leaning ?? set.tilt, left: 0, right: small.matches ? 0 : 290, top: 50, bottom: $("bottom").offsetHeight * 0.8, names: [$("top").offsetHeight, innerHeight - $("bottom").offsetHeight] };
 }
 let dpr = 0, then = 0;
 let view3d: View3D | null = null, loading = false;
@@ -473,7 +498,7 @@ function frame(now: number) {
 	const r = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * r), h = Math.round(innerHeight * r);
 	if (canvas.width !== w || canvas.height !== h || dpr !== r) { canvas.width = w; canvas.height = h; dpr = r; }
 	if (home) { const k = Math.exp(-Math.min(100, now - then) / 110); pan = { x: pan.x * k, y: pan.y * k }; if (Math.hypot(pan.x, pan.y) < 0.5) { pan = { x: 0, y: 0 }; home = false; } }
-	then = now;
+	settle(now - then); then = now;
 	view3d?.show(!title.open);
 	if (title.open) return;
 	$("b-home").hidden = home || Math.hypot(pan.x, pan.y) < zoom / 2;

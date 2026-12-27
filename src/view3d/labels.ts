@@ -18,16 +18,7 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	c.clearRect(0, 0, w, h);
 	c.lineCap = "round"; c.lineJoin = "round";
 
-	if (l.smoke) {
-		// thicker with every step from you, and never still
-		const [x, y] = at(p.x, 0.4, p.y), R = Math.hypot(w, h) / 2, haze = c.createRadialGradient(x, y, T * 1.2, x, y, R);
-		haze.addColorStop(0, "rgb(128 134 142 / .05)"); haze.addColorStop(0.35, "rgb(122 128 137 / .34)"); haze.addColorStop(1, "rgb(104 110 120 / .5)");
-		c.fillStyle = haze; c.fillRect(0, 0, w, h);
-		for (let i = 0; i < 5; i++) {
-			const r = R * (0.3 + 0.07 * i), a = now / (9000 + i * 1700) + i * 1.9, bx = x + Math.cos(a) * R * (0.35 + 0.08 * i), by = y + Math.sin(a * 0.8) * R * 0.45, puff = c.createRadialGradient(bx, by, 0, bx, by, r);
-			puff.addColorStop(0, "rgb(158 164 172 / .24)"); puff.addColorStop(1, "transparent"); c.fillStyle = puff; c.fillRect(bx - r, by - r, 2 * r, 2 * r);
-		}
-	}
+	// (the smoke of a whole deck is haze.ts's: big soft shapes over all of the screen cost a phone half of its pictures)
 	for (const q of l.clouds ?? []) if (known(q)) for (let i = 0; i < 3; i++) {
 		// (thins out in its last turns)
 		const a = now / (1300 + i * 400) + q.x * 2.1 + q.y * 1.3 + i * 2, [x, y] = at(q.x + 0.2 * Math.cos(a), 0.25 + 0.3 * i, q.y + 0.2 * Math.sin(a)), r = T * (0.72 + 0.1 * i), puff = c.createRadialGradient(x, y, 0, x, y, r), thick = Math.min(1, q.t / 3) * 0.5;
