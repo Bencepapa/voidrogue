@@ -100,7 +100,8 @@ function squad(g: Game): ActorKind[] {
 /** They come up in a lift (in quarantine, out of the ward), but not in one beside you, and look for you at a place. */
 function arrive(g: Game, kinds: ActorKind[], goal: Pos): number {
 	const l = g.level; let n = 0;
-	for (const kind of kinds) {
+	// (who can open doors goes first, the others come through behind)
+	for (const kind of [...kinds].sort((a, b) => +!!ENEMIES[b].opens - +!!ENEMIES[a].opens)) {
 		const at = [l.start, ...l.lifts].flatMap(s => liftAt(l, s) ? [{ x: s.x, y: s.y }, ...[2, 3].flatMap(k => [0, -1, 1].map(dx => ({ x: s.x + dx, y: s.y + k })))] : [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: s.x + dx, y: s.y + dy }))).find(c => inside(l, c.x, c.y) && free(g, c.x, c.y) && steps(c, g.p) > 5 && !visible(g, c));
 		if (at) { add(g, kind, at, { x: goal.x, y: goal.y }); openLift(l, at); n++; }
 	}
@@ -125,7 +126,7 @@ function summon(g: Game, who: ActorKind[], goal: Pos) {
 	l.coming = { t: 4, who: [...who], goal: { x: goal.x, y: goal.y } };
 	// (he does not say it every time)
 	const room = l.rooms.find(r => r.id === l.roomAt[idx(l, goal.x, goal.y)]);
-	if (g.deck && room && goal === p && !g.marr?.said.includes("dead") && !g.marr?.now && withRng(g, r => r.next()) < 0.4) speak(g, "speaker", withRng(g, r => r.pick(ORDERS)).replace("{deck}", l.name).replace("{room}", room.name));
+	if (g.deck && room && goal === p && !reading(g) && !g.marr?.said.includes("dead") && !g.marr?.now && withRng(g, r => r.next()) < 0.4) speak(g, "speaker", withRng(g, r => r.pick(ORDERS)).replace("{deck}", l.name).replace("{room}", room.name));
 }
 function coming(g: Game) {
 	const l = g.level, c = l.coming;
@@ -136,6 +137,8 @@ function coming(g: Game) {
 
 // ---------------------------------------------------------------- the Overseer, before you meet him
 
+/** You have just picked up a page: he does not talk over it. */
+const reading = (g: Game) => { const e = g.logs.findLast(e => !e.way); return e?.at !== undefined && g.turn - e.at <= 8; };
 function speak(g: Game, way: Way, text: string) {
 	g.logs.push({ title: MARR, text, deck: g.level.name, way });
 	say(g, `${MARR}: "${text}"`, "bad"); if (way !== "face") cue(g, way === "head" ? "voice" : "tannoy", g.p);
@@ -183,7 +186,7 @@ function overhead(g: Game) {
 	const l = g.level, p = g.p, m = g.marr ??= { said: [], quiet: 12 };
 	if (g.over || !g.deck || m.said.includes("dead")) return;
 	if (m.now) return plot(g, m.now);
-	if (--m.quiet > 0 || threats(g).length || g.alarm || l.coming || l.actors.some(a => a.kind === "overseer" && a.state !== "idle")) return;
+	if (--m.quiet > 0 || reading(g) || threats(g).length || g.alarm || l.coming || l.actors.some(a => a.kind === "overseer" && a.state !== "idle")) return;
 	const word = WORDS.find(w => !m.said.includes(w.id) && w.when?.(g)) ?? withRng(g, r => r.pick(WORDS.slice(1).filter(w => !m.said.includes(w.id) && !w.when).concat(WORDS[0])));
 	const deeds = (Object.keys(DEEDS) as Deed[]).filter(d => !m.said.includes(d) && can(g, d));
 	// (first he introduces himself; and he does not do one thing after the other)
@@ -701,7 +704,8 @@ export function aim(g: Game, at: Pos): Shot {
 	if (same(at, g.p)) return { ...out, why: "" };
 	if (!visible(g, at)) return { ...out, why: "Out of sight" };
 	if (def.max && !w.ammo) return { ...out, why: w.id === "laser" ? "Laser recharging" : "No shells" };
-	const onCover = (c: Cover | undefined, dmg: number) => { if (c && !out.covers.some(o => o.c === c)) out.covers.push({ c, dmg }); };
+	// (what is bolted down takes no harm: no shot is wasted on it)
+	const onCover = (c: Cover | undefined, dmg: number) => { if (c && !c.fixed && !out.covers.some(o => o.c === c)) out.covers.push({ c, dmg }); };
 	if (w.id === "laser") {
 		out.cells = ray(l, g.p, at, def.range);
 		for (const c of out.cells) {
@@ -747,7 +751,7 @@ function fire(g: Game, at: Pos): boolean {
 	const s = aim(g, at), w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], l0 = g.level;
 	at = pipeAt(l0, at)?.at ?? at;
 	if (!s.ok) { if (s.why) say(g, s.why + ".", "warn"); return false; }
-	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe) { say(g, "Nothing there to shoot."); return false; }
+	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe) { const c = coverAt(l0, at.x, at.y); say(g, c?.fixed ? `The ${nameOfCover(c.kind)} takes no harm.` : "Nothing there to shoot."); return false; }
 	if (def.max) w.ammo--;
 	if (w.id === "laser" && !g.p.calmLaser) g.p.calmLaser = LASER_TURNS;
 	g.p.dir = dirTo(g.p, at) as Dir;
@@ -970,7 +974,7 @@ function pickUp(g: Game) {
 			if (p.shield >= full) left = "Your shield holds no more. The power cell stays here.";
 			else { p.shield = full; p.energy = p.maxEnergy; float(g, p, "OVERCHARGED", "info"); say(g, `Power cell: energy full, and ${SHIELD_EXTRA} more shield than it usually holds, until it is shot away.`, "good"); }
 		} else {
-			g.logs.push({ title: it.title, text: it.text, deck: l.name });
+			g.logs.push({ title: it.title, text: it.text, deck: l.name, at: g.turn });
 			if (it.clue) { const f = g.facts.find(f => f.color === it.clue!.color)!; f.card = it.clue.card; noteDoor(g, it.clue.color, it.clue.door); }
 			say(g, `${it.title}: "${it.text}"`);
 		}
@@ -1111,9 +1115,10 @@ function turn(a: Actor, to: number) { const d = (to - a.dir + 8) % 8; if (d) a.d
 const vacant = (g: Game, x: number, y: number) => tile(g.level, x, y) !== WALL && !coverAt(g.level, x, y) && !actorAt(g.level, x, y) && !(g.p.x === x && g.p.y === y) && !same(g.level.terminal, { x, y }) && !doorAt(g.level, x, y)?.lock && !doorAt(g.level, x, y)?.sealed;
 const free = (g: Game, x: number, y: number) => vacant(g, x, y) && !burns(g.level, x, y);
 /** Who gets through what: beasts and charges need an open door, the crew and the robots open doors, brutes break doors and cover. */
+/** (the door of a lift opens by itself, for whatever stands in front of it) */
 function canPass(g: Game, a: Actor, x: number, y: number): boolean {
 	const l = g.level, d = doorAt(l, x, y);
-	if (d?.lock || (d && !d.open && !ENEMIES[a.kind].opens) || same(l.terminal, { x, y })) return false;
+	if (d?.lock || (d && !d.open && !d.lift && !ENEMIES[a.kind].opens) || same(l.terminal, { x, y })) return false;
 	if (d?.sealed && a.kind !== "brute") return false;
 	if (WHEELS.has(a.kind) && low(l, x, y) !== low(l, a.x, a.y)) return false; // (a brute goes over the edge: see walker)
 	const c = coverAt(l, x, y);
@@ -1156,6 +1161,13 @@ function walker(g: Game, a: Actor) {
 	if (a.kind === "mender" && mender(g, a, seesYou)) return;
 	if (a.kind === "overseer" && (a.state === "idle" || overseer(g, a, seesYou))) return;
 	if (a.state === "idle") {
+		// nobody stays in a lift: out, and a few steps into the deck
+		if (liftAt(l, a) && !a.dormant) {
+			const d = flood(l, a, (x, y) => canPass(g, a, x, y)); let to = -1;
+			d.forEach((n, k) => { if (n > 2 && n <= 6 && tile(l, k % l.w, Math.floor(k / l.w)) === FLOOR && free(g, k % l.w, Math.floor(k / l.w)) && (to < 0 || n > d[to])) to = k; });
+			if (to >= 0) { a.state = "hunt"; a.t = 0; a.goal = { x: to % l.w, y: Math.floor(to / l.w) }; }
+			return;
+		}
 		if (withRng(g, r => r.next()) < 0.25) { const [dx, dy] = withRng(g, r => r.pick(DIRS)); if (free(g, a.x + dx, a.y + dy) && canCut(l, a.x, a.y, dx, dy) && tile(l, a.x + dx, a.y + dy) !== DOOR) { a.x += dx; a.y += dy; } }
 		return;
 	}

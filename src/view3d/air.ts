@@ -28,7 +28,7 @@ function shafts(l: Level, deck: number, m: Mood) {
 		const mid = cells[(cells.length - 1) >> 1], even = cells.length % 2 ? 0 : 0.5, [dx, dy] = DIRS[side], up = (low + high) / 2, pitch = pitchOf(l, side);
 		return {
 			...mid, effect: "beam", color: star, pos: side === 0 ? [even, up, dy * 0.5] : [dx * 0.5, up, even],
-			beam: { yaw: { 0: 180, 2: 270, 6: 90 }[side], pitch: -pitch, length: 2.2, width: (cells.length - 1 + wide) / SEEN, height: (high - low) * Math.cos(pitch * Math.PI / 180) / SEEN, round: false, flare: 0.04, strength: l.dark ? 0.75 : 0.6, dust: m.dust, swirl: m.swirl, light: 0.8 },
+			beam: { yaw: { 0: 180, 2: 270, 6: 90 }[side], pitch: -pitch, length: 2.2, width: (cells.length - 1 + wide) / SEEN, height: (high - low) / SEEN, round: false, upright: true, flare: 0.04, strength: l.dark ? 0.75 : 0.6, dust: m.dust, swirl: m.swirl, light: 0.8 },
 		};
 	}) : [];
 }

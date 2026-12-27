@@ -610,3 +610,29 @@ test("a generator overloads: turned three times by hand it stops, left alone it 
 	}
 	console.log(`overloads ${some}, told ${told}, grid ${grid} of 24`); assert.ok(some >= 5 && told >= 12 && grid >= 10);
 });
+
+test("whoever comes up in a lift leaves it, also those who cannot open a door", () => {
+	for (let seed = 1; seed <= 4; seed++) {
+		const g = newGame(seed, 2), l = g.decks[2]!.level;
+		g.decks[0] = { level: g.level, explored: g.explored }; g.level = l; g.explored = g.decks[2]!.explored; g.decks[2] = null; g.deck = 2; g.left[2] = 0;
+		l.actors = []; l.visit = 9999;
+		const spot = l.rooms.flatMap(r => [{ x: r.x + 1, y: r.y + 1 }]).find(c => tile(l, c.x, c.y) === FLOOR && !coverAt(l, c.x, c.y) && l.lifts.every(x => steps(x, c) > 12)) ?? l.start;
+		Object.assign(g.p, { x: spot.x, y: spot.y });
+		l.coming = { t: 1, who: ["bomb", "crawler"], goal: { ...spot } };
+		for (let n = 0; n < 40; n++) { g.p.hp = g.p.maxHp = 9999; act(g, { type: "wait" }); if (n === 0) assert.ok(l.actors.length, "they came"); }
+		assert.ok(!l.actors.some(a => l.lifts.some(x => same(x, a))), `seed ${seed}: somebody still stands in the lift`);
+	}
+});
+
+test("a bed can be shot to pieces, a pillar cannot be aimed at", () => {
+	const g = newGame(1), l = g.level, bed = g.level.cover.find(c => c.kind === "bed" && !c.fixed);
+	assert.ok(bed && bed.hp > 0 && bed.hp <= 34);
+	l.cover = l.cover.filter(c => c === bed); l.actors = [];
+	const at = DIRS.map(([dx, dy]) => ({ x: bed.x + dx, y: bed.y + dy })).find(c => tile(l, c.x, c.y) === FLOOR)!;
+	Object.assign(g.p, at); g.p.hp = g.p.maxHp = 9999; look(g);
+	for (let n = 0; n < 5 && l.cover.includes(bed); n++) act(g, { type: "fire", x: bed.x, y: bed.y });
+	assert.ok(!l.cover.includes(bed), "it breaks");
+	l.cover.push({ kind: "pillar", x: bed.x, y: bed.y, hp: 999, max: 999, fixed: true } as (typeof l.cover)[number]);
+	const turn = g.turn; act(g, { type: "fire", x: bed.x, y: bed.y });
+	assert.equal(g.turn, turn);
+});

@@ -12,6 +12,8 @@ import { getStarfield } from "@engine/render/space";
 import { gameClock } from "@engine/game/clock";
 import { lightLevel } from "@engine/game/lightEffects";
 import { Furniture } from "./furniture.ts";
+import { artMaterial, Sheet, standing } from "./art.ts";
+import { whenDrawn } from "../sheet.ts";
 import { Puddles } from "./puddles.ts";
 import { Spills } from "./spills.ts";
 import { Haze } from "./haze.ts";
@@ -72,6 +74,7 @@ export class Things {
 	shine = true;
 	private turning: { o: THREE.Object3D; yaw: number; show: (dir: Dir) => void }[] = [];
 	/** sentries that fire: when each of their shots goes off */
+	private desks: THREE.BufferGeometry[] = [];
 	private salvos = new Map<number, number[]>();
 	private guns: { id: number; fire: (row: number) => void }[] = [];
 	private level: Level | null = null;
@@ -159,24 +162,28 @@ export class Things {
 	/** Turns on the spot from where it stood last. */
 	private turn(id: number, dir: Dir, show: (dir: Dir) => void) { const o = new THREE.Object3D(); o.rotation.y = this.yaws.get(id) ?? yawOf(dir); o.userData.id = id; this.turning.push({ o, yaw: yawOf(dir), show }); this.yaws.set(id, o.rotation.y); show(facing(o.rotation.y)); }
 
-	/** The engine's turret hangs from the ceiling. Stood on its head it stands on the floor. */
+	/** Idle, aiming, cooling down or dead: a row of its sheet each. */
 	private turret(a: Actor, now: boolean) {
-		const base = this.at(a), off = a.state === "off", o = new THREE.Mesh<THREE.BufferGeometry>(undefined, this.picture(off ? "actors/turret_wreck" : "actors/turret1", off ? "#b4b9c2" : a.ally ? "#9fd4ff" : "#ffffff"));
-		o.scale.set(0.96, 1.12, 1); o.position.set(0, 0.02, 0.24); o.rotation.x = LEAN; o.renderOrder = 6; base.add(o);
-		// what it is about to do, by the lamp on its head
-		const lamp = this.part(base, this.ball, now && !off ? this.glow(a.ally ? "#7fe3ff" : { aim: "#ff2a1a", cool: "#4a9cff" }[a.state as string] ?? "#ffb03c") : this.paint("#33211c"), [0.11, 0.11, 0.11], [0, 0.02 + 0.66 * Math.cos(LEAN), 0.25 + 0.66 * Math.sin(LEAN)]);
-		lamp.visible = !off; lamp.renderOrder = 7;
-		let col = 0, turned = false, row = 0;
-		const draw = () => { o.geometry = this.view(col, row, off ? 1 : 5, turned, true); };
-		this.turn(a.id, a.dir, dir => { col = VIEW[dir]; turned = dir > 0 && dir < 4; draw(); });
-		if (!off) this.guns.push({ id: a.id, fire: n => { if (n !== row) { row = n; draw(); } } });
+		const base = this.at(a, 0.02), row = a.state === "off" ? 3 : !now ? 0 : a.state === "aim" ? 1 : a.state === "cool" ? 2 : 0, o = new THREE.Mesh<THREE.BufferGeometry>(undefined, this.drawn(a.ally ? "#9fd4ff" : "#ffffff", row === 3 ? 0.12 : 0.4));
+		o.renderOrder = 6; base.add(o);
+		this.turn(a.id, a.dir, dir => { o.geometry = standing(`turret${row}${VIEW[dir]}`, dir > 0 && dir < 4); });
+		if (row === 3) return;
+		// what leaves the barrels
+		const [dx, dy] = DIRS[a.dir], flash = this.part(base, this.ball, this.glow("#ffe2a0"), [0.2, 0.2, 0.2], [dx * 0.4, 0.5, dy * 0.4 + 0.05]); flash.renderOrder = 7; flash.visible = false;
+		this.guns.push({ id: a.id, fire: n => { flash.visible = n > 0; flash.scale.setScalar(n === 1 ? 0.24 : 0.13); } });
+	}
+	/** The sheet of drawn pictures (public/art), with a little light of its own where a thing must be seen. */
+	private drawn(color: string, own: number): THREE.MeshStandardMaterial {
+		const key = `art${color}${own}`; let m = this.lit.get(key) as THREE.MeshStandardMaterial | undefined;
+		if (!m) this.lit.set(key, m = artMaterial(this.light, { color, own }));
+		return m;
 	}
 	/** A picture of the engine's, lit by the lamps, with a little light of its own: these hang near the lamps, which hardly reach them. */
 	private picture(name: string, color = "#ffffff"): THREE.MeshStandardMaterial {
 		let m = this.lit.get("#" + name + color) as THREE.MeshStandardMaterial | undefined;
 		if (!m) {
 			const [map, normal] = ["diffuse", "normal"].map(kind => { const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}${name}/${kind}.png`); t.magFilter = THREE.NearestFilter; if (kind === "diffuse") t.colorSpace = THREE.SRGBColorSpace; return t; });
-			this.lit.set("#" + name + color, m = new THREE.MeshStandardMaterial({ map, color, emissiveMap: map, emissive: color, emissiveIntensity: name.includes("turret") ? 0.75 : 0.42, roughness: 0.75, metalness: 0.1, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+			this.lit.set("#" + name + color, m = new THREE.MeshStandardMaterial({ map, color, emissiveMap: map, emissive: color, emissiveIntensity: 0.42, roughness: 0.75, metalness: 0.1, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
 			this.pictures.push(map, normal); this.light(m, 1, normal);
 		}
 		return m;
@@ -231,12 +238,10 @@ export class Things {
 			this.built.add(o);
 		}
 	}
-	/** A leathery thing on its foot. One that hatches glows. */
+	/** One that hatches glows. */
 	private egg(a: Actor, now: boolean) {
-		const o = this.at(a), m = a.state === "aim" && now ? this.bright("#ff6a90") : this.bright(now ? "#8c4a68" : "#4a2a3a"), spin = a.id * 1.7;
-		this.part(o, this.ball, this.paint("#3a2030"), [0.62, 0.14, 0.62], [0, 0.05, 0]);
-		this.part(o, this.ball, m, [0.44, 0.66, 0.44], [0, 0.34, 0]).rotation.set(0.1 * Math.sin(spin), spin, 0.1 * Math.cos(spin));
-		for (let i = 0; i < 4; i++) { const t = spin + i * Math.PI / 2; this.part(o, this.ball, this.bright("#c07a98"), [0.1, 0.3, 0.1], [Math.cos(t) * 0.13, 0.55, Math.sin(t) * 0.13]).rotation.set(Math.sin(t) * 0.5, 0, -Math.cos(t) * 0.5); }
+		const m = a.state === "aim" && now ? this.drawn("#ff8fae", 0.9) : now ? this.drawn("#ffffff", 0.3) : this.drawn("#8c8c8c", 0.2);
+		this.at(a, 0.02).add(new THREE.Mesh(standing("egg", a.id % 2 > 0), m));
 	}
 	/** What is left of a door. */
 	private debris(l: Level, b: Pos & { dir: Dir }, i: number) {
@@ -249,20 +254,12 @@ export class Things {
 		// a scorch where it gave way
 		this.disc("scorch" + (i % 2), b, false, c => { const r = c.createRadialGradient(0, 0, 0.05, 0, 0, 0.6); r.addColorStop(0, "rgb(0 0 0 / .6)"); r.addColorStop(1, "transparent"); c.fillStyle = r; c.fillRect(-0.65, -0.65, 1.3, 1.3); });
 	}
-	private block(c: Cover) {
-		const o = this.at(c), left = c.hp / c.max;
-		if (c.kind === "barrel") {
-			this.part(o, this.can, this.paint("#8a6430"), [0.5, 0.62, 0.5], [0, 0.31, 0]);
-			this.part(o, this.can, this.paint("#ffb52e"), [0.52, 0.16, 0.52], [0, 0.34, 0]);
-			this.part(o, this.can, this.paint("#3a2a14"), [0.4, 0.02, 0.4], [0, 0.63, 0]);
-		} else {
-			this.part(o, this.box, this.paint(left > 0.5 ? "#8fa0b4" : "#6d6a66"), [0.88, 0.5 * (0.6 + 0.4 * left), 0.3], [0, 0.25 * (0.6 + 0.4 * left), 0]);
-			this.part(o, this.box, this.paint("#4d5a6b"), [0.94, 0.12, 0.5], [0, 0.06, 0]);
-		}
-	}
 	private sprite(key: string, p: Pos, y: number, size: number, dim: boolean, draw: (c: CanvasRenderingContext2D) => void) {
 		let m = this.kinds.get(key) as THREE.SpriteMaterial | undefined;
-		if (!m) this.kinds.set(key, m = new THREE.SpriteMaterial({ map: picture(128, draw), fog: false, toneMapped: false, color: dim ? "#666666" : "#ffffff" }));
+		if (!m) {
+			const made = m = new THREE.SpriteMaterial({ map: picture(128, draw), fog: false, toneMapped: false, color: dim ? "#666666" : "#ffffff" }); this.kinds.set(key, made);
+			whenDrawn(() => { made.map?.dispose(); made.map = picture(128, draw); made.needsUpdate = true; });
+		}
 		const s = new THREE.Sprite(m);
 		s.scale.setScalar(size); s.position.set(p.x, y, p.y); s.userData.up = y + floorAt(this.level!, p);
 		this.built.add(s);
@@ -284,7 +281,6 @@ export class Things {
 		for (const a of l.actors) if (known(a)) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "egg") this.egg(a, visible(g, a)); else if (a.kind === "camera") this.camera(g, l, a, visible(g, a)); }
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
-		for (const c of l.cover) if ((c.kind === "barrel" || c.kind === "barrier") && known(c)) this.block(c);
 		for (const o of this.props) if (o.parent) this.gone(o); else this.props.delete(o);
 		this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g); this.acid.sync(g); this.haze.sync(g);
 		if (g.events !== this.seenEvents) { this.seenEvents = g.events; this.salvos.clear(); for (const e of g.events) if (e.type === "shot" && (e.by === "enemy" || e.by === "ally")) { const a = l.actors.find(a => a.kind === "turret" && same(a, e.from)); if (a) this.salvos.set(a.id, [...this.salvos.get(a.id) ?? [], performance.now() + e.delay]); } for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.hard, l.dark ? 0.55 : 0.9, performance.now() + e.delay); }
@@ -315,9 +311,10 @@ export class Things {
 			}
 		}
 		if (known(l.terminal)) {
-			const o = this.at(l.terminal);
-			this.part(o, this.box, this.paint("#5b6c82"), [0.7, 0.5, 0.45], [0, 0.25, 0]);
-			this.part(o, this.box, l.terminal.used || !visible(g, l.terminal) ? this.paint(l.terminal.used ? "#141a22" : "#1f7a5a") : this.glow("#57f0b5"), [0.54, 0.02, 0.3], [0, 0.51, 0]).rotation.x = 0.15;
+			// (its screen goes out once it has been used)
+			const { used } = l.terminal, desk = new Sheet(); desk.model(new THREE.Matrix4(), "console", used ? 0.6 : 1);
+			const o = new THREE.Mesh(this.desks[+used] ??= desk.geometry(), this.drawn("#ffffff", used ? 0.02 : 0));
+			this.at(l.terminal, 0.02).add(o);
 		}
 		for (const m of l.mines ?? []) if (known(m)) m.ids.slice(0, 4).forEach((id, i, all) => { this.sprite("grenade " + id, { x: m.x + (i - (all.length - 1) / 2) * 0.24, y: m.y }, 0.24, 0.55, false, c => item(c, { kind: "grenade", id, n: 1, x: 0, y: 0 }, 0)); });
 		// what burns for a while (the fires that stay are the engine's), and doors the deck has shut

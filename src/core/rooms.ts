@@ -46,7 +46,7 @@ export const PLACE: Record<FurnitureKind, "wall" | "row" | "mid" | "line" | "any
 };
 /** What a hit has to get through. Those not listed are bolted down and take no harm. */
 export const COVER_HP: Partial<Record<CoverKind, number>> = {
-	crate: 30, barrier: 60, barrel: 8, fueltank: 24, wheelchair: 14, counter: 50, cabinet: 34, locker: 34, tank: 12, desk: 28, bench: 34, rack: 40, planter: 24, seat: 20, pallet: 44, generator: 50, kitchen: 34, plant: 6,
+	bed: 34, bunk: 34, table: 28, crate: 30, barrier: 60, barrel: 8, fueltank: 24, wheelchair: 14, counter: 50, cabinet: 34, locker: 34, tank: 12, desk: 28, bench: 34, rack: 40, planter: 24, seat: 20, pallet: 44, generator: 50, kitchen: 34, plant: 6,
 };
 export const COVER_NAME: Partial<Record<CoverKind, string>> = {
 	bunk: "crew bed", fueltank: "fuel tank", kitchen: "galley", cabinet: "filing cabinet", tank: "specimen tank", bench: "lab bench", rack: "server rack", seat: "bench", pallet: "stack of freight", plant: "potted plant",

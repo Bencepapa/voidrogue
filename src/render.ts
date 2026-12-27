@@ -1,3 +1,4 @@
+import { drawArt } from "./sheet.ts";
 import { leaderOf, visible, type Shot } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 
@@ -65,6 +66,7 @@ export function item(c: CanvasRenderingContext2D, i: Item, pulse: number) {
 	halo.addColorStop(0, color); halo.addColorStop(1, "transparent");
 	c.globalAlpha = 0.28 + 0.3 * pulse; c.fillStyle = halo; c.fillRect(-0.62, -0.62, 1.24, 1.24); c.globalAlpha = 1;
 	c.translate(0, -0.04 * pulse); c.fillStyle = "#0c1119"; c.strokeStyle = color; c.lineWidth = 0.07;
+	if (i.kind !== "card" && drawArt(c, "id" in i ? i.id : i.kind, 0.86)) return;
 	if (i.kind === "card") { round(c, -0.36, -0.24, 0.72, 0.48, 0.06); c.fill(); c.stroke(); mark(c, i.color, 0.14); }
 	else if (i.kind === "grenade") {
 		if (i.id === "frag") { c.beginPath(); c.ellipse(0, 0.05, 0.2, 0.25, 0, 0, 7); c.fill(); c.stroke(); c.lineWidth = 0.035; for (const y of [-0.05, 0.05, 0.15]) { c.beginPath(); c.moveTo(-0.18, y); c.lineTo(0.18, y); c.stroke(); } }

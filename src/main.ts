@@ -3,7 +3,7 @@ import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
 import { BLASTS, nameOfCover } from "./core/rooms.ts";
 import { DECKS, ENEMIES, GRENADES, REMAINS_TEXT, STORY_LOGS, TRAP_HELP, WARES, WEAPONS } from "./core/text.ts";
-import { DIRS, LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type GrenadeId, type Pos } from "./core/types.ts";
+import { DIRS, LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type GrenadeId, type Msg, type Pos } from "./core/types.ts";
 import { drawMarkers, type Mark } from "./markers.ts";
 import { CREDITS, TRACKS } from "./credits.ts";
 import { addEvents, drawMini, GLYPH, type Overlay, type View } from "./render.ts";
@@ -43,6 +43,8 @@ let set: Settings = (() => { try { return readSettings(localStorage.getItem(SETT
 const saved = asked ? null : load();
 let g = asked ? newGame(asked, set.hard) : saved ?? fresh();
 let pointed: Pos | null = null;
+/** asked with the right button: all of it, until the next click */
+let allOfIt = false;
 /** foes in sight, and since when; the arrows on the edge of the picture that point to some of them */
 const noticed = new Map<number, number>();
 let marks: Mark[] = [];
@@ -201,16 +203,16 @@ function hud() {
 	// No shield left and less than half of your health: the edges of the picture beat red, the worse the stronger.
 	const bad = !g.over && p.shield <= 0 && p.hp < p.maxHp / 2;
 	$("hurt").classList.toggle("on", bad); if (bad) $("hurt").style.setProperty("--bad", (1 - 0.8 * p.hp / p.maxHp).toFixed(2));
-	const n = small.matches ? 3 : 6, first = g.msgs.findLastIndex(m => m.turn < g.turn - 1);
+	const n = small.matches ? 3 : 6;
 	// A log just found stands here in full, over the picture, so that neither the buttons nor the picture move. A few turns later,
 	// or if it is really long, there is only how it begins, and a tap opens the whole of it.
-	const pages = new Map(g.logs.map((e, i) => [`${e.title}: "${e.text}"`, i])), last = g.msgs.slice(-n);
-	const fresh = last.findLastIndex(m => pages.has(m.text) && m.turn >= g.turn - (on ? 1 : g.logs[pages.get(m.text)!].way ? 3 : 6)); // (at a lift its button needs the room)
-	$("msgs").classList.toggle("page", fresh >= 0); $("msgs").classList.toggle("beside", !!on);
-	const hint = fresh < 0 ? lesson() : "";
-	$("msgs").classList.toggle("page", fresh >= 0 || !!hint);
-	$("msgs").innerHTML = hint + last.slice(hint ? -1 : Math.max(0, fresh)).map((m, i) => {
-		const old = g.msgs.length - last.length + Math.max(0, fresh) + i <= first ? " old" : "", page = pages.get(m.text), now = fresh >= 0 && i === 0;
+	const pages = new Map(g.logs.map((e, i) => [`${e.title}: "${e.text}"`, i])), way = (m: Msg) => g.logs[pages.get(m.text)!].way;
+	// (the last page and the last thing that was said, each in full: one does not push the other out)
+	const lately = g.msgs.filter(m => pages.has(m.text) && m.turn >= g.turn - (on ? 1 : way(m) ? 3 : 6)), whole = new Set([lately.findLast(m => !way(m)), lately.findLast(m => way(m))].filter(m => m)); // (at a lift its button needs the room)
+	const first = g.msgs.findIndex(m => whole.has(m)), from = first < 0 ? g.msgs.length - n : Math.max(first, Math.min(g.msgs.length - n, g.msgs.findLastIndex(m => whole.has(m)))), hint = whole.size ? "" : lesson();
+	$("msgs").classList.toggle("beside", !!on); $("msgs").classList.toggle("page", whole.size > 0 || !!hint);
+	$("msgs").innerHTML = hint + g.msgs.filter((m, i) => hint ? i === g.msgs.length - 1 : whole.has(m) || i >= from).map(m => {
+		const old = m.turn < g.turn - 1 ? " old" : "", page = pages.get(m.text), now = whole.has(m);
 		if (page === undefined) return `<div class="${m.tone}${old}">${esc(m.text)}</div>`;
 		// (what is heard and not found has a frame of its own, and says how it reaches you)
 		const { way, text } = g.logs[page];
@@ -255,8 +257,8 @@ function info() {
 	const mine = l.mines?.find(m => same(m, at));
 	const who = actorAt(l, at.x, at.y), a = who && visible(g, who) ? who : undefined, c = coverAt(l, at.x, at.y), it = l.items.find(i => same(i, at)), d = doorAt(l, at.x, at.y);
 	/** `more` is shown when the panel is open */
-	const show = (title: string, line = "", more = "") => {
-		box.innerHTML = `<b>${esc(title)}</b>${more ? `<button id="more" aria-expanded="${set.details}" aria-label="${set.details ? "Less" : "More"}">${set.details ? "&#9652;" : "&#9662;"}</button>` : ""}${line}${set.details ? more : ""}`;
+	const full = set.details || allOfIt, show = (title: string, line = "", more = "") => {
+		box.innerHTML = `<b>${esc(title)}</b>${more ? `<button id="more" aria-expanded="${full}" aria-label="${full ? "Less" : "More"}">${full ? "&#9652;" : "&#9662;"}</button>` : ""}${line}${full ? more : ""}`;
 		box.hidden = false; document.body.classList.add("asked");
 	};
 	const p = (text: string, cls = "") => `<p class="${cls}">${esc(text)}</p>`;
@@ -318,7 +320,7 @@ addEventListener("keydown", e => {
 	else if (slot) press("w" + (Number(slot[1]) - 1));
 	else if (e.code === "KeyF" || (e.code === "Enter" && aiming)) press("aim");
 	else if (e.code === "Tab" && aiming) nextTarget();
-	else if (e.code === "Escape") { halt(); stopAim(); hud(); }
+	else if (e.code === "Escape") { pointed = null; allOfIt = false; halt(); stopAim(); hud(); }
 	else if (e.code === "Space" || e.code === "Period" || e.code === "Numpad5") press("wait");
 	else if (e.code === "KeyQ") press("aegis");
 	else if (e.code === "KeyE") press("surge");
@@ -424,10 +426,12 @@ let start: Pos | null = null, dragged = false, pinch = 0;
 let fingers: { y: number; from: number; on: boolean } | null = null;
 /** The tilt while it is held or on its way back; otherwise it is as set. */
 let leaning: number | null = null;
+let tilting: { y: number; from: number } | null = null, rolled = 0;
 const FREE_TILT = { min: 12, max: 80 }, TILT_FROM = 14, TILT_BY = 0.22;
 /** Let go past the end of a scale, the camera goes back to it. */
 function settle(ms: number) {
-	if (pointers.size > 1) return;
+	// (a wheel has no end to its turning: a moment after its last notch it springs back)
+	if (pointers.size > 1 || tilting || performance.now() - rolled < 220) return;
 	const k = 1 - Math.exp(-Math.min(100, ms) / 90), z = Math.max(ZOOMS.min, Math.min(ZOOMS.max, zoom));
 	if (z !== zoom) { const next = zoom + (z - zoom) * k; setZoom(Math.abs(next - z) < 0.4 ? z : next, true); if (Math.abs(zoom - z) < 0.4) zoom = z; }
 	if (leaning === null) return;
@@ -441,7 +445,10 @@ canvas.addEventListener("pointerdown", e => {
 	if (!shows3d()) return;
 	if (filming()) return view3d!.skip();
 	home = false; clearTimeout(asking);
-	if (pointed) { hover = pointed = null; info(); }
+	if (pointed) { hover = pointed = null; allOfIt = false; info(); }
+	// (the middle button tilts the view, up and down)
+	if (e.pointerType === "mouse" && e.button === 1) { e.preventDefault(); canvas.setPointerCapture(e.pointerId); tilting = { y: e.clientY, from: leaning ?? set.tilt }; return; }
+	if (e.pointerType === "mouse" && e.button) return;
 	if (e.pointerType !== "mouse" && !pointers.size) asking = window.setTimeout(() => { if (dragged || pointers.size !== 1) return; dragged = true; hover = pointed = cellAt(e); info(); }, 450);
 	canvas.setPointerCapture(e.pointerId);
 	pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -449,6 +456,7 @@ canvas.addEventListener("pointerdown", e => {
 	else { dragged = true; const [a, b] = [...pointers.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y) / zoom; fingers = { y: (a.y + b.y) / 2, from: leaning ?? set.tilt, on: false }; }
 });
 canvas.addEventListener("pointermove", e => {
+	if (tilting) { leaning = Math.max(FREE_TILT.min, Math.min(FREE_TILT.max, tilting.from + (e.clientY - tilting.y) * TILT_BY)); return; }
 	if (e.pointerType === "mouse" && !pointers.size) { hover = cellAt(e); info(); return; }
 	const was = pointers.get(e.pointerId);
 	if (!was || !start) return;
@@ -469,8 +477,9 @@ canvas.addEventListener("pointermove", e => {
 	if (dragged || far > 9) { clearTimeout(asking); dragged = true; pan = next; }
 });
 canvas.addEventListener("pointerleave", () => { if (pointed) return; hover = null; info(); });
-canvas.addEventListener("pointercancel", e => { clearTimeout(asking); pointers.delete(e.pointerId); dragged = true; });
+canvas.addEventListener("pointercancel", e => { tilting = null; clearTimeout(asking); pointers.delete(e.pointerId); dragged = true; });
 canvas.addEventListener("pointerup", e => {
+	if (tilting) { if (e.button === 1) tilting = null; return; }
 	const click = pointers.size === 1 && !dragged;
 	pointers.delete(e.pointerId); clearTimeout(asking);
 	// (one finger of two is up: the other goes on from here)
@@ -488,8 +497,8 @@ canvas.addEventListener("pointerup", e => {
 	else if (same(at, g.p)) press("wait");
 	else if (tile(l, at.x, at.y) !== WALL && g.explored[idx(l, at.x, at.y)]) { goTo(at); info(); }
 });
-canvas.addEventListener("contextmenu", e => { e.preventDefault(); if (!filming() && shows3d() && (e as PointerEvent).pointerType !== "touch") shoot(cellAt(e)); });
-canvas.addEventListener("wheel", e => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)); }, { passive: false });
+canvas.addEventListener("contextmenu", e => { e.preventDefault(); if (filming() || !shows3d() || (e as PointerEvent).pointerType === "touch") return; allOfIt = true; pointed = cellAt(e); info(); });
+canvas.addEventListener("wheel", e => { e.preventDefault(); rolled = performance.now(); setZoom(zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), true); }, { passive: false });
 
 // ---------------------------------------------------------------- picture
 function view(): View {

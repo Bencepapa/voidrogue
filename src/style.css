@@ -52,11 +52,15 @@ h2 { font-size: 13px; margin: 16px 0 6px; color: var(--dim); }
 #msgs { display: grid; gap: 1px; height: 126px; align-content: end; overflow: hidden; max-width: 760px; text-shadow: 0 1px 2px #000; }
 #msgs.page { overflow: visible; }
 #msgs .old { opacity: .5; } #msgs .bad { color: var(--red); } #msgs .warn { color: var(--yellow); } #msgs .good { color: var(--green); }
-#bars { display: flex; gap: 14px; max-width: 620px; }
+#bars { display: flex; gap: 14px; max-width: 760px; }
 .bar { flex: 1; min-width: 0; font-size: 13px; }
 .bar i { display: block; height: 8px; border-radius: 2px; background: #1c2433; overflow: hidden; }
 .bar i::before { content: ""; display: block; height: 100%; width: var(--v); background: var(--c); transition: width .15s; }
-#slots { display: flex; flex-wrap: wrap; gap: 6px; } #aim { min-width: 104px; }
+/* every button has a place of its own and keeps it, whatever it says: weapons left, wetware under the energy it runs on; below, grenades left, what to do right */
+#slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; max-width: 760px; } #slots button { padding: 6px 4px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#w0 { grid-area: 1 / 1; } #w1 { grid-area: 1 / 2; } #w2 { grid-area: 1 / 3; } #aegis { grid-area: 1 / 5; } #surge { grid-area: 1 / 6; }
+#toss { grid-area: 2 / 1; } #aim { grid-area: 2 / 4 / auto / span 2; } #wait { grid-area: 2 / 6; } #ride { grid-area: 2 / 2 / auto / span 2; border-color: var(--yellow); }
+#toss:not(.live) { border-color: #7a5230; background: #2a1d14; } #aim:not(.live, .show), #wait { border-color: #3f7a6c; background: #12281f; }
 button { font: inherit; color: var(--text); background: #1a2231; border: 1px solid #38455d; border-radius: 6px; padding: 7px 12px; min-height: 44px; cursor: pointer; pointer-events: auto; touch-action: manipulation; }
 button:hover { background: #232e42; }
 button:focus-visible, summary:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
@@ -107,11 +111,11 @@ h1:focus { outline: none; }
 	#tools { right: 8px; top: 62px; flex-direction: column; z-index: 3; } #b-log { display: block; } #b-in, #b-out { display: none; }
 	#bottom { right: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); gap: 6px; } #msgs { font-size: 13px; }
 	/* every button has its place, whatever else you carry: a thumb that fires must not find Wait there. The words keep their height too, or the picture would shift */
-	#slots { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; } #slots button { margin: 0 3px; } #slots button { grid-column: span 20; min-width: 0; padding: 5px 4px; font-size: 14px; white-space: nowrap; overflow: hidden; }
+	#slots { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); column-gap: 0; max-width: none; } #bars { max-width: none; } #slots button { margin: 0 3px; } #slots button { grid-column: span 20; min-width: 0; padding: 5px 4px; font-size: 14px; white-space: nowrap; overflow: hidden; }
 	#w0 { grid-area: 1 / 1; } #w1 { grid-area: 1 / 21; } #w2 { grid-area: 1 / 41; }
 	#slots #aegis { grid-area: 2 / 1 / auto / span 12; } #slots #surge { grid-area: 2 / 13 / auto / span 12; } #slots #toss { grid-area: 2 / 25 / auto / span 12; } #slots #aim { grid-area: 2 / 37 / auto / span 12; } #slots #wait { grid-area: 2 / 49 / auto / span 12; }
 	#slots small { font-size: 11px; }
-	#slots #ride { position: absolute; right: 10px; top: 0; padding: 5px 14px; border-color: var(--yellow); }
+	#slots #ride { grid-area: auto; position: absolute; right: 10px; top: 0; padding: 5px 14px; border-color: var(--yellow); }
 	#msgs { height: 74px; } #msgs.page.beside > * { margin-right: 122px; }
 	/* over the goal, which can wait, and not over the fight */
 	#info { top: calc(6px + env(safe-area-inset-top)); left: 8px; right: 66px; width: auto; padding: 7px 10px; font-size: 13px; line-height: 1.3; } #info p { margin-top: 2px; }
@@ -134,7 +138,7 @@ h1:focus { outline: none; }
 	/* the words stay with the picture */
 	#msgs { position: fixed; left: env(safe-area-inset-left); right: var(--pane); bottom: 0; height: 56px; padding: 0 10px 5px; pointer-events: none; background: linear-gradient(transparent, rgb(6 8 12 / .75) 60%); }
 	#msgs.beside > * { margin-right: 0 !important; width: calc(100% - 116px); }
-	#slots #ride { position: fixed; right: calc(var(--pane) + 8px); top: auto; bottom: 8px; min-height: 44px; }
+	#slots #ride { grid-area: auto; position: fixed; right: calc(var(--pane) + 8px); top: auto; bottom: 8px; min-height: 44px; }
 	#info { right: auto; width: min(400px, calc(100vw - var(--pane) - 16px)); }
 	.log #tools { left: auto; right: calc(8px + env(safe-area-inset-right)); }
 }
