@@ -20,9 +20,11 @@ export interface Settings {
 	hard: 0 | 1 | 2 | 3;
 	/** how loud, 0 (off) to 10 */
 	sound: number; music: number;
+	/** how much rooms and corridors ring, 0 (not at all) to 10 */
+	echo: number;
 }
 export const TILTS = { min: 45, max: 65, step: 5 };
-const DEFAULTS: Settings = { tilt: 45, walls: "halls", camera: "stay", details: false, rings: true, outlines: true, wear: false, pace: 3, fisheye: 0, glow: true, hard: 1, sound: 8, music: 6 };
+const DEFAULTS: Settings = { tilt: 45, walls: "halls", camera: "stay", details: false, rings: true, outlines: true, wear: false, pace: 3, fisheye: 0, glow: true, hard: 1, sound: 8, music: 6, echo: 6 };
 
 /** What was stored, as far as it makes sense. */
 export function readSettings(raw: string | null): Settings {
@@ -33,6 +35,6 @@ export function readSettings(raw: string | null): Settings {
 	return {
 		tilt: typeof was.tilt === "number" && was.tilt >= TILTS.min && was.tilt <= TILTS.max ? was.tilt : DEFAULTS.tilt,
 		walls: one(was.walls, ["low", "halls", "high"], DEFAULTS.walls), camera: one(was.camera, ["stay", "return"], DEFAULTS.camera), details: was.details === true, rings: was.rings !== false, outlines: was.outlines !== false, wear: was.wear === true, pace: one(was.pace, [1, 2, 3, 4, 5], DEFAULTS.pace), fisheye: loud(was.fisheye, DEFAULTS.fisheye), glow: was.glow !== false, hard: one(was.hard, [0, 1, 2, 3], DEFAULTS.hard),
-		sound: loud(was.sound, DEFAULTS.sound), music: loud(was.music, DEFAULTS.music),
+		sound: loud(was.sound, DEFAULTS.sound), music: loud(was.music, DEFAULTS.music), echo: loud(was.echo, DEFAULTS.echo),
 	};
 }

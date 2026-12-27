@@ -353,18 +353,18 @@ function change(s: Partial<Settings>) {
 	info();
 }
 const form = $<HTMLFormElement>("options"), field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | RadioNodeList;
-const numbers = () => { $("tilt-now").textContent = `${set.tilt}\u00b0`; $("pace-now").textContent = ["slow", "easy", "normal", "brisk", "fast"][set.pace - 1]; for (const k of ["sound", "music", "fisheye"] as const) $(k + "-now").textContent = set[k] ? String(set[k]) : "off"; };
+const numbers = () => { $("tilt-now").textContent = `${set.tilt}\u00b0`; $("pace-now").textContent = ["slow", "easy", "normal", "brisk", "fast"][set.pace - 1]; for (const k of ["sound", "echo", "music", "fisheye"] as const) $(k + "-now").textContent = set[k] ? String(set[k]) : "off"; };
 function options() {
 	const tilt = field("tilt") as HTMLInputElement;
 	tilt.min = String(TILTS.min); tilt.max = String(TILTS.max); tilt.step = String(TILTS.step); tilt.value = String(set.tilt);
 	(field("walls") as RadioNodeList).value = set.walls; (field("camera") as RadioNodeList).value = set.camera;
 	for (const k of ["details", "rings", "outlines", "wear", "glow"] as const) (field(k) as HTMLInputElement).checked = set[k];
-	for (const k of ["sound", "music", "pace", "fisheye"] as const) (field(k) as HTMLInputElement).value = String(set[k]);
+	for (const k of ["sound", "echo", "music", "pace", "fisheye"] as const) (field(k) as HTMLInputElement).value = String(set[k]);
 	numbers(); $("o-menu").hidden = !playing;
 	$<HTMLDialogElement>("settings").showModal(); $("settings").scrollTop = 0;
 }
 form.addEventListener("input", () => {
-	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], pace: Number((field("pace") as HTMLInputElement).value), fisheye: Number((field("fisheye") as HTMLInputElement).value), details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, wear: (field("wear") as HTMLInputElement).checked, glow: (field("glow") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value) });
+	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], pace: Number((field("pace") as HTMLInputElement).value), fisheye: Number((field("fisheye") as HTMLInputElement).value), details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, wear: (field("wear") as HTMLInputElement).checked, glow: (field("glow") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value), echo: Number((field("echo") as HTMLInputElement).value) });
 	numbers();
 });
 $("b-set").onclick = options;

@@ -1,4 +1,6 @@
+import { createReverbBus, type ReverbBus } from "@engine/audio/reverbBus";
 import type { ActorKind, Ev, Game, Pos } from "./core/types.ts";
+import { ringOf, voicesOf, type Voice, type Ways } from "./ears.ts";
 import type { Settings } from "./settings.ts";
 
 /** What you hear. Only the footstep, the rumble of a door and the music are recordings: all else is made here, from noise and simple waves. */
@@ -20,12 +22,18 @@ export class Synth {
 		for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 	}
 
-	/** Where a sound goes: how loud, from which side, and dull if there is a wall between. */
-	place(gain: number, pan: number, dull: boolean): AudioNode {
-		const g = this.c.createGain(), p = this.c.createStereoPanner(), f = this.c.createBiquadFilter();
-		g.gain.value = gain; p.pan.value = pan; f.type = "lowpass"; f.frequency.value = dull ? 650 : 18000;
-		f.connect(g).connect(p).connect(this.to);
-		return f;
+	/** The echo of the room: what is sent there rings on. */
+	echo: AudioNode | null = null;
+	/** Where a sound goes: by each way it takes to your ears, and a share of each to the echo. */
+	place(voices: Voice[], louder = 1): AudioNode {
+		const from = this.c.createGain();
+		for (const v of voices) {
+			const f = this.c.createBiquadFilter(), g = this.c.createGain(), p = this.c.createStereoPanner();
+			f.type = "lowpass"; f.frequency.value = v.cutoff; g.gain.value = v.gain * louder; p.pan.value = v.pan;
+			from.connect(f).connect(g).connect(p).connect(this.to);
+			if (this.echo && v.wet > 0) { const w = this.c.createGain(); w.gain.value = v.wet; g.connect(w).connect(this.echo); }
+		}
+		return from;
 	}
 	/** Up in `a` seconds, gone after `len`. */
 	private swell(out: AudioNode, t: number, len: number, loud: number, a = 0.004) {
@@ -121,12 +129,6 @@ export const NAMES = ["step", "burn", "leak", "pistol", "shotgun", "laser", "ene
 /** What has to be heard over the shots although it is a small sound (measured: these came out faint). */
 const LOUDER: Record<string, number> = { hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, break: 1.8, locked: 1.5, acid: 1.5 };
 
-/** How a place sounds from where the hero stands: gone beyond 16 cells; behind walls dull and half as loud. */
-export function heard(p: Pos, at: Pos, inSight: boolean): { gain: number; pan: number; dull: boolean } | null {
-	const d = Math.hypot(at.x - p.x, at.y - p.y);
-	if (d > 16) return null;
-	return { gain: (inSight ? 1 : 0.5) / (1 + d * 0.16), pan: Math.max(-0.8, Math.min(0.8, (at.x - p.x) / 9)), dull: !inSight };
-}
 /** What an event sounds like; null: like nothing. */
 export function soundOf(ev: Ev, p: Pos): { name: string; at: Pos; delay: number; kind?: ActorKind } | null {
 	switch (ev.type) {
@@ -146,12 +148,14 @@ export class Sound {
 	private c: AudioContext | null = null;
 	private synth: Synth | null = null;
 	private effects!: GainNode;
+	private bus!: ReverbBus;
+	private wet!: GainNode;
 	private music!: GainNode;
 	private deck = -1;
 	private track: { el: HTMLAudioElement; gain: GainNode } | null = null;
-	private set: Pick<Settings, "sound" | "music">;
+	private set: Pick<Settings, "sound" | "music" | "echo">;
 	private base = `${import.meta.env.BASE_URL}sounds/`;
-	constructor(set: Pick<Settings, "sound" | "music">) {
+	constructor(set: Pick<Settings, "sound" | "music" | "echo">) {
 		this.set = set;
 		const wake = () => { this.start(); };
 		for (const type of ["pointerup", "keydown"]) addEventListener(type, wake, { capture: true });
@@ -169,15 +173,20 @@ export class Sound {
 		this.effects = c.createGain(); this.music = c.createGain();
 		this.effects.connect(limit).connect(c.destination); this.music.connect(c.destination);
 		this.synth = new Synth(c, this.effects);
+		// (what goes in is already as loud as it is heard, so the echo is turned down with the effects)
+		this.wet = c.createGain(); this.wet.connect(this.effects); this.bus = createReverbBus(c, this.wet); this.synth.echo = this.bus.input;
 		const synth = this.synth;
 		for (const name of ["step", "door"] as const) void fetch(`${this.base}${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
 		this.levels(this.set);
 	}
 	/** From the settings: 0 to 10 each, 0 is off. */
-	levels(set: Pick<Settings, "sound" | "music">) {
-		this.set = { sound: set.sound, music: set.music };
+	levels(set: Pick<Settings, "sound" | "music" | "echo">) {
+		this.set = { sound: set.sound, music: set.music, echo: set.echo };
 		if (!this.c) return;
 		this.effects.gain.setTargetAtTime((set.sound / 10) ** 2 * 1.1, this.c.currentTime, 0.03);
+		// (6 is as in VoidCrew, 10 nearly three times that; at 0 the echo has nothing to work out)
+		if (this.synth) this.synth.echo = set.echo ? this.bus.input : null;
+		this.wet.gain.setTargetAtTime((set.echo / 6) ** 2, this.c.currentTime, 0.05);
 		this.music.gain.setTargetAtTime((set.music / 10) ** 2 * 1.2, this.c.currentTime, 0.1);
 		this.turn();
 	}
@@ -201,16 +210,17 @@ export class Sound {
 	turnDone(g: Game, stepped: boolean) {
 		if (this.deck !== g.deck) { this.deck = g.deck; this.turn(); }
 		if (!this.c || !this.synth || !this.set.sound || this.c.state !== "running") return;
-		const t = this.c.currentTime + 0.01, count = new Map<string, number>();
-		if (stepped) this.synth.play("step", this.synth.place(0.7, 0, false), t);
+		const t = this.c.currentTime + 0.01, count = new Map<string, number>(), ways: Ways = {}, ring = ringOf(g.level, g.p);
+		this.bus.setRoom(ring.decay, ring.softness);
+		if (stepped) this.synth.play("step", this.synth.place(voicesOf(g.level, g.p, g.p, ways), 0.7), t);
 		for (const ev of g.events) {
 			const s = soundOf(ev, g.p);
 			if (!s) continue;
 			// (of a swarm that bites three are heard, not five at the same instant)
-			const n = count.get(s.name) ?? 0, h = heard(g.p, s.at, g.vis[s.at.y * g.level.w + s.at.x] > 0 || (s.at.x === g.p.x && s.at.y === g.p.y));
-			if (!h || n >= 3) continue;
+			const n = count.get(s.name) ?? 0, voices = voicesOf(g.level, g.p, s.at, ways);
+			if (!voices.length || n >= 3) continue;
 			count.set(s.name, n + 1);
-			this.synth.play(s.name, this.synth.place(h.gain * (LOUDER[s.name] ?? 1), h.pan, h.dull), t + s.delay / 1000 + (s.delay ? 0 : n * 0.06), s.kind);
+			this.synth.play(s.name, this.synth.place(voices, LOUDER[s.name] ?? 1), t + s.delay / 1000 + (s.delay ? 0 : n * 0.06), s.kind);
 		}
 	}
 }

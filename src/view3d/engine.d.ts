@@ -23,3 +23,20 @@ declare module "@engine/render/space" { export function getStarfield(): import("
 declare module "@engine/game/props" { export const PROP_TYPES: Record<string, object> }
 declare module "@engine/game/actors" { export const ACTOR_TYPES: Record<string, Record<string, unknown>> }
 declare module "@engine/render/lens" { import type { PerspectiveCamera } from "three"; export function cameraLens(c: PerspectiveCamera): number; export function pickPoint<P extends { x: number; y: number }>(c: PerspectiveCamera, p: P): P; export function shownPoint<P extends { x: number; y: number }>(c: PerspectiveCamera, p: P): P }
+// VoidCrew's model of sound (no React, no three.js: these go into the main bundle)
+declare module "@engine/game/acousticZones" { export interface Acoustics { reverb: number; decay: number; softness: number; insulation: number } export const PRESETS: Record<"corridor" | "room" | "hall" | "cave" | "outdoor", Acoustics> }
+declare module "@engine/audio/rear" { export function rearFilter(behind: number, strength?: number): { cutoff: number; gain: number } }
+declare module "@engine/audio/roomMix" { export function insulationFactor(insulation: number): number; export function wetSend(reverb: number, distance: number): number }
+declare module "@engine/audio/stereo" { export function stereoPan(ears: { x: number; z: number; fx: number; fz: number }, x: number, z: number, input: { distance: number; level: number; portal?: boolean }): number }
+declare module "@engine/audio/soundField" {
+	type Blocked = (x: number, y: number) => boolean;
+	type Cell = { x: number; y: number };
+	export interface PathField { start: Cell; steps: Map<number, number>; from: Map<number, number> }
+	export function muffle(walls: number, factor?: number): { cutoff: number; gain: number };
+	export function wallsBetween(ax: number, az: number, bx: number, bz: number, blocked: Blocked): number;
+	export function pathField(start: Cell, blocked: Blocked, maxSteps: number): PathField;
+	export function pathTo(field: PathField, target: Cell): Cell[] | null;
+	export function portalDirection(ears: { x: number; z: number }, path: readonly Cell[], blocked: Blocked): { x: number; z: number };
+	export function behindness(ears: { x: number; z: number; fx: number; fz: number }, x: number, z: number): number;
+}
+declare module "@engine/audio/reverbBus" { export interface ReverbBus { input: AudioNode; setRoom(decay: number, softness: number): void; level(): number } export function createReverbBus(c: BaseAudioContext, to: AudioNode): ReverbBus }
