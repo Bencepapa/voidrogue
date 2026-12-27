@@ -4,7 +4,7 @@ declare module "@engine/components/GameViewport" {
 	import type { ComponentType } from "react";
 	import type { Material, PerspectiveCamera, Scene, Texture } from "three";
 	export interface ExternalView {
-		attach(scene: Scene, light: (material: Material, normalStrength: number, normalMap: Texture) => void): () => void;
+		attach(scene: Scene, light: (material: Material, normalStrength: number, normalMap: Texture) => void, picking: unknown, smoke: (emitters: import("./fumes.ts").Emitter[]) => () => void): () => void;
 		square?(): boolean;
 		apply(camera: PerspectiveCamera, dt: number, wallHeight: number): { fx: number; fz: number };
 	}

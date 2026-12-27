@@ -3,7 +3,7 @@ import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
 import { BLASTS, nameOfCover } from "./core/rooms.ts";
 import { DECKS, ENEMIES, GRENADES, REMAINS_TEXT, STORY_LOGS, TRAP_HELP, WARES, WEAPONS } from "./core/text.ts";
-import { DIRS, LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type GrenadeId, type Msg, type Pos } from "./core/types.ts";
+import { DIRS, LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type GrenadeId, type Hardness, type Msg, type Pos } from "./core/types.ts";
 import { drawMarkers, type Mark } from "./markers.ts";
 import { CREDITS, TRACKS } from "./credits.ts";
 import { addEvents, drawMini, GLYPH, type Overlay, type View } from "./render.ts";
@@ -27,7 +27,7 @@ function load(): Game | null { try { const g = JSON.parse(localStorage.getItem(S
 /** A game is on: until then the title shows, and nothing is stored. */
 let playing = false;
 function save() { if (!playing) return; try { if (g.over) localStorage.removeItem(SAVE); else localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* private window: play on without a save */ } }
-const asked = Number(new URLSearchParams(location.search).get("seed")), fresh = () => newGame(Math.floor(Math.random() * 1e9) + 1, set.hard, new Set(kept<string[]>(KNOWN, [])));
+const asked = Number(new URLSearchParams(location.search).get("seed")), fresh = () => newGame(Math.floor(Math.random() * 1e9) + 1, Math.min(3, set.hard) as Hardness, new Set(kept<string[]>(KNOWN, [])), set.hard === 4);
 
 let zoom = small.matches ? 30 : 40, pan: Pos = { x: 0, y: 0 }, hover: Pos | null = null, aiming = false, target: Pos | null = null, route: Pos[] = [], walking: Pos[] = [], timer = 0;
 /** the camera is on its way back to the hero */
@@ -41,7 +41,7 @@ const KNOWN = "voidrogue.known", TAUGHT = "voidrogue.taught";
 function kept<T>(key: string, or: T): T { try { return JSON.parse(localStorage.getItem(key) ?? "null") as T ?? or; } catch { return or; } }
 let set: Settings = (() => { try { return readSettings(localStorage.getItem(SETTINGS)); } catch { return readSettings(null); } })();
 const saved = asked ? null : load();
-let g = asked ? newGame(asked, set.hard) : saved ?? fresh();
+let g = asked ? newGame(asked, Math.min(3, set.hard) as Hardness, undefined, set.hard === 4) : saved ?? fresh();
 let pointed: Pos | null = null;
 /** asked with the right button: all of it, until the next click */
 let allOfIt = false;
@@ -288,11 +288,14 @@ function info() {
 	else if (at === pointed && l.chairs?.some(q => same(q, at))) show("Chair", p("In nobody's way: you can walk over it."));
 	else if (same(at, l.terminal)) show("Camera console", p(l.terminal.used ? "Dead. The cameras are off." : "Walk into it to switch off every camera on this deck."));
 }
+const CHOIR = "voidrogue.choir", choirOpen = () => kept(CHOIR, false), openChoir = () => { try { localStorage.setItem(CHOIR, "true"); } catch { /* then it is won again */ } };
+if (new URLSearchParams(location.search).get("unlock") === "choir") openChoir();
 function end() {
 	const dlg = $<HTMLDialogElement>("end");
 	if (!g.over || dlg.open) return;
 	$("end-title").textContent = g.over === "won" ? "You got out" : "You died";
 	$("end-text").textContent = g.over === "won" ? `The lifeboat falls away from the station after ${g.turn} turns and ${g.kills} kills. Behind your eyes somebody whistles the first half of a tune, and waits. You are the only one left who knows the rest.` : `${g.killer} killed you on ${g.level.name}, after ${g.turn} turns and ${g.kills} kills. ${g.msgs.filter(m => m.tone === "bad").at(-2)?.text ?? ""}`;
+	if (g.over === "won" && g.hard === 3 && !choirOpen()) { openChoir(); $("end-text").textContent += " Somewhere behind you the others take it up. (A new difficulty is open: Choir.)"; }
 	dlg.showModal();
 }
 /** The stories of the decks he has seen: the next stations tell them less often. */
@@ -402,9 +405,11 @@ const turnTo = (view: "main" | "new" | "credits") => { title.dataset.view = view
 /** The game goes on where it is: it is saved after every turn. */
 function menu() {
 	halt(); stopAim(); document.body.classList.remove("log");
-	const on = !g.over && (playing || !!saved), at = `${g.level.name}, turn ${g.turn}, ${HARD[g.hard ?? 1]}`;
+	const on = !g.over && (playing || !!saved), at = `${g.level.name}, turn ${g.turn}, ${g.choir ? "Choir" : HARD[g.hard ?? 1]}`;
 	$("t-go").hidden = $("t-ends").hidden = !on; $("t-where").textContent = at; $("t-ends").textContent = `This ends your saved game (${at}).`;
-	(($<HTMLFormElement>("t-start")).elements.namedItem("hard") as RadioNodeList).value = String(set.hard);
+	// (what comes after a nightmare is only told to who has got out of one)
+	if (choirOpen()) { const own = $("t-choir"); own.querySelector("input")!.disabled = false; own.querySelector("b")!.textContent = "Choir"; own.querySelector("small")!.textContent = "Most of the lights are out. No husk stays down the first time. And he knows you by now."; }
+	(($<HTMLFormElement>("t-start")).elements.namedItem("hard") as RadioNodeList).value = String(set.hard === 4 && !choirOpen() ? 3 : set.hard);
 	if (!title.open) title.showModal();
 	turnTo("main"); sky.run(); sound.theme();
 }

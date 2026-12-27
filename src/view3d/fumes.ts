@@ -1,0 +1,46 @@
+import * as THREE from "three";
+import type { Game, Level, Pos } from "../core/types.ts";
+import { outlets, type Outlet } from "./air.ts";
+import { floorAt } from "./level.ts";
+
+/** One place smoke comes from, as the engine wants it. It is read every frame, so it can be moved and stopped at any time. */
+export interface Emitter { x: number; y: number; z: number; ceiling: number; floor: number; blow?: [number, number, number]; density: number; size: number; color: THREE.Color; cell: string; paused?: boolean; life?: number; spread?: number; opacity?: number; opacityDark?: number }
+export type MakeSmoke = (emitters: Emitter[]) => () => void;
+
+const CLOUDS = 36;
+/**
+ * The smoke of gratings and grenades: the engine's own puffs. They take their light from the deck's lamps where they are, show thick
+ * in the light and thin in the dark, and do not go through walls.
+ */
+export class Fumes {
+	private make: MakeSmoke;
+	private stop: (() => void) | null = null;
+	private jets: { e: Emitter; o: Outlet }[] = [];
+	private clouds: Emitter[] = [];
+	private level: Level["tiles"] | null = null;
+	constructor(make: MakeSmoke) { this.make = make; }
+	private start(l: Level, deck: number) {
+		this.stop?.(); this.level = l.tiles;
+		this.jets = outlets(l, deck).map(o => { const up = floorAt(l, { x: o.x, y: Math.round(o.y) }); return { o, e: { x: o.x, y: up + o.up, z: o.y, floor: up, ceiling: up + 1.5, blow: o.blow, density: o.density, size: o.size, color: new THREE.Color(o.color), cell: `${o.x},${Math.round(o.y)}`, life: o.life, opacity: o.opacity, opacityDark: 0.45 } }; });
+		// (made once and let go where a grenade falls: a new set would begin with all its puffs half way up)
+		this.clouds = Array.from({ length: CLOUDS }, () => ({ x: 0, y: 0, z: 0, floor: 0, ceiling: 1.2, density: 0.8, size: 1.9, spread: 0.9, life: 0.8, color: new THREE.Color("#cfd3d8"), cell: "", paused: true, opacity: 1.25, opacityDark: 0.8 }));
+		this.stop = this.make([...this.jets.map(j => j.e), ...this.clouds]);
+	}
+	sync(g: Game) {
+		const l = g.level;
+		if (l.tiles !== this.level) this.start(l, g.deck);
+		const now = (l.clouds ?? []).slice(0, CLOUDS), key = (q: Pos) => `${q.x},${q.y}`, left = new Map(now.map(q => [key(q), q]));
+		// (who smokes already goes on; it stops a turn early, as its last puffs hang on for a while)
+		for (const e of this.clouds) { const q = left.get(e.cell); if (q) left.delete(e.cell); e.paused = !q || q.t < 2; }
+		for (const q of left.values()) {
+			const e = this.clouds.find(e => e.paused && !now.some(o => key(o) === e.cell));
+			if (!e || q.t < 2) continue;
+			const up = floorAt(l, q); e.x = q.x; e.z = q.y; e.y = up + 0.12; e.floor = up; e.ceiling = up + 1.2; e.cell = key(q); e.paused = false;
+		}
+		const here = new Set(outlets(l, g.deck).map(o => `${o.x},${o.y}`));
+		for (const j of this.jets) j.e.life = here.has(`${j.o.x},${j.o.y}`) ? j.o.life : 0.01;
+	}
+	/** Some gratings blow in bursts. */
+	frame(now: number) { for (const { e, o } of this.jets) if (o.every) e.paused = (now / 1000 + o.x * 3.7 + o.y * 1.9) % o.every > o.on!; }
+	dispose() { this.stop?.(); this.stop = null; this.level = null; }
+}

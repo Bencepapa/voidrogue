@@ -3,7 +3,6 @@ export { chances, redLamps };
 import { low, sees, tile } from "../core/grid.ts";
 import { DIRS, FLOOR, WALL, type Level, type Pos } from "../core/types.ts";
 import { grates } from "./decals.ts";
-import type { Outlet } from "./fire.ts";
 import { deckOf, lamps } from "./level.ts";
 
 /** What hangs in the air of a deck and lies wet on its floor, and the lights of the dark one. Only to look at: no rule knows of it. The same for a deck every time. */
@@ -66,11 +65,23 @@ export function haze(l: Level, deck: number): { color: string; at: Float32Array 
 	l.tiles.forEach((t, i) => { if (t !== WALL && misty.has(l.roomAt[i])) at[i] = 0.62; });
 	return { color: { 2: "#c8f0d0", 4: "#cfe0ff", 5: "#ffd9bd" }[deck] ?? "#dbe6f2", at };
 }
-/** Where steam comes out: gratings in floor and walls, and the generators of the reactor. */
+/** Where steam and smoke come out, how, and for how long at a time (`on` seconds of `every`; none: always). */
+export interface Outlet extends Pos { up: number; blow: [number, number, number]; density: number; size: number; life: number; opacity: number; color: string; every?: number; on?: number }
+/** What is in the pipes of each deck: more of the first than of the others. */
+const FUMES = [["#e4ebf2", "#c9d6e6"], ["#e9e4da", "#b9b2a8"], ["#d6eed8", "#eef6ee", "#b8d6a0"], ["#8f8a86", "#d9d2c6", "#5f5c5c"], ["#e6e2f4", "#cfe6ee", "#d8c8f0"], ["#c8a78c", "#efe4d6", "#6b625c", "#d8b070"], ["#cfd4e6", "#e8e8ee"]];
+/** Gratings in floor and walls, and the generators of the reactor. Many are dry, some breathe, a few blow hard: out of a wall as far as two cells. */
 export function outlets(l: Level, deck: number): Outlet[] {
-	const color = deck === 5 ? "#c9ad98" : deck === 2 ? "#b9cdbd" : "#b4bec9";
-	return [...grates(l, deck).map((q, i) => q.side === "floor" ? { x: q.x, y: q.y, up: 0.03, dx: 0, dz: -0.1, size: deck === 5 ? 1.25 : 1, color } : { x: q.x, y: q.y - 0.42, up: 0.6, dx: i % 2 ? 0.25 : -0.25, dz: 0.9, size: deck === 5 ? 1 : 0.8, color }),
-		...(deck === 5 ? l.cover.filter(c => c.kind === "generator").map(q => ({ x: q.x, y: q.y, up: 1, dx: 0.1, dz: 0, size: 0.9, color })) : [])];
+	const out: Outlet[] = [];
+	for (const q of grates(l, deck)) {
+		const r = (k: number) => { const v = Math.sin(q.x * 12.9898 + q.y * 78.233 + k * 37.719 + deck) * 43758.5453; return v - Math.floor(v); }, what = r(1), side = q.side !== "floor", colors = FUMES[deck], color = colors[Math.floor(r(2) ** 1.6 * colors.length)];
+		if (what < 0.38) continue;
+		const at = side ? { x: q.x, y: q.y - 0.42, up: 0.58 } : { x: q.x, y: q.y, up: 0.04 }, aside = (r(3) - 0.5) * 0.7;
+		if (what < 0.66) out.push({ ...at, blow: side ? [aside * 0.4, 0, 0.5] : [0.08, 0.12, 0], density: 0.45, size: 0.95, life: 0.9, opacity: 0.8, color });
+		else if (what < 0.8) out.push({ ...at, blow: side ? [aside, -0.1, 1.3] : [0.15, 0.7, 0.1], density: 0.9, size: 1.15, life: 0.9, opacity: 1, color });
+		else out.push({ ...at, blow: side ? [aside, -0.35, 2.9 + 0.7 * r(4)] : [aside * 0.5, 1.7, 0.2], density: 1.5, size: 1.2, life: 0.55, opacity: 1.35, color, every: 5 + 5 * r(5), on: 1.3 + 1.4 * r(6) });
+	}
+	if (deck === 5) for (const c of l.cover) if (c.kind === "generator") out.push({ x: c.x, y: c.y, up: 0.95, blow: [0.1, 0.3, 0], density: 0.5, size: 0.9, life: 0.9, opacity: 0.9, color: FUMES[5][0] });
+	return out;
 }
 export function air(l: Level, deck: number): { smokes: object[]; lights: object[] } {
 	const next = chances(l), m = mood(l, deck), smokes: object[] = shafts(l, deck, m), lights: object[] = [];

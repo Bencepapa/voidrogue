@@ -27,14 +27,15 @@ export const feeds = (p: Player) => !p.on && p.energy >= LASER_NEEDS && p.weapon
 /** Turns without a hit until the shield comes back. */
 export const shieldWait = (g: Game) => SHIELD_WAIT + [0, 0, 2, 3][g.hard ?? 1];
 
-export function newGame(seed: number, hard: Hardness = 1, known: ReadonlySet<string> = new Set()): Game {
+export function newGame(seed: number, hard: Hardness = 1, known: ReadonlySet<string> = new Set(), choir = false): Game {
 	const g: Game = {
 		seed, rng: seed | 0, deck: 0, turn: 0, level: undefined as never, decks: [], left: DECKS.map(() => -1), facts: [CHAIN.map(fact), fact("orange")].flat(), logs: [], explored: [], vis: [], alarm: 0, suspicion: 0, half: false, nextId: 1000,
 		msgs: [], events: [], over: "", killer: "", kills: 0, hard,
 		p: { x: 0, y: 0, hp: 50, maxHp: 50, shield: 36, maxShield: 36, energy: 20, maxEnergy: 20, weapons: [{ id: "pistol", mk: 1, ammo: 0 }], hand: 0, wares: [], on: null, cards: [], moved: false, calm: 9, calmLaser: 0, dir: 4 },
 	};
+	if (choir) g.choir = true;
 	if (!hard) g.p.hp = g.p.maxHp = 65;
-	g.decks = withRng(g, r => makeStation(r, hard, known).levels).map(level => ({ level, explored: new Array(level.w * level.h).fill(0) }));
+	g.decks = withRng(g, r => makeStation(r, hard, known, choir).levels).map(level => ({ level, explored: new Array(level.w * level.h).fill(0) }));
 	enterDeck(g, 0);
 	say(g, "You wake beside a bed in a dark ward, and something hums behind your eyes.");
 	say(g, "Tap or click a place to walk there. Hold a finger on anything to read what it is.");
@@ -113,7 +114,7 @@ function visits(g: Game) {
 	if (hard < 2 || !g.deck) return;
 	l.visit ??= hard === 3 ? 60 : 100;
 	if (--l.visit > 0) return;
-	l.visit = (hard === 3 ? 45 : 80) + withRng(g, r => r.int(40));
+	l.visit = (g.choir ? 30 : hard === 3 ? 45 : 80) + withRng(g, r => r.int(40));
 	if (l.actors.filter(a => ENEMIES[a.kind].dmg && !STILL.has(a.kind) && !a.dormant && !a.down).length > 12) return;
 	// (a sentry of yours is louder than you)
 	summon(g, squad(g), l.actors.find(a => a.ally && a.state !== "off") ?? g.p);
@@ -186,7 +187,7 @@ function overhead(g: Game) {
 	const l = g.level, p = g.p, m = g.marr ??= { said: [], quiet: 12 };
 	if (g.over || !g.deck || m.said.includes("dead")) return;
 	if (m.now) return plot(g, m.now);
-	if (--m.quiet > 0 || reading(g) || threats(g).length || g.alarm || l.coming || l.actors.some(a => a.kind === "overseer" && a.state !== "idle")) return;
+	if ((m.quiet -= g.choir ? 2 : 1) > 0 || reading(g) || threats(g).length || g.alarm || l.coming || l.actors.some(a => a.kind === "overseer" && a.state !== "idle")) return;
 	const word = WORDS.find(w => !m.said.includes(w.id) && w.when?.(g)) ?? withRng(g, r => r.pick(WORDS.slice(1).filter(w => !m.said.includes(w.id) && !w.when).concat(WORDS[0])));
 	const deeds = (Object.keys(DEEDS) as Deed[]).filter(d => !m.said.includes(d) && can(g, d));
 	// (first he introduces himself; and he does not do one thing after the other)
@@ -669,7 +670,7 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 		if (a.kind === "turret" ? a.state === "idle" : a.kind !== "camera" && a.state === "idle") { if (a.kind === "turret") a.t = 6; else a.state = "hunt"; a.goal = { x: g.p.x, y: g.p.y }; }
 		return;
 	}
-	if (a.kind === "rewired" && !a.again) {
+	if ((a.kind === "rewired" || (g.choir && a.kind === "trooper")) && !a.again) {
 		// (it looks as dead as the others: nothing on the screen tells)
 		Object.assign(a, { again: true, down: DOWN + withRng(g, r => r.int(4)), state: "off", hp: 1, goal: null });
 		delete a.mark; g.kills++;

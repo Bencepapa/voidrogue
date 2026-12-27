@@ -680,3 +680,15 @@ test("furniture shuts no corner of a room off, and none stands under a camera", 
 		for (const a of l.actors) if (a.kind === "camera") assert.ok(!coverAt(l, a.x + DIRS[a.home][0], a.y + DIRS[a.home][1]), `seed ${seed} ${l.name}: under a camera`);
 	}
 });
+
+test("the choir: most decks are dark, and a trooper gets up once more", () => {
+	const g = newGame(4, 3, new Set(), true), dark = [g.level, ...g.decks.flatMap(d => d ? [d.level] : [])].filter(l => l.dark).length;
+	assert.equal(dark, 4); assert.ok(g.choir && g.hard === 3);
+	const h = hall(); h.choir = true;
+	const a = foe(h, "trooper", 8, 5); a.hp = 1; look(h);
+	act(h, { type: "fire", x: 8, y: 5 }); assert.ok(a.down && h.level.actors.includes(a), "he lies there");
+	h.p.hp = h.p.maxHp = 9999;
+	for (let n = 0; n < 20 && a.down; n++) act(h, { type: "wait" });
+	assert.ok(!a.down && a.hp > 0, "and gets up");
+	h.level.actors.splice(0); const b = foe(hall(), "trooper", 8, 5); assert.ok(!b.down);
+});

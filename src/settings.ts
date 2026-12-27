@@ -18,8 +18,8 @@ export interface Settings {
 	fisheye: number; glow: boolean;
 	/** on a phone: the whole screen, from the first tap on */
 	full: boolean;
-	/** of the next new game: 0 calm, 1 normal, 2 hard, 3 nightmare */
-	hard: 0 | 1 | 2 | 3;
+	/** of the next new game: 1 normal, 2 hard, 3 nightmare, 4 the choir (once a nightmare is won) */
+	hard: 1 | 2 | 3 | 4;
 	/** how loud, 0 (off) to 10 */
 	sound: number; music: number;
 	/** how much rooms and corridors ring, 0 (not at all) to 10 */
@@ -38,7 +38,7 @@ export function readSettings(raw: string | null): Settings {
 	const loud = (v: unknown, or: number) => typeof v === "number" && v >= 0 && v <= 10 ? v : or;
 	return {
 		tilt: typeof was.tilt === "number" && was.tilt >= TILTS.min && was.tilt <= TILTS.max ? was.tilt : DEFAULTS.tilt,
-		walls: one(was.walls, ["low", "halls", "high"], DEFAULTS.walls), camera: one(was.camera, ["stay", "return"], DEFAULTS.camera), details: was.details === true, rings: was.rings !== false, outlines: was.outlines !== false, wear: was.wear === true, pace: one(was.pace, [1, 2, 3, 4, 5], DEFAULTS.pace), fisheye: loud(was.fisheye, DEFAULTS.fisheye), glow: was.glow !== false, hard: one(was.hard, [0, 1, 2, 3], DEFAULTS.hard),
+		walls: one(was.walls, ["low", "halls", "high"], DEFAULTS.walls), camera: one(was.camera, ["stay", "return"], DEFAULTS.camera), details: was.details === true, rings: was.rings !== false, outlines: was.outlines !== false, wear: was.wear === true, pace: one(was.pace, [1, 2, 3, 4, 5], DEFAULTS.pace), fisheye: loud(was.fisheye, DEFAULTS.fisheye), glow: was.glow !== false, hard: one(was.hard, [1, 2, 3, 4], DEFAULTS.hard),
 		full: was.full !== false, real: was.real !== false, sound: loud(was.sound, DEFAULTS.sound), music: loud(was.music, DEFAULTS.music), echo: loud(was.echo, DEFAULTS.echo),
 	};
 }

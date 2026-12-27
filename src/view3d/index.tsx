@@ -109,8 +109,8 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	const idOf = (g: Game) => `voidrogue-${g.seed}-${g.deck}`;
 
 	const external: ExternalView = {
-		attach(scene, light) {
-			things = new Things(scene, light); things.marks = rings; things.shine = glow;
+		attach(scene, light, _picking, smoke) {
+			things = new Things(scene, light, smoke); things.marks = rings; things.shine = glow;
 			if (game) things.sync(game);
 			return () => { things?.dispose(); things = null; };
 		},

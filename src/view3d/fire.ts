@@ -62,58 +62,6 @@ export class Fire {
 	dispose() { this.points.geometry.dispose(); this.material.dispose(); }
 }
 
-const PUFFS = 30, OUTLETS = 28;
-/** Where steam comes out: which way it blows (it rises in any case), and how much of it. */
-export interface Outlet extends Pos3 { dx: number; dz: number; size: number; color: string }
-interface Pos3 { x: number; y: number; up: number }
-/** Steam and smoke out of gratings and pipes, made to be seen from above: soft puffs that rise, grow and thin out. */
-export class Steam {
-	readonly points: THREE.Points;
-	private at = new THREE.BufferAttribute(new Float32Array(OUTLETS * PUFFS * 3), 3);
-	private blow = new THREE.BufferAttribute(new Float32Array(OUTLETS * PUFFS * 3), 3);
-	private tint = new THREE.BufferAttribute(new Float32Array(OUTLETS * PUFFS * 3), 3);
-	private material: THREE.ShaderMaterial;
-	constructor() {
-		const geometry = new THREE.BufferGeometry(), chance = (i: number) => { const v = Math.sin(i * 78.233) * 43758.5453; return v - Math.floor(v); }, seeds = new Float32Array(OUTLETS * PUFFS * 3);
-		// (evenly apart in time, or it would come in gusts)
-		for (let i = 0; i < OUTLETS * PUFFS; i++) seeds.set([(i % PUFFS + chance(i)) / PUFFS + chance(Math.floor(i / PUFFS) + 0.5), chance(i + 0.3), chance(i + 0.6)], i * 3);
-		geometry.setAttribute("position", this.at); geometry.setAttribute("blow", this.blow); geometry.setAttribute("tint", this.tint); geometry.setAttribute("seed", new THREE.BufferAttribute(seeds, 3));
-		this.material = new THREE.ShaderMaterial({
-			transparent: true, depthWrite: false, toneMapped: false, uniforms: { time: { value: 0 }, cell: { value: 40 }, puffs: { value: puffs() } },
-			vertexShader: `
-				attribute vec3 seed, blow, tint; uniform float time, cell; varying vec4 vTint; varying vec2 vTile;
-				void main() {
-					float life = fract(time * 0.24 + seed.x), push = 1.0 - pow(1.0 - life, 2.4), turn = seed.y * 6.283 + life * 1.6;
-					vec3 at = position;
-					at.xz += blow.xy * push + vec2(cos(turn), sin(turn)) * (0.1 + 0.28 * life) * seed.z * blow.z + vec2(0.16, 0.05) * life * sin(time * 0.35 + position.x);
-					at.y += life * (0.75 + 0.6 * seed.z) * blow.z;
-					gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
-					gl_PointSize = cell * blow.z * mix(0.4, 1.35, sqrt(life));
-					vTile = vec2(floor(seed.y * 5.99), floor(life * 2.6));
-					vTint = vec4(tint, 0.36 * smoothstep(0.0, 0.1, life) * pow(1.0 - life, 1.3));
-				}`,
-			fragmentShader: `
-				uniform sampler2D puffs; varying vec4 vTint; varying vec2 vTile;
-				void main() {
-					float d = texture2D(puffs, vec2(vTile.x + gl_PointCoord.x, 6.0 - vTile.y - gl_PointCoord.y) / 6.0).a;
-					if (d < 0.03) discard;
-					gl_FragColor = vec4(vTint.rgb, vTint.a * d);
-					#include <colorspace_fragment>
-				}`,
-		});
-		geometry.setDrawRange(0, 0);
-		this.points = new THREE.Points(geometry, this.material); this.points.frustumCulled = false; this.points.raycast = () => {}; this.points.renderOrder = 5;
-	}
-	/** light: how bright it is where they are */
-	set(all: Outlet[], light: number) {
-		const n = Math.min(OUTLETS, all.length), c = new THREE.Color();
-		for (let f = 0; f < n; f++) { const q = all[f]; c.set(q.color).multiplyScalar(light); for (let i = f * PUFFS; i < (f + 1) * PUFFS; i++) { this.at.setXYZ(i, q.x, q.up, q.y); this.blow.setXYZ(i, q.dx, q.dz, q.size); this.tint.setXYZ(i, c.r, c.g, c.b); } }
-		this.at.needsUpdate = this.blow.needsUpdate = this.tint.needsUpdate = true; this.points.geometry.setDrawRange(0, n * PUFFS); this.points.visible = n > 0;
-	}
-	frame(now: number, cell: number) { this.material.uniforms.time.value = now / 1000 % 3600; this.material.uniforms.cell.value = cell; }
-	dispose() { this.points.geometry.dispose(); this.material.dispose(); }
-}
-
 const HITS = 14, BITS = 44, CHIPS = 16;
 /** Where cover took half of a hit: chips fly back to where it came from, and a cloud of dust hangs there and sinks slowly to the floor. */
 export class Dust {

@@ -19,12 +19,6 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	c.clearRect(0, 0, w, h);
 	c.lineCap = "round"; c.lineJoin = "round";
 
-	// (the smoke of a whole deck is haze.ts's: big soft shapes over all of the screen cost a phone half of its pictures)
-	for (const q of l.clouds ?? []) if (known(q)) for (let i = 0; i < 3; i++) {
-		// (thins out in its last turns)
-		const a = now / (1300 + i * 400) + q.x * 2.1 + q.y * 1.3 + i * 2, [x, y] = at(q.x + 0.2 * Math.cos(a), 0.25 + 0.3 * i, q.y + 0.2 * Math.sin(a)), r = T * (0.72 + 0.1 * i), puff = c.createRadialGradient(x, y, 0, x, y, r), thick = Math.min(1, q.t / 3) * 0.5;
-		puff.addColorStop(0, `rgb(188 194 202 / ${thick})`); puff.addColorStop(0.6, `rgb(150 157 167 / ${thick * 0.75})`); puff.addColorStop(1, "transparent"); c.fillStyle = puff; c.fillRect(x - r, y - r, 2 * r, 2 * r);
-	}
 	c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 ${Math.round(T * 0.34)}px system-ui, sans-serif`; c.fillStyle = "rgb(255 255 255 / .5)";
 	for (const r of l.rooms) if (known({ x: r.x + (r.w >> 1), y: r.y + r.h - 1 })) { const [x, y] = at(r.x + r.w / 2 - 0.5, 0, r.y + r.h - 1); if (y > top + T * 0.2 && y < bottom - T * 0.2) c.fillText(r.name, x, y); }
 

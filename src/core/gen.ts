@@ -102,7 +102,7 @@ const PIT_DECK = 3;
 const pitSlots = (d: DeckPlan) => d.deck !== PIT_DECK ? [] : d.slots.filter(s => s !== d.root && s !== d.pod && s !== d.vault && !d.special.includes(s) && !d.cards.some(c => c.slot === s) && !d.lifts.some(x => x.slot === s));
 
 /** The whole station at once: first the plan, then what lies where, then the walls of every deck. */
-export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<string> = new Set()): { station: Station; levels: Level[] } {
+export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<string> = new Set(), choir = false): { station: Station; levels: Level[] } {
 	const station = planStation(rng), names = station.decks.map((_, d) => rng.shuffle(ROOMS[d])), room = (deck: number, slot: number) => names[deck][station.decks[deck].slots.indexOf(slot)];
 	const pits = pitSlots(station.decks[PIT_DECK]), called = names[PIT_DECK];
 	if (pits.length) { const i = station.decks[PIT_DECK].slots.indexOf(rng.pick(pits)), j = called.indexOf(PIT_ROOM); [called[i], called[j]] = [called[j], called[i]]; }
@@ -113,7 +113,7 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	const stocks = stock(rng, station, room, hard, known);
 	const told = tales(rng, station.decks.length, known), hoard = station.decks.find(d => d.vault !== null)!.deck;
 	// the lights are out on one deck (on two, if it is to be hard), never on the first or the last
-	const inner = rng.shuffle(station.decks.slice(1, -1).map(d => d.deck)), dark = inner.slice(0, hard > 1 ? 2 : 1), special = traits(rng, station.decks.length, dark, hard);
+	const inner = rng.shuffle(station.decks.slice(1, -1).map(d => d.deck)), dark = inner.slice(0, choir ? 4 : hard > 1 ? 2 : 1), special = traits(rng, station.decks.length, dark, hard);
 	const levels = station.decks.map((d, i) => makeLevel(rng, d, names[i], stocks[i], told[i], i === hoard, special[i]));
 	for (const d of dark) darken(rng, levels[d]);
 	return { station, levels };

@@ -105,6 +105,7 @@ export interface Game {
 	/** the other decks as you left them (null: the one you are on), and when that was (-1: never seen) */
 	decks: ({ level: Level; explored: number[] } | null)[]; left: number[]; p: Player; facts: Fact[]; logs: { title: string; text: string; deck: string; /** not found but heard: the Overseer, and by which way */ way?: "head" | "speaker" | "face"; /** the turn it was found */ at?: number }[];
 	explored: number[]; vis: number[]; alarm: number; suspicion: number; half: boolean; nextId: number;
+	/** beyond a nightmare (hard is 3 then): the troopers get up again as well, most decks are dark, and he leaves you no peace */ choir?: true;
 	msgs: Msg[]; events: Ev[]; over: "" | "dead" | "won"; killer: string; kills: number; /** generators shut down by hand */ saved?: number; /** the Overseer: what he has said and done, how long he keeps quiet, and what he is about to do */ marr?: { said: string[]; quiet: number; now?: { deed: "help" | "offer"; t: number; room: number; still: number } }; /** 0 calm, 1 normal, 2 hard, 3 nightmare */ hard?: Hardness;
 }
 export type Action =
