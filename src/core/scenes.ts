@@ -516,7 +516,7 @@ export const MARR_LOGS: [who: string, text: string][] = [
 ];
 /** Three people who found out what can be done with a grenade besides throwing it. In half of the stations one of them tells. */
 export const TRAP_LOGS: [who: string, text: string][] = [
-	["Sapper Idris", "Ask me how I still have both hands. I do not throw them. I put one down where I stand, and I walk away. It knows me. It waits until I have gone, and then it waits for them."],
+	["Sapper Idris", "You can throw a grenade. I would rather leave it. Aim it at your own feet and it stays there, and waits. It never goes off under you, only under them. So put it in a doorway, walk away, and let them follow."],
 	["Guard Ruiz", "One of them does nothing to a big loader. So I left three on the floor behind me as I ran, one beside the other, and it came after me. The first took the other two with it. We are still finding pieces of loader."],
 	["Cleaner Odile", "Somebody leaves grenades lying about on the floor. I picked one up, looked at it, and put it down again by my feet. It clicked. I went for my broom, and when I came round the corner, so did one of them. I need a bigger broom."],
 ];

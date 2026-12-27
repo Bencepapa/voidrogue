@@ -210,7 +210,7 @@ function hud() {
 	// (the last page and the last thing that was said, each in full: one does not push the other out)
 	const lately = g.msgs.filter(m => pages.has(m.text) && m.turn >= g.turn - (on ? 1 : way(m) ? 3 : 6)), whole = new Set([lately.findLast(m => !way(m)), lately.findLast(m => way(m))].filter(m => m)); // (at a lift its button needs the room)
 	const first = g.msgs.findIndex(m => whole.has(m)), from = first < 0 ? g.msgs.length - n : Math.max(first, Math.min(g.msgs.length - n, g.msgs.findLastIndex(m => whole.has(m)))), hint = whole.size ? "" : lesson();
-	$("msgs").classList.toggle("beside", !!on); $("msgs").classList.toggle("page", whole.size > 0 || !!hint);
+	$("msgs").classList.toggle("beside", !!on || !!throwing); $("msgs").classList.toggle("page", whole.size > 0 || !!hint);
 	$("msgs").innerHTML = hint + g.msgs.filter((m, i) => hint ? i === g.msgs.length - 1 : whole.has(m) || i >= from).map(m => {
 		const old = m.turn < g.turn - 1 ? " old" : "", page = pages.get(m.text), now = whole.has(m);
 		if (page === undefined) return `<div class="${m.tone}${old}">${esc(m.text)}</div>`;
@@ -224,7 +224,7 @@ function hud() {
 	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}"${aiming && !throwing && i === p.hand ? ' class="live"' : ""} aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${label(w)}<small>${w.id === "laser" && p.calmLaser && small.matches ? "" : `${weaponDamage(w)} dmg`}${WEAPONS[w.id].max ? `${w.id === "laser" && p.calmLaser && small.matches ? "" : ", "}${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${feeds(p) ? Math.ceil(p.calmLaser / 4) : p.calmLaser})` : ""}</small></button>`).join("")
 		+ p.wares.map(id => `<button id="${id}" class="ware${id === "surge" && surge ? " now" : ""}" aria-pressed="${p.on === id}" title="${esc(WARES[id].help)}">${key(id === "aegis" ? "Q" : "E")}${WARES[id].name}<small>${id === "aegis" ? p.on === id ? "on: 1/2 loss" : p.hold ? "off" : "auto" : p.on === id ? g.half ? "on: 1 more" : "on: 2 acts" : surge ? "good now" : "2 actions"}</small></button>`).join("")
 		+ (now ? `<button id="toss"${throwing ? ' class="live"' : ""} aria-pressed="${!!throwing}" title="${esc(GRENADES[now].help)}">${key("G")}${GRENADES[now].name}<small>${p.grenades![now]} left${all.length > 1 ? " &#9656;" : ""}</small></button>` : "")
-		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}">${key("F")}${throwing ? self ? "Set" : "Throw" : aiming ? "Fire" : "Aim"}<small>${aiming ? !small.matches ? "Esc: cancel" : throwing && self ? "as trap" : "at target" : "any cell"}</small></button><button id="wait">${aiming ? `Cancel<small>${small.matches ? "no shot" : "Esc"}</small>` : `Wait<small>${small.matches ? "1 turn" : "Space"}</small>`}</button>${on ? `<button id="ride">${key("R")}Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
+		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}">${key("F")}${throwing ? self ? "Set" : "Throw" : aiming ? "Fire" : "Aim"}<small>${aiming ? !small.matches ? "Esc: cancel" : throwing && self ? "as trap" : "at target" : "any cell"}</small></button><button id="wait">${aiming ? `Cancel<small>${small.matches ? "no shot" : "Esc"}</small>` : `Wait<small>${small.matches ? "1 turn" : "Space"}</small>`}</button>${throwing ? `<button id="trap" title="It stays at your feet, sleeps while you are beside it, and goes off under whoever comes next.">${key("T")}Set trap<small>at your feet</small></button>` : on ? `<button id="ride">${key("R")}Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
 	if (active) document.getElementById(active)?.focus();
 	// the station as far as you know it, as a tree of lifts
 	const know = (d: number) => d === g.deck || g.left[d] >= 0, rows: string[] = [];
@@ -266,7 +266,7 @@ function info() {
 	const fire = visible(g, at) ? l.pools?.find(q => q.fire && same(q, at)) : undefined;
 	if (throwing && !pointed) {
 		const s = toss(g, throwing, at), set = same(at, g.p), here = mine?.ids.filter(id => id === "frag").length ?? 0;
-		show(`${GRENADES[throwing].name}, ${g.p.grenades?.[throwing] ?? 0} left`, s.ok ? p(set ? throwing === "frag" && here ? `Set another here: ${75 * (here + 1)} in the middle` : "Set it here as a trap" : s.hits.length ? `Reaches ${s.hits.length} of them` : "Tap a cell to throw it there, or yourself to set a trap", "hit") + (s.self ? p(`You are in it: ${s.self}`, "in") : "") : p(s.why, "dim"), p(set ? TRAP_HELP : GRENADES[throwing].help));
+		show(`${GRENADES[throwing].name}, ${g.p.grenades?.[throwing] ?? 0} left`, s.ok ? p(set ? throwing === "frag" && here ? `Set another here: ${75 * (here + 1)} in the middle` : "Set it here as a trap" : s.hits.length || s.opens ? [s.hits.length ? `Reaches ${s.hits.length} of them` : "", s.opens ? `Opens ${s.opens > 1 ? `${s.opens} locks` : "the lock"}` : ""].filter(Boolean).join(". ") : "Tap a cell to throw it there, or yourself to set a trap", "hit") + (s.self ? p(`You are in it: ${s.self}`, "in") : "") : p(s.why, "dim"), p(set ? TRAP_HELP : GRENADES[throwing].help));
 	} else if (a?.down) show("A husk on the floor", p("The light at its neck is still on."), p("Aim at it and fire, to make sure."));
 	else if (a) {
 		const def = ENEMIES[a.kind], s = aim(g, a), mine = s.hits.find(h => h.a === a), shots = def.shots > 1 ? `${def.shots}x` : "";
@@ -326,6 +326,7 @@ addEventListener("keydown", e => {
 	else if (e.code === "KeyE") press("surge");
 	else if (e.code === "KeyR") press("ride");
 	else if (e.code === "KeyG") press("toss");
+	else if (e.code === "KeyT" && throwing) press("trap");
 	else if (e.code === "KeyL") document.body.classList.toggle("log");
 	else if (e.code === "KeyH" || e.key === "?") $<HTMLDialogElement>("help").showModal();
 	else if (e.code === "KeyI") change({ details: !set.details });
@@ -341,6 +342,7 @@ function press(id: string) {
 	if (id === "aim") { if (aiming && target) shoot(target); else startAim(); }
 	else if (id === "toss") { if (throwing || carried().length) nextGrenade(); }
 	else if (id === "wait") { if (aiming) { stopAim(); hud(); } else step({ type: "wait" }); }
+	else if (id === "trap") { if (throwing) shoot({ x: g.p.x, y: g.p.y }); }
 	else if (id === "ride") step({ type: "lift" });
 	else if (id === "aegis" || id === "surge") step({ type: "ware", id });
 	else if (/^w\d$/.test(id) && throwing) stopAim();
@@ -377,13 +379,13 @@ function options() {
 	const tilt = field("tilt") as HTMLInputElement;
 	tilt.min = String(TILTS.min); tilt.max = String(TILTS.max); tilt.step = String(TILTS.step); tilt.value = String(set.tilt);
 	(field("walls") as RadioNodeList).value = set.walls; (field("camera") as RadioNodeList).value = set.camera;
-	for (const k of ["details", "rings", "outlines", "wear", "glow", "full"] as const) (field(k) as HTMLInputElement).checked = set[k];
+	for (const k of ["details", "rings", "outlines", "wear", "glow", "full", "real"] as const) (field(k) as HTMLInputElement).checked = set[k];
 	for (const k of ["sound", "echo", "music", "pace", "fisheye"] as const) (field(k) as HTMLInputElement).value = String(set[k]);
 	numbers(); $("o-menu").hidden = !playing;
 	$<HTMLDialogElement>("settings").showModal(); $("settings").scrollTop = 0;
 }
 form.addEventListener("input", () => {
-	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], pace: Number((field("pace") as HTMLInputElement).value), fisheye: Number((field("fisheye") as HTMLInputElement).value), details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, wear: (field("wear") as HTMLInputElement).checked, glow: (field("glow") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value), echo: Number((field("echo") as HTMLInputElement).value), full: (field("full") as HTMLInputElement).checked });
+	change({ tilt: Number((field("tilt") as HTMLInputElement).value), walls: (field("walls") as RadioNodeList).value as Settings["walls"], camera: (field("camera") as RadioNodeList).value as Settings["camera"], pace: Number((field("pace") as HTMLInputElement).value), fisheye: Number((field("fisheye") as HTMLInputElement).value), details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, wear: (field("wear") as HTMLInputElement).checked, glow: (field("glow") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value), echo: Number((field("echo") as HTMLInputElement).value), full: (field("full") as HTMLInputElement).checked, real: (field("real") as HTMLInputElement).checked });
 	if (set.full !== !!document.fullscreenElement) fill(set.full);
 	numbers();
 });

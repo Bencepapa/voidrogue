@@ -59,7 +59,8 @@ h2 { font-size: 13px; margin: 16px 0 6px; color: var(--dim); }
 /* every button has a place of its own and keeps it, whatever it says: weapons left, wetware under the energy it runs on; below, grenades left, what to do right */
 #slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; max-width: 760px; } #slots button { padding: 6px 4px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #w0 { grid-area: 1 / 1; } #w1 { grid-area: 1 / 2; } #w2 { grid-area: 1 / 3; } #aegis { grid-area: 1 / 5; } #surge { grid-area: 1 / 6; }
-#toss { grid-area: 2 / 1; } #aim { grid-area: 2 / 4 / auto / span 2; } #wait { grid-area: 2 / 6; } #ride { grid-area: 2 / 2 / auto / span 2; border-color: var(--yellow); }
+#toss { grid-area: 2 / 1; } #aim { grid-area: 2 / 4 / auto / span 2; } #wait { grid-area: 2 / 6; } #ride, #trap { grid-area: 2 / 2 / auto / span 2; border-color: var(--yellow); }
+#trap { border-color: #c98a4a; background: #3a2616; }
 #toss:not(.live) { border-color: #7a5230; background: #2a1d14; } #aim:not(.live, .show), #wait { border-color: #3f7a6c; background: #12281f; }
 button { font: inherit; color: var(--text); background: #1a2231; border: 1px solid #38455d; border-radius: 6px; padding: 7px 12px; min-height: 44px; cursor: pointer; pointer-events: auto; touch-action: manipulation; }
 button:hover { background: #232e42; }
@@ -115,7 +116,7 @@ h1:focus { outline: none; }
 	#w0 { grid-area: 1 / 1; } #w1 { grid-area: 1 / 21; } #w2 { grid-area: 1 / 41; }
 	#slots #aegis { grid-area: 2 / 1 / auto / span 12; } #slots #surge { grid-area: 2 / 13 / auto / span 12; } #slots #toss { grid-area: 2 / 25 / auto / span 12; } #slots #aim { grid-area: 2 / 37 / auto / span 12; } #slots #wait { grid-area: 2 / 49 / auto / span 12; }
 	#slots small { font-size: 11px; }
-	#slots #ride { grid-area: auto; position: absolute; right: 10px; top: 0; padding: 5px 14px; border-color: var(--yellow); }
+	#slots :is(#ride, #trap) { grid-area: auto; position: absolute; right: 10px; top: 0; padding: 5px 14px; border-color: var(--yellow); }
 	#msgs { height: 74px; } #msgs.page.beside > * { margin-right: 122px; }
 	/* over the goal, which can wait, and not over the fight */
 	#info { top: calc(6px + env(safe-area-inset-top)); left: 8px; right: 66px; width: auto; padding: 7px 10px; font-size: 13px; line-height: 1.3; } #info p { margin-top: 2px; }
@@ -138,7 +139,7 @@ h1:focus { outline: none; }
 	/* the words stay with the picture */
 	#msgs { position: fixed; left: env(safe-area-inset-left); right: var(--pane); bottom: 0; height: 56px; padding: 0 10px 5px; pointer-events: none; background: linear-gradient(transparent, rgb(6 8 12 / .75) 60%); }
 	#msgs.beside > * { margin-right: 0 !important; width: calc(100% - 116px); }
-	#slots #ride { grid-area: auto; position: fixed; right: calc(var(--pane) + 8px); top: auto; bottom: 8px; min-height: 44px; }
+	#slots :is(#ride, #trap) { grid-area: auto; position: fixed; right: calc(var(--pane) + 8px); top: auto; bottom: 8px; min-height: 44px; }
 	#info { right: auto; width: min(400px, calc(100vw - var(--pane) - 16px)); }
 	.log #tools { left: auto; right: calc(8px + env(safe-area-inset-right)); }
 }

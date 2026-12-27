@@ -3,9 +3,11 @@ import type { ActorKind, Ev, Game, Pos } from "./core/types.ts";
 import { distant, ringOf, voicesOf, type Voice, type Ways } from "./ears.ts";
 import type { Settings } from "./settings.ts";
 
-/** What you hear. Only the footstep, the rumble of a door and the music are recordings: all else is made here, from noise and simple waves. */
+/** What you hear: recordings where there are any (public/sounds/fx, cut by tools/sounds.py), and else sounds made here from noise and simple waves. */
 
-type Samples = Partial<Record<"step" | "door", AudioBuffer>>;
+type Samples = Partial<Record<string, AudioBuffer>>;
+/** The recorded effects, and how loud each is played: as loud as the made one it stands for (measured). */
+export const RECORDED: Record<string, number> = { acid: 0.34, aim: 0.16, alarm: 0.15, ally: 0.91, beep: 0.15, bite: 0.15, boom: 1.02, break: 0.34, card: 0.56, console: 0.28, emp: 1.14, enemy: 0.22, hit: 0.08, hum: 0.31, hurt: 0.47, husk: 0.29, insect: 0.5, laser: 0.63, loader: 0.22, locked: 0.39, log: 0.2, mend: 0.73, off: 0.71, pickup: 0.66, pistol: 0.62, robot: 0.24, set: 0.37, shield: 0.41, shielded: 0.33, shotgun: 1.83, shriek: 0.3, strike: 0.15, toss: 0.16, unlock: 1.11, vent: 1.15 };
 const MUSIC = ["quarantine", "concourse", "hydroponics", "cargo", "laboratories", "reactor", "signal"];
 const BEASTS: ActorKind[] = ["crawler", "skitter", "stalker", "spitter", "queen"], HUSKS: ActorKind[] = ["trooper", "rewired", "cantor", "overseer"];
 
@@ -61,7 +63,7 @@ export class Synth {
 		const f = this.c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = mouth; f.Q.value = q; f.connect(out);
 		for (let i = 0, at = t; i < 9; i++) { const len = 0.13 + Math.random() * 0.12, p = 104 + Math.random() * 16 - i * 2.4; this.tone(f, at, len, loud, "sawtooth", p, p * 0.94, 0.03); at += len + (i === 4 ? 0.16 : 0.02); }
 	}
-	private sample(name: keyof Samples, out: AudioNode, t: number, loud: number, rate: number) {
+	private sample(name: string, out: AudioNode, t: number, loud: number, rate: number) {
 		const b = this.samples[name];
 		if (!b) return false;
 		const s = this.c.createBufferSource(), g = this.c.createGain();
@@ -70,9 +72,16 @@ export class Synth {
 		return true;
 	}
 
+	/** Whether the recorded effects are played. */
+	real = true;
+	/** The voice of somebody who has noticed you: small ones higher, big ones deeper. */
+	private voiceOf(kind?: ActorKind): [name: string, rate: number] {
+		return kind === "cantor" ? ["hum", 1] : kind === "brute" ? ["loader", 0.85] : kind && BEASTS.includes(kind) ? ["insect", { crawler: 1.35, skitter: 1.1, spitter: 0.85, stalker: 0.72, queen: 0.55 }[kind as "crawler"]] : kind && HUSKS.includes(kind) ? ["husk", kind === "overseer" ? 0.8 : 1] : ["robot", kind === "controller" ? 1.2 : 1];
+	}
 	/** Names are those of the events (see Cue and Ev), and a few of its own. */
 	play(name: string, out: AudioNode, t: number, kind?: ActorKind) {
 		const r = 0.94 + Math.random() * 0.12;
+		if (this.real) { const [rec, rate] = name === "notice" ? this.voiceOf(kind) : [name, 1]; if (rec in RECORDED && this.sample(rec, out, t, RECORDED[rec], rate * (["card", "log", "hum", "alarm", "shield"].includes(rec) ? 1 : r))) return; }
 		switch (name) {
 			case "step": if (!this.sample("step", out, t, 0.5, r)) this.hiss(out, t, 0.07, 0.2, "lowpass", 500, 150); this.tone(out, t, 0.06, 0.05, "sine", 1700 * r, 1500); break; // (a metal floor)
 			case "pistol": this.hiss(out, t, 0.16, 0.7, "bandpass", 2400 * r, 500, 0.7); this.tone(out, t, 0.12, 0.6, "triangle", 320 * r, 60); break;
@@ -163,9 +172,9 @@ export class Sound {
 	private music!: GainNode;
 	private deck = -1;
 	private track: { el: HTMLAudioElement; gain: GainNode } | null = null;
-	private set: Pick<Settings, "sound" | "music" | "echo">;
+	private set: Pick<Settings, "sound" | "music" | "echo" | "real">;
 	private base = `${import.meta.env.BASE_URL}sounds/`;
-	constructor(set: Pick<Settings, "sound" | "music" | "echo">) {
+	constructor(set: Pick<Settings, "sound" | "music" | "echo" | "real">) {
 		this.set = set;
 		const wake = () => { this.start(); };
 		for (const type of ["pointerup", "keydown"]) addEventListener(type, wake, { capture: true });
@@ -187,14 +196,16 @@ export class Sound {
 		this.wet = c.createGain(); this.wet.connect(this.effects); this.bus = createReverbBus(c, this.wet); this.synth.echo = this.bus.input;
 		const synth = this.synth;
 		for (const name of ["step", "door"] as const) void fetch(`${this.base}${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
+		for (const name of Object.keys(RECORDED)) void fetch(`${this.base}fx/${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
 		this.levels(this.set);
 	}
 	/** From the settings: 0 to 10 each, 0 is off. */
-	levels(set: Pick<Settings, "sound" | "music" | "echo">) {
-		this.set = { sound: set.sound, music: set.music, echo: set.echo };
+	levels(set: Pick<Settings, "sound" | "music" | "echo" | "real">) {
+		this.set = { sound: set.sound, music: set.music, echo: set.echo, real: set.real };
 		if (!this.c) return;
 		this.effects.gain.setTargetAtTime((set.sound / 10) ** 2 * 1.1, this.c.currentTime, 0.03);
 		// (6 is as in VoidCrew, 10 nearly three times that; at 0 the echo has nothing to work out)
+		if (this.synth) this.synth.real = set.real;
 		if (this.synth) this.synth.echo = set.echo ? this.bus.input : null;
 		this.wet.gain.setTargetAtTime((set.echo / 6) ** 2, this.c.currentTime, 0.05);
 		this.music.gain.setTargetAtTime((set.music / 10) ** 2 * 1.2, this.c.currentTime, 0.1);

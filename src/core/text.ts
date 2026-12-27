@@ -17,7 +17,7 @@ export const WEAPONS: Record<WeaponId, { name: string; dmg: number; range: numbe
 };
 export const GRENADES: Record<GrenadeId, { name: string; noise: number; help: string }> = {
 	frag: { name: "Frag", noise: 13, help: "75 damage in the middle, 20 less with each cell outward, two cells far. Cover halves it. It hurts you as well." },
-	emp: { name: "EMP", noise: 5, help: "7 by 7 cells, through walls: machines, sentries and cameras stand still for 6 turns, husks for 2, and a husk that lies down never gets up. In it, you lose your shield and your energy." },
+	emp: { name: "EMP", noise: 5, help: "7 by 7 cells, through walls: machines, sentries and cameras stand still for 6 turns, husks for 2, and a husk that lies down never gets up. It opens sealed doors and vaults for good. In it, you lose your shield and your energy." },
 	smoke: { name: "Smoke", noise: 3, help: "3 by 3 cells for 8 turns. Nobody sees farther than one step into it, out of it or through it." },
 	napalm: { name: "Napalm", noise: 6, help: "3 by 3 cells of floor burn for 6 turns, with all the fuel and furniture there. Fire does 15 a turn to all that lives, you as well, and 5 to machines; beside it, a third of that." },
 };

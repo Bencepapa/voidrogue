@@ -75,7 +75,7 @@
 			<li>An <b>override box</b> turns one sentry to your side: walk into its open back. Its siren then calls everything on the deck to it, so stand behind it.</li>
 			<li>On one deck the doors <b>seal</b> while something alien is in the room with you. On another any <b>loose grating</b> may hide something, or nothing.</li>
 			<li>The <b>white card</b> is bound to the Overseer. He burns the marked cross of cells a turn after he marks it, then pauses. The sentry beside him can be turned.</li>
-			<li><b>Grenades</b> fly over cover, up to seven cells. A <b>frag</b> does 75 in the middle and 20 less with each cell outward; cover halves it. An <b>EMP</b> goes through walls: machines, sentries and cameras stand still for six turns. <b>Napalm</b> sets 3 by 3 cells of floor on fire for six turns: thrown before an open duct, it burns what comes out. <b>Smoke</b> lets nobody see farther than one step.</li>
+			<li><b>Grenades</b> fly over cover, up to seven cells. A <b>frag</b> does 75 in the middle and 20 less with each cell outward; cover halves it. An <b>EMP</b> goes through walls: machines, sentries and cameras stand still for six turns, and sealed doors and vaults open for good. <b>Napalm</b> sets 3 by 3 cells of floor on fire for six turns: thrown before an open duct, it burns what comes out. <b>Smoke</b> lets nobody see farther than one step.</li>
 			<li><b>Traps</b>: aim a grenade at yourself and you set it on the floor. You never set it off by walking, and it sleeps while you stand beside it, so you can set several side by side. Step away, and it goes off when one of them is beside it, when you shoot it, or when something else blows up near it. The blast hurts you too, up to two cells away. Several add up. Walk over it to take it up again.</li>
 			<li>A <b>power cell</b> gives more shield than you usually hold, until it is shot away.</li>
 			<li><b>Swarms</b>: crawlers come five at a time. They and all other beasts cannot open doors. Husks and robots can, brutes break them.</li>
@@ -87,7 +87,7 @@
 			<li>Shoot: click an enemy, or <kbd>F</kbd> to aim, <kbd>Tab</kbd> for the next target, <kbd>F</kbd> again to fire. Right-click anything to read all about it. Drag with the middle button to tilt the view.</li>
 			<li>Touch: tap an enemy to aim, tap again to fire. <b>Aim</b> lets you pick any cell. The grenade button does the same for a throw; press it again for the next kind. <b>Hold a finger</b> on anything to read what it is.</li>
 			<li>Drag to look around, pinch to zoom, two fingers up or down to tilt. Both go past their ends while you hold them, for a look from far off or from the side. The camera stays where you put it while you fight, and comes back when you walk on (<kbd>C</kbd>).</li>
-			<li>Weapons <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (switching takes a turn), wetware <kbd>Q</kbd> <kbd>E</kbd> (free), grenades <kbd>G</kbd> (again: the next kind), log <kbd>L</kbd>, zoom <kbd>+</kbd> <kbd>-</kbd>, lift <kbd>R</kbd> when you stand in one, settings <kbd>O</kbd>, more about an enemy <kbd>I</kbd>.</li>
+			<li>Weapons <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (switching takes a turn), wetware <kbd>Q</kbd> <kbd>E</kbd> (free), grenades <kbd>G</kbd> (again: the next kind; <kbd>T</kbd> sets it at your feet as a trap), log <kbd>L</kbd>, zoom <kbd>+</kbd> <kbd>-</kbd>, lift <kbd>R</kbd> when you stand in one, settings <kbd>O</kbd>, more about an enemy <kbd>I</kbd>.</li>
 		</ul>
 		<p>The game saves itself after every turn.</p>
 		<form method="dialog"><button>Close</button></form>
@@ -107,6 +107,7 @@
 			<label class="row"><input type="checkbox" name="wear">Damage to furniture</label>
 			<label class="row"><input type="checkbox" name="details">Show all about an enemy</label>
 			<label class="row">Sound <input type="range" name="sound" min="0" max="10"><output id="sound-now"></output></label>
+			<label class="row"><input type="checkbox" name="real">Recorded effects (off: the old, made ones)</label>
 			<label class="row">Echo <input type="range" name="echo" min="0" max="10"><output id="echo-now"></output></label>
 			<label class="row">Music <input type="range" name="music" min="0" max="10"><output id="music-now"></output></label>
 			<p>The game saves itself after every turn, and goes on from there when you come back.</p>

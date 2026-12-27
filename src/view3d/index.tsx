@@ -114,6 +114,8 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			if (game) things.sync(game);
 			return () => { things?.dispose(); things = null; };
 		},
+		// (in the lift, near the ground, they turn to your eyes)
+		square: () => !near,
 		apply(cam, dt) {
 			camera = cam;
 			if (game) {

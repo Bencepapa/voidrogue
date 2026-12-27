@@ -53,7 +53,7 @@ def cut(sheet, box, w, h, red=False, bulge=""):
     if d:
         z = nd.gaussian_filter(shrink(np.asarray(d.convert("L").resize(load(sheet, "color").size))[y0:y1, x0:x1], w, h) / 255, .6); z = np.where(a, z, z[a].mean() if a.any() else 0)
         # (their depth is a few flat bands: what stands alone bulges from its outline as well)
-        if sheet in ("chairs", "small_standing", "turret", "pickups"): z = z + nd.gaussian_filter(.9 * np.sqrt(np.clip(nd.distance_transform_edt(np.pad(a, 1))[1:-1, 1:-1] / 7, 0, 1)), .7)
+        if sheet in ("turret", "pickups"): z = z + nd.gaussian_filter(.9 * np.sqrt(np.clip(nd.distance_transform_edt(np.pad(a, 1))[1:-1, 1:-1] / 7, 0, 1)), .7)
         gx, gy = nd.sobel(z, 1) * 1.1, nd.sobel(z, 0) * 1.1; gx, gy = gx * (bulge != "x"), gy * (bulge != "y"); l = np.sqrt(gx ** 2 + gy ** 2 + 1); n = np.dstack([(-gx / l + 1) * 127.5, (gy / l + 1) * 127.5, (1 / l + 1) * 127.5])
     e = np.zeros((h, w, 3)); g = load(sheet, "glow")
     if g: e = shrink(np.asarray(g.resize(load(sheet, "color").size))[y0:y1, x0:x1], w, h)

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { armed, backOf, CAMERA_ARC, danger, rangeOf, TURRET_ARC, visible } from "../core/game.ts";
+import { armed, backOf, CAMERA_ARC, danger, faceOf, rangeOf, TURRET_ARC, visible } from "../core/game.ts";
 import { COLOR_HEX } from "../core/gen.ts";
 import { idx, inCone, inside, low, opaque, same, sees, tile } from "../core/grid.ts";
 import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
@@ -257,11 +257,14 @@ export class Things {
 	private sprite(key: string, p: Pos, y: number, size: number, dim: boolean, draw: (c: CanvasRenderingContext2D) => void) {
 		let m = this.kinds.get(key) as THREE.SpriteMaterial | undefined;
 		if (!m) {
-			const made = m = new THREE.SpriteMaterial({ map: picture(128, draw), fog: false, toneMapped: false, color: dim ? "#666666" : "#ffffff" }); this.kinds.set(key, made);
-			whenDrawn(() => { made.map?.dispose(); made.map = picture(128, draw); made.needsUpdate = true; });
+			const made = m = new THREE.SpriteMaterial({ map: picture(128, draw), depthWrite: false, fog: false, toneMapped: false, color: dim ? "#666666" : "#ffffff" }); this.kinds.set(key, made);
+			// (only the thing itself keeps smoke behind it, not the clear square round it nor its halo)
+			const solid = new THREE.SpriteMaterial({ map: made.map, colorWrite: false, alphaTest: 0.5, fog: false }); this.kinds.set(key + "solid", solid);
+			whenDrawn(() => { made.map?.dispose(); solid.map = made.map = picture(128, draw); made.needsUpdate = solid.needsUpdate = true; });
 		}
 		const s = new THREE.Sprite(m);
 		s.scale.setScalar(size); s.position.set(p.x, y, p.y); s.userData.up = y + floorAt(this.level!, p);
+		if (!key.endsWith("behind")) { const body = new THREE.Sprite(this.kinds.get(key + "solid") as THREE.SpriteMaterial); body.raycast = () => {}; s.add(body); }
 		this.built.add(s);
 		return s;
 	}
@@ -278,7 +281,7 @@ export class Things {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
 		if (l !== this.level) { this.level = l; this.ribs.set(posts(l, g.deck)); this.shaded = new Set(pillars(l).filter(p => tile(l, p.x, p.y - 1) !== WALL).map(p => idx(l, p.x, p.y - 1))); const deep = l.pit; if (deep) for (let i = 0; i < deep.w; i++) this.shaded.add(idx(l, deep.x + i, deep.y + deep.h - 1)); this.yaws.clear(); for (const cone of this.cones.values()) { this.root.remove(cone.root); cone.dispose(); } this.cones.clear(); }
 		this.built.clear(); this.pulse = []; this.flares = []; this.turning = []; this.guns = [];
-		for (const a of l.actors) if (known(a)) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "egg") this.egg(a, visible(g, a)); else if (a.kind === "camera") this.camera(g, l, a, visible(g, a)); }
+		for (const a of l.actors) if (known(faceOf(a))) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "egg") this.egg(a, visible(g, a)); else if (a.kind === "camera") this.camera(g, l, a, visible(g, a)); }
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
 		for (const o of this.props) if (o.parent) this.gone(o); else this.props.delete(o);

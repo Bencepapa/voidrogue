@@ -636,3 +636,38 @@ test("a bed can be shot to pieces, a pillar cannot be aimed at", () => {
 	const turn = g.turn; act(g, { type: "fire", x: bed.x, y: bed.y });
 	assert.equal(g.turn, turn);
 });
+
+test("a camera is seen and hit from the room it looks into, not from behind its wall", () => {
+	let tried = 0;
+	for (let seed = 1; seed <= 30 && tried < 3; seed++) {
+		const g = newGame(seed, 1);
+		for (const d of [0, 1, 2, 3, 4, 5]) {
+			const l = g.deck === d ? g.level : g.decks[d]!.level;
+			for (const cam of l.actors.filter(a => a.kind === "camera")) {
+				const [dx, dy] = DIRS[cam.home], back = { x: cam.x - dx * 2, y: cam.y - dy * 2 };
+				if (tile(l, back.x, back.y) !== FLOOR || tile(l, cam.x - dx, cam.y - dy) !== FLOOR) continue;
+				const h = { ...g, level: l, deck: d, explored: new Array(l.w * l.h).fill(0) } as Game;
+				h.p = { ...g.p, ...back }; look(h);
+				assert.ok(!threats(h).includes(cam) && !aim(h, cam).ok, `seed ${seed} deck ${d}: from behind`);
+				h.p = { ...g.p, x: cam.x + dx, y: cam.y + dy }; look(h);
+				assert.ok(threats(h).includes(cam) && aim(h, cam).ok, `seed ${seed} deck ${d}: from the front`);
+				tried++;
+			}
+		}
+	}
+	assert.ok(tried > 0);
+});
+
+test("an EMP opens sealed doors and vaults for good, but no lock of a coloured card", () => {
+	const g = newGame(3), l = g.level; l.actors = [];
+	const [a, b, c] = l.doors.filter(d => !d.lift);
+	a.lock = null; a.sealed = true; b.lock = "orange"; c.lock = "red";
+	for (const d of [a, b, c]) {
+		const at = DIRS.filter(([dx, dy]) => !dx || !dy).map(([dx, dy]) => ({ x: d.x + dx, y: d.y + dy })).find(q => tile(l, q.x, q.y) === FLOOR && !coverAt(l, q.x, q.y))!;
+		Object.assign(g.p, at); g.p.grenades = { frag: 0, emp: 1, smoke: 0, napalm: 0 }; look(g);
+		const s = toss(g, "emp", at); assert.ok(s.ok);
+		const spot = DIRS.map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy })).find(q => toss(g, "emp", q).ok)!;
+		act(g, { type: "throw", id: "emp", ...spot });
+	}
+	assert.ok(!a.sealed && a.dead); assert.equal(b.lock, null); assert.equal(c.lock, "red");
+});

@@ -10,7 +10,7 @@ export interface Room extends Pos { id: number; w: number; h: number; name: stri
 /** A sunken floor in the middle of a room. The only ways in and out are its ladders: each stands in a cell of the pit, `dir` is the side it goes up. */
 export interface Pit extends Pos { w: number; h: number; ladders: (Pos & { dir: Dir })[] }
 /** open: turns until the door shuts by itself (0 = shut) */
-export interface Door extends Pos { open: number; lock: Color | null; /** shut by the deck itself, because something alien is in the room with you */ sealed?: true; /** of a lift or the lifeboat: nobody tears it out */ lift?: true }
+export interface Door extends Pos { open: number; lock: Color | null; /** shut by the deck itself, because something alien is in the room with you */ sealed?: true; /** an EMP burnt its lock out: the deck cannot shut it any more */ dead?: true; /** of a lift or the lifeboat: nobody tears it out */ lift?: true }
 export type FurnitureKind = "bed" | "bunk" | "wheelchair" | "counter" | "cabinet" | "locker" | "tank" | "bench" | "desk" | "table" | "shelf" | "kitchen" | "rack" | "planter" | "seat" | "pallet" | "generator" | "fountain" | "plant";
 export type CoverKind = "crate" | "barrier" | "barrel" | "fueltank" | "pillar" | FurnitureKind;
 /** dir: the way its front looks. fixed: bolted down, it takes no harm */

@@ -5,6 +5,7 @@ declare module "@engine/components/GameViewport" {
 	import type { Material, PerspectiveCamera, Scene, Texture } from "three";
 	export interface ExternalView {
 		attach(scene: Scene, light: (material: Material, normalStrength: number, normalMap: Texture) => void): () => void;
+		square?(): boolean;
 		apply(camera: PerspectiveCamera, dt: number, wallHeight: number): { fx: number; fz: number };
 	}
 	export interface CellReveal { width: number; height: number; levels: Uint8Array }
