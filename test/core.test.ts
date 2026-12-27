@@ -82,9 +82,10 @@ test("a skitter cannot open a door, a trooper can", () => {
 test("two turns in a camera's light raise the alarm", () => {
 	const g = hall(), c = foe(g, "camera", 5, 0, 4); g.level.start = { x: 17, y: 5 };
 	act(g, { type: "wait" }); assert.equal(g.suspicion, 1); assert.equal(g.alarm, 0);
-	act(g, { type: "wait" }); assert.ok(g.alarm > 0); assert.equal(g.level.actors.length, 1); assert.ok(g.events.some(e => e.type === "cue" && e.what === "bell"));
-	for (let i = 0; i < 3; i++) act(g, { type: "wait" });
-	assert.equal(g.level.actors.length, 3); assert.ok(c);
+	act(g, { type: "wait" }); assert.ok(g.alarm > 0); assert.equal(g.level.actors.length, 1); const rings = () => g.events.some(e => e.type === "cue" && e.what === "bell"); assert.ok(g.level.coming && !rings());
+	// (the bell tells that they are there, not that they were called)
+	for (let i = 0; i < 3; i++) { assert.ok(!rings()); act(g, { type: "wait" }); }
+	assert.ok(rings()); assert.equal(g.level.actors.length, 3); assert.ok(c);
 });
 
 test("a game saved as JSON goes on the same way", () => {
@@ -550,7 +551,7 @@ test("the Overseer: his deeds come when they fit, and each ends as he said", asy
 					if (e.text === DEEDS.sleepers.said) ends.sleepers++;
 					if (e.text.startsWith("I would have liked")) { ends.blast++; assert.ok(l.cover.some(c => c.lit || c.over)); assert.doesNotMatch(e.text, /[{}]/); }
 				}
-				if (g.events.some(e => e.type === "cue" && e.what === "bell")) { bells++; assert.equal(l.coming!.t >= 2, true); }
+				if (g.events.some(e => e.type === "cue" && e.what === "bell")) { bells++; assert.ok(!l.coming && l.actors.length > had); }
 				l.actors = l.actors.filter(a => a.dormant);
 			}
 			orders += g.logs.filter(e => e.way === "speaker" && /unit|last seen/.test(e.text)).length;

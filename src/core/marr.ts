@@ -34,7 +34,7 @@ export const WORDS: { id: string; way: Way; text: string; when?: (g: Game) => bo
 	{ id: "chair", way: "speaker", text: "Good evening, everyone. The pilot is on our deck. I have kept a chair free, beside mine. Please make sure that nobody else sits on it.", when: g => g.deck === 6 },
 ];
 
-/** Now and then he sends them himself: heard three turns before the lift opens. */
+/** Now and then he sends them himself: heard three turns before the lift is there. */
 export const ORDERS = [
 	"The pilot is on {deck}. One unit to {room}, please, and look behind things.",
 	"{deck}, one unit. Comb {room}, quietly. Bring the pilot back in one piece, if it is no trouble.",

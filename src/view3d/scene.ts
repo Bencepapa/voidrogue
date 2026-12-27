@@ -161,13 +161,13 @@ export class Things {
 
 	/** The engine's turret hangs from the ceiling. Stood on its head it stands on the floor. */
 	private turret(a: Actor, now: boolean) {
-		const base = this.at(a), off = a.state === "off", o = new THREE.Mesh<THREE.BufferGeometry>(undefined, this.picture("actors/turret1", off ? "#8a8f98" : a.ally ? "#9fd4ff" : "#ffffff"));
+		const base = this.at(a), off = a.state === "off", o = new THREE.Mesh<THREE.BufferGeometry>(undefined, this.picture(off ? "actors/turret_wreck" : "actors/turret1", off ? "#b4b9c2" : a.ally ? "#9fd4ff" : "#ffffff"));
 		o.scale.set(0.96, 1.12, 1); o.position.set(0, 0.02, 0.24); o.rotation.x = LEAN; o.renderOrder = 6; base.add(o);
 		// what it is about to do, by the lamp on its head
 		const lamp = this.part(base, this.ball, now && !off ? this.glow(a.ally ? "#7fe3ff" : { aim: "#ff2a1a", cool: "#4a9cff" }[a.state as string] ?? "#ffb03c") : this.paint("#33211c"), [0.11, 0.11, 0.11], [0, 0.02 + 0.66 * Math.cos(LEAN), 0.25 + 0.66 * Math.sin(LEAN)]);
 		lamp.visible = !off; lamp.renderOrder = 7;
-		let col = 0, turned = false, row = off ? 4 : 0;
-		const draw = () => { o.geometry = this.view(col, row, 5, turned, true); };
+		let col = 0, turned = false, row = 0;
+		const draw = () => { o.geometry = this.view(col, row, off ? 1 : 5, turned, true); };
 		this.turn(a.id, a.dir, dir => { col = VIEW[dir]; turned = dir > 0 && dir < 4; draw(); });
 		if (!off) this.guns.push({ id: a.id, fire: n => { if (n !== row) { row = n; draw(); } } });
 	}
@@ -176,7 +176,7 @@ export class Things {
 		let m = this.lit.get("#" + name + color) as THREE.MeshStandardMaterial | undefined;
 		if (!m) {
 			const [map, normal] = ["diffuse", "normal"].map(kind => { const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}${name}/${kind}.png`); t.magFilter = THREE.NearestFilter; if (kind === "diffuse") t.colorSpace = THREE.SRGBColorSpace; return t; });
-			this.lit.set("#" + name + color, m = new THREE.MeshStandardMaterial({ map, color, emissiveMap: map, emissive: color, emissiveIntensity: name.endsWith("turret1") ? 0.75 : 0.42, roughness: 0.75, metalness: 0.1, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+			this.lit.set("#" + name + color, m = new THREE.MeshStandardMaterial({ map, color, emissiveMap: map, emissive: color, emissiveIntensity: name.includes("turret") ? 0.75 : 0.42, roughness: 0.75, metalness: 0.1, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
 			this.pictures.push(map, normal); this.light(m, 1, normal);
 		}
 		return m;

@@ -119,7 +119,8 @@ export class Synth {
 			// he speaks: no words, only how a voice goes up and down, in your head or out of a tin cone
 			case "voice": for (const f of [73.4, 74.1, 110.3]) this.tone(out, t, 3, 0.16, "sine", f, f * 1.01, 1, [1.2, 5]); this.murmur(out, t + 0.8, 0.5, 420, 1.2); break;
 			case "tannoy": this.tone(out, t, 0.5, 0.2, "sine", 659, 657, 0.01); this.tone(out, t + 0.32, 0.8, 0.2, "sine", 523, 521, 0.01); this.hiss(out, t + 0.7, 2.2, 0.05, "bandpass", 2200, 2000, 1, 0.1); this.murmur(out, t + 0.9, 0.4, 1300, 3); break;
-			case "bell": for (const [f, v] of [[1175, 0.3], [2350, 0.09], [3290, 0.05]]) this.tone(out, t, 1.7, v, "sine", f, f, 0.003); for (const [f, v] of [[880, 0.3], [1760, 0.08]]) this.tone(out, t + 0.45, 2.2, v, "sine", f, f, 0.003); break;
+			// (the same note as at the end of your own ride)
+			case "bell": this.tone(out, t, 0.7, 0.4, "sine", 880, 878); break;
 			case "wake": for (const f of [110, 113, 164]) this.tone(out, t, 1.6, 0.2, "sawtooth", f, f * 0.55, 0.25, [5, 6]); this.hiss(out, t, 1.2, 0.2, "bandpass", 500, 260, 3, 0.4); break;
 			case "notice":
 				if (kind === "cantor") this.play("hum", out, t);

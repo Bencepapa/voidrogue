@@ -117,12 +117,12 @@ function visits(g: Game) {
 	// (a sentry of yours is louder than you)
 	summon(g, squad(g), l.actors.find(a => a.ally && a.state !== "off") ?? g.p);
 }
-/** They are on their way: a bell far off, and three turns until the lift opens. They look for you where you were when it rang. */
+/** They are called, and three turns later the lift is there: its bell tells. They look for you where you were when they were called. */
 function summon(g: Game, who: ActorKind[], goal: Pos) {
 	const l = g.level, p = g.p;
 	if (l.coming) { l.coming.who.push(...who); return; }
-	l.coming = { t: 3, who: [...who], goal: { x: goal.x, y: goal.y } };
-	say(g, "Far off, a lift bell rings.", "warn"); cue(g, "bell", [...l.lifts].sort((a, b) => steps(b, p) - steps(a, p))[0] ?? l.start);
+	// (this turn counts as well)
+	l.coming = { t: 4, who: [...who], goal: { x: goal.x, y: goal.y } };
 	// (he does not say it every time)
 	const room = l.rooms.find(r => r.id === l.roomAt[idx(l, goal.x, goal.y)]);
 	if (g.deck && room && goal === p && !g.marr?.said.includes("dead") && !g.marr?.now && withRng(g, r => r.next()) < 0.4) speak(g, "speaker", withRng(g, r => r.pick(ORDERS)).replace("{deck}", l.name).replace("{room}", room.name));
@@ -131,7 +131,7 @@ function coming(g: Game) {
 	const l = g.level, c = l.coming;
 	if (!c || --c.t > 0) return;
 	delete l.coming;
-	if (arrive(g, c.who, c.goal)) { say(g, "Somewhere on this deck a lift opens.", "warn"); cue(g, "door", l.lifts[0] ?? l.start); }
+	if (arrive(g, c.who, c.goal)) { say(g, "Far off, a lift bell rings. They are here.", "warn"); cue(g, "bell", l.actors.at(-1)!); }
 }
 
 // ---------------------------------------------------------------- the Overseer, before you meet him
