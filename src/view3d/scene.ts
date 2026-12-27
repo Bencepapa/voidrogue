@@ -24,8 +24,11 @@ import { Ribs } from "./ribs.ts";
 export type Light = (material: THREE.Material, normalStrength: number, normalMap: THREE.Texture) => void;
 /** the props of the engine that stand for furniture of the game */
 const OURS = /^(crate1|kitchen1|shelf1|table1|medbed1|crewbed1)\|/;
+const LEAN = -0.6;
 const UP = 0.036, MAX_CELLS = 1600;
 const yawOf = (dir: Dir) => Math.atan2(-DIRS[dir][0], -DIRS[dir][1]);
+/** The nearest of the eight ways, and which view of a sheet shows it (front, half front, side, half back, back). */
+const facing = (yaw: number) => ((Math.round(-yaw / (Math.PI / 4)) % 8 + 8) % 8) as Dir, VIEW = [4, 3, 2, 1, 0, 1, 2, 3];
 
 function picture(size: number, paint: (c: CanvasRenderingContext2D) => void) {
 	const canvas = document.createElement("canvas");
@@ -67,7 +70,10 @@ export class Things {
 	private steam = new Steam();
 	/** the lamps of a dark deck draw a streak across the picture, as in an old film about space */
 	shine = true;
-	private turning: { o: THREE.Object3D; yaw: number }[] = [];
+	private turning: { o: THREE.Object3D; yaw: number; show: (dir: Dir) => void }[] = [];
+	/** sentries that fire: when each of their shots goes off */
+	private salvos = new Map<number, number[]>();
+	private guns: { id: number; fire: (row: number) => void }[] = [];
 	private level: Level | null = null;
 	private cones = new Map<number, Cone>();
 	private yaws = new Map<number, number>();
@@ -151,50 +157,50 @@ export class Things {
 	}
 	private at(p: Pos, y = 0) { const o = new THREE.Group(); o.position.set(p.x, y + floorAt(this.level!, p), p.y); this.built.add(o); return o; }
 	/** Turns on the spot from where it stood last. */
-	private turn(id: number, o: THREE.Object3D, dir: Dir) { o.rotation.y = this.yaws.get(id) ?? yawOf(dir); this.turning.push({ o, yaw: yawOf(dir) }); this.yaws.set(id, o.rotation.y); o.userData.id = id; }
+	private turn(id: number, dir: Dir, show: (dir: Dir) => void) { const o = new THREE.Object3D(); o.rotation.y = this.yaws.get(id) ?? yawOf(dir); o.userData.id = id; this.turning.push({ o, yaw: yawOf(dir), show }); this.yaws.set(id, o.rotation.y); show(facing(o.rotation.y)); }
 
+	/** The engine's turret hangs from the ceiling. Stood on its head it stands on the floor. */
 	private turret(a: Actor, now: boolean) {
-		const base = this.at(a), head = new THREE.Group();
-		this.part(base, this.can, this.paint("#4a5564"), [0.72, 0.16, 0.72], [0, 0.08, 0]);
-		this.part(base, this.can, this.paint("#2c3440"), [0.3, 0.24, 0.3], [0, 0.26, 0]);
-		base.add(head);
-		// armour in front, the open back glowing: that is where to shoot it
-		this.part(head, this.box, this.paint("#8b98aa"), [0.56, 0.32, 0.14], [0, 0.5, -0.2]);
-		this.part(head, this.box, this.paint("#5c6878"), [0.4, 0.28, 0.4], [0, 0.5, 0.04]);
-		for (const x of [-0.12, 0.12]) this.part(head, this.box, this.paint("#1d232c"), [0.07, 0.07, 0.42], [x, 0.5, -0.42]);
-		this.part(head, this.box, now && a.state !== "off" ? this.glow(a.ally ? "#4ab8ff" : "#ffb03c") : this.paint("#6b4a1c"), [0.3, 0.2, 0.04], [0, 0.5, 0.26]);
-		this.part(head, this.box, now ? this.glow(a.ally ? "#7fe3ff" : { aim: "#ff2a1a", cool: "#4a9cff" }[a.state as string] ?? "#ff8a5c") : this.paint("#33211c"), [0.12, 0.06, 0.12], [0, 0.69, 0]);
-		this.turn(a.id, head, a.dir);
+		const base = this.at(a), off = a.state === "off", o = new THREE.Mesh<THREE.BufferGeometry>(undefined, this.picture("actors/turret1", off ? "#8a8f98" : a.ally ? "#9fd4ff" : "#ffffff"));
+		o.scale.set(0.96, 1.12, 1); o.position.set(0, 0.02, 0.24); o.rotation.x = LEAN; o.renderOrder = 6; base.add(o);
+		// what it is about to do, by the lamp on its head
+		const lamp = this.part(base, this.ball, now && !off ? this.glow(a.ally ? "#7fe3ff" : { aim: "#ff2a1a", cool: "#4a9cff" }[a.state as string] ?? "#ffb03c") : this.paint("#33211c"), [0.11, 0.11, 0.11], [0, 0.02 + 0.66 * Math.cos(LEAN), 0.25 + 0.66 * Math.sin(LEAN)]);
+		lamp.visible = !off; lamp.renderOrder = 7;
+		let col = 0, turned = false, row = off ? 4 : 0;
+		const draw = () => { o.geometry = this.view(col, row, 5, turned, true); };
+		this.turn(a.id, a.dir, dir => { col = VIEW[dir]; turned = dir > 0 && dir < 4; draw(); });
+		if (!off) this.guns.push({ id: a.id, fire: n => { if (n !== row) { row = n; draw(); } } });
 	}
 	/** A picture of the engine's, lit by the lamps, with a little light of its own: these hang near the lamps, which hardly reach them. */
-	private picture(name: string): THREE.MeshStandardMaterial {
-		let m = this.lit.get("#" + name) as THREE.MeshStandardMaterial | undefined;
+	private picture(name: string, color = "#ffffff"): THREE.MeshStandardMaterial {
+		let m = this.lit.get("#" + name + color) as THREE.MeshStandardMaterial | undefined;
 		if (!m) {
 			const [map, normal] = ["diffuse", "normal"].map(kind => { const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}${name}/${kind}.png`); t.magFilter = THREE.NearestFilter; if (kind === "diffuse") t.colorSpace = THREE.SRGBColorSpace; return t; });
-			this.lit.set("#" + name, m = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: "#ffffff", emissiveIntensity: 0.42, roughness: 0.75, metalness: 0.1, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+			this.lit.set("#" + name + color, m = new THREE.MeshStandardMaterial({ map, color, emissiveMap: map, emissive: color, emissiveIntensity: name.endsWith("turret1") ? 0.75 : 0.42, roughness: 0.75, metalness: 0.1, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
 			this.pictures.push(map, normal); this.light(m, 1, normal);
 		}
 		return m;
 	}
 	private pictures: THREE.Texture[] = [];
 	private views = new Map<string, THREE.PlaneGeometry>();
-	/** One cell of a sheet of 5 by `rows`, hung by its upper edge; the views that look right are those that look left, turned over. */
-	private view(col: number, row: number, rows: number, turned: boolean) {
-		const key = `${col},${row},${rows},${turned}`; let o = this.views.get(key);
+	/** One cell of a sheet of 5 by `rows`, hung by its upper edge, or stood on its head; the views that look right are those that look left, turned over. */
+	private view(col: number, row: number, rows: number, turned: boolean, stands = false) {
+		const key = `${col},${row},${rows},${turned},${stands}`; let o = this.views.get(key);
 		if (!o) {
-			this.views.set(key, o = new THREE.PlaneGeometry(1, 1)); o.translate(0, -0.5, 0);
-			const uv = o.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (col + (turned ? 1 - uv.getX(i) : uv.getX(i))) / 5, 1 - (row + 1 - uv.getY(i)) / rows);
+			this.views.set(key, o = new THREE.PlaneGeometry(1, 1)); o.translate(0, stands ? 0.5 : -0.5, 0);
+			const uv = o.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (col + (turned ? 1 - uv.getX(i) : uv.getX(i))) / 5, 1 - (row + (stands ? uv.getY(i) : 1 - uv.getY(i))) / rows);
 		}
 		return o;
 	}
 	private camera(g: Game, l: Level, a: Actor, now: boolean) {
 		const [dx, dy] = DIRS[a.home], hold = this.at({ x: a.x + dx * 0.72, y: a.y + dy * 0.72 }, 0.82);
 		// green: it sweeps; amber: it has seen something; red: alarm; the last row is one that was shot
-		const row = a.state === "off" ? 3 : !now ? 0 : g.alarm ? 2 : g.suspicion ? 1 : 0, col = [4, 3, 2, 1, 0, 1, 2, 3][a.dir];
-		const o = new THREE.Mesh(this.view(col, row, 4, a.dir > 0 && a.dir < 4), this.picture("actors/camera1"));
+		const row = a.state === "off" ? 3 : !now ? 0 : g.alarm ? 2 : g.suspicion ? 1 : 0;
+		const o = new THREE.Mesh<THREE.BufferGeometry>(undefined, this.picture("actors/camera1"));
+		this.turn(a.id, a.dir, dir => { o.geometry = this.view(VIEW[dir], row, 4, dir > 0 && dir < 4); });
 		// (it hangs from the edge of the ceiling, and leans back so that you see its face from above)
 		// (and over the glare where its light begins)
-		o.renderOrder = 6; o.scale.setScalar(0.64); o.position.set(0, 0.2, -0.12); o.rotation.x = -0.6; hold.add(o);
+		o.renderOrder = 6; o.scale.setScalar(0.64); o.position.set(0, 0.2, -0.12); o.rotation.x = LEAN; hold.add(o);
 		if (!this.cones.has(a.id)) { const cone = new Cone(l, a, hold.position.clone()); this.cones.set(a.id, cone); this.root.add(cone.root); }
 	}
 	/** The sky outside a window. It is infinitely far off: it stays where it is while the camera moves, and each pane shows its part of it. Its colour is that of the light that falls in. */
@@ -274,14 +280,14 @@ export class Things {
 	sync(g: Game) {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
 		if (l !== this.level) { this.level = l; this.ribs.set(posts(l, g.deck)); this.shaded = new Set(pillars(l).filter(p => tile(l, p.x, p.y - 1) !== WALL).map(p => idx(l, p.x, p.y - 1))); const deep = l.pit; if (deep) for (let i = 0; i < deep.w; i++) this.shaded.add(idx(l, deep.x + i, deep.y + deep.h - 1)); this.yaws.clear(); for (const cone of this.cones.values()) { this.root.remove(cone.root); cone.dispose(); } this.cones.clear(); }
-		this.built.clear(); this.pulse = []; this.flares = []; this.turning = [];
+		this.built.clear(); this.pulse = []; this.flares = []; this.turning = []; this.guns = [];
 		for (const a of l.actors) if (known(a)) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "egg") this.egg(a, visible(g, a)); else if (a.kind === "camera") this.camera(g, l, a, visible(g, a)); }
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
 		for (const c of l.cover) if ((c.kind === "barrel" || c.kind === "barrier") && known(c)) this.block(c);
 		for (const o of this.props) if (o.parent) this.gone(o); else this.props.delete(o);
 		this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g); this.acid.sync(g); this.haze.sync(g);
-		if (g.events !== this.seenEvents) { this.seenEvents = g.events; for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.hard, l.dark ? 0.55 : 0.9, performance.now() + e.delay); }
+		if (g.events !== this.seenEvents) { this.seenEvents = g.events; this.salvos.clear(); for (const e of g.events) if (e.type === "shot" && (e.by === "enemy" || e.by === "ally")) { const a = l.actors.find(a => a.kind === "turret" && same(a, e.from)); if (a) this.salvos.set(a.id, [...this.salvos.get(a.id) ?? [], performance.now() + e.delay]); } for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.hard, l.dark ? 0.55 : 0.9, performance.now() + e.delay); }
 		for (const c of this.red.get(l.tiles) ?? this.red.set(l.tiles, redLamps(l)).get(l.tiles)!) if (known(c)) { const o = this.at(c); this.part(o, this.box, this.bright("#2b323b"), [0.3, 0.12, 0.05], [0, 0.84, -0.47]); this.part(o, this.box, visible(g, c) ? this.glow("#ff3826") : this.bright("#5a1812"), [0.22, 0.07, 0.06], [0, 0.84, -0.44]); }
 		for (const w of this.panes.get(l.tiles) ?? this.panes.set(l.tiles, windows(l)).get(l.tiles)!) if (w.cells.some(known)) this.outside(w, g.deck, w.cells.some(c => visible(g, c)));
 		if (l.dark && this.shine) for (const q of glints(l, g.deck)) if (visible(g, { x: Math.round(q.x), y: Math.round(q.y) })) {
@@ -421,9 +427,11 @@ export class Things {
 		this.dust.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		this.fire.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		for (const p of this.pulse) p.position.y = p.userData.up + 0.05 * Math.sin(now / 330);
-		for (const { o: head, yaw } of this.turning) {
+		for (const { id, fire } of this.guns) { const t = this.salvos.get(id)?.find(t => now >= t && now < t + 85); fire(t === undefined ? 0 : now < t + 45 ? 1 : 2); }
+		for (const { o: head, yaw, show } of this.turning) {
 			const d = Math.atan2(Math.sin(yaw - head.rotation.y), Math.cos(yaw - head.rotation.y));
-			head.rotation.y += d * 0.2;
+			if (Math.abs(d) < 0.01) continue;
+			head.rotation.y += d * 0.2; show(facing(head.rotation.y));
 			this.yaws.set(head.userData.id as number, head.rotation.y);
 		}
 		for (const [id, cone] of this.cones) {

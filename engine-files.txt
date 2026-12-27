@@ -79,3 +79,4 @@ textures/medbed1_top
 textures/crewbed1_front
 textures/crewbed1_side
 textures/crewbed1_top
+actors/turret1
