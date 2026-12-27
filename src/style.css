@@ -53,7 +53,7 @@ h2 { font-size: 13px; margin: 16px 0 6px; color: var(--dim); }
 #msgs.page { overflow: visible; }
 #msgs .old { opacity: .5; } #msgs .bad { color: var(--red); } #msgs .warn { color: var(--yellow); } #msgs .good { color: var(--green); }
 #bars { display: flex; gap: 14px; max-width: 760px; }
-.bar { flex: 1; min-width: 0; font-size: 13px; }
+.bar { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; } .bar em { font-style: normal; color: #ffd76a; font-size: 10px; }
 .bar i { display: block; height: 8px; border-radius: 2px; background: #1c2433; overflow: hidden; }
 .bar i::before { content: ""; display: block; height: 100%; width: var(--v); background: var(--c); transition: width .15s; }
 /* every button has a place of its own and keeps it, whatever it says: weapons left, wetware under the energy it runs on; below, grenades left, what to do right */

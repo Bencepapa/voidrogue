@@ -671,3 +671,12 @@ test("an EMP opens sealed doors and vaults for good, but no lock of a coloured c
 	}
 	assert.ok(!a.sealed && a.dead); assert.equal(b.lock, null); assert.equal(c.lock, "red");
 });
+
+test("furniture shuts no corner of a room off, and none stands under a camera", () => {
+	for (let seed = 1; seed <= 25; seed++) for (const l of makeStation(makeRng(seed * 7), 1).levels) {
+		const solid = new Set([...l.cover, ...l.actors.filter(a => a.kind === "egg" || a.dormant), ...(l.fires ?? []), l.terminal].map(c => idx(l, c.x, c.y)));
+		const bare = flood(l, l.start, (x, y) => idx(l, x, y) !== idx(l, l.terminal.x, l.terminal.y)), d = flood(l, l.start, (x, y) => !solid.has(idx(l, x, y)));
+		l.tiles.forEach((t, i) => { if (t === FLOOR && l.roomAt[i] >= 0 && !solid.has(i) && bare[i] >= 0) assert.ok(d[i] >= 0, `seed ${seed} ${l.name}: ${i % l.w},${Math.floor(i / l.w)} in ${l.rooms.find(r => r.id === l.roomAt[i])?.name}`); });
+		for (const a of l.actors) if (a.kind === "camera") assert.ok(!coverAt(l, a.x + DIRS[a.home][0], a.y + DIRS[a.home][1]), `seed ${seed} ${l.name}: under a camera`);
+	}
+});

@@ -199,7 +199,7 @@ function hud() {
 	$("cards").innerHTML = (held.length ? `Cards you carry: ${held.map(c => chip(c)).join(" ")} ` : "") + (p.overrides ? `<span class="chip" style="--c:#7fe9ff"><i>&#9636;</i>Override box${p.overrides > 1 ? ` x${p.overrides}` : ""}</span>` : "");
 	const go = $<HTMLButtonElement>("go"); go.hidden = goal.deck === g.deck || !canTravel(goal.deck); go.dataset.deck = String(goal.deck);
 	const bar = (name: string, v: number, max: number, color: string, note = "") => `<div class="bar" style="--v:${Math.min(100, 100 * v / max)}%;--c:${color}">${name} ${v}/${max}${note}<i></i></div>`;
-	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, p.shield > p.maxShield ? "#d6fbff" : "#7fe6ee", p.shield < p.maxShield && p.calm < shieldWait(g) ? ` (${shieldWait(g) - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#4d8dff", feeds(p) ? " (laser)" : "");
+	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, p.shield > p.maxShield ? "#d6fbff" : "#7fe6ee", p.shield < p.maxShield && p.calm < shieldWait(g) ? ` (${shieldWait(g) - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#4d8dff", feeds(p) ? " <em>laser</em>" : "");
 	// No shield left and less than half of your health: the edges of the picture beat red, the worse the stronger.
 	const bad = !g.over && p.shield <= 0 && p.hp < p.maxHp / 2;
 	$("hurt").classList.toggle("on", bad); if (bad) $("hurt").style.setProperty("--bad", (1 - 0.8 * p.hp / p.maxHp).toFixed(2));

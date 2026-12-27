@@ -41,6 +41,12 @@ export class Sheet {
 	lie(m: THREE.Matrix4, name: string, up = 0.012, tone = 1, size = LIES[name]) { const [, , w, h] = AT[name], x = size / 2 * w / Math.max(w, h), z = size / 2 * h / Math.max(w, h); this.quad(m, [[-x, up, z], [x, up, z], [x, up, -z], [-x, up, -z]], [0, 1, 0], name, [0, 1, 0, 1], tone); }
 	/** A piece of furniture: its front is toward +z. */
 	model(m: THREE.Matrix4, name: string, tone = 1) { for (const p of MODEL[name]) this.part(m, name, p, tone); }
+	/** A black pane over the screen of a console that has been switched off. */
+	blank(m: THREE.Matrix4) {
+		const slope = MODEL.console.find(p => p.shape === "slope")!, [x0, x1, y0, y1, z0, z1] = slope.box, [u0, u1, v0, v1] = slope.f, up = (v: number) => (v1 - v) / (v1 - v0);
+		const at = (u: number, v: number): V => [x0 + (x1 - x0) * (u - u0) / (u1 - u0), y0 + (y1 - y0) * up(v) + 0.006, z1 + (z0 - z1) * up(v) + 0.006];
+		this.quad(m, [at(0.15, 0.47), at(0.85, 0.47), at(0.85, 0.13), at(0.15, 0.13)], [0, z1 - z0, y1 - y0], "console_f", [0.45, 0.46, 0.85, 0.86], 0.04);
+	}
 	private part(m: THREE.Matrix4, name: string, { shape, box: [x0, x1, y0, y1, z0, z1], f, s, t }: Part, tone: number) {
 		const F = name + "_f", S = name + "_s", T = name + "_t", back = [f[1], f[0], f[2], f[3]], other = [s[1], s[0], s[2], s[3]], x = (x0 + x1) / 2, z = (z0 + z1) / 2;
 		const front = (at: number, uv = f, n = 1) => this.quad(m, [[x0, y0, at], [x1, y0, at], [x1, y1, at], [x0, y1, at]], [0, 0, n], F, uv, tone);

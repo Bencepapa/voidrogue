@@ -1,5 +1,6 @@
 import { armed, threats, visible } from "../core/game.ts";
 import { coverFor, idx, same } from "../core/grid.ts";
+import { BLASTS } from "../core/rooms.ts";
 import type { Cover, Game, Pos } from "../core/types.ts";
 import { ENEMIES } from "../core/text.ts";
 import { floorAt } from "./level.ts";
@@ -37,6 +38,8 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	const bar = (q: Pos, up: number, part: number, color: string) => { const [x, y] = at(q.x, up, q.y); c.fillStyle = "#000b"; c.fillRect(x - T * 0.38, y, T * 0.76, T * 0.09); c.fillStyle = color; c.fillRect(x - T * 0.38, y, T * 0.76 * part, T * 0.09); };
 	for (const a of l.actors) if (a.hp < a.max && !a.down && visible(g, a)) bar(a, 1.15, a.hp / a.max, "#ff5a3c");
 	for (const a of threats(g)) if (stateOf(a)) tag(c, ...at(a.x, 1.1, a.y), stateOf(a), a.state === "cool" || a.stun ? "#8dc8ff" : "#ff8a70", T * 0.85);
+	// (the red cells round it: this is why)
+	for (const q of l.cover) if (BLASTS[q.kind] && (q.lit || (q.over && q.over <= 3)) && q.leak?.length !== 0 && visible(g, q)) { const n = q.lit || q.over!; tag(c, ...at(q.x, 1.05, q.y), n > 1 ? `blows up in ${n}` : "blows up next turn", "#ff8a70", T * 0.85); }
 	for (const m of l.mines ?? []) if (known(m)) tag(c, ...at(m.x, 0.62, m.y), m.ids.length > 1 ? `x${m.ids.length}` : "", armed(g, m) ? "#ffc65c" : "#aab6ca", T * 0.85);
 	if (o.wear) for (const q of l.cover) if (q.hp < q.max && known(q)) bar(q, 0.75, q.hp / q.max, q.hp > q.max / 2 ? "#cfd8e6" : "#ffb03c");
 

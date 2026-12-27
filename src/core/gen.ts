@@ -404,12 +404,18 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		const solid = new Set([...l.cover, ...l.actors.filter(solidOne), ...(l.fires ?? []), l.terminal].map(c => idx(l, c.x, c.y)));
 		return flood(l, l.start, (x, y) => !solid.has(idx(l, x, y)));
 	};
+	/** How many cells of the rooms nobody can get to: a corner behind a desk looks as if something were hidden there. */
+	const lost = (d: Int16Array) => { const full = new Set([...l.cover, ...l.actors.filter(solidOne), ...(l.fires ?? []), l.terminal].map(c => idx(l, c.x, c.y))); let n = 0; l.tiles.forEach((t, i) => { if (t === FLOOR && l.roomAt[i] >= 0 && d[i] < 0 && !full.has(i)) n++; }); return n; };
+	const cut = lost(walkable());
 	const blocked = () => {
 		const d = walkable();
+		if (lost(d) > cut) return true;
 		return goals().some(p => d[idx(l, p.x, p.y)] < 0) || d[idx(l, l.terminal.x, l.terminal.y + 1)] < 0;
 	};
 	taken.add(idx(l, l.terminal.x, l.terminal.y)); taken.add(idx(l, l.terminal.x, l.terminal.y + 1));
 	for (const r of l.rooms) taken.add(idx(l, center(r).x, center(r).y));
+	// (a camera hangs over the cell before its wall)
+	for (const a of l.actors) if (a.kind === "camera") taken.add(idx(l, a.x + DIRS[a.home][0], a.y + DIRS[a.home][1]));
 	/** Puts something down, unless it is in the way. */
 	const put = (p: Pos, r: Room, kind: CoverKind, dir?: Dir): boolean => {
 		if (taken.has(idx(l, p.x, p.y)) || nearDoor(p.x, p.y) || l.remains?.some(q => (q.kind === "vent" && q.x === p.x && Math.abs(q.y - p.y) < 2) || same(q, p)) || l.roomAt[idx(l, p.x, p.y)] !== r.id || l.actors.some(a => a.kind === "turret" && Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) < 2)) return false; // cover is for you, not for the turret

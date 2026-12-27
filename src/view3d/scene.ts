@@ -315,7 +315,7 @@ export class Things {
 		}
 		if (known(l.terminal)) {
 			// (its screen goes out once it has been used)
-			const { used } = l.terminal, desk = new Sheet(); desk.model(new THREE.Matrix4(), "console", used ? 0.6 : 1);
+			const { used } = l.terminal, desk = new Sheet(); desk.model(new THREE.Matrix4(), "console", used ? 0.6 : 1); if (used) desk.blank(new THREE.Matrix4());
 			const o = new THREE.Mesh(this.desks[+used] ??= desk.geometry(), this.drawn("#ffffff", used ? 0.02 : 0));
 			this.at(l.terminal, 0.02).add(o);
 		}
@@ -404,7 +404,9 @@ export class Things {
 		}
 		// (what burns lights the floor round it)
 		for (const q of [...(l.pools ?? []).filter(q => q.fire), ...l.cover.filter(c => c.lit || c.over)]) if (visible(g, q)) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (tile(l, q.x + dx, q.y + dy) !== WALL) cell({ x: q.x + dx, y: q.y + dy }, "#ff7a24", (dx || dy ? 0.13 : 0.3) + 0.03 * Math.sin(now / 90 + q.x * 2 + q.y * 3), 1);
-		for (const q of danger(g)) if (!q.fire && !q.acid) cell(q, "#ff3c28", 0.68);
+		// (what two of them reach is marked once, or it would shine so bright that nothing is seen under it)
+		const marked = new Set<number>();
+		for (const q of danger(g)) if (!q.fire && !q.acid && !marked.has(idx(l, q.x, q.y))) { marked.add(idx(l, q.x, q.y)); cell(q, "#ff3c28", 0.6 + 0.05 * Math.sin(now / 160)); }
 		for (const a of l.actors) if (a.kind === "turret" && a.state !== "off" && !a.ally && visible(g, a)) cell(backOf(a), "#4dffa0", a.state === "cool" ? 0.75 : 0.5);
 		for (const d of l.doors) if (d.lock && g.explored[idx(l, d.x, d.y)]) cell(d, COLOR_HEX[d.lock], 0.75);
 		for (const q of o.route) cell(q, "#ffffff", 0.7, 0.3);
