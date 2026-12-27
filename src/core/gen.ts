@@ -1,3 +1,4 @@
+import { hide } from "./loot.ts";
 import { dirTo, flood, idx, low, path, same, tile } from "./grid.ts";
 import { BUILD, CHAIR, COVER_HP, inShape, KITS, PILLARS, PLACE, SHAPE_SIZE, type Shape } from "./rooms.ts";
 import { KEY, LAYOUTS } from "./layouts.ts";
@@ -115,6 +116,7 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	// the lights are out on one deck (on two, if it is to be hard), never on the first or the last
 	const inner = rng.shuffle(station.decks.slice(1, -1).map(d => d.deck)), dark = inner.slice(0, choir ? 4 : hard > 1 ? 2 : 1), special = traits(rng, station.decks.length, dark, hard);
 	const levels = station.decks.map((d, i) => makeLevel(rng, d, names[i], stocks[i], told[i], i === hoard, special[i]));
+	hide(rng, station, names, levels);
 	for (const d of dark) darken(rng, levels[d]);
 	return { station, levels };
 }

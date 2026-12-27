@@ -1,3 +1,4 @@
+import { around as roundabout, HOLDS } from "./loot.ts";
 import { BLASTS, BURNS, HARD, nameOfCover, SMOKY } from "./rooms.ts";
 import { makeActor, mix, makeRng, makeStation, type Rng } from "./gen.ts";
 import { CHAIN } from "./station.ts";
@@ -372,6 +373,7 @@ function damageCover(g: Game, c: Cover, dmg: number, delay = 0, bullet = false) 
 	c.hp -= dmg;
 	if (c.hp > 0) return;
 	l.cover.splice(l.cover.indexOf(c), 1);
+	spill(g, c);
 	const blast = c.leak?.length === 0 ? undefined : BLASTS[c.kind];
 	if (c.kind === "rack") discharge(g, c, delay);
 	else if (blast) explode(g, c, delay, nameOfCover(c.kind), 2.3, blast.foes, blast.you, blast.fire);
@@ -380,6 +382,16 @@ function damageCover(g: Game, c: Cover, dmg: number, delay = 0, bullet = false) 
 		l.pools = [...(l.pools ?? []), { x: c.x, y: c.y, t: 6 }];
 		say(g, "The tank bursts. What was in it eats into the floor.", "warn"); g.events.push({ type: "boom", at: { x: c.x, y: c.y }, r: 0, delay });
 	} else { say(g, `The ${nameOfCover(c.kind)} falls apart.`, "warn"); g.events.push({ type: "boom", at: { x: c.x, y: c.y }, r: 0, delay }); }
+}
+/** What was in it lies on the floor now. */
+function spill(g: Game, c: Cover) {
+	const { loot } = c, l = g.level;
+	if (!loot) return;
+	delete c.loot; delete c.stash;
+	const to = roundabout(l, c, q => !same(q, g.p) && !same(q, l.terminal) && !l.items.some(i => same(i, q)) && tile(l, q.x, q.y) === FLOOR, loot.length);
+	loot.forEach((f, i) => { const q = to[i % Math.max(1, to.length)] ?? g.p; l.items.push({ ...f, x: q.x, y: q.y }); });
+	if (visible(g, c)) say(g, loot.length > 3 ? `The ${nameOfCover(c.kind)} is full to the top. Somebody has kept all this for you.` : `Something falls out of the ${nameOfCover(c.kind)}.`, "good");
+	cue(g, "pickup", c);
 }
 function explode(g: Game, at: Pos, delay: number, what: string, r: number, toFoes: number, toYou: number, fire = false) {
 	const l = g.level, near = (o: Pos, r: number) => Math.hypot(o.x - at.x, o.y - at.y) <= r && clear(l, at, o);
@@ -893,7 +905,9 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 			say(g, "The howling dies down, and the flames with it. What was too much for the generator is just right for your implant: energy full.", "good"); cue(g, "off", cover);
 		}
 		return "used";
-	} else if (cover) { say(g, `A ${nameOfCover(cover.kind)} is in the way. ${cover.kind === "pillar" ? "It holds the ceiling up: good cover." : cover.fixed ? "It is bolted down: good cover." : "Shoot it, or use it as cover."}`); return "no"; }
+	} else if (cover?.loot) { spill(g, cover); return "used"; }
+	else if (cover && HOLDS.has(cover.kind)) { say(g, `You look into the ${nameOfCover(cover.kind)}: nothing that would help you. It is good cover.`); return "no"; }
+	else if (cover) { say(g, `A ${nameOfCover(cover.kind)} is in the way. ${cover.kind === "pillar" ? "It holds the ceiling up: good cover." : cover.fixed ? "It is bolted down: good cover." : "Shoot it, or use it as cover."}`); return "no"; }
 	if (door) { if (!door.open) cue(g, "door", to); door.open = 3; }
 	if (spilled(l, to) && !spilled(l, p)) say(g, "You stand in fuel. One shot at you, and it burns.", "warn");
 	// (the cleaning robot makes room: you change places)

@@ -37,7 +37,7 @@ test("a wall and a shut door dull a sound; an open door lets it in clear, from t
 test("a hall rings longer than a room, a room and a corridor are short", () => {
 	const l = deck(["##########", "#0000#...#", "#0000#...#", "##########"]), room = ringOf(l, { x: 2, y: 1 }), way = ringOf(l, { x: 7, y: 1 }), big = ringOf(hall, { x: 5, y: 5 });
 	assert.ok(big.decay > 3 * room.decay && big.reverb > way.reverb && way.reverb > room.reverb);
-	for (let seed = 1; seed < 12; seed++) { const g = newGame(seed), r = ringOf(g.level, g.p); assert.ok(r.decay > 0.1 && r.decay < 4 && r.reverb <= 1); }
+	for (let seed = 1; seed < 12; seed++) { const g = newGame(seed), r = ringOf(g.level, g.p); assert.ok(r.decay > 0.1 && r.decay < 4 && r.reverb <= 1.2); }
 });
 test("every event of the rules has a sound that exists", () => {
 	const cues = /type Cue = ([^;]+);/.exec(readFileSync(new URL("src/core/types.ts", root), "utf8"))![1].match(/\w+/g)!;

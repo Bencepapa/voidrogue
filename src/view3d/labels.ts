@@ -34,6 +34,8 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	for (const a of threats(g)) if (stateOf(a)) tag(c, ...at(a.x, 1.1, a.y), stateOf(a), a.state === "cool" || a.stun ? "#8dc8ff" : "#ff8a70", T * 0.85);
 	// (the red cells round it: this is why)
 	for (const q of l.cover) if (BLASTS[q.kind] && (q.lit || (q.over && q.over <= 3)) && q.leak?.length !== 0 && visible(g, q)) { const n = q.lit || q.over!; tag(c, ...at(q.x, 1.05, q.y), n > 1 ? `blows up in ${n}` : "blows up next turn", "#ff8a70", T * 0.85); }
+	// (from close by you see that there is something in a drawer. Of what somebody has hidden well you only read.)
+	for (const q of l.cover) if (q.loot && !q.stash && Math.max(Math.abs(q.x - p.x), Math.abs(q.y - p.y)) <= 2 && visible(g, q)) { const [x, y] = at(q.x + 0.18, 0.62, q.y), r = T * (0.1 + 0.07 * pulse); c.fillStyle = "#fff3c4"; c.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + now / 1500, k = i % 2 ? r * 0.28 : r; c.lineTo(x + k * Math.cos(a), y + k * Math.sin(a)); } c.fill(); }
 	for (const m of l.mines ?? []) if (known(m)) tag(c, ...at(m.x, 0.62, m.y), m.ids.length > 1 ? `x${m.ids.length}` : "", armed(g, m) ? "#ffc65c" : "#aab6ca", T * 0.85);
 	if (o.wear) for (const q of l.cover) if (q.hp < q.max && known(q)) bar(q, 0.75, q.hp / q.max, q.hp > q.max / 2 ? "#cfd8e6" : "#ffb03c");
 

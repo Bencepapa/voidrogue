@@ -10,13 +10,20 @@ import { DIRS, type Actor, type Dir, type Game, type Level, type Pos } from "../
 interface Look { size?: number; color?: string; floor?: boolean }
 const SHEETS: Partial<Record<Actor["kind"], [sheet: string, look: Look]>> = {
 	crawler: ["alien2", { size: 2.5, floor: true }], skitter: ["alien1", { size: 0.9 }], stalker: ["alien1", { size: 1.25, color: "#c4a8ff" }], spitter: ["alien1", { color: "#c2ff5e" }],
-	trooper: ["zombie1", {}], cantor: ["zombie1", { size: 1.05, color: "#b98aff" }],
+	trooper: ["trooper1", {}], cantor: ["zombie1", { size: 1.05, color: "#b98aff" }],
 	rewired: ["zombie1", { size: 1.05, color: "#d8e27a" }], queen: ["alien1", { size: 1.75, color: "#ff8fc0" }], overseer: ["survivor1", { size: 1.5, color: "#e6b8ff" }], controller: ["robot1", { size: 1.15, color: "#6fd0ff" }],
 	brute: ["robot2", {}], robot: ["robot1", {}], bomb: ["vacuum2", { size: 1.3 }], mender: ["vacuum1", { size: 1.2 }], cleaner: ["vacuum1", { size: 1, color: "#8fe8a8" }],
 };
 const lookOf = (a: Actor, look: Look): Look => a.elite ? { ...look, size: (look.size ?? 1) * 1.25, color: look.color ?? "#ff9c80" } : look;
 // the hero: the engine's survivor, with rows of his own for walking (tools/hero_sheet.py)
 ACTOR_TYPES.hero1 ??= { ...ACTOR_TYPES.survivor1, sheet: "hero1", rows: 9, walkRows: [6, 7, 8, 7] };
+// the enemies drawn for this game (art/gen/actors, put together by tools/actors.py): ten rows each. The second type of each stands there
+// taking aim, or about to strike
+const OWN = { idleRow: 0, walkRows: [1, 2, 3, 4], shootRow: 6, hitRow: 7, dieRows: [8], wreckRow: 9, rows: 10, cols: 5, cellAspect: 1 };
+for (const [name, height] of [["trooper1", 1.02]] as const) {
+	ACTOR_TYPES[name] ??= { ...ACTOR_TYPES.zombie1, ...OWN, sheet: name, height };
+	ACTOR_TYPES[name + "_aim"] ??= { ...ACTOR_TYPES[name], idleRow: 5 };
+}
 const FACING = ["N", "E", "E", "E", "S", "W", "W", "W"] as const, MOVE_MS = 150, CLIMB_MS = 340, NEVER = -1e9;
 export const PLAYER = 0;
 /** Bodies have numbers of their own, far above the living. */
@@ -36,6 +43,7 @@ export class Figures {
 	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean, look?: Look) {
 		const now = gameClock.now(), y = floorAt(this.level as Level, at);
 		let f = this.known.get(id);
+		if (f && f.type !== type && f.type.replace("_aim", "") === type.replace("_aim", "") && f.diedAt === null) f = { ...f, type };
 		if (!f || f.type !== type || f.diedAt !== null || f.hostile !== hostile) this.known.set(id, f = {
 			id, type, cell: { x: at.x, y: at.y }, y, from: { x: at.x, y: at.y }, fromY: y, moveStart: NEVER, moveMs: MOVE_MS, facing: "S", lookAt: at, patrol: [], target: 0, forward: true, waitUntil: 1e12,
 			hp: 1, hostile, lastSeenAt: NEVER, lastSeenCell: null, retreatSteps: 0, advanced: false, volleyLeft: 0, lastAttack: NEVER, stunnedUntil: 0, disarmedUntil: 0, slowedUntil: 0, hitAt: NEVER, diedAt: null, dormant: false, fooled: false, look,
@@ -70,7 +78,7 @@ export class Figures {
 			// (a rewired husk that fell lies there until it gets up)
 			if (a.down) { const f = this.known.get(a.id); if (!f) { this.set(a.id, sheet[0], a, a.dir, true, lookOf(a, sheet[1])); this.known.set(a.id, { ...this.known.get(a.id)!, diedAt: now - 60000 }); } continue; }
 			alive.add(a.id); if (!visible(g, a)) dark.add(a.id);
-			this.set(a.id, sheet[0], a, a.dir, !a.dormant && a.kind !== "cleaner", a.dormant ? { ...sheet[1], color: "#6d7684" } : lookOf(a, sheet[1]));
+			this.set(a.id, a.state === "aim" && `${sheet[0]}_aim` in ACTOR_TYPES ? `${sheet[0]}_aim` : sheet[0], a, a.dir, !a.dormant && a.kind !== "cleaner", a.dormant ? { ...sheet[1], color: "#6d7684" } : lookOf(a, sheet[1]));
 		}
 		// those who were dead before you came
 		(g.level.remains ?? []).forEach((r, i) => {

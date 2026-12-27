@@ -14,6 +14,7 @@ import { gameClock } from "@engine/game/clock";
 import { lightLevel } from "@engine/game/lightEffects";
 import { Furniture } from "./furniture.ts";
 import { artMaterial, Sheet, standing } from "./art.ts";
+import { Water } from "./water.ts";
 import { whenDrawn } from "../sheet.ts";
 import { Puddles } from "./puddles.ts";
 import { Spills } from "./spills.ts";
@@ -71,6 +72,7 @@ export class Things {
 	private flares: { s: THREE.Sprite; effect: "flicker" | "spark" | "pulse"; seed: number }[] = [];
 	private fire = new Fire();
 	private fumes: Fumes;
+	private water = new Water();
 	/** the lamps of a dark deck draw a streak across the picture, as in an old film about space */
 	shine = true;
 	private turning: { o: THREE.Object3D; yaw: number; show: (dir: Dir) => void }[] = [];
@@ -127,7 +129,7 @@ export class Things {
 		this.root.add(this.built);
 		// (marks and lights are for the player, not for what the walls mirror)
 		this.root.userData.excludeFromReflectionCapture = true;
-		this.root.add(this.fire.points, this.dust.points); scene.add(this.root);
+		this.root.add(this.fire.points, this.water.points, this.dust.points); scene.add(this.root);
 	}
 
 	/** A plain painted metal the deck's lamps shine on. */
@@ -323,6 +325,7 @@ export class Things {
 		for (const m of l.mines ?? []) if (known(m)) m.ids.slice(0, 4).forEach((id, i, all) => { this.sprite("grenade " + id, { x: m.x + (i - (all.length - 1) / 2) * 0.24, y: m.y }, 0.24, 0.55, false, c => item(c, { kind: "grenade", id, n: 1, x: 0, y: 0 }, 0)); });
 		// what burns for a while (the fires that stay are the engine's), and doors the deck has shut
 		const deep = (q: Pos) => floorAt(l, q);
+		this.water.set(l.cover.filter(c => c.kind === "fountain" && visible(g, c)).map(c => ({ x: c.x, y: c.y, up: 0.02 + floorAt(l, c) })), l.dark ? 0.35 : 0.85);
 		this.fumes.sync(g);
 		this.fire.set([...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 }))].concat(l.cover.filter(c => c.lit || c.over).map(c => c.lit ? { x: c.x, y: c.y, up: 0.4 + deep(c), size: 1.25 } : { x: c.x, y: c.y, up: 0.7 + deep(c), size: 0.75 + 0.5 * (1 - Math.min(14, c.over!) / 14) })).filter(q => visible(g, q)));
 		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
@@ -427,6 +430,7 @@ export class Things {
 		this.through.count = t; this.through.instanceMatrix.needsUpdate = true; if (this.through.instanceColor) this.through.instanceColor.needsUpdate = true;
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
 		this.fumes.frame(now);
+		this.water.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		this.dust.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		this.fire.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		for (const p of this.pulse) p.position.y = p.userData.up + 0.05 * Math.sin(now / 330);
@@ -444,7 +448,7 @@ export class Things {
 	}
 
 	dispose() {
-		this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose();
+		this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.water.dispose();
 		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.acid.dispose(); this.haze.dispose(); this.dust.dispose(); this.ribs.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }
