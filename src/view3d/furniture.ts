@@ -52,20 +52,9 @@ const MODELS: Partial<Record<Kind, (add: Add, r: (k: number) => number) => void>
 		add("box", [0.72, 0.44, 0.04], [0, 0.34, 0.47], "#93a4b6"); add("box", [0.62, 0.34, 0.02], [0, 0.34, 0.445], "#000000");
 		add("box", [0.68, 0.03, 0.4], [0.12, 0.05, -0.05], "#93a4b6", false, [0.12, 0.5, 0.05]); for (let i = 0; i < 4; i++) add("box", [0.56, 0.035, 0.03], [0.12, 0.075, -0.17 + i * 0.08], "#2b323b", false, [0.12, 0.5, 0.05]);
 	},
-	// (the head at the wall, behind; a drip beside some)
-	bed(add, r) {
-		add("box", [0.6, 0.07, 0.96], [0, 0.24, 0], STEEL); add("box", [0.56, 0.12, 0.9], [0, 0.33, 0], WHITE);
-		add("box", [0.58, 0.04, 0.56], [0, 0.4, -0.18], r(1) < 0.5 ? "#4fb3c4" : "#6fbf9b"); add("box", [0.58, 0.045, 0.1], [0, 0.402, 0.11], "#ffffff");
-		add("box", [0.4, 0.09, 0.2], [0, 0.42, 0.31], "#ffffff");
-		add("box", [0.62, 0.34, 0.05], [0, 0.4, 0.47], "#8fa2b3"); add("box", [0.62, 0.14, 0.05], [0, 0.33, -0.47], "#8fa2b3");
-		for (const x of [-0.26, 0.26]) for (const z of [-0.4, 0.4]) add("box", [0.05, 0.22, 0.05], [x, 0.11, z], DARK);
-		if (r(2) < 0.5) { add("can", [0.03, 0.9, 0.03], [0.4, 0.45, 0.38], STEEL); add("box", [0.13, 0.17, 0.05], [0.4, 0.84, 0.38], "#ff8a7a", true); }
-		else { add("box", [0.18, 0.13, 0.04], [0.4, 0.6, 0.42], DARK); add("box", [0.15, 0.1, 0.01], [0.4, 0.6, 0.395], "#4dffa0", true); }
-	},
-	bunk(add) {
-		for (const y of [0.24, 0.72]) { add("box", [0.62, 0.05, 0.96], [0, y, 0], "#6b7480"); add("box", [0.56, 0.09, 0.9], [0, y + 0.07, 0], "#d9d2bd"); add("box", [0.58, 0.04, 0.58], [0, y + 0.115, -0.16], "#a8553f"); add("box", [0.38, 0.07, 0.18], [0, y + 0.14, 0.32], "#ffffff"); }
-		for (const x of [-0.3, 0.3]) for (const z of [-0.46, 0.46]) add("box", [0.05, 0.92, 0.05], [x, 0.46, z], DARK);
-	},
+	// (beds are the engine's; one that has burnt is black on top)
+	bed(add) { add("box", [0.4, 0.05, 0.92], [0, 0.29, 0], "#241f1c"); add("box", [0.46, 0.3, 0.05], [0, 0.2, 0.47], "#38332f"); },
+	bunk(add) { add("box", [0.46, 0.05, 0.94], [0, 0.33, 0], "#241f1c"); },
 	wheelchair(add) {
 		for (const s of [-1, 1]) {
 			add("can", [0.52, 0.04, 0.52], [s * 0.25, 0.28, 0.06], "#20252b", false, [0, 0, Math.PI / 2]);
@@ -175,11 +164,6 @@ const MODELS: Partial<Record<Kind, (add: Add, r: (k: number) => number) => void>
 		add("can", [1, 0.26, 1], [0, 0.13, 0], "#b9bfc7"); add("can", [0.84, 0.02, 0.84], [0, 0.26, 0], "#2f9fe0", true);
 		add("can", [0.18, 0.5, 0.18], [0, 0.4, 0], "#cfd5dc"); add("can", [0.46, 0.06, 0.46], [0, 0.62, 0], "#cfd5dc"); add("can", [0.36, 0.02, 0.36], [0, 0.65, 0], "#5cc4ff", true);
 	},
-	plant(add, r) {
-		add("can", [0.36, 0.26, 0.36], [0, 0.13, 0], "#b9623c"); add("can", [0.3, 0.02, 0.3], [0, 0.26, 0], "#3a2a1c");
-		for (let i = 0; i < 6; i++) { const a = i * 1.05 + r(1) * 6, h = 0.38 + 0.18 * r(i + 2); add("cone", [0.17, h, 0.09], [Math.cos(a) * 0.14, 0.26 + h * 0.42, Math.sin(a) * 0.14], i % 2 ? "#3f9a3e" : "#5cb648", false, [Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6]); }
-		add("cone", [0.14, 0.5, 0.14], [0, 0.5, 0], "#4aa845");
-	},
 	// (the engine hangs the shelf on the wall: this is what stands below)
 	shelf(add, r) { add("box", [0.86, 0.34, 0.34], [0, 0.17, 0.27], "#6f7f90"); for (let i = 0; i < 4; i++) add("box", [0.14, 0.1 + 0.1 * r(i), 0.16], [-0.3 + i * 0.2, 0.4, 0.24], ["#e9e2c8", "#d8553c", "#4aa8ff", "#7dffa0"][Math.floor(r(i + 4) * 4)]); },
 	swivel(add) {
@@ -224,11 +208,12 @@ export class Furniture {
 	sync(g: Game) {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
 		const all: { kind: Kind; x: number; y: number; dir?: Dir; worn: boolean; off?: [number, number] }[] = [
-			...l.cover.filter(c => MODELS[c.kind] && known(c)).map(c => ({ kind: c.kind, x: c.x, y: c.y, dir: c.dir, worn: c.hp <= c.max / 2 || !!c.burnt })), ...(l.chairs ?? []).filter(known).map(c => ({ ...c, worn: false })),
+			...l.cover.filter(c => MODELS[c.kind] && known(c) && (c.kind !== "bed" && c.kind !== "bunk" || c.burnt)).map(c => ({ kind: c.kind, x: c.x, y: c.y, dir: c.dir, worn: c.hp <= c.max / 2 || !!c.burnt })), ...(l.chairs ?? []).filter(known).map(c => ({ ...c, worn: false })),
 			...(l.remains ?? []).filter(q => q.kind !== "body" && q.kind !== "husk" && known(q)).map(q => ({ ...q, worn: false })),
 			...(l.pipes ?? []).flatMap(q => q.cells.filter(known).flatMap(c => { const along = (n: number): [number, number] => q.side ? [0, n * 0.5] : [n * 0.5, 0], at = { ...c, dir: ((q.side + 4) % 8) as Dir, worn: false }; return [{ ...at, kind: "pipe" as Kind }, ...(c === q.cells[0] || c === q.cells.at(-1) ? [{ ...at, kind: "pipe_end" as Kind, off: along(c === q.cells[0] ? -1 : 1) }] : []), ...(q.hole && q.hole.x === c.x && q.hole.y === c.y ? [{ ...at, kind: "pipe_hole" as Kind }, ...(q.t && !q.lit ? [{ ...at, kind: "pipe_jet" as Kind }] : [])] : [])]; })),
 		];
-		const key = `${g.deck}|` + all.map(c => `${c.kind}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}`).join(";");
+		const plants = l.cover.filter(c => c.kind === "plant" && known(c));
+		const key = `${g.deck}|` + plants.map(c => `${c.x},${c.y}${c.burnt ? "w" : ""}`).join(";") + "|" + all.map(c => `${c.kind}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}`).join(";");
 		if (key === this.key) return;
 		this.key = key;
 		this.clear();
@@ -250,6 +235,18 @@ export class Furniture {
 				for (const i of s.index!.array) b.index.push(base + i);
 			}, k => chance(c.x, c.y, k));
 		}
+		if (plants.length) {
+			// the engine's potted plant: one picture that leans back to face you, as the viewer never walks round it
+			const pos: number[] = [], normal: number[] = [], uv: number[] = [], tone: number[] = [], index: number[] = [];
+			for (const c of plants) {
+				const flip = chance(c.x, c.y, 1) < 0.5 ? -1 : 1, size = 0.85 + 0.2 * chance(c.x, c.y, 2), base = pos.length / 3, y = 0.03 + floorAt(l, c), k = c.burnt ? 0.2 : 1;
+				for (const [s, h] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { pos.push(c.x + 0.25 * size * s, y + h * 0.82 * size, c.y + 0.16 - h * 0.44 * size); normal.push(0, 0.6, 0.8); uv.push((s * flip + 1) / 2, h); tone.push(k, k, k); }
+				index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+			}
+			const o = new THREE.BufferGeometry();
+			for (const [name, data, n] of [["position", pos, 3], ["normal", normal, 3], ["uv", uv, 2], ["color", tone, 3]] as const) o.setAttribute(name, new THREE.Float32BufferAttribute(data, n));
+			o.setIndex(index); const mesh = new THREE.Mesh(o, this.leaves()); mesh.frustumCulled = false; this.root.add(mesh);
+		}
 		for (const [name, b] of batches) {
 			const o = new THREE.BufferGeometry();
 			o.setAttribute("position", new THREE.Float32BufferAttribute(b.pos, 3)); o.setAttribute("normal", new THREE.Float32BufferAttribute(b.normal, 3)); o.setAttribute("color", new THREE.Float32BufferAttribute(b.color, 3));
@@ -261,6 +258,13 @@ export class Furniture {
 			this.root.add(mesh);
 		}
 	}
+	private green: THREE.MeshStandardMaterial | null = null;
+	private leaves() {
+		if (this.green) return this.green;
+		const [map, normal] = ["diffuse", "normal"].map(kind => { const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/plant1/${kind}.png`); t.magFilter = THREE.NearestFilter; if (kind === "diffuse") t.colorSpace = THREE.SRGBColorSpace; return t; });
+		this.green = new THREE.MeshStandardMaterial({ map, vertexColors: true, emissiveMap: map, emissive: "#ffffff", emissiveIntensity: 0.12, roughness: 0.8, alphaTest: 0.5, side: THREE.DoubleSide }); this.light(this.green, 1, normal);
+		return this.green;
+	}
 	private clear() { for (const o of this.root.children) (o as THREE.Mesh).geometry.dispose(); this.root.clear(); }
-	dispose() { this.clear(); this.lit.dispose(); for (const m of this.shine.values()) m.dispose(); for (const s of Object.values(this.shapes)) s.dispose(); }
+	dispose() { this.clear(); this.lit.dispose(); this.green?.map?.dispose(); this.green?.dispose(); for (const m of this.shine.values()) m.dispose(); for (const s of Object.values(this.shapes)) s.dispose(); }
 }

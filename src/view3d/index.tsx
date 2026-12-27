@@ -18,7 +18,7 @@ import type { Settings } from "../settings.ts";
 import { Figures, PLAYER, type Figure } from "./actors.ts";
 import { Cut } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
-import { DEEP, doorTypes, floorAt, floorOf, levelKey, openDoors, revealOf, toMapFile } from "./level.ts";
+import { DEEP, doorTypes, floorAt, floorOf, openDoors, revealOf, toMapFile } from "./level.ts";
 import { Things } from "./scene.ts";
 
 /** The game seen from above, drawn by the Void Crew engine. The rules stay in core/: this only shows a Game. */
@@ -167,7 +167,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	const take = (g: Game) => {
 		if (id !== idOf(g)) eye.set = false;
 		game = { ...g, p: { ...g.p } }; seen = g.vis;
-		const nextKey = idOf(g) + levelKey(g.level) + walls;
+		const nextKey = idOf(g) + walls;
 		if (nextKey !== key) {
 			key = nextKey; id = idOf(g);
 			registerMapWorld(id, "scifi");

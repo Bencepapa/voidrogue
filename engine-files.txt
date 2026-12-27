@@ -71,3 +71,11 @@ textures/kitchen1_top
 textures/liftdoor1
 textures/medliftdoor1
 textures/crewliftdoor1
+actors/camera1
+textures/plant1
+textures/medbed1_front
+textures/medbed1_side
+textures/medbed1_top
+textures/crewbed1_front
+textures/crewbed1_side
+textures/crewbed1_top

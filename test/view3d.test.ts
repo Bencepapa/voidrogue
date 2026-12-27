@@ -9,7 +9,7 @@ import { readSettings } from "../src/settings.ts";
 import { air, glints, isClear, mood, outlets } from "../src/view3d/air.ts";
 import { edgeOf } from "../src/markers.ts";
 import { makeRng, makeStation } from "../src/core/gen.ts";
-import { doorTypes, guide, heights, lamps, levelKey, openDoors, pillars, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
+import { doorTypes, guide, heights, lamps, openDoors, pillars, REMEMBERED, revealOf, toMapFile, windows, wreck } from "../src/view3d/level.ts";
 
 const root = new URL("../", import.meta.url), engine = existsSync(new URL("engine/src/game/mapFormat.ts", root));
 
@@ -41,9 +41,9 @@ test("windows look out of the deck, clear of doors and cameras", () => {
 });
 
 test("a torn out door stays the same to the engine, only open, with its pieces on free floor", () => {
-	const l = deckOf(7), before = toMapFile(l, 0), key = levelKey(l), d = l.doors[3];
+	const l = deckOf(7), before = toMapFile(l, 0), d = l.doors[3];
 	l.doors.splice(3, 1); l.tiles[d.y * l.w + d.x] = 1; l.broken = [{ x: d.x, y: d.y, dir: 2 }];
-	assert.deepEqual(toMapFile(l, 0), before); assert.equal(levelKey(l), key);
+	assert.deepEqual(toMapFile(l, 0), before);
 	assert.ok(openDoors(l).includes(`${d.x},${d.y}`));
 	for (const dir of [0, 2, 4, 6] as const) for (const p of wreck(l, { x: d.x, y: d.y, dir })) assert.ok(tile(l, Math.round(p.x), Math.round(p.y)) !== WALL);
 });

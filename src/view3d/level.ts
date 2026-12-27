@@ -107,10 +107,14 @@ export function pillars(l: Level): Pos[] {
 }
 /** What the engine has a model for: how it stands in its cell. The rest of the furniture is in furniture.ts. */
 const SIDE = { 0: "S", 2: "W", 4: "N", 6: "E" } as Record<number, string>;
-const PROPS: Partial<Record<Cover["kind"], (c: Cover) => object>> = {
+const HEAD: Record<number, number> = { 0: 270, 2: 0, 4: 90, 6: 180 };
+/** What the engine draws. */
+export const PROPS: Partial<Record<Cover["kind"], (c: Cover) => object>> = {
 	crate: () => ({ prop: "crate1", scale: 1.5 }),
 	kitchen: c => ({ prop: "kitchen1", scale: 1.05, at: SIDE[c.dir!] }), shelf: c => ({ prop: "shelf1", scale: 1.1, at: SIDE[c.dir!] }),
 	table: () => ({ prop: "table1", scale: 1.5 }),
+	// (the engine's beds have their head at the west end, ours at the wall behind)
+	bed: c => ({ prop: "medbed1", scale: 1.1, rotation: HEAD[c.dir ?? 4] }), bunk: c => ({ prop: "crewbed1", scale: 1.08, at: "center", rotation: HEAD[c.dir ?? 4] }),
 };
 /** Cells where an upper wall goes on in steps: a slanted piece in the corner makes it one line. (The lower ones have their backs to the viewer.) */
 export function slants(l: Level): { x: number; y: number; at: string }[] {
@@ -143,8 +147,6 @@ export function toMapFile(l: Level, deck: number, walls: Settings["walls"] = "lo
 	};
 }
 export const openDoors = (l: Level) => [...l.doors.filter(d => d.open), ...l.broken ?? []].map(d => `${d.x},${d.y}`);
-/** Changes when the engine has to be given the deck again: when a crate goes. */
-export const levelKey = (l: Level) => l.cover.filter(c => c.kind === "crate").map(c => c.x + "," + c.y).join(";");
 
 /** The pieces of a torn out door: where each lies on the floor, how it is turned and how big it is. */
 export function wreck(l: Level, b: Pos & { dir: Dir }): { x: number; y: number; yaw: number; w: number; d: number; tilt: number }[] {

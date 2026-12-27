@@ -49,7 +49,7 @@ export const COVER_HP: Partial<Record<CoverKind, number>> = {
 	crate: 30, barrier: 60, barrel: 8, fueltank: 24, wheelchair: 14, counter: 50, cabinet: 34, locker: 34, tank: 12, desk: 28, bench: 34, rack: 40, planter: 24, seat: 20, pallet: 44, generator: 50, kitchen: 34, plant: 6,
 };
 export const COVER_NAME: Partial<Record<CoverKind, string>> = {
-	bunk: "bunk bed", fueltank: "fuel tank", kitchen: "galley", cabinet: "filing cabinet", tank: "specimen tank", bench: "lab bench", rack: "server rack", seat: "bench", pallet: "stack of freight", plant: "potted plant",
+	bunk: "crew bed", fueltank: "fuel tank", kitchen: "galley", cabinet: "filing cabinet", tank: "specimen tank", bench: "lab bench", rack: "server rack", seat: "bench", pallet: "stack of freight", plant: "potted plant",
 };
 /** What does not just fall apart when it is broken: how hard it hits them, how hard you, and what it says in the panel. */
 export const BLASTS: Partial<Record<CoverKind, { foes: number; you: number; fire: boolean; help: string }>> = {

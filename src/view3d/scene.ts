@@ -22,6 +22,8 @@ import { Ribs } from "./ribs.ts";
 /** What the engine does not have: the marks on the floor, pickups, turrets, cameras, barriers, the console and the lifts. */
 
 export type Light = (material: THREE.Material, normalStrength: number, normalMap: THREE.Texture) => void;
+/** the props of the engine that stand for furniture of the game */
+const OURS = /^(crate1|kitchen1|shelf1|table1|medbed1|crewbed1)\|/;
 const UP = 0.036, MAX_CELLS = 1600;
 const yawOf = (dir: Dir) => Math.atan2(-DIRS[dir][0], -DIRS[dir][1]);
 
@@ -164,22 +166,35 @@ export class Things {
 		this.part(head, this.box, now ? this.glow(a.ally ? "#7fe3ff" : { aim: "#ff2a1a", cool: "#4a9cff" }[a.state as string] ?? "#ff8a5c") : this.paint("#33211c"), [0.12, 0.06, 0.12], [0, 0.69, 0]);
 		this.turn(a.id, head, a.dir);
 	}
-	private camera(l: Level, a: Actor, now: boolean) {
-		const [dx, dy] = DIRS[a.home], hold = this.at({ x: a.x + dx * 0.72, y: a.y + dy * 0.72 }, 0.82), head = new THREE.Group(), body = new THREE.Group(), arm = new THREE.Group(), off = a.state === "off";
-		// a plate on the wall and an arm: from above you see what it hangs on
-		hold.add(arm, head); arm.rotation.y = yawOf(a.home); head.add(body);
-		// (on the wall that has its back to you the plate would hide the camera itself)
-		if (a.home) this.part(arm, this.box, this.bright("#5c6878"), [0.34, 0.3, 0.05], [0, 0, 0.2]);
-		this.part(arm, this.box, this.bright("#5c6878"), [0.06, 0.06, 0.22], [0, 0.05, 0.1]);
-		this.part(arm, this.can, this.bright("#39434f"), [0.14, 0.1, 0.14], [0, 0.04, 0]);
-		// the housing, its lens and a lamp on top; a dead one hangs its head
-		body.rotation.x = off ? -0.75 : -0.25;
-		this.part(body, this.box, this.bright(off ? "#8d97a3" : "#e4e9ef"), [0.2, 0.17, 0.36], [0, 0, -0.08]);
-		this.part(body, this.box, this.bright(off ? "#6b747f" : "#c3ccd6"), [0.25, 0.025, 0.46], [0, 0.1, -0.11]);
-		this.part(body, this.can, this.bright("#14181e"), [0.13, 0.07, 0.13], [0, 0, -0.26]).rotation.x = Math.PI / 2;
-		this.part(body, this.can, off || !now ? this.bright("#222831") : this.glow("#ffdc5a"), [0.09, 0.08, 0.09], [0, 0, -0.265]).rotation.x = Math.PI / 2;
-		this.part(body, this.box, off || !now ? this.bright("#2a1512") : this.glow("#ff3c28"), [0.07, 0.04, 0.07], [0, 0.125, 0.04]);
-		this.turn(a.id, head, a.dir);
+	/** A picture of the engine's, lit by the lamps, with a little light of its own: these hang near the lamps, which hardly reach them. */
+	private picture(name: string): THREE.MeshStandardMaterial {
+		let m = this.lit.get("#" + name) as THREE.MeshStandardMaterial | undefined;
+		if (!m) {
+			const [map, normal] = ["diffuse", "normal"].map(kind => { const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}${name}/${kind}.png`); t.magFilter = THREE.NearestFilter; if (kind === "diffuse") t.colorSpace = THREE.SRGBColorSpace; return t; });
+			this.lit.set("#" + name, m = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: "#ffffff", emissiveIntensity: 0.42, roughness: 0.75, metalness: 0.1, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+			this.pictures.push(map, normal); this.light(m, 1, normal);
+		}
+		return m;
+	}
+	private pictures: THREE.Texture[] = [];
+	private views = new Map<string, THREE.PlaneGeometry>();
+	/** One cell of a sheet of 5 by `rows`, hung by its upper edge; the views that look right are those that look left, turned over. */
+	private view(col: number, row: number, rows: number, turned: boolean) {
+		const key = `${col},${row},${rows},${turned}`; let o = this.views.get(key);
+		if (!o) {
+			this.views.set(key, o = new THREE.PlaneGeometry(1, 1)); o.translate(0, -0.5, 0);
+			const uv = o.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (col + (turned ? 1 - uv.getX(i) : uv.getX(i))) / 5, 1 - (row + 1 - uv.getY(i)) / rows);
+		}
+		return o;
+	}
+	private camera(g: Game, l: Level, a: Actor, now: boolean) {
+		const [dx, dy] = DIRS[a.home], hold = this.at({ x: a.x + dx * 0.72, y: a.y + dy * 0.72 }, 0.82);
+		// green: it sweeps; amber: it has seen something; red: alarm; the last row is one that was shot
+		const row = a.state === "off" ? 3 : !now ? 0 : g.alarm ? 2 : g.suspicion ? 1 : 0, col = [4, 3, 2, 1, 0, 1, 2, 3][a.dir];
+		const o = new THREE.Mesh(this.view(col, row, 4, a.dir > 0 && a.dir < 4), this.picture("actors/camera1"));
+		// (it hangs from the edge of the ceiling, and leans back so that you see its face from above)
+		// (and over the glare where its light begins)
+		o.renderOrder = 6; o.scale.setScalar(0.64); o.position.set(0, 0.2, -0.12); o.rotation.x = -0.6; hold.add(o);
 		if (!this.cones.has(a.id)) { const cone = new Cone(l, a, hold.position.clone()); this.cones.set(a.id, cone); this.root.add(cone.root); }
 	}
 	/** The sky outside a window. It is infinitely far off: it stays where it is while the camera moves, and each pane shows its part of it. Its colour is that of the light that falls in. */
@@ -260,10 +275,11 @@ export class Things {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
 		if (l !== this.level) { this.level = l; this.ribs.set(posts(l, g.deck)); this.shaded = new Set(pillars(l).filter(p => tile(l, p.x, p.y - 1) !== WALL).map(p => idx(l, p.x, p.y - 1))); const deep = l.pit; if (deep) for (let i = 0; i < deep.w; i++) this.shaded.add(idx(l, deep.x + i, deep.y + deep.h - 1)); this.yaws.clear(); for (const cone of this.cones.values()) { this.root.remove(cone.root); cone.dispose(); } this.cones.clear(); }
 		this.built.clear(); this.pulse = []; this.flares = []; this.turning = [];
-		for (const a of l.actors) if (known(a)) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "egg") this.egg(a, visible(g, a)); else if (a.kind === "camera") this.camera(l, a, visible(g, a)); }
+		for (const a of l.actors) if (known(a)) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "egg") this.egg(a, visible(g, a)); else if (a.kind === "camera") this.camera(g, l, a, visible(g, a)); }
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
 		for (const c of l.cover) if ((c.kind === "barrel" || c.kind === "barrier") && known(c)) this.block(c);
+		for (const o of this.props) if (o.parent) this.gone(o); else this.props.delete(o);
 		this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g); this.acid.sync(g); this.haze.sync(g);
 		if (g.events !== this.seenEvents) { this.seenEvents = g.events; for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.hard, l.dark ? 0.55 : 0.9, performance.now() + e.delay); }
 		for (const c of this.red.get(l.tiles) ?? this.red.set(l.tiles, redLamps(l)).get(l.tiles)!) if (known(c)) { const o = this.at(c); this.part(o, this.box, this.bright("#2b323b"), [0.3, 0.12, 0.05], [0, 0.84, -0.47]); this.part(o, this.box, visible(g, c) ? this.glow("#ff3826") : this.bright("#5a1812"), [0.22, 0.07, 0.06], [0, 0.84, -0.44]); }
@@ -323,11 +339,19 @@ export class Things {
 		this.signsAt = now + 300;
 		this.scene.traverse(o => {
 			this.ribs.cut(o);
+			if (o.userData.propKey !== undefined && !this.props.has(o)) { this.props.add(o); this.gone(o); }
 			if (o.userData.decalIndex === undefined || this.under.has(o)) return;
 			this.under.add(o);
 			const m = (o as THREE.Mesh).material as THREE.Material, i = Math.min(900, o.userData.decalIndex as number) / 1000;
 			m.depthWrite = false; o.renderOrder = m.transparent ? i - 3 : i + 1;
 		});
+	}
+	/** What the engine drew of the furniture. A piece that breaks is taken out of the picture; the deck need not be built again for that. */
+	private props = new Set<THREE.Object3D>();
+	private gone(o: THREE.Object3D) {
+		if (!OURS.test(o.userData.propKey as string) || !this.level) return;
+		const x = Math.round(o.position.x), y = Math.round(o.position.z), there = this.level.cover.some(c => c.x === x && c.y === y);
+		for (const c of o.children) c.visible = there;
 	}
 	private under = new WeakSet<THREE.Object3D>();
 	private ribs = new Ribs();
@@ -414,6 +438,7 @@ export class Things {
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }
 		for (const m of [this.cells, this.rings, this.through]) { (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }
+		for (const t of this.pictures) t.dispose(); for (const o of this.views.values()) o.dispose();
 		this.box.dispose(); this.ball.dispose(); this.can.dispose(); this.sheet.dispose(); this.flat.dispose();
 	}
 }
