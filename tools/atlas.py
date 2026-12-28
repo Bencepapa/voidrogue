@@ -30,12 +30,16 @@ GRIDS = {  # sheet: columns, rows, names, height of a cell in the atlas
  "floor_litter": (4, 4, "bones_pile bones_human bones_alien glass_shards glass_tank debris_metal debris_robot papers clipboard casings bottle rifle blood_a blood_b trash implant".split(), 112),
  "pickups": (4, 4, "pistol shotgun laser frag emp smoke napalm med shells cell plate aegis surge override log card".split(), 88),
  "small_standing": (4, 1, "lantern barrel seedlings egg".split(), 104),
- "chairs": (5, 3, [f"{n}{c}" for n in ("swivel", "stool", "wheelchair") for c in range(5)], 100),
+ "chairs": (5, 3, [f"{n}{c}" for n in ("swivel", "stool", "-") for c in range(5)], 100),
+ # (drawn again, more from above; it looks left there, and the chairs look right: so each cell is turned over)
+ "more/wheelchair": (5, 1, [f"wheelchair{c}" for c in range(5)], 100),
  "turret": (5, 4, [f"turret{r}{c}" for r in range(4) for c in range(5)], 132),
 }
 GLOW = {"desk": [(195, 225)], "rack": [(20, 50), (100, 175)], "counter": [(165, 200)], "tank": [(95, 160)], "console": [(95, 160)], "planter": [(340, 360), (0, 12)], "generator": [(18, 40)], "bench": [(110, 160)], "lantern": [], "implant": [], "turret": [(345, 360), (0, 14), (190, 225)]}
 def load(sheet, kind):
-    p = f"{SRC}/{sheet}_{kind}.png"; return Image.open(p).convert("RGB") if os.path.exists(p) else None
+    p = f"{SRC}/{sheet}_{kind}.png"; im = Image.open(p).convert("RGB") if os.path.exists(p) else None
+    if im and sheet == "more/wheelchair": a = np.asarray(im); w = a.shape[1] // 5; im = Image.fromarray(np.hstack([a[:, i * w:i * w + w][:, ::-1] for i in range(5)]))
+    return im
 def shrink(a, w, h): return np.asarray(Image.fromarray(a.astype("uint8")).resize((w, h), Image.BOX)).astype(float)
 # (these bodies are really round in the game: the bands that paint the bulge into their depth go, and only what sits on them stays)
 ROUND = {"fountain_f": "x", "fountain_s": "x", "tank_f": "x", "tank_s": "x", "fueltank_f": "y", "fueltank_t": "y", "fueltank_s": "x"}
@@ -87,8 +91,9 @@ for name, (wide, parts) in F.items():
 for sheet, (cols, rows, names, tall) in GRIDS.items():
     W, H = load(sheet, "color").size; cw, ch = W / cols, H / rows
     for i, n in enumerate(names):
+        if n[0] == "-": continue
         c, r = i % cols, i // cols; y0, y1 = r * ch, (r + 1) * ch
-        if sheet in ("small_standing", "chairs", "turret"):      # these stand on their lower edge: nothing below, nothing above
+        if sheet in ("small_standing", "chairs", "more/wheelchair", "turret"):      # these stand on their lower edge: nothing below, nothing above
             q = np.where((np.abs(np.asarray(load(sheet, "color")).astype(int)[round(y0):round(y1), round(c * cw):round((c + 1) * cw)] - [255, 0, 255]).max(2) >= 60).any(1))[0]; y0, y1 = y0 + q[0], y0 + q[-1] + 1
         pieces[n] = (sheet, (c * cw, y0, (c + 1) * cw, y1), round(tall * cw / ch), round(tall * (y1 - y0) / ch))
 # shelves, the tallest first

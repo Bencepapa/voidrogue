@@ -34,8 +34,9 @@ for i, a in enumerate(("deck", "deck2")):
             if rng.random() < .52: out[:, t * 512:t * 512 + 512][of == w] = 255
     Image.fromarray(out).convert("1").save(f"public/space/{a}_glow.png")
 save(cut(load("more/puffball_color"), (640, 384)), "props/puffball1/diffuse")
-a = np.asarray(Image.open("public/props/puffball1/diffuse.png").convert("RGBA")).astype(float); al = a[..., 3] > 120; z = np.sqrt(np.clip(nd.distance_transform_edt(al) / 16, 0, 1)) * 1.6 + nd.gaussian_filter(a[..., :3].mean(2) / 255, 1) * .8
-save(normal(Image.fromarray((np.where(al, z, 0) / 2.4 * 255).astype("uint8")), (640, 384), 2.4, False), "props/puffball1/normal", 0)
-g = np.where((al & (a[..., 0] > 190) & (a[..., 1] > 170) & (a[..., 2] < 120))[..., None], a[..., :3], 0).astype("uint8"); save(Image.fromarray(g), "props/puffball1/glow", 16)
-for a in ("container_side", "container_door", "container_top", "crane_panel"): save(load(f"more/{a}_color").resize((256, 256), Image.BOX), f"props/{a}", 64)
+# (relief from the depth sheet, as far as the picture is there)
+a = np.asarray(Image.open("public/props/puffball1/diffuse.png").convert("RGBA")).astype(float); al = a[..., 3] > 120; z = nd.gaussian_filter(np.asarray(load("more/puffball_depth").convert("L").resize((640, 384), Image.BOX)).astype(float), .7)
+save(normal(Image.fromarray(np.where(al, z, 0).astype("uint8")), (640, 384), 2.4, False), "props/puffball1/normal", 0)
+g = np.asarray(load("more/puffball_glow").resize((640, 384), Image.BOX)); save(Image.fromarray(np.where(al[..., None], g, 0).astype("uint8")), "props/puffball1/glow", 16)
+for a in ("container_side", "container_door", "container_top", "crane_panel"): save(load(f"more/{a}_color").resize((256, 256), Image.BOX), f"props/{a}", 64); save(normal(load(f"more/{a}_depth"), (256, 256), 1.6, False), f"props/{a}_normal", 128)
 print({f: os.path.getsize(os.path.join(d, f)) // 1024 for d in ("public/space", "public/props", "public/props/puffball1") for f in sorted(os.listdir(d)) if f.endswith("png")})

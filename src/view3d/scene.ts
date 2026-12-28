@@ -125,7 +125,7 @@ export class Things {
 
 	constructor(scene: THREE.Scene, light: Light, smoke: MakeSmoke) {
 		this.scene = scene; this.light = light; this.fumes = new Fumes(smoke);
-		this.crane = new Crane(c => this.paint(c), (color, name) => { const m = name ? this.skin(name, 0.2).clone() : new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.15, emissive: color, emissiveIntensity: 0.12 }); this.lit.set("crane" + color + name, m); this.light(m, 0, this.flat); return m; });
+		this.crane = new Crane(c => this.paint(c), (color, name) => { const m = name ? this.skin(name, 0.2).clone() : new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.15, emissive: color, emissiveIntensity: 0.12 }); this.lit.set("crane" + color + name, m); if (name) this.light(m, 1, this.skin(name, 0.2).userData.relief as THREE.Texture); else this.light(m, 0, this.flat); return m; });
 		this.flat = new THREE.DataTexture(Uint8Array.from([128, 128, 255, 255]), 1, 1);
 		this.flat.needsUpdate = true;
 		const mark = (geometry: THREE.BufferGeometry, n: number, more: THREE.MeshBasicMaterialParameters) => {
@@ -211,8 +211,9 @@ export class Things {
 	private skin(name: string, own: number): THREE.MeshStandardMaterial {
 		let m = this.lit.get("skin" + name) as THREE.MeshStandardMaterial | undefined;
 		if (!m) {
-			const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}props/${name}.png`); t.magFilter = THREE.NearestFilter; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; this.pictures.push(t);
-			this.lit.set("skin" + name, m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: "#ffffff", emissiveIntensity: own, roughness: 0.65, metalness: 0.15 })); this.light(m, 0, this.flat);
+			const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}props/${name}.png`); t.magFilter = THREE.NearestFilter; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace;
+			const relief = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}props/${name}_normal.png`); this.pictures.push(t, relief);
+			this.lit.set("skin" + name, m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: "#ffffff", emissiveIntensity: own, roughness: 0.65, metalness: 0.15 })); this.light(m, 1, relief); m.userData.relief = relief;
 		}
 		return m;
 	}

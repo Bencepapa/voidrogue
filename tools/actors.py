@@ -7,7 +7,9 @@ from PIL import Image
 from scipy import ndimage as nd
 # how much of the picture's cell one figure fills: small ones are cut out larger (move, act), and the game draws their cells smaller for it
 # (the stalker is drawn a quarter smaller in its first sheet than in its second)
-ZOOM = {"skitter": (1.9, 1.9), "stalker": (1.62, 1.3), "spitter": (1.25, 1.25), "queen": (1.2, 1.2), "mender": (1.5, 1.5), "cleaner": (1.5, 1.5)}
+ZOOM = {"skitter": (1.9, 1.9), "stalker": (1.62, 1.3), "spitter": (1.25, 1.25), "queen": (1.2, 1.2), "mender": (1.5, 1.5), "cleaner": (1.5, 1.5), "crawler": (1.32, 1.32), "charge": (1.7, 1.7), "robot": (1.04, 1.04)}
+# what the engine has a sheet of its own for under that name
+CALLED = {"robot": "guard"}
 # the dark ones are lifted: on a phone, on a dark floor, they were not to be seen
 LIFT = {"skitter": .62, "stalker": .78, "trooper": .78, "overseer": .8, "rewired": .9}
 # what floats has air under it, in parts of a cell
@@ -54,7 +56,7 @@ for path in sorted(glob.glob(f"{SRC}/*_move_color.png")):
                 z = np.where(al, z, 0); gx, gy = nd.sobel(z, 1) * .9, nd.sobel(z, 0) * .9; l = np.sqrt(gx ** 2 + gy ** 2 + 1)
                 N[y:y + CELL, x:x + CELL] = np.dstack([(-gx / l + 1) * 127.5, (gy / l + 1) * 127.5, (1 / l + 1) * 127.5, al * 255.])
                 if shine is not None: g = np.zeros((n, n, 3)); g[a - top:] = shine[a:foot, x0:x0 + n]; E[y:y + CELL, x:x + CELL] = small(nd.maximum_filter(g, (5, 5, 1)) if name == "trooper" or name.startswith("hero_") else g, CELL) * al[..., None]; glow = True
-    out = f"public/actors/{name}1"; os.makedirs(out, exist_ok=True)
+    out = f"public/actors/{CALLED.get(name, name)}1"; os.makedirs(out, exist_ok=True)
     Image.fromarray(C.astype("uint8"), "RGBA").quantize(256, method=Image.FASTOCTREE).save(f"{out}/diffuse.png"); Image.fromarray(N.astype("uint8"), "RGBA").save(f"{out}/normal.png")
     if glow: Image.fromarray(E.astype("uint8")).save(f"{out}/emissive.png")
     print(name, "depth" if depth is not None else "no depth yet", [os.path.getsize(f"{out}/{f}") // 1024 for f in os.listdir(out)], "KB")
