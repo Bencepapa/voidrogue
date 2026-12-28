@@ -36,6 +36,7 @@ export function newGame(seed: number, hard: Hardness = 1, known: ReadonlySet<str
 		p: { x: 0, y: 0, hp: 50, maxHp: 50, shield: 36, maxShield: 36, energy: 20, maxEnergy: 20, weapons: [{ id: "pistol", mk: 1, ammo: 0 }], hand: 0, wares: [], on: null, cards: [], moved: false, calm: 9, calmLaser: 0, dir: 4 },
 	};
 	if (choir) g.choir = true;
+	const heard = [...known].filter(k => k.startsWith("say:")); if (heard.length) g.heard = heard;
 	if (!hard) g.p.hp = g.p.maxHp = 65;
 	g.decks = withRng(g, r => makeStation(r, hard, known, choir).levels).map(level => ({ level, explored: new Array(level.w * level.h).fill(0) }));
 	enterDeck(g, 0);
@@ -129,7 +130,7 @@ function summon(g: Game, who: ActorKind[], goal: Pos) {
 	l.coming = { t: 4, who: [...who], goal: { x: goal.x, y: goal.y } };
 	// (he does not say it every time)
 	const room = l.rooms.find(r => r.id === l.roomAt[idx(l, goal.x, goal.y)]);
-	if (g.deck && room && goal === p && !reading(g) && !g.marr?.said.includes("dead") && !g.marr?.now && withRng(g, r => r.next()) < 0.4) speak(g, "speaker", withRng(g, r => r.pick(ORDERS)).replace("{deck}", l.name).replace("{room}", room.name));
+	if (g.deck && room && goal === p && !reading(g) && !g.marr?.said.includes("dead") && !g.marr?.now && withRng(g, r => r.next()) < 0.25) speak(g, "speaker", lineOf(g, "order", ORDERS).replace("{deck}", l.name).replace("{room}", room.name));
 }
 function coming(g: Game) {
 	const l = g.level, c = l.coming;
@@ -146,6 +147,14 @@ function speak(g: Game, way: Way, text: string) {
 	g.logs.push({ title: MARR, text, deck: g.level.name, way });
 	say(g, `${MARR}: "${text}"`, "bad"); if (way !== "face") cue(g, way === "head" ? "voice" : "tannoy", g.p);
 }
+/** One line of a set, best one that you have not heard in an earlier game. */
+function lineOf(g: Game, set: string, all: readonly string[]): string {
+	const key = (i: number) => `say:${set}${i}`, m = g.marr ??= { said: [], quiet: 0 }, left = [...all.keys()].filter(i => !m.lines?.includes(key(i))), fresh = left.filter(i => !g.heard?.includes(key(i)));
+	const i = withRng(g, r => r.pick(fresh.length ? fresh : left.length ? left : [...all.keys()]));
+	(m.lines ??= []).push(key(i)); return all[i];
+}
+/** How much of what he could say he does say in one game. */
+const TALKS = 0.45;
 /** What of the furniture he can turn against you: it burns when it blows up, and you are near, but not beside it. */
 const fuse = (g: Game) => g.level.cover.filter(c => BLASTS[c.kind]?.fire && !c.lit && !c.over && !c.leak && steps(c, g.p) >= 2 && steps(c, g.p) <= 4 && visible(g, c)).sort((a, b) => steps(a, g.p) - steps(b, g.p))[0];
 /** By what somebody could come into a room: its doors, and the gaps in its walls (of a wide one, one cell). */
@@ -189,21 +198,23 @@ function overhead(g: Game) {
 	const l = g.level, p = g.p, m = g.marr ??= { said: [], quiet: 12 };
 	if (g.over || !g.deck || m.said.includes("dead")) return;
 	if (m.now) return plot(g, m.now);
+	// (in each game he keeps some of it to himself, another part each time; one of his four deeds as well)
+	if (!m.drawn) { m.drawn = true; m.said.push(...withRng(g, r => [...WORDS.slice(1).filter(() => r.next() > TALKS).map(w => w.id), r.pick(Object.keys(DEEDS))])); }
 	if ((m.quiet -= g.choir ? 2 : 1) > 0 || reading(g) || threats(g).length || g.alarm || l.coming || l.actors.some(a => a.kind === "overseer" && a.state !== "idle")) return;
-	const word = WORDS.find(w => !m.said.includes(w.id) && w.when?.(g)) ?? withRng(g, r => r.pick(WORDS.slice(1).filter(w => !m.said.includes(w.id) && !w.when).concat(WORDS[0])));
+	const word = WORDS.find(w => !m.said.includes(w.id) && w.when?.(g)) ?? WORDS.find(w => !m.said.includes(w.id) && !w.when) ?? WORDS[0];
 	const deeds = (Object.keys(DEEDS) as Deed[]).filter(d => !m.said.includes(d) && can(g, d));
 	// (first he introduces himself; and he does not do one thing after the other)
-	if (!m.said.includes("hello")) { m.said.push("hello"); m.quiet = 35; return speak(g, WORDS[0].way, WORDS[0].text); }
-	if (deeds.length && (m.said.at(-1)! in DEEDS ? withRng(g, r => r.next()) < 0.3 : true)) {
+	if (!m.said.includes("hello")) { m.said.push("hello"); m.quiet = 35; return speak(g, WORDS[0].way, lineOf(g, "hello", WORDS[0].lines)); }
+	if (deeds.length && (m.lines?.at(-1)?.match(/^say:(help|offer|blast|sleepers|deal|refused|arrived)/) ? withRng(g, r => r.next()) < 0.3 : true)) {
 		const deed = withRng(g, r => r.pick(deeds)), d = DEEDS[deed], thing = deed === "blast" ? fuse(g)! : undefined;
 		m.said.push(deed); m.quiet = 50 + withRng(g, r => r.int(30));
-		speak(g, d.way, d.said.replace("{thing}", thing ? nameOfCover(thing.kind) : ""));
+		speak(g, d.way, lineOf(g, deed, d.said).replace("{thing}", thing ? nameOfCover(thing.kind) : ""));
 		if (thing) { if (thing.kind === "generator") { thing.over = 7; thing.tried = true; } else thing.lit = 4; float(g, thing, "OVERLOADING", "info"); cue(g, "beep", thing); }
 		else if (deed === "sleepers") { const near = l.actors.filter(a => a.dormant && steps(a, p) > 4).sort((a, b) => steps(a, p) - steps(b, p)).slice(0, [1, 2, 3, 4][g.hard ?? 1]); start(g, a => near.includes(a)); }
 		else m.now = { deed: deed as "help" | "offer", t: deed === "help" ? 4 : 12, room: l.roomAt[idx(l, p.x, p.y)], still: 0 };
 	} else if (word.id !== "hello") {
 		m.said.push(word.id); m.quiet = 40 + withRng(g, r => r.int(30));
-		speak(g, word.way, word.text.replace("{kills}", String(g.kills)));
+		speak(g, word.way, lineOf(g, word.id, word.lines).replace("{kills}", String(g.kills)));
 	} else m.quiet = 20;
 }
 function plot(g: Game, now: NonNullable<NonNullable<Game["marr"]>["now"]>) {
@@ -213,9 +224,9 @@ function plot(g: Game, now: NonNullable<NonNullable<Game["marr"]>["now"]>) {
 		if (now.still >= 3) {
 			delete m.now;
 			p.hp = Math.min(p.maxHp, p.hp + 25); p.shield = Math.max(p.shield, p.maxShield); float(g, p, "+25", "info");
-			speak(g, "head", DEEDS.offer.then);
+			speak(g, "head", lineOf(g, "deal", DEEDS.offer.then));
 			for (const a of l.actors) if (!STILL.has(a.kind) && a.state === "idle" && !a.dormant && !a.trance && !a.feign) { a.state = "hunt"; a.goal = { x: p.x, y: p.y }; }
-		} else if (now.t <= 0) { delete m.now; if (!threats(g).length) speak(g, "head", DEEDS.offer.no); }
+		} else if (now.t <= 0) { delete m.now; if (!threats(g).length) speak(g, "head", lineOf(g, "refused", DEEDS.offer.no)); }
 		return;
 	}
 	if (now.t > 0) return;
@@ -233,7 +244,7 @@ function plot(g: Game, now: NonNullable<NonNullable<Game["marr"]>["now"]>) {
 	}
 	if (!n) return;
 	look(g);
-	say(g, !within ? "Behind you they come into the room you have left, from every side." : doors > 1 ? "The doors open, all at once. Husks stand in them." : "Steps, from every side at once.", "bad"); speak(g, "speaker", DEEDS.help.then);
+	say(g, !within ? "Behind you they come into the room you have left, from every side." : doors > 1 ? "The doors open, all at once. Husks stand in them." : "Steps, from every side at once.", "bad"); speak(g, "speaker", lineOf(g, "arrived", DEEDS.help.then));
 }
 function add(g: Game, kind: ActorKind, at: Pos, goal: Pos | null) {
 	const a = makeActor(g.nextId++, kind, at, 4, false, g.deck ? g.hard : 1);
@@ -1326,7 +1337,7 @@ function walker(g: Game, a: Actor) {
 		if (a.state === "idle") { a.state = "hunt"; float(g, a, "!", "info"); a.dir = dirTo(a, p) as Dir; cue(g, "notice", a, a.kind);
 			// one of a swarm wakes the others
 			if (a.kind === "crawler") for (const o of l.actors) if (o.kind === "crawler" && o.state === "idle" && steps(o, a) <= 5) { o.state = "hunt"; o.goal = { x: p.x, y: p.y }; }
-			if (a.kind === "overseer") { (g.marr ??= { said: [], quiet: 0 }).said.push("hello"); delete g.marr.now; speak(g, "face", MEETING); }
+			if (a.kind === "overseer") { (g.marr ??= { said: [], quiet: 0 }).said.push("hello"); delete g.marr.now; speak(g, "face", lineOf(g, "face", MEETING)); }
 			if (a.kind === "cantor") say(g, `A ${called(a)} begins to hum. Your shield stops recharging.`, "warn");
 			return; // noticing takes its turn
 		}

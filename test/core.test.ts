@@ -531,7 +531,7 @@ test("a camera console is pressed from the free cell before it", () => {
 });
 
 test("the Overseer: his deeds come when they fit, and each ends as he said", async () => {
-	const { DEEDS, ORDERS, WORDS } = await import("../src/core/marr.ts"), ends = { help: 0, offer: 0, refused: 0, blast: 0, sleepers: 0 }; let bells = 0, orders = 0, spoken = 0;
+	const { DEEDS, MEETING, ORDERS, WORDS } = await import("../src/core/marr.ts"), ends = { help: 0, offer: 0, refused: 0, blast: 0, sleepers: 0 }; let bells = 0, orders = 0, spoken = 0;
 	for (let seed = 1; seed <= 60; seed++) {
 		const g = newGame(seed, 2); g.p.maxHp = 400;
 		for (let deck = 1; deck < 6; deck++) {
@@ -547,22 +547,22 @@ test("the Overseer: his deeds come when they fit, and each ends as he said", asy
 				g.p.hp = 200; act(g, stay || i % 3 === 0 || !g.p.wares ? { type: "wait" } : { type: "weapon", i: (g.p.weapons.push({ id: "pistol", mk: 1, ammo: 0 }), g.p.weapons.length - 1) });
 				for (const e of g.logs.slice(was).filter(e => e.way)) {
 					spoken++;
-					if (e.text === DEEDS.help.then) { ends.help++; assert.ok(l.actors.length >= had + 1); assert.ok(l.actors.filter(a => a.kind === "trooper" || a.kind === "rewired").length <= 6); }
-					if (e.text === DEEDS.offer.then) { ends.offer++; assert.ok(g.p.hp > 200); }
-					if (e.text === DEEDS.offer.no) ends.refused++;
-					if (e.text === DEEDS.sleepers.said) ends.sleepers++;
-					if (e.text.startsWith("I would have liked")) { ends.blast++; assert.ok(l.cover.some(c => c.lit || c.over)); assert.doesNotMatch(e.text, /[{}]/); }
+					if (DEEDS.help.then.includes(e.text)) { ends.help++; assert.ok(l.actors.length >= had + 1); assert.ok(l.actors.filter(a => a.kind === "trooper" || a.kind === "rewired").length <= 6); }
+					if (DEEDS.offer.then.includes(e.text)) { ends.offer++; assert.ok(g.p.hp > 200); }
+					if (DEEDS.offer.no.includes(e.text)) ends.refused++;
+					if (DEEDS.sleepers.said.includes(e.text)) ends.sleepers++;
+					if (DEEDS.blast.said.some(t => e.text.startsWith(t.split("{")[0]))) { ends.blast++; assert.ok(l.cover.some(c => c.lit || c.over)); assert.doesNotMatch(e.text, /[{}]/); }
 				}
 				if (g.events.some(e => e.type === "cue" && e.what === "bell")) { bells++; assert.ok(!l.coming && l.actors.length > had); }
 				l.actors = l.actors.filter(a => a.dormant);
 			}
-			orders += g.logs.filter(e => e.way === "speaker" && /unit|last seen/.test(e.text)).length;
+			orders += g.logs.filter(e => e.way === "speaker" && ORDERS.some(t => new RegExp("^" + t.replace(/[.?]/g, "\\$&").replace(/\{\w+\}/g, ".+") + "$").test(e.text))).length;
 		}
 	}
 	console.log(JSON.stringify({ ...ends, bells, orders, spoken }));
 	for (const [k, n] of Object.entries(ends)) assert.ok(n > 0, k);
 	assert.ok(bells > 0 && orders > 0 && orders < bells);
-	for (const t of [...WORDS.map(w => w.text), ...ORDERS, ...Object.values(DEEDS).flatMap(d => [d.said, d.then])]) assert.ok(t.length < 200, t);
+	for (const t of [...WORDS.flatMap(w => w.lines), ...ORDERS, ...MEETING, ...Object.values(DEEDS).flatMap(d => Object.values(d).filter(v => Array.isArray(v)).flat())] as string[]) assert.ok(t.length < 200, t);
 });
 
 test("the laser feeds on energy while there is enough, and Aegis minds itself", () => {
@@ -798,4 +798,21 @@ test("stations have these rooms now and then, whole and with their switches", ()
 		if (w.kind === "purge") assert.ok(!l.seal && l.actors.some(a => l.roomAt[idx(l, a.x, a.y)] === w.room));
 	}
 	assert.ok(Object.values(n).every(k => k > N * 0.2 && k < N), JSON.stringify(n));
+});
+
+test("the Overseer: in order, not everything, and other words in the next game", async () => {
+	const { WORDS } = await import("../src/core/marr.ts"), order = WORDS.filter(w => !w.when).map(w => w.id); let said = 0; const N = 40, sets = new Set<string>();
+	const play = (seed: number, known = new Set<string>()) => {
+		const g = newGame(seed, 1, known), x = g.level.lifts[0]; g.level.actors = []; Object.assign(g.p, { x: x.x, y: x.y }); act(g, { type: "lift" }); g.kills = 30; g.saved = 1;
+		for (let deck = 1; deck < 7; deck++) { g.deck = deck; for (let i = 0; i < 160; i++) { g.level.actors = []; g.level.coming = undefined; g.p.hp = g.p.maxHp = 50; g.over = ""; act(g, { type: "wait" }); } }
+		return (g.marr!.lines ?? []).filter(k => WORDS.some(w => k.startsWith("say:" + w.id)));
+	};
+	for (let seed = 1; seed <= N; seed++) {
+		const a = play(seed), ids = a.map(k => k.slice(4).replace(/\d+$/, "")), general = ids.filter(i => order.includes(i));
+		assert.equal(ids[0], "hello"); assert.deepEqual(general, order.filter(i => general.includes(i))); assert.equal(new Set(ids).size, ids.length);
+		said += ids.length; sets.add(a.join());
+		const b = play(seed, new Set(a)); assert.ok(b.every(k => !a.includes(k)), "again the same words");
+	}
+	console.log(`he says ${said / N} of ${WORDS.length} sets a game`);
+	assert.ok(said / N > WORDS.length * 0.35 && said / N < WORDS.length * 0.6); assert.ok(sets.size > N * 0.9);
 });
