@@ -1249,7 +1249,7 @@ function trap(g: Game) {
 		if (!t.n) { say(g, "Something scratches along the duct, and moves on."); cue(g, "rustle", t); continue; }
 		for (const r of l.remains ?? []) if (r.kind === "vent" && t.vents.some(v => same(v, r))) r.kind = "vent_open";
 		for (let i = 0; i < t.n; i++) emerge(g, t, t.vents[i % t.vents.length], false);
-		if ((g.hard ?? 1) > 1 && t.room >= 0) t.more = 10;
+		if ((g.hard ?? 1) > 1 && !t.few) t.more = 10;
 		// (they land, and see you: that takes them this turn)
 		say(g, t.duct ? "A grating bursts out of the wall!" : "The gratings burst out of the wall!", "bad"); cue(g, "vent", t.vents[0]);
 	}

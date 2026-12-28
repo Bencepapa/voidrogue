@@ -25,7 +25,7 @@ export type ChairKind = "swivel" | "stool";
 export type RemainsKind = "body" | "husk" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "lantern" | "torch";
 export interface Remains extends Pos { kind: RemainsKind; dir: Dir }
 /** Something waits behind the gratings of a room until you come near a place. heard: you have been in the room */
-export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true; /** turns more in which others may come out of it (hard) */ more?: number; /** one loose grating: you never know (n may be 0) */ duct?: true }
+export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true; /** turns more in which others may come out of it (hard) */ more?: number; /** one loose grating: you never know (n may be 0) */ duct?: true; /** no nest behind it: nobody comes after the first */ few?: true }
 
 /** hands: what is left when you have put everything else away */
 export type WeaponId = "hands" | "pistol" | "shotgun" | "laser";

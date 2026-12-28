@@ -143,7 +143,7 @@ function infest(rng: Rng, l: Level) {
 		if (used.length === LOOSE) return;
 		const v = { x: i % l.w, y: Math.floor(i / l.w) };
 		if (tile(l, v.x, v.y - 1) !== WALL || dead(v.x, v.y) || same(v, l.terminal) || l.cover.some(c => same(c, v)) || used.some(q => Math.abs(q.x - v.x) + Math.abs(q.y - v.y) < 8)) continue;
-		used.push(v); (l.remains ??= []).push({ ...v, kind: "vent", dir: 4 }); (l.traps ??= []).push({ ...v, room: -1, vents: [v], kind: "crawler", n: rng.next() < LIVES ? 1 + rng.int(2) : 0, duct: true });
+		used.push(v); (l.remains ??= []).push({ ...v, kind: "vent", dir: 4 }); (l.traps ??= []).push({ ...v, room: -1, vents: [v], kind: "crawler", n: rng.next() < LIVES ? 1 + rng.int(2) : 0, duct: true, few: true });
 	}
 }
 
