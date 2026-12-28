@@ -365,6 +365,7 @@ function info() {
 	else if (d?.lock) show(`Locked door`, p(`Needs the ${d.lock} card.`));
 	else if (liftAt(l, at)) show(`Lift to ${liftAt(l, at)!.name}`, p(g.left[liftAt(l, at)!.to] < 0 ? "You have not been there." : "It leads both ways."));
 	else if (l.pod && same(at, l.pod)) show("Lifeboat", p("The way out."));
+	else if (at === pointed && l.wrecks?.some(w => same(w.a, at))) { const w = l.wrecks.find(w => same(w.a, at))!; show(`Broken ${nameOf(w.a).toLowerCase()}`, p(w.begun ? `Being put together again, ${w.t} of 3 turns` : "Nothing moves in it", w.begun ? "in" : "dim"), p("A repair drone can put it together again. Stand on it, and it cannot get up.")); }
 	else if (at === pointed && l.remains?.some(q => same(q, at))) { const [name, text] = REMAINS_TEXT[l.remains.findLast(q => same(q, at))!.kind]; show(name, p(text)); }
 	else if (at === pointed && l.chairs?.some(q => same(q, at))) show("Chair", p("In nobody's way: you can walk over it."));
 	else if (same(at, l.terminal)) show("Camera console", p(l.terminal.used ? "Dead. The cameras are off." : "Walk into it to switch off every camera on this deck."));

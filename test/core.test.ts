@@ -581,6 +581,17 @@ test("in the choir something may live behind the gratings of the passages, but n
 	const g = newGame(4, 3, new Set(), true), l = [...g.decks].find(d => d?.level.traps?.some(t => t.room < 0))!.level, t = l.traps!.find(t => t.room < 0)!; t.n = 2; l.actors = []; g.level = l; const by = [1, -1].find(k => tile(l, t.x + k, t.y) === FLOOR)!; assert.ok(by); g.p.x = t.x + by; g.p.y = t.y; g.explored = l.tiles.map(() => 0); look(g);
 	act(g, { type: "move", dx: -by, dy: 0 }); assert.ok(t.sprung && !t.more); for (let i = 0; i < 6; i++) { g.p.hp = 50; act(g, { type: "wait" }); } assert.ok(l.actors.filter(a => a.kind === "crawler").length <= 2);
 });
+test("from hard on a repair drone puts a shot robot together again, in three turns and only once", () => {
+	const shot = (hard: 1 | 2) => { const g = hall(); g.hard = hard; g.p.hp = g.p.maxHp = 9999; g.p.x = 3; g.p.y = 5; look(g); const r = foe(g, "robot", 9, 5); r.id = 5; r.hp = 1; act(g, { type: "fire", x: 9, y: 5 }); assert.ok(!g.level.actors.includes(r)); const m = foe(g, "mender", 11, 5); m.id = 6; return { g, r, m }; };
+	{ const { g, r } = shot(1); for (let i = 0; i < 12; i++) act(g, { type: "wait" }); assert.ok(!g.level.actors.includes(r) && !g.level.wrecks); }
+	const { g, r, m } = shot(2), kills = g.kills; let first = 0, up = 0;
+	for (let i = 1; i <= 12 && !up; i++) { act(g, { type: "wait" }); if (!first && g.level.wrecks?.[0]?.t) first = i; if (g.level.actors.includes(r)) up = i; }
+	assert.ok(first && up === first + 2, `${first} ${up}`); assert.equal(r.hp, Math.ceil(r.max / 2)); assert.equal(g.level.wrecks!.length, 0); assert.equal(g.level.actors.filter(a => a === r).length, 1);
+	r.hp = 1; r.x = 8; r.y = 5; m.x = 11; m.y = 8; act(g, { type: "fire", x: 8, y: 5 }); assert.ok(!g.level.actors.includes(r) && !g.level.wrecks!.length); assert.equal(g.kills, kills, "it counts once");
+	// whoever stands on it keeps it down
+	const k = shot(2); k.g.p.x = 9; k.g.p.y = 5; for (let i = 0; i < 12; i++) act(k.g, { type: "wait" }); assert.ok(!k.g.level.actors.includes(k.r));
+	k.g.p.x = 3; for (let i = 0; i < 6; i++) act(k.g, { type: "wait" }); assert.ok(k.g.level.actors.includes(k.r));
+});
 test("the pistol runs dry, Surge or not, and a turn without a shot puts a round back", () => {
 	const g = hall(), gun = g.p.weapons[0], at = { x: 9, y: 5 }, egg = foe(g, "egg", 9, 5); egg.hp = egg.max = 9999; assert.equal(gun.ammo, 8);
 	for (let i = 0; i < 8; i++) assert.ok(act(g, { type: "fire", ...at })); assert.equal(gun.ammo, 0); assert.ok(!aim(g, at).ok); assert.ok(!act(g, { type: "fire", ...at }));

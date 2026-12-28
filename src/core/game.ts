@@ -746,6 +746,7 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 	g.level.actors.splice(g.level.actors.indexOf(a), 1);
 	if ((ENEMIES[a.kind].machine || a.kind === "mender" || a.kind === "turret") && light(g, a, delay + 80) && visible(g, a)) say(g, `Sparks fly from the broken ${called(a)}.`, "warn");
 	if (a.kind !== "egg" && !a.again) { g.kills++; fell(g, a.kind); }
+	if (REBUILT.has(a.kind) && !a.again && (g.hard ?? 1) > 1) (g.level.wrecks ??= []).push({ a, t: 0 });
 	if (a.down) { say(g, "The light at its neck goes out. This one stays down.", "good"); return; }
 	g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: a.kind === "turret" ? 1 : 0, delay, ...(ENEMIES[a.kind].machine || STILL.has(a.kind) && a.kind !== "egg" && a.kind !== "overseer" || a.kind === "mender" ? {} : { hue: "flesh" as const }) });
 	say(g, `${nameOf(a)} destroyed.`, "good");
@@ -1850,9 +1851,31 @@ function stalker(g: Game, a: Actor, seesYou: boolean, dist: number): boolean {
 	return true;
 }
 /** Repairs machines, a dead turret first of all; keeps away from you. */
+/** What a repair drone puts together again after it was shot (from Hard on), and how many turns that takes. */
+const REBUILT: ReadonlySet<ActorKind> = new Set(["robot", "controller", "cantor"]), REBUILD = 3;
+/** It works on a wreck beside it. Nothing may stand there, or it waits. */
+function rebuild(g: Game, a: Actor, w: NonNullable<Level["wrecks"]>[number]) {
+	const l = g.level, o = w.a;
+	// (it hovers right over it: a step aside first)
+	if (same(a, o)) { const to = DIRS.map(([dx, dy]) => ({ x: a.x + dx, y: a.y + dy, dx, dy })).find(c => free(g, c.x, c.y) && tile(l, c.x, c.y) === FLOOR && canCut(l, a.x, a.y, c.dx, c.dy)); if (to) { a.x = to.x; a.y = to.y; } return; }
+	a.dir = dirTo(a, o) as Dir;
+	if (w.t + 1 >= REBUILD && !free(g, o.x, o.y)) return;
+	if (visible(g, a)) { cue(g, "mend", a); if (!w.begun) say(g, `The ${called(a)} is putting the ${called(o)} together again. That takes it ${REBUILD} turns.`, "warn"); }
+	if (!w.begun) { w.begun = true; float(g, o, "REPAIRS", "info"); return; }
+	if (++w.t < REBUILD) { float(g, o, `${w.t}/${REBUILD}`, "info"); return; }
+	l.wrecks!.splice(l.wrecks!.indexOf(w), 1);
+	for (const k of ["mark", "stun", "frozen", "chill", "via", "dormant"] as const) delete o[k];
+	Object.assign(o, { hp: Math.ceil(o.max / 2), state: "hunt", t: 0, again: true, goal: { x: g.p.x, y: g.p.y } }); l.actors.push(o);
+	float(g, o, "REBUILT", "info"); if (visible(g, o)) { cue(g, "wake", o); say(g, `The ${called(o)} stands up again.`, "bad"); }
+}
 function mender(g: Game, a: Actor, seesYou: boolean): boolean {
 	const l = g.level, worn = l.actors.filter(o => o !== a && (o.dormant || (ENEMIES[o.kind].machine && o.kind !== "bomb" && o.hp < o.max))).concat(l.actors.filter(o => o.kind === "turret" && !o.ally && (o.state === "off" || o.hp < o.max)));
-	const job = worn.filter(o => steps(o, a) <= 10).sort((b, c) => steps(b, a) - steps(c, a))[0];
+	const job = worn.filter(o => steps(o, a) <= 10).sort((b, c) => steps(b, a) - steps(c, a))[0], wreck = (l.wrecks ?? []).filter(w => steps(w.a, a) <= 10).sort((b, c) => steps(b.a, a) - steps(c.a, a))[0];
+	// (what still runs comes first, unless a wreck is nearer or it has begun with one)
+	if (wreck && (!job || wreck.begun || a.hp < 2 || steps(wreck.a, a) < steps(job, a))) {
+		if (steps(wreck.a, a) > 1 || !sees(l, a, wreck.a)) { a.state = "hunt"; a.goal = { x: wreck.a.x, y: wreck.a.y }; return false; }
+		rebuild(g, a, wreck); return true;
+	}
 	if (!job || a.hp < 2) { if (seesYou) flee(g, a); else { a.state = "idle"; a.goal = null; } return true; }
 	if (steps(job, a) > 1 || !sees(l, a, job)) { a.state = "hunt"; a.goal = { x: job.x, y: job.y }; return false; }
 	a.dir = dirTo(a, job) as Dir;

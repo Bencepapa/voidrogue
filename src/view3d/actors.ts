@@ -107,6 +107,8 @@ export class Figures {
 			const was = this.known.get(a.id), leapt = a.kind === "stalker" && was && Math.max(Math.abs(was.cell.x - a.x), Math.abs(was.cell.y - a.y)) > 1;
 			this.set(a.id, leapt ? "stalker1_leap" : a.state === "aim" && `${sheet[0]}_aim` in ACTOR_TYPES ? `${sheet[0]}_aim` : sheet[0], a, a.dir, !a.dormant && a.kind !== "cleaner", a.dormant ? { ...sheet[1], color: "#6d7684" } : a.frozen ? { ...lookOf(a, sheet[1]), color: "#74baff" } : lookOf(a, sheet[1]));
 		}
+		// (robots that were shot, and that somebody may still repair: they lie there when you come back)
+		for (const { a } of g.level.wrecks ?? []) { const sheet = SHEETS[a.kind]; if (sheet && !this.known.has(a.id)) { this.set(a.id, sheet[0], a, a.dir, true, lookOf(a, sheet[1])); this.known.set(a.id, { ...this.known.get(a.id)!, diedAt: now - 60000 }); } }
 		// those who were dead before you came
 		(g.level.remains ?? []).forEach((r, i) => {
 			if ((r.kind !== "body" && r.kind !== "husk") || this.known.has(BODIES + i)) return;

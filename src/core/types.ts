@@ -56,7 +56,7 @@ export interface Actor extends Pos {
 	ally?: true;
 	/** a robot in store: off until something starts it */
 	dormant?: true;
-	/** a rewired husk that fell: turns until its implant starts it again; it does so once */
+	/** a rewired husk that fell: turns until its implant starts it again; it does so once (and a robot is put together again only once) */
 	down?: number; again?: true;
 	/** it only looks dead: it waits until you are beside it, and gets up a little later */
 	feign?: true;
@@ -78,6 +78,7 @@ export interface Level {
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
 	/** the lamps are out */ dark?: true; /** smoke: nobody sees far */ smoke?: true; /** its doors shut you in with what is alien */ seal?: true; /** floor that burns, for good */ fires?: Pos[]; pit?: Pit; /** hatched floor: where the fuel is kept */ pads?: { x: number; y: number; w: number; h: number }[]; /** generators that overloaded here */ surges?: number; /** the turn a fuel tank blew up last */ blown?: number;
 	/** doors a brute tore out: where, and which way the pieces flew */
+	/** from Hard on: robots that were shot, and how many turns a repair drone has worked on each */ wrecks?: { a: Actor; t: number; /** it has begun: the turns count from the next one on */ begun?: true }[];
 	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** they are in the lift: turns until it opens, who, and where they will look for you */ coming?: { t: number; who: ActorKind[]; goal: Pos }; /** turns until the next ones come up in a lift (hard) */ visit?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number; /** burning, not acid */ fire?: true })[]; /** fuel on the floor, until something sets fire to it */ spills?: Pos[]; pipes?: Pipe[];
 	/** smoke of a grenade, cell by cell */ clouds?: (Pos & { t: number })[]; mines?: Mine[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];
