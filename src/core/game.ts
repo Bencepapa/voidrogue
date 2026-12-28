@@ -4,13 +4,14 @@ import { makeActor, mix, makeRng, makeStation, type Rng } from "./gen.ts";
 import { CHAIN } from "./station.ts";
 import { litAt } from "./lamps.ts";
 import { AFTER, DEEDS, HUMS, MARR, MEETING, ORDERS, WORDS, type Deed, type Way } from "./marr.ts";
+import { discover, knows } from "./secrets.ts";
 import { BEAT, blown, BURSTS, CRUSH, dropZone, LIES, WINDS, doorsOf as roomDoors, coldRooms, GASSED, grating, isCold, LEAVE, reflected, REST, roomOf, worksIn, worksNext } from "./works.ts";
 import { bodies, actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, path, ray, same, sees, steps, tile } from "./grid.ts";
 import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, FLANKERS, POUNDS, STILL, WARES, WEAPONS, WELD, WELD_RANGE, WHEELS, WILD } from "./text.ts";
 import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Tally, type Trap, type Works } from "./types.ts";
 
 export const SIGHT = 11, TURRET_RANGE = 9, CAMERA_RANGE = 7, TROOPER_RANGE = 9;
-const TURRET_COOLS = 3, SPIT_RANGE = 7, LEAP_RANGE = 5, HUM_RANGE = 9, ACID = 5, BLAST = 1.5, DOWN = 6;
+const TURRET_COOLS = 2, SPIT_RANGE = 7, LEAP_RANGE = 5, HUM_RANGE = 9, ACID = 5, BLAST = 1.5, DOWN = 6;
 /** How far a controller leads, a queen calls and a cantor wakes the fallen. */
 export const LINK = 5;
 /** How far anybody sees on this deck. */
@@ -37,6 +38,7 @@ export function newGame(seed: number, hard: Hardness = 1, known: ReadonlySet<str
 	};
 	if (choir) g.choir = true;
 	const heard = [...known].filter(k => k.startsWith("say:")); if (heard.length) g.heard = heard;
+	const met = [...known].filter(k => k.startsWith("found:")).map(k => k.slice(6)); if (met.length) g.found = met;
 	if (!hard) g.p.hp = g.p.maxHp = 65;
 	g.decks = withRng(g, r => makeStation(r, hard, known, choir).levels).map(level => ({ level, explored: new Array(level.w * level.h).fill(0) }));
 	enterDeck(g, 0);
@@ -294,6 +296,8 @@ function noteDoor(g: Game, color: Color, at: Place) {
 	const f = g.facts.find(f => f.color === color)!;
 	if (!f.doors.some(d => d.deck === at.deck) && levelOf(g, at.deck).doors.some(d => d.lock === color)) f.doors.push(at);
 }
+/** Where a camera is drawn: it hangs out of its wall, over the cell before it. All others stand in their cell. */
+export const drawnAt = (at: Pos | Actor): Pos => "kind" in at && at.kind === "camera" ? { x: at.x + DIRS[at.home][0] * 0.72, y: at.y + DIRS[at.home][1] * 0.72 } : at;
 /** Where a thing is seen from: a camera sits in a wall, so only from the side it looks to, not from behind that wall. */
 export const faceOf = (at: Pos | Actor): Pos => "kind" in at && at.kind === "camera" ? { x: at.x + DIRS[at.home][0], y: at.y + DIRS[at.home][1] } : at;
 const seenAt = (g: Game, at: Pos | Actor) => { const q = faceOf(at); return q === at ? !!g.vis[idx(g.level, at.x, at.y)] : g.vis[idx(g.level, q.x, q.y)] === 1; };
@@ -380,6 +384,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	{ const t = tally(g); t.lost += hp; t.shield += shield; if (hp + shield) t.by[name] = (t.by[name] ?? 0) + hp + shield; }
 	const parts = [shield ? `shield -${shield}` : "", hp ? `health -${hp}` : ""].filter(Boolean).join(", ");
 	say(g, `${name}: ${shots > 1 ? shots + "x" : ""}${base}${why.size ? " (" + [...why].join(", ") + ")" : ""} = ${parts || "nothing"}${held ? ". Your shield is down!" : ""}`, hp ? "bad" : "warn");
+	if (p.moved && p.on === "surge" && !melee && hp + shield) discover(g, "surge.move");
 	if (g.over) { g.last = { who: "kind" in from && (from as Actor).kind in ENEMIES && (from as Actor).kind !== "overseer" && nameOf(from as Actor) === name ? an(name) : /^Exploding /.test(name) ? an(name) : name, ...had, dmg: hp + shield }; say(g, `${name} killed you.`, "bad"); }
 	// (shots strike sparks)
 	if (!melee) {
@@ -597,7 +602,7 @@ export function toss(g: Game, id: GrenadeId, at: Pos): Shot {
 	if (id === "emp") out.opens = shorts(l, at).filter(d => g.explored[idx(l, d.x, d.y)]).length;
 	for (const a of l.actors) if (visible(g, a) && inIt(a) && !a.down) {
 		if (id === "frag") { const h = fragHit(l, at, a, 1); if (h.dmg) out.hits.push({ a, ...h, why: [] }); }
-		else if (id === "emp" && stunOf(a)) out.hits.push({ a, dmg: 0, why: [], cover: undefined, note: `stops ${stunOf(a)}` });
+		else if (id === "emp" && stunOf(a) && (!HUSKS.has(a.kind) || knows(g, "emp.husks"))) out.hits.push({ a, dmg: 0, why: [], cover: undefined, note: `stops ${stunOf(a)}` });
 	}
 	if (id === "napalm") {
 		for (const a of l.actors) if (visible(g, a) && inIt(a)) { const dmg = heatOn({ ...l, fires: [a] }, a, a); if (dmg) out.hits.push({ a, dmg, why: [], cover: undefined }); }
@@ -622,23 +627,27 @@ function burst(g: Game, at: Pos, ids: GrenadeId[], delay: number) {
 		if (near(p) && g.over === "") hurtPlayer(g, at, "Your grenade", (FRAG[Math.round(Math.hypot(p.x - at.x, p.y - at.y))] ?? 0) * frags);
 		for (const h of hits) if (h.dmg && l.actors.includes(h.a)) hurtActor(g, h.a, h.dmg, delay + 60);
 		for (const c of l.cover.filter(near)) damageCover(g, c, 40 * frags, delay + 120);
+		if (frags > 1) discover(g, "frag.adds");
+		if (l.pipes?.some(q => !q.hole && q.cells.some(near))) discover(g, "frag.pipe"); if (l.doors.some(d => d.weld && near(d))) discover(g, "frag.door");
 		burstPipes(g, near, delay + 100); blastDoors(g, at, near, 30 * frags, delay + 100);
 	}
 	if (count("emp")) {
 		g.events.push({ type: "boom", at, r: 3, delay, hue: "emp" }); noise(g, at, GRENADES.emp.noise);
 		let n = 0;
 		for (const a of [...l.actors]) if (steps(a, at) <= 3) {
-			if (a.down) { hurtActor(g, a, 1, delay + 60); continue; }
+			if (a.down) { if (visible(g, a)) discover(g, "emp.down"); hurtActor(g, a, 1, delay + 60); continue; }
 			const turns = stunOf(a);
 			if (!turns) continue;
+			if (HUSKS.has(a.kind) && visible(g, a)) discover(g, "emp.husks");
 			n++; stop(g, a, turns, delay + 60);
 		}
 		const doors = shorts(l, at);
-		for (const w of l.works ?? []) if (w.gate && steps(w.gate, at) <= 3) w.done = true;
+		for (const w of l.works ?? []) if (w.gate && steps(w.gate, at) <= 3) { if (!w.done && visible(g, w.gate)) discover(g, "emp.gate"); w.done = true; }
 		for (const d of doors) {
 			if (d.lock) { const f = g.facts.find(f => f.color === d.lock)!; f.doors = f.doors.filter(q => q.deck !== g.deck); }
 			delete d.sealed; delete d.works; d.lock = null; d.dead = true; d.open = 3; cue(g, "unlock", d); g.events.push({ type: "float", at: { x: d.x, y: d.y }, text: "OPEN", tone: "info", delay: delay + 60, hold: 1600 });
 		}
+		if (doors.some(d => g.explored[idx(l, d.x, d.y)])) discover(g, "emp.locks");
 		if (doors.length) say(g, `The EMP burns out ${doors.length > 1 ? `${doors.length} locks. The doors slide` : "a lock. The door slides"} open.`, "good");
 		if (n || !doors.length) say(g, n ? `The EMP stops ${n === 1 ? "one of them" : `${n} of them`}.` : "The EMP goes off. Nothing here cares.", n ? "good" : "info");
 		if (steps(p, at) <= 3) { p.shield = p.energy = p.calm = 0; p.on = null; g.half = false; float(g, p, "SHIELD DOWN", "hurt", delay + 120); say(g, "It goes through your implant too: no shield, no energy.", "bad"); }
@@ -652,6 +661,7 @@ function burst(g: Game, at: Pos, ids: GrenadeId[], delay: number) {
 	if (count("napalm")) {
 		const cells = splash(l, at), t = Math.min(FIRE_LONGEST, SPILL_BURNS + 2 * (count("napalm") - 1));
 		g.events.push({ type: "boom", at, r: 1, delay }); noise(g, at, GRENADES.napalm.noise); cue(g, "burn", at);
+		if (visible(g, at) && cells.some(q => spilled(l, q) || BURNS.has(coverAt(l, q.x, q.y)?.kind ?? "pillar"))) discover(g, "napalm.fuel");
 		for (const q of cells) { light(g, q, delay); const c = coverAt(l, q.x, q.y); if (c) kindle(g, c); else setFire(l, q, t); }
 		say(g, visible(g, at) ? "Burning fuel splashes over the floor." : "Somewhere something begins to burn.", "warn");
 	}
@@ -660,12 +670,13 @@ function burst(g: Game, at: Pos, ids: GrenadeId[], delay: number) {
 /** What was set within reach of a blast goes off with it. */
 function chain(g: Game, at: Pos, r: number, delay: number) {
 	const l = g.level;
-	for (const m of (l.mines ?? []).filter(m => Math.hypot(m.x - at.x, m.y - at.y) <= r && clear(l, at, m))) blow(g, m, delay);
+	for (const m of (l.mines ?? []).filter(m => Math.hypot(m.x - at.x, m.y - at.y) <= r && clear(l, at, m))) { discover(g, "trap.chain"); blow(g, m, delay); }
 }
 function blow(g: Game, m: Mine, delay = 0) {
 	const l = g.level;
 	if (!l.mines?.includes(m)) return;
 	l.mines.splice(l.mines.indexOf(m), 1);
+	if (m.ids.filter(q => q === "frag").length > 1) discover(g, "trap.adds");
 	burst(g, m, m.ids, delay);
 }
 function throwIt(g: Game, id: GrenadeId, at: Pos): boolean {
@@ -787,8 +798,10 @@ export function aim(g: Game, at: Pos): Shot {
 	}
 	// (what is bolted down takes no harm: no shot is wasted on it)
 	const onCover = (c: Cover | undefined, dmg: number) => { if (c && !c.fixed && !out.covers.some(o => o.c === c)) out.covers.push({ c, dmg }); };
+	// (a camera hangs out of its wall: a shot at it is not stopped by the wall beside it)
+	const hung = who(at.x, at.y)?.kind === "camera";
 	if (w.id === "laser") {
-		out.cells = ray(l, g.p, at, def.range);
+		out.cells = hung ? line(g.p, at).slice(1).filter(c => same(c, at) || !opaque(l, c.x, c.y)) : ray(l, g.p, at, def.range);
 		if (l.works?.some(w => w.kind === "mirror" && [g.p, ...out.cells].some(c => l.roomAt[idx(l, c.x, c.y)] === w.room))) {
 			const r = reflected(l, g.p, at, def.range); out.cells = r.cells; out.path = r.path;
 			if (r.cells.some(c => same(c, g.p))) { out.back = Math.round(base * 0.6); out.self = `it comes back to you: -${out.back}`; out.cells = out.cells.filter(c => !same(c, g.p)); }
@@ -806,7 +819,7 @@ export function aim(g: Game, at: Pos): Shot {
 		const dir = Math.atan2(at.y - g.p.y, at.x - g.p.x);
 		for (let y = g.p.y - def.range; y <= g.p.y + def.range; y++) for (let x = g.p.x - def.range; x <= g.p.x + def.range; x++) {
 			const c = { x, y }, dist = Math.hypot(x - g.p.x, y - g.p.y);
-			if (!dist || dist > def.range + 0.4 || !inside(l, x, y) || !sees(l, g.p, c)) continue;
+			if (!dist || dist > def.range + 0.4 || !inside(l, x, y) || !sees(l, g.p, faceOf(who(x, y) ?? c))) continue;
 			let d = Math.abs(Math.atan2(y - g.p.y, x - g.p.x) - dir);
 			if (d > Math.PI) d = 2 * Math.PI - d;
 			const a = who(x, y);
@@ -823,7 +836,7 @@ export function aim(g: Game, at: Pos): Shot {
 		out.cells = line(g.p, at).slice(1);
 		const a = who(at.x, at.y);
 		// (the first one in the way takes all of it. A better pistol goes on through him, for half, and the best through two)
-		const way = w.id === "pistol" ? ray(l, g.p, at, def.range).filter(c => visible(g, c)) : [at], deep = low(l, at.x, at.y); let left = w.id === "pistol" ? w.mk : 1, power = base, passed = false;
+		const way = w.id !== "pistol" ? [at] : a?.kind === "camera" ? line(g.p, at).slice(1) : ray(l, g.p, at, def.range).filter(c => visible(g, c)), deep = low(l, at.x, at.y); let left = w.id === "pistol" ? w.mk : 1, power = base, passed = false;
 		if (w.id === "pistol" && (a || bodies(l, g.p, at).length)) for (const c of way) {
 			const b = who(c.x, c.y), it = same(c, at); if (it) passed = true;
 			if (!b || (!it && (b.down || b.kind === "cleaner" || b.kind === "egg" || b.kind === "camera" || b.ally || (b.kind === "turret" && b.state === "off") || (low(l, c.x, c.y) && !deep)))) continue;
@@ -858,13 +871,17 @@ function fire(g: Game, at: Pos): boolean {
 	if (w.id === "laser" && !g.p.calmLaser) g.p.calmLaser = LASER_TURNS;
 	g.p.dir = dirTo(g.p, at) as Dir;
 	if (w.id === "hands") cue(g, "strike", at);
-	else g.events.push({ type: "shot", from: { x: g.p.x, y: g.p.y }, to: w.id === "laser" ? ray(l0, g.p, at, def.range).at(-1)! : w.id === "pistol" && s.hits.length ? { x: s.hits.at(-1)!.a.x, y: s.hits.at(-1)!.a.y } : { x: at.x, y: at.y }, ...(s.path ? { path: s.path } : {}), by: w.id, delay: 0 });
+	else g.events.push({ type: "shot", from: { x: g.p.x, y: g.p.y }, to: w.id === "laser" ? s.hits.some(h => h.a.kind === "camera" && same(h.a, at)) ? { x: at.x, y: at.y } : ray(l0, g.p, at, def.range).at(-1)! : w.id === "pistol" && s.hits.length ? { x: s.hits.at(-1)!.a.x, y: s.hits.at(-1)!.a.y } : { x: at.x, y: at.y }, ...(s.path ? { path: s.path } : {}), by: w.id, delay: 0 });
 	for (const h of s.hits) {
 		say(g, `You hit the ${called(h.a)}: ${h.dmg}${h.why.length ? " (" + h.why.join(", ") + ")" : ""}`, "good");
 		if (h.cover) { g.events.push({ type: "dust", at: { x: h.cover.x, y: h.cover.y }, from: { x: g.p.x, y: g.p.y }, hard: HARD.has(h.cover.kind), delay: 90 }); float(g, h.cover, "COVER -50%", "block", 60); }
 		hurtActor(g, h.a, h.dmg, 90);
 	}
 	for (const c of s.covers) damageCover(g, c.c, c.dmg, 90, w.id !== "laser");
+	if (w.id === "pistol" && s.hits.length > 1) discover(g, "pistol.through");
+	if (w.id === "shotgun" && s.covers.some(c => !l0.cover.includes(c.c))) discover(g, "shotgun.cover");
+	if (w.id === "laser") { if (s.weld) discover(g, "laser.weld"); if ((s.path?.length ?? 0) > 2) discover(g, "laser.mirror"); if (s.covers.some(c => c.c.kind === "fueltank" && !l0.cover.includes(c.c))) discover(g, "laser.tank"); }
+	if (s.mines?.length) discover(g, "trap.shot");
 	if (s.lever) pull(g, s.lever);
 	for (const q of s.caps ?? []) pop(g, q);
 	if (s.back) hurtPlayer(g, g.p, "Your own laser", s.back, 1, true);
@@ -1107,7 +1124,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 			p.overrides--; Object.assign(foe, { ally: true, state: "idle", t: 0, goal: null }); g.kills++; float(g, foe, "YOURS", "info"); cue(g, "ally", foe);
 			// (its siren calls all who can walk: a sentry is of use only where they come)
 			for (const o of l.actors) if (!STILL.has(o.kind) && o.state !== "off" && !o.dormant && !o.down && !o.trance && o.state !== "aim") { o.goal = { x: foe.x, y: foe.y }; o.state = "hunt"; o.t = 0; }
-			g.events.push({ type: "alarm" }); say(g, "You push the box into the sentry's back. It works for you now, and its siren calls everything on this deck.", "good");
+			discover(g, "override.siren"); g.events.push({ type: "alarm" }); say(g, "You push the box into the sentry's back. It works for you now, and its siren calls everything on this deck.", "good");
 			return "used";
 		}
 		if (foe.dormant) {
@@ -1132,7 +1149,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	const door = doorAt(l, to.x, to.y);
 	if (door?.weld) { say(g, `You strike the welded door: 8. ${door.weld > 8 ? "The laser would cut it open." : ""}`.trim()); pound(g, door, 8, p); return "used"; }
 	if (door?.sealed) {
-		say(g, door.works ? "The doors stay shut until the room is done. An EMP would burn the lock out." : "Sealed, as long as something alien is in here with you. The camera console would lift it too, and an EMP burns it out.", "warn"); cue(g, "locked", to);
+		say(g, door.works ? "The doors stay shut until the room is done." : "Sealed, as long as something alien is in here with you.", "warn"); cue(g, "locked", to);
 		g.events.push({ type: "float", at: { x: to.x, y: to.y }, text: "SEALED", tone: "info", delay: 0, hold: 1600 });
 		return "no";
 	}
@@ -1199,6 +1216,7 @@ function emerge(g: Game, t: Trap, v: Pos, hunting: boolean): boolean {
 	let best = -1;
 	d.forEach((n, k) => { if (n >= 0 && n < 5 && (best < 0 || n < d[best]) && vacant(g, k % l.w, Math.floor(k / l.w)) && steps({ x: k % l.w, y: Math.floor(k / l.w) }, g.p) > 1) best = k; });
 	if (best < 0) return false;
+	if (l.pools?.some(q => q.fire && q.x === best % l.w && q.y === Math.floor(best / l.w)) && visible(g, { x: best % l.w, y: Math.floor(best / l.w) })) discover(g, "napalm.vent");
 	add(g, t.kind, { x: best % l.w, y: Math.floor(best / l.w) }, hunting ? { x: g.p.x, y: g.p.y } : null);
 	return true;
 }
@@ -1249,17 +1267,17 @@ function pickUp(g: Game) {
 				say(g, weaponDamage(old) > before ? `${label(old)}: damage ${before} -> ${weaponDamage(old)}.` : `${def.name}: no better than yours, but full.`, "good");
 			} else {
 				p.weapons.push({ id: it.id, mk: it.mk, ammo: def.max });
-				say(g, `${label(p.weapons[p.weapons.length - 1])}. ${def.help} Key ${p.weapons.length}.`, "good");
+				say(g, `${label(p.weapons[p.weapons.length - 1])}. ${def.pick} Key ${p.weapons.length}.`, "good");
 			}
 		} else if (it.kind === "ware") {
 			p.wares.push(it.id);
-			say(g, `Wetware: ${WARES[it.id].name}. ${WARES[it.id].help} Key ${it.id === "aegis" ? "Q" : "E"}.`, "good");
+			say(g, `Wetware: ${WARES[it.id].name}. ${WARES[it.id].pick} Key ${it.id === "aegis" ? "Q" : "E"}.`, "good");
 		} else if (it.kind === "plate") {
 			p.maxHp += 10; p.hp += 10; float(g, p, "+10", "info"); say(g, "Bone plating: 10 more health, for good.", "good");
 		} else if (it.kind === "grenade") {
-			gain(p, it.id, it.n); say(g, `${GRENADES[it.id].name} grenade${it.n > 1 ? ` x${it.n}` : ""}. ${GRENADES[it.id].help}`, "good");
+			gain(p, it.id, it.n); say(g, `${GRENADES[it.id].name} grenade${it.n > 1 ? ` x${it.n}` : ""}. ${GRENADES[it.id].pick}`, "good");
 		} else if (it.kind === "override") {
-			p.overrides = (p.overrides ?? 0) + 1; say(g, "Override box. Walk into the open back of a sentry turret and it works for you. For one sentry.", "good");
+			p.overrides = (p.overrides ?? 0) + 1; say(g, "Override box. It fits into the open back of a sentry turret.", "good");
 		} else if (it.kind === "med") {
 			if (p.hp === p.maxHp) left = "You are in full health. The medkit stays here.";
 			else { const n = Math.min(20, p.maxHp - p.hp); p.hp += n; float(g, p, `+${n}`, "info"); say(g, `Medkit: health +${n}.`, "good"); }
@@ -1292,6 +1310,7 @@ function endTurn(g: Game) {
 		l.pools = l.pools.filter(q => --q.t > 0);
 	}
 	if (l.clouds) l.clouds = l.clouds.filter(q => --q.t > 0);
+	if (l.clouds?.length && !knows(g, "smoke.eyes") && l.actors.some(a => (a.kind === "camera" || a.kind === "turret") && !a.ally && a.state !== "off" && !a.stun && visible(g, a) && Math.hypot(a.x - p.x, a.y - p.y) <= rangeOf(l, a) && inCone(a, a.dir, p, a.kind === "camera" ? CAMERA_ARC : TURRET_ARC) && clear(l, a, p) && !sees(l, a, p))) discover(g, "smoke.eyes");
 	// (you may have stepped away from a trap with one of them beside it)
 	if (l.mines?.length) for (const a of [...l.actors]) if (l.actors.includes(a) && g.over === "") tread(g, a);
 	const cold = new Set(coldRooms(l).map(r => r.id));
@@ -1371,9 +1390,12 @@ function alarm(g: Game) {
  */
 function turret(g: Game, a: Actor) {
 	if (a.state === "off") return;
-	const spots = Math.hypot(a.x - g.p.x, a.y - g.p.y) <= rangeOf(g.level, a) + 0.5 && sees(g.level, a, g.p) && inCone(a, a.dir, g.p, TURRET_ARC), { name, dmg } = ENEMIES.turret;
+	const near = Math.hypot(a.x - g.p.x, a.y - g.p.y) <= rangeOf(g.level, a) + 0.5 && sees(g.level, a, g.p), { name, dmg } = ENEMIES.turret;
+	// (while it aims it turns after you: one step to the side is not enough)
+	if (a.state === "aim" && near && g.hard !== 0) turn(a, dirTo(a, g.p));
+	const spots = near && inCone(a, a.dir, g.p, TURRET_ARC), aims = () => { a.state = "aim"; a.goal = { x: g.p.x, y: g.p.y }; float(g, a, "AIMING", "info"); cue(g, "aim", a); };
 	if (a.state === "aim") {
-		a.state = "cool"; a.t = TURRET_COOLS - (leaderOf(g, a) ? 1 : 0);
+		a.state = "cool"; a.t = TURRET_COOLS + Number(g.hard === 0) - (leaderOf(g, a) ? 1 : 0);
 		const at = spots ? g.p : a.goal!;
 		for (let n = 0; n < 3; n++) g.events.push({ type: "shot", from: { x: a.x, y: a.y }, to: { x: at.x, y: at.y }, by: "enemy", delay: n * 110 });
 		if (spots) { hurtPlayer(g, a, name, dmg, 3); a.goal = { x: g.p.x, y: g.p.y }; }
@@ -1381,10 +1403,14 @@ function turret(g: Game, a: Actor) {
 			say(g, "The sentry turret fires at where you were.", "good");
 			for (const c of line(a, at).slice(1, -1).map(c => coverAt(g.level, c.x, c.y)).filter(c => !!c).slice(-1)) damageCover(g, c, coverCost(dmg) * 3, 90);
 		}
-	} else if (a.state === "cool") { if (--a.t <= 0) { a.state = "idle"; a.t = 4; } }
-	else if (spots) { a.state = "aim"; a.goal = { x: g.p.x, y: g.p.y }; float(g, a, "AIMING", "info"); cue(g, "aim", a); }
+	} else if (a.state === "cool") { if (--a.t <= 0) { if (spots && (g.hard ?? 1) > 1) aims(); else { a.state = "idle"; a.t = 4; } } }
+	else if (spots) aims();
 	else if (a.goal && a.t-- > 0) turn(a, dirTo(a, a.goal)); // where it last knew you
-	else { a.goal = null; a.t = 0; turn(a, (a.home + [-1, 0, 1, 0][Math.floor((g.turn + a.id) / 3) % 4] + 8) % 8); }
+	else {
+		// (it does not look at a wall: where there is nothing to see that way, it stays on the middle)
+		const l = g.level, to = (a.home + [-1, 0, 1, 0][Math.floor((g.turn + a.id) / 3) % 4] + 8) % 8, [dx, dy] = DIRS[to];
+		a.goal = null; a.t = 0; turn(a, opaque(l, a.x + dx, a.y + dy) || opaque(l, a.x + 2 * dx, a.y + 2 * dy) ? a.home : to);
+	}
 }
 /** A sentry that was turned: fires at whatever is nearest and against you, all round. */
 /** One of his own stands before the muzzle: a step to the side, if that helps. Now and then he does not care. */

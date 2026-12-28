@@ -10,22 +10,22 @@ export const ROOMS = [
 	["Control Room", "Turbine Hall", "Coolant Pumps", "Rod Store", "Decontamination", "Heat Exchange", "Switchgear", "Shift Lockers", "Shield Works", "Steam Trap", "Battery Vault", "Waste Lock"],
 	["Relay Hall", "Echo Lab", "Server Nave", "Array Control", "Crew Lounge", "Battery Room", "Tape Archive", "Workshop", "Overseer's Office", "Listening Post", "Cable Loft", "Guard Post"],
 ];
-export const WEAPONS: Record<WeaponId, { name: string; dmg: number; range: number; noise: number; max: number; help: string }> = {
-	hands: { name: "Bare hands", dmg: 8, range: 1, noise: 1, max: 0, help: "Your weapons are in the box." },
-	pistol: { name: "Pistol", dmg: 10, range: 9, noise: 9, max: 0, help: "One accurate shot. Never runs dry. It stops in the first one on its way; Mk II goes on through one of them, Mk III through two, each time for half." },
-	shotgun: { name: "Shotgun", dmg: 26, range: 5, noise: 13, max: 6, help: "Hits everything in a cone, weaker with distance. Double damage to cover." },
-	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, help: "Burns through everything in line and ignores cover. Two charges. One returns in 3 turns for 9 of your energy, as long as you have 8 and no wetware is on. Without that it takes 12 turns. Aimed at a door within 4 cells it welds it shut, or cuts it open again." },
+export const WEAPONS: Record<WeaponId, { name: string; dmg: number; range: number; noise: number; max: number; /** when you pick it up */ pick: string; /** when you ask about it. What is left out is in secrets.ts */ help: string }> = {
+	hands: { name: "Bare hands", dmg: 8, range: 1, noise: 1, max: 0, pick: "", help: "Your weapons are in the box." },
+	pistol: { name: "Pistol", dmg: 10, range: 9, noise: 9, max: 0, pick: "One accurate shot. Never runs dry.", help: "One accurate shot, nine cells far. Never runs dry." },
+	shotgun: { name: "Shotgun", dmg: 26, range: 5, noise: 13, max: 6, pick: "Hits everything in a cone. Best from close by.", help: "26 damage to everything in a cone, five cells far, much weaker with distance. Six shells. Very loud." },
+	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, pick: "Burns through everything in line, and cover does not help. It charges by itself.", help: "25 damage to everything in line, cover or not. Two charges. One returns in 3 turns for 9 of your energy, in 12 turns without it." },
 };
-export const GRENADES: Record<GrenadeId, { name: string; noise: number; help: string }> = {
-	frag: { name: "Frag", noise: 13, help: "75 damage in the middle, 20 less with each cell outward, two cells far. Cover halves it. It hurts you as well." },
-	emp: { name: "EMP", noise: 5, help: "7 by 7 cells, through walls: machines, sentries and cameras stand still for 6 turns, husks for 2, and a husk that lies down never gets up. It opens sealed doors and vaults for good. In it, you lose your shield and your energy." },
-	smoke: { name: "Smoke", noise: 3, help: "3 by 3 cells for 8 turns. Nobody sees farther than one step into it, out of it or through it." },
-	napalm: { name: "Napalm", noise: 6, help: "3 by 3 cells of floor burn for 6 turns, with all the fuel and furniture there. Fire does 15 a turn to all that lives, you as well, and 5 to machines; beside it, a third of that." },
+export const GRENADES: Record<GrenadeId, { name: string; noise: number; pick: string; help: string }> = {
+	frag: { name: "Frag", noise: 13, pick: "A big blast. Keep three cells away.", help: "75 damage in the middle, 20 less with each cell outward, two cells far. Cover halves it. It hurts you as well." },
+	emp: { name: "EMP", noise: 5, pick: "Stops machines for a while. Your implant is a machine as well.", help: "7 by 7 cells, through walls. Machines, sentries and cameras stand still for 6 turns. In it, you lose your shield and your energy." },
+	smoke: { name: "Smoke", noise: 3, pick: "Nobody sees through it, you neither.", help: "3 by 3 cells for 8 turns. Nobody sees farther than one step into it, out of it or through it." },
+	napalm: { name: "Napalm", noise: 6, pick: "The floor burns for a while. Do not stand beside it.", help: "3 by 3 cells burn for 6 turns. 15 damage a turn to all that lives, you as well, and much less to machines. Beside the fire, a third of that." },
 };
-export const TRAP_HELP = "At your feet it is a trap: you never set it off yourself. It sleeps while you stand beside it. Once you have stepped away, it goes off when an enemy is beside it, when it is shot, or when anything else blows up near it. Set as many as you like, side by side or on one cell: the force adds up.";
-export const WARES: Record<WareId, { name: string; drain: number; help: string }> = {
-	aegis: { name: "Aegis", drain: 1, help: "Hits drain only half as much shield. Uses 1 energy a turn. It switches itself on at the first hit, and off after the fight." },
-	surge: { name: "Surge", drain: 2, help: "You act twice each turn, and moving halves the damage you take (normally -25%). Uses 2 energy a turn." },
+export const TRAP_HELP = "At your feet it is a trap. It sleeps while you stand beside it. Step away, and it goes off when an enemy comes beside it. You never set it off by walking, but the blast hurts you too.";
+export const WARES: Record<WareId, { name: string; drain: number; pick: string; help: string }> = {
+	aegis: { name: "Aegis", drain: 1, pick: "Your shield holds twice as long. It switches itself on.", help: "Hits drain only half as much shield. Uses 1 energy a turn. It switches itself on at the first hit, and off after the fight." },
+	surge: { name: "Surge", drain: 2, pick: "You act twice each turn, as long as your energy lasts.", help: "You act twice each turn. Uses 2 energy a turn." },
 };
 export interface Foe {
 	name: string; /** what a stronger one is called */ elite: string; hp: number; dmg: number; shots: number;
@@ -52,7 +52,7 @@ export const ENEMIES: Record<ActorKind, Foe> = {
 	bomb: { name: "Rolling charge", elite: "Heavy charge", hp: 8, dmg: 24, shots: 1, reach: "area", machine: true, help: "Rolls up to you, beeps for a turn, then blows up. Step away when it beeps, or shoot it early: the blast hurts the others too." },
 	mender: { name: "Repair drone", elite: "Master drone", hp: 14, dmg: 0, shots: 0, reach: "none", opens: true, help: "Harmless, but it repairs machines, with parts of its own, and switches turrets on again. Shoot it first." },
 	cleaner: { name: "Cleaning robot", elite: "Cleaning robot", hp: 12, dmg: 0, shots: 0, reach: "none", opens: true, slow: true, machine: true, help: "Harmless. It mops up fuel and acid, one cell after the other, and minds nobody. Walk into it and it makes room. Shot while it stands in fuel, its sparks set fire to it." },
-	turret: { name: "Sentry turret", elite: "Sentry turret", hp: 60, dmg: 12, shots: 3, reach: "shot", help: "Sees only what is in its red cone. Aims for a turn, fires three shots, then cools for three turns and cannot turn: go around it. Strike it from behind (green cell) and it is off for good. Front armour halves shots, the back takes double." },
+	turret: { name: "Sentry turret", elite: "Sentry turret", hp: 60, dmg: 12, shots: 3, reach: "shot", help: "Sees only what is in its red cone. Aims for a turn, turning after you, and fires three shots. Then it cools for two turns and cannot turn: go around it. Strike it from behind (green cell) and it is off for good. Front armour halves shots, the back takes double." },
 	camera: { name: "Camera", elite: "Camera", hp: 5, dmg: 0, shots: 0, reach: "none", help: "Sweeps the floor. Two turns in its light raise the alarm and bring a patrol. From Hard on it takes more than one shot, and somebody comes to look when its picture goes dead: the console switches all of them off quietly." },
 };
 export const many = (kind: ActorKind, n: number): ActorKind[] => new Array(n).fill(kind);

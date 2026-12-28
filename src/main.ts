@@ -1,5 +1,6 @@
 import { HOLDS } from "./core/loot.ts";
 import { epitaph, entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
+import { foundOf, HINTS, knows } from "./core/secrets.ts";
 import { BEAT, CRUSH, grating } from "./core/works.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
@@ -25,11 +26,11 @@ const small = matchMedia("(max-width: 820px), (max-height: 500px)");
 const lying = matchMedia("(max-height: 500px) and (min-aspect-ratio: 13/10)");
 const esc = (s: string) => s.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
 
-function load(): Game | null { try { const g = JSON.parse(localStorage.getItem(SAVE) ?? "null") as Game | null; return g && !g.over ? { ...g, events: [] } : null; } catch { return null; } }
+function load(): Game | null { try { const g = JSON.parse(localStorage.getItem(SAVE) ?? "null") as Game | null; return g && !g.over ? { ...g, events: [], found: [...new Set([...g.found ?? [], ...kept<string[]>("voidrogue.found", [])])] } : null; } catch { return null; } }
 /** A game is on: until then the title shows, and nothing is stored. */
 let playing = false;
 function save() { if (!playing) return; try { if (g.over) localStorage.removeItem(SAVE); else localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* private window: play on without a save */ } }
-const asked = Number(new URLSearchParams(location.search).get("seed")), fresh = () => newGame(Math.floor(Math.random() * 1e9) + 1, Math.min(3, set.hard) as Hardness, new Set(kept<string[]>(KNOWN, [])), set.hard === 4);
+const asked = Number(new URLSearchParams(location.search).get("seed")), known = () => new Set([...kept<string[]>(KNOWN, []), ...kept<string[]>(FOUND, []).map(id => "found:" + id)]), fresh = () => newGame(Math.floor(Math.random() * 1e9) + 1, Math.min(3, set.hard) as Hardness, known(), set.hard === 4);
 
 let zoom = small.matches ? 30 : 40, pan: Pos = { x: 0, y: 0 }, hover: Pos | null = null, aiming = false, target: Pos | null = null, route: Pos[] = [], walking: Pos[] = [], timer = 0;
 /** the camera is on its way back to the hero */
@@ -39,7 +40,7 @@ let throwing: GrenadeId | null = null;
 /** a long press asks what something is: the panel stays until the next touch */
 let asking = 0;
 const SETTINGS = "voidrogue.settings";
-const KNOWN = "voidrogue.known", TAUGHT = "voidrogue.taught";
+const KNOWN = "voidrogue.known", FOUND = "voidrogue.found", TAUGHT = "voidrogue.taught";
 function kept<T>(key: string, or: T): T { try { return JSON.parse(localStorage.getItem(key) ?? "null") as T ?? or; } catch { return or; } }
 let set: Settings = (() => { try { return readSettings(localStorage.getItem(SETTINGS)); } catch { return readSettings(null); } })();
 const saved = asked ? null : load();
@@ -66,7 +67,9 @@ function step(a: Action): boolean {
 	const seen = new Set(threats(g).map(t => t.id)), hp = g.p.hp + g.p.shield, logs = g.logs.length, deck = g.deck, from = { x: g.p.x, y: g.p.y };
 	view3d?.pace(Math.max(110, pace) + 10);
 	if (g.over) return false;
-	const film = shows3d(), used = act(g, a);
+	const film = shows3d(), secrets = g.found?.length ?? 0, used = act(g, a);
+	// (what you have come upon you know for good)
+	if ((g.found?.length ?? 0) > secrets) try { localStorage.setItem(FOUND, JSON.stringify([...new Set([...kept<string[]>(FOUND, []), ...g.found!])])); } catch { /* private window */ }
 	// (a new deck: sometimes the film shows you walking out of the lift, and then that is where you are)
 	if (g.deck !== deck && g.left[g.deck] < 0 && film && entrance(g) && !matchMedia("(prefers-reduced-motion: reduce)").matches) stepOut(g);
 	// (a break of more than a minute is none of the game's time)
@@ -304,6 +307,8 @@ function info() {
 		box.hidden = false; document.body.classList.add("asked");
 	};
 	const p = (text: string, cls = "") => `<p class="${cls}">${esc(text)}</p>`;
+	/** what you have found out about it yourself */
+	const told3 = (of: string) => foundOf(g, of).map(t => p(`Discovered: ${t}`, "hit")).join("");
 	const tube = g.explored[at.y * l.w + at.x] || visible(g, at) ? pipeAt(l, at) : undefined;
 	const fire = visible(g, at) ? l.pools?.find(q => q.fire && same(q, at)) : undefined;
 	if (craning && !pointed) {
@@ -311,7 +316,7 @@ function info() {
 		show("Crane", s.ok ? p(s.hits.length ? `${s.hits.length} of them there now` : "Tap a cell to choose it, again to drop", "hit") + (s.self ? p(`You are in it: ${s.self}`, "in") : "") : p(s.why, "dim"), p(`The container falls next turn, after they have moved: ${CRUSH.foe} damage in the middle, ${CRUSH.near} round it. Then it lies there for a few turns, as cover for you or in their way.`));
 	} else if (throwing && !pointed) {
 		const s = toss(g, throwing, at), set = same(at, g.p), here = mine?.ids.filter(id => id === "frag").length ?? 0;
-		show(`${GRENADES[throwing].name}, ${g.p.grenades?.[throwing] ?? 0} left`, s.ok ? p(set ? throwing === "frag" && here ? `Set another here: ${75 * (here + 1)} in the middle` : "Set it here as a trap" : s.hits.length || s.opens ? [s.hits.length ? `Reaches ${s.hits.length} of them` : "", s.opens ? `Opens ${s.opens > 1 ? `${s.opens} locks` : "the lock"}` : ""].filter(Boolean).join(". ") : "Tap a cell to throw it there, or yourself to set a trap", "hit") + (s.self ? p(`You are in it: ${s.self}`, "in") : "") : p(s.why, "dim"), p(set ? TRAP_HELP : GRENADES[throwing].help));
+		show(`${GRENADES[throwing].name}, ${g.p.grenades?.[throwing] ?? 0} left`, s.ok ? p(set ? throwing === "frag" && here ? `Set another here: ${75 * (here + 1)} in the middle` : "Set it here as a trap" : s.hits.length || (s.opens && knows(g, "emp.locks")) ? [s.hits.length ? `Reaches ${s.hits.length} of them` : "", s.opens && knows(g, "emp.locks") ? `Opens ${s.opens > 1 ? `${s.opens} locks` : "the lock"}` : ""].filter(Boolean).join(". ") : "Tap a cell to throw it there, or yourself to set a trap", "hit") + (s.self ? p(`You are in it: ${s.self}`, "in") : "") : p(s.why, "dim"), p(set ? TRAP_HELP : GRENADES[throwing].help) + told3(set ? "trap" : throwing));
 	} else if (a?.down) show("A husk on the floor", p("The light at its neck is still on."), p("Aim at it and fire, to make sure."));
 	else if (a) {
 		const def = ENEMIES[a.kind], s = aim(g, a), mine = s.hits.find(h => h.a === a), shots = def.shots > 1 ? `${def.shots}x` : "";
@@ -327,7 +332,7 @@ function info() {
 	else if (fire) show("Fire", p(`Burns for ${fire.t} more turn${fire.t === 1 ? "" : "s"}. ${HEAT.live} damage a turn, ${HEAT.besideLive} beside it.`));
 	else if (l.spills?.some(q => same(q, at)) && !it) show("Fuel on the floor", p("A shot at it, an explosion or a robot that breaks in it sets fire to all of it. Then it burns for 6 turns."));
 	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : it.kind === "grenade" ? `${GRENADES[it.id].name} grenade${it.n > 1 ? ` x${it.n}` : ""}` : { plate: "Bone plating", override: "Override box", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
-		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "grenade" ? GRENADES[it.id].help : it.kind === "cell" ? "Fills your energy, and your shield to more than it usually holds." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.kind === "override" ? "Turns one sentry turret to your side: walk into its open back." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`));
+		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "grenade" ? GRENADES[it.id].help : it.kind === "cell" ? "Fills your energy, and your shield to more than it usually holds." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.kind === "override" ? "It fits into the open back of a sentry turret." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`) + (it.kind === "weapon" || it.kind === "ware" || it.kind === "grenade" ? told3(it.id) : it.kind === "override" ? told3("override") : ""));
 	else if (leverAt(l, at)?.kind === "crane") { const w = leverAt(l, at)!; show("Panel of the crane", p(w.state === "idle" ? "Stand under it and choose where the container falls" : w.state === "warn" ? "The container falls next turn" : "Not ready yet", w.state === "idle" ? "hit" : "dim"), p(`${CRUSH.foe} damage in the middle, ${CRUSH.near} round it, a turn after you have chosen. It does not ask whose side anybody is on.`)); }
 	else if (leverAt(l, at)) {
 		const w = leverAt(l, at)!, rain = w.kind === "rain", ready = w.auto || w.state === "idle";
@@ -398,7 +403,7 @@ $("b-back").onclick = () => { document.body.classList.remove("after"); $("b-back
 /** The stories of the decks he has seen: the next stations tell them less often. */
 function remember() {
 	const met = [...g.decks.map((d, i) => g.left[i] >= 0 || i === g.deck ? d?.level ?? g.level : null)].flatMap(l => l?.tales ?? []);
-	for (const [all, key] of [[LORE, "lore"], [TRAP_LOGS, "trap"], [MARR_LOGS, "marr"]] as const) all.forEach((q, i) => { if (g.logs.some(e => e.text === q[1])) met.push(key + i); });
+	for (const [all, key] of [[LORE, "lore"], [TRAP_LOGS, "trap"], [MARR_LOGS, "marr"], [HINTS, "hint"]] as const) all.forEach((q, i) => { if (g.logs.some(e => e.text === q[1])) met.push(key + i); });
 	met.push(...g.marr?.lines ?? []);
 	try { localStorage.setItem(KNOWN, JSON.stringify([...new Set([...kept<string[]>(KNOWN, []).filter(t => !met.includes(t)), ...met])].slice(-200))); } catch { /* it only matters for variety */ }
 }

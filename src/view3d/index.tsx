@@ -12,12 +12,12 @@ import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import { cameraLens, pickPoint, shownPoint } from "@engine/render/lens";
-import { entrance, visible } from "../core/game.ts";
+import { drawnAt, entrance, visible } from "../core/game.ts";
 import { coverAt, doorAt, low, path } from "../core/grid.ts";
 import type { Game, Level, Pos } from "../core/types.ts";
 import type { Overlay, View } from "../render.ts";
 import type { Settings } from "../settings.ts";
-import { Figures, PLAYER, type Figure } from "./actors.ts";
+import { Figures, PLAYER, sheetsOf, type Figure } from "./actors.ts";
 import { Cut } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
 import { DEEP, doorTypes, floorAt, floorOf, openDoors, revealOf, toMapFile } from "./level.ts";
@@ -30,6 +30,12 @@ for (const [name, label] of [["hydrowall1", "Greenhouse wall"], ["hydrofloor1", 
 	const at = `${import.meta.env?.BASE_URL ?? "/"}textures/${name}/`, wall = name.includes("wall");
 	TEXTURE_SETS[name] ??= { kind: wall ? "wall" : "floor", label, diffuse: at + "diffuse.png", normal: at + "normal.png", depth: at + "depth.png", surface: at + "surface.png", ...(wall ? { glow: at + "glow.png" } : {}), pixelArt: true };
 }
+
+/** A picture that does not come is asked for again: on a phone a request gets lost now and then, and the engine asks only once. Who was drawn with it stayed a shadow. */
+{ const load = THREE.ImageLoader.prototype.load; THREE.ImageLoader.prototype.load = function (this: THREE.ImageLoader, url, onLoad, onProgress, onError) {
+	let left = 7; const go = (): HTMLImageElement => load.call(this, url, onLoad, onProgress, e => { if (left--) setTimeout(go, 600 * 2 ** (6 - left)); else onError?.(e); });
+	return go();
+}; }
 
 /** The game seen from above, drawn by the Void Crew engine. The rules stay in core/: this only shows a Game. */
 export interface View3D {
@@ -185,6 +191,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 			key = nextKey; id = idOf(g);
 			registerMapWorld(id, "scifi");
 			map = parseMap(id, toMapFile(g.level, g.deck, walls));
+			for (const name of sheetsOf(g.level)) for (const kind of ["diffuse", "normal"]) new THREE.ImageLoader().load(`${import.meta.env.BASE_URL}actors/${name}/${kind}.png`);
 		}
 		open = openDoors(g.level); swing();
 		actors = figures.sync(game);
@@ -261,7 +268,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 			// somebody standing there comes before the floor behind them
 			let best: Pos | null = null, near = view.zoom * 0.42;
 			for (const a of g.level.actors) if (visible(g, a)) {
-				const [x, y] = project(a.x, (a.kind === "camera" ? 0.8 : 0.4) + floorAt(g.level, a), a.y), d = Math.hypot(x - px, (y - py) * 0.8);
+				const q = drawnAt(a), [x, y] = project(q.x, (a.kind === "camera" ? 0.8 : 0.4) + floorAt(g.level, a), q.y), d = Math.hypot(x - px, (y - py) * 0.8);
 				if (d < near) { near = d; best = { x: a.x, y: a.y }; }
 			}
 			// (the console stands up as well: a tap on it must not mean the wall behind)
@@ -274,9 +281,10 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 			const cell = hit(0), deep = hit(-DEEP);
 			return low(g.level, cell.x, cell.y) && low(g.level, deep.x, deep.y) ? deep : cell;
 		},
-		toScreen(p) { const [x, y] = project(p.x, 0.4 + (game ? floorAt(game.level, p) : 0), p.y); return { x, y }; },
+		toScreen(p) { const q = drawnAt(p), [x, y] = project(q.x, (q === p ? 0.4 : 0.8) + (game ? floorAt(game.level, p) : 0), q.y); return { x, y }; },
 		draw(c, ratio, g, o, now) {
 			overlay = cut ? NO_OVERLAY : o;
+			if (game && !cut && (figures.aiming !== o.aiming || (o.aiming && o.at && (figures.mark?.x !== o.at.x || figures.mark?.y !== o.at.y)))) { figures.aiming = o.aiming; figures.mark = o.at && { x: o.at.x, y: o.at.y }; actors = figures.sync(game); render(); }
 			if (cut) return film(c, g);
 			drawLabels(c, view.zoom * ratio, (view.names ?? [0, innerHeight]).map(y => y * ratio), (x, up, y) => project(x, up, y, c.canvas.width, c.canvas.height), g, o, now);
 		},

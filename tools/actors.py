@@ -1,5 +1,5 @@
 """Makes the picture sheets of the enemies out of art/gen/actors (or the folder given): <name>_move_color.png and <name>_act_color.png,
-5 x 5 cells each, become public/actors/<name>1 with 10 rows. Relief comes from the _depth sheets, or from the shapes while there are none.
+5 x 5 cells each, become public/actors/<name>1 with 10 rows. (The hero, once for each weapon, is in art/gen/hero.) Relief comes from the _depth sheets, or from the shapes while there are none.
 Run in the project's folder: python3 tools/actors.py [folder]"""
 import glob, os, sys
 import numpy as np
@@ -24,6 +24,12 @@ for path in sorted(glob.glob(f"{SRC}/*_move_color.png")):
         # (what floats is cut out a little below its cell: room for that under the last row)
         pad = lambda q, v: None if q is None else np.vstack([q, np.tile(np.array(v, float), (64, q.shape[1], 1))])
         im, depth, shine = pad(im, [255, 0, 255]), pad(depth, [0, 0, 0]), pad(shine, [0, 0, 0]); k = im.shape[1] / 5; solid = np.abs(im - [255, 0, 255]).max(2) >= 30
+        # what is left of another weapon beside him: specks that touch nothing (the drops of blood in HIT are meant)
+        if name.startswith("hero_"):
+            of, n = nd.label(solid, np.ones((3, 3))); size = nd.sum(solid, of, range(n + 1))
+            speck = (size < 420)[of] & solid; speck[round((2 if half else 5) * k):round((3 if half else 5) * k)] &= not half; solid &= ~speck
+            # (a breath of the magenta round him in his outline)
+            rim = solid & nd.binary_dilation(~solid, iterations=5); r_, g_, b_ = im[..., 0], im[..., 1], im[..., 2]; rim &= (r_ > g_ + 12) & (b_ > g_ + 12); im = im.copy(); im[rim] = (np.minimum(np.minimum(r_, g_), b_)[rim, None] + [6, 4, 4])
         m = round(k / ZOOM.get(name, (1, 1))[half])
         for r in range(5):
             y0 = round(r * k); rows = np.where(solid[y0:round((r + 1) * k)].any(1))[0]; foot = y0 + rows[-1] + 1 + round(k * FLOATS.get(name, 0) * (half * 5 + r < 9))

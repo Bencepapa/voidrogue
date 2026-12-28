@@ -1,9 +1,10 @@
 import { hide } from "./loot.ts";
-import { dirTo, flood, idx, low, path, same, tile } from "./grid.ts";
+import { inCone, dirTo, flood, idx, low, path, same, tile } from "./grid.ts";
 import { BUILD, CHAIR, COVER_HP, inShape, KITS, PILLARS, PLACE, SHAPE_SIZE, type Shape } from "./rooms.ts";
 import { KEY, LAYOUTS } from "./layouts.ts";
 import { HOARD_PLAN, litter, LORE, MARR_LOGS, SCENES, SIGNATURE, TRAP_LOGS, type SceneId, type Stage } from "./scenes.ts";
 import { grating, WORKS } from "./works.ts";
+import { HINTS } from "./secrets.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
 import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, SURGE_LOGS, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, many, PACKS, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room, type Works, type WorksKind } from "./types.ts";
@@ -173,6 +174,7 @@ function stock(rng: Rng, st: Station, room: (deck: number, slot: number) => stri
 	{ const met = (i: number) => Number(known.has("marr" + i)), some = rng.shuffle([...MARR_LOGS.keys()]).sort((a, b) => met(a) - met(b)).slice(0, 3).sort(), where = rng.shuffle(st.decks.filter(d => d.deck > 0)).slice(0, 3).sort((a, b) => a.deck - b.deck);
 		some.forEach((i, n) => put(where[n].deck, rng.pick(plain[where[n].deck]), { kind: "log", title: MARR_LOGS[i][0], text: MARR_LOGS[i][1], clue: null })); }
 	words(TRAP_LOGS, "trap", rng.next() < 0.5 ? 1 : 0);
+	words(HINTS, "hint", rng.next() < 0.3 ? 1 : 0);
 
 	// one of the vaults has somebody in it (see "hoard" in scenes.ts), who told a page on another deck
 	const vault = st.decks.find(d => d.vault !== null)!, by = vault.edges.find(e => e.b === vault.vault)!, others = st.decks.filter(d => d.deck !== vault.deck && d.deck > 0).flatMap(d => plain[d.deck].filter(s => d.order.get(s)! <= 3).map(slot => ({ deck: d.deck, slot })));
@@ -371,7 +373,9 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		const entry = [...Array(r.w * r.h).keys()].map(i => ({ x: r.x + i % r.w, y: r.y + Math.floor(i / r.w) })).filter(c => l.roomAt[idx(l, c.x, c.y)] === r.id && !same(c, at)).sort((a, b) => far[idx(l, a.x, a.y)] - far[idx(l, b.x, b.y)])[0];
 		const off = (d: number) => { const n = Math.abs(d - dirTo(at, entry)); return Math.min(n, 8 - n); }, all = ([0, 1, 2, 3, 4, 5, 6, 7] as Dir[]).filter(d => l.roomAt[idx(l, at.x - DIRS[d][0], at.y - DIRS[d][1])] === r.id);
 		// (in a small room it may stand at a wall: a free back comes before all else)
-		const dir = rng.pick([all.filter(d => off(d) === 2 || off(d) === 3), all.filter(d => off(d) > 0), all, [0 as Dir]].find(a => a.length)!);
+		// (and it looks over as much of the room as it can, not at the nearest wall)
+		const view = (d: Dir) => { let n = 0; for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (l.roomAt[idx(l, x, y)] === r.id && !same(at, { x, y }) && inCone(at, d, { x, y }, Math.PI / 4)) n++; return n * (off(d) === 1 ? 0.75 : 1); };
+		const dir = ([all.filter(d => off(d) > 0), all, [0 as Dir]].find(a => a.length)!).map(d => ({ d, n: view(d) + rng.next() })).sort((a, b) => b.n - a.n)[0].d;
 		enemy("turret", at, dir);
 		taken.add(idx(l, at.x - DIRS[dir][0], at.y - DIRS[dir][1]));
 	}
@@ -446,14 +450,15 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 
 	// cover last: a piece that would close off anything is taken away again
 	const solidOne = (a: Actor) => a.kind === "egg" || !!a.dormant;
-	const goals = () => [...l.doors, ...l.items, ...l.rooms.map(center), ...l.actors.filter(a => a.kind !== "camera" && !solidOne(a))];
+	// (a sentry stands in the way as well; what has to be free is the cell at its back)
+	const steel = (a: Actor) => solidOne(a) || a.kind === "turret", goals = () => [...l.doors, ...l.items, ...l.rooms.map(center).filter(c => !l.actors.some(a => a.kind === "turret" && same(a, c))), ...l.actors.filter(a => a.kind !== "camera" && !solidOne(a)).map(a => a.kind === "turret" ? { x: a.x - DIRS[a.dir][0], y: a.y - DIRS[a.dir][1] } : a)];
 	/** where you can walk, with the furniture as it stands */
 	const walkable = () => {
-		const solid = new Set([...l.cover, ...l.actors.filter(solidOne), ...(l.fires ?? []), l.terminal].map(c => idx(l, c.x, c.y)));
+		const solid = new Set([...l.cover, ...l.actors.filter(steel), ...(l.fires ?? []), l.terminal].map(c => idx(l, c.x, c.y)));
 		return flood(l, l.start, (x, y) => !solid.has(idx(l, x, y)));
 	};
 	/** How many cells of the rooms nobody can get to: a corner behind a desk looks as if something were hidden there. */
-	const lost = (d: Int16Array) => { const full = new Set([...l.cover, ...l.actors.filter(solidOne), ...(l.fires ?? []), l.terminal].map(c => idx(l, c.x, c.y))); let n = 0; l.tiles.forEach((t, i) => { if (t === FLOOR && l.roomAt[i] >= 0 && d[i] < 0 && !full.has(i)) n++; }); return n; };
+	const lost = (d: Int16Array) => { const full = new Set([...l.cover, ...l.actors.filter(steel), ...(l.fires ?? []), l.terminal].map(c => idx(l, c.x, c.y))); let n = 0; l.tiles.forEach((t, i) => { if (t === FLOOR && l.roomAt[i] >= 0 && d[i] < 0 && !full.has(i)) n++; }); return n; };
 	const cut = lost(walkable());
 	const blocked = () => {
 		const d = walkable();

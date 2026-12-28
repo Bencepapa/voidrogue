@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
 import { reflected, WORKS } from "../src/core/works.ts";
+import { foundOf, HINTS, knows, SECRETS } from "../src/core/secrets.ts";
 import { DRAWER_LOGS, HOLDS, STASH_LOGS } from "../src/core/loot.ts";
 import { markNames } from "../src/names.ts";
 import { ENEMIES, PACKS } from "../src/core/text.ts";
@@ -919,4 +920,32 @@ test("what you died of is told in plain words", () => {
 test("a fuel barrel that kills you is named as well", () => {
 	const g = hall(), l = g.level; g.p.hp = 3; g.p.shield = 0; l.cover = [{ x: g.p.x + 1, y: g.p.y, kind: "barrel", hp: 1, max: 8 }]; look(g);
 	act(g, { type: "fire", x: g.p.x + 1, y: g.p.y }); assert.equal(g.over, "dead"); assert.match(epitaph(g), /^An exploding .+ killed you on .+\. You had 3 health left and no shield, and it did \d+ damage\.$/); console.log(epitaph(g));
+});
+test("a camera that you see and that is near enough can be hit from there, however slanting the line, with every weapon", () => {
+	let n = 0;
+	for (let seed = 1; seed <= 12; seed++) { const g = newGame(seed); for (const d of [0, 1, 2, 3]) {
+		const l = g.deck === d ? g.level : g.decks[d]!.level, all = l.actors; delete l.smoke;
+		for (const cam of all.filter(a => a.kind === "camera")) { l.actors = [cam]; for (let y = cam.y - 8; y <= cam.y + 8; y++) for (let x = cam.x - 8; x <= cam.x + 8; x++) {
+			if (tile(l, x, y) !== FLOOR || coverAt(l, x, y)) continue;
+			const h = { ...g, level: l, deck: d, explored: new Array(l.w * l.h).fill(0) } as Game; h.p = { ...g.p, x, y, weapons: [{ id: "pistol", mk: 1, ammo: 0 }, { id: "laser", mk: 1, ammo: 2 }, { id: "shotgun", mk: 1, ammo: 6 }] }; look(h);
+			if (!threats(h).includes(cam)) continue;
+			for (const hand of Math.hypot(x - cam.x, y - cam.y) <= 5 ? [0, 1, 2] : [0, 1]) { h.p.hand = hand; const s = aim(h, { x: cam.x, y: cam.y }); assert.ok(s.ok && s.hits.some(q => q.a === cam), `seed ${seed} deck ${d} camera ${cam.x},${cam.y} from ${x},${y} weapon ${hand}: ${s.why}`); n++; }
+		} } l.actors = all; } }
+	assert.ok(n > 500); console.log(`${n} shots at cameras`);
+});
+test("secrets: nothing tells you, until it has happened; then it stays with you", () => {
+	const g = hall(), l = g.level; g.p.grenades = { emp: 2 }; l.doors = [{ x: 9, y: 5, open: 0, lock: null, sealed: true }]; l.tiles[idx(l, 9, 5)] = DOOR; const h = foe(g, "trooper", 7, 5); h.hp = h.max = 90; look(g);
+	assert.equal(foundOf(g, "emp").length, 0); assert.equal(toss(g, "emp", { x: 8, y: 5 }).hits.length, 0, "the preview gives nothing away");
+	act(g, { type: "throw", id: "emp", x: 8, y: 5 }); assert.ok(knows(g, "emp.locks") && knows(g, "emp.husks")); assert.ok(g.msgs.some(m => m.text.startsWith("Discovered: "))); assert.equal(foundOf(g, "emp").length, 2);
+	assert.deepEqual(newGame(3, 1, new Set(["found:emp.locks"])).found, ["emp.locks"]);
+	for (const t of Object.values(SECRETS)) assert.ok(t.length < 110, t);
+	let some = 0; for (let seed = 1; seed <= 80; seed++) some += makeStation(makeRng(seed * 7)).levels.flatMap(l => l.items).filter(i => i.kind === "log" && HINTS.some(q => q[1] === i.text)).length;
+	assert.ok(some > 10 && some < 45, `${some} hints in 80 stations`);
+});
+test("a sentry turns after you while it aims, and rests less the harder the game", () => {
+	// turns from one burst to the next: calm, normal, hard
+	const every = [0, 1, 2].map(hard => { const g = hall(), t = foe(g, "turret", 9, 5, 6), at: number[] = []; g.hard = hard as 0; for (let i = 0; i < 14; i++) { g.p.hp = g.p.maxHp = 900; act(g, { type: "wait" }); if (g.events.some(e => e.type === "shot")) at.push(i); } assert.ok(t.hp); return at[1] - at[0]; });
+	assert.deepEqual(every, [5, 4, 3]);
+	// one step round it is not enough any more, except when all is calm
+	for (const hard of [0, 1] as const) { const g = hall(), t = foe(g, "turret", 9, 5, 6); g.hard = hard; t.state = "aim"; t.goal = { x: 8, y: 7 }; Object.assign(g.p, { x: 8, y: 7, hp: 900, maxHp: 900, shield: 0 }); look(g); act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(g.p.hp < 900, hard > 0, `hard ${hard}`); }
 });

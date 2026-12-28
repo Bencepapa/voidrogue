@@ -488,7 +488,7 @@ export class Things {
 		if (o.shot?.ok) for (const q of o.shot.cells) cell(q, "#78ffbe", 0.36);
 		// (where fuel would run)
 		if (o.shot?.ok) for (const q of o.shot.wet ?? []) cell(q, "#ffa21a", 0.5, 0.8);
-		if (o.at && inside(l, o.at.x, o.at.y)) cell(o.at, o.aiming ? "#8dffc0" : "#ffffff", 0.25);
+		if (o.at && inside(l, o.at.x, o.at.y) && !l.actors.some(a => a.kind === "camera" && same(a, o.at!) && visible(g, a))) cell(o.at, o.aiming ? "#8dffc0" : "#ffffff", 0.25);
 		this.cells.count = n; this.cells.instanceMatrix.needsUpdate = true;
 		if (this.cells.instanceColor) this.cells.instanceColor.needsUpdate = true;
 		// who is who: a ring at the feet, red for enemies

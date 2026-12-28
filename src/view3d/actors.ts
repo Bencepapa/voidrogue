@@ -1,8 +1,9 @@
 import { visible } from "../core/game.ts";
 import { gameClock } from "@engine/game/clock";
 import { ACTOR_TYPES } from "@engine/game/actors";
+import { dirTo, same } from "../core/grid.ts";
 import { floorAt } from "./level.ts";
-import { DIRS, type Actor, type Dir, type Game, type Level, type Pos } from "../core/types.ts";
+import { DIRS, type Actor, type Dir, type Game, type Level, type Pos, type WeaponId } from "../core/types.ts";
 
 /** Keeps the engine's moving figures in step with the game. Turrets and cameras are drawn by scene.ts. */
 
@@ -14,8 +15,6 @@ const SHEETS: Partial<Record<Actor["kind"], [sheet: string, look: Look]>> = {
 	brute: ["brute1", {}], robot: ["robot1", {}], bomb: ["vacuum2", { size: 1.3 }], mender: ["mender1", {}], cleaner: ["cleaner1", {}],
 };
 const lookOf = (a: Actor, look: Look): Look => a.elite ? { ...look, size: (look.size ?? 1) * 1.25, color: look.color ?? "#ff9c80" } : look;
-// the hero: the engine's survivor, with rows of his own for walking (tools/hero_sheet.py)
-ACTOR_TYPES.hero1 ??= { ...ACTOR_TYPES.survivor1, sheet: "hero1", rows: 9, walkRows: [6, 7, 8, 7] };
 // the enemies drawn for this game (art/gen/actors, put together by tools/actors.py): ten rows each. The second type of each stands there
 // taking aim, or about to strike
 const OWN = { idleRow: 0, walkRows: [1, 2, 3, 4], shootRow: 6, hitRow: 7, dieRows: [8], wreckRow: 9, rows: 10, cols: 5, cellAspect: 1 };
@@ -29,14 +28,23 @@ for (const [name, height, walkRows, base] of [
 	ACTOR_TYPES[name] ??= { ...ACTOR_TYPES[base ?? "zombie1"], ...OWN, ...(walkRows ? { walkRows } : {}), sheet: name, height, glow: lit ? { intensity: name === "spitter1" ? 0.45 : 1.4 } : undefined };
 	ACTOR_TYPES[name + "_aim"] ??= { ...ACTOR_TYPES[name], idleRow: 5 };
 }
+// the hero (art/gen/hero), once for each weapon. One step is half of his walk: which half, he changes himself (see `set`)
+const HERO: WeaponId[] = ["pistol", "shotgun", "laser", "hands"], HALVES = [[1, 2], [3, 4]];
+for (const w of HERO) {
+	ACTOR_TYPES[`hero_${w}`] ??= { ...ACTOR_TYPES.survivor1, ...OWN, walkRows: HALVES[0], sheet: `hero_${w}1`, height: 1.08, glow: undefined };
+	ACTOR_TYPES[`hero_${w}_aim`] ??= { ...ACTOR_TYPES[`hero_${w}`], idleRow: 5 };
+}
+/** The pictures of all who are on a deck, and of the hero: fetched before anybody is seen. */
+export const sheetsOf = (l: Level): string[] => [...HERO.map(w => `hero_${w}1`), ...new Set(l.actors.flatMap(a => SHEETS[a.kind]?.[0] ?? []))];
 // (in the air, as long as the leap lasts)
 ACTOR_TYPES.stalker1_leap ??= { ...ACTOR_TYPES.stalker1, walkRows: [4] };
 /** The sheet of a figure, whatever it is doing. */
-const plain = (type: string) => type.replace(/_(aim|leap)$/, "");
+const plain = (type: string) => type.startsWith("hero_") ? "hero" : type.replace(/_(aim|leap)$/, "");
 const FACING = ["N", "E", "E", "E", "S", "W", "W", "W"] as const, MOVE_MS = 150, CLIMB_MS = 340, NEVER = -1e9;
 /** What else shows as an attack. */
 const BLOWS: ReadonlySet<string> = new Set(["bite", "hum", "shriek", "mend"]);
 export const PLAYER = 0;
+const SLOWER = 1.65;
 /** Bodies have numbers of their own, far above the living. */
 const BODIES = 1e6;
 
@@ -48,8 +56,13 @@ export class Figures {
 	private known = new Map<number, Figure>();
 	private seenEvents: unknown = null;
 	private level: unknown = null;
-	/** how long a step takes, in ms: all who move in a turn move at the same pace */
+	/** how long a step takes, in ms: the hero's. The others take longer (SLOWER), so that you can follow them; where they are not there yet when they move on, they go on from where they are */
 	pace = MOVE_MS;
+	/** the player is choosing a target: the hero raises his weapon */
+	aiming = false;
+	/** what at: he turns to it */
+	mark: Pos | null = null;
+	private half = 0;
 
 	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean, look?: Look) {
 		const now = gameClock.now(), y = floorAt(this.level as Level, at);
@@ -60,8 +73,9 @@ export class Figures {
 			hp: 1, hostile, lastSeenAt: NEVER, lastSeenCell: null, retreatSteps: 0, advanced: false, volleyLeft: 0, lastAttack: NEVER, stunnedUntil: 0, disarmedUntil: 0, slowedUntil: 0, hitAt: NEVER, diedAt: null, dormant: false, fooled: false, look,
 		});
 		else if (f.cell.x !== at.x || f.cell.y !== at.y) {
+			if (id === PLAYER) { this.half = 1 - this.half; for (const w of HERO) ACTOR_TYPES[`hero_${w}`].walkRows = ACTOR_TYPES[`hero_${w}_aim`].walkRows = HALVES[this.half]; }
 			const near = Math.max(Math.abs(f.cell.x - at.x), Math.abs(f.cell.y - at.y)) <= 11, far = Math.hypot(f.cell.x - at.x, f.cell.y - at.y);
-			f = { ...f, from: near ? this.place(id, f.cell) : { x: at.x, y: at.y }, cell: { x: at.x, y: at.y }, fromY: near ? f.y : y, y, moveMs: near && y !== f.y ? Math.max(CLIMB_MS, this.pace) : near && far > 3 ? Math.max(this.pace, far * 45) : this.pace, moveStart: now };
+			f = { ...f, from: near ? this.place(id, f.cell) : { x: at.x, y: at.y }, cell: { x: at.x, y: at.y }, fromY: near ? f.y : y, y, moveMs: (id === PLAYER ? 1 : SLOWER) * ( near && y !== f.y ? Math.max(CLIMB_MS, this.pace) : near && far > 3 ? Math.max(this.pace, far * 45) : this.pace), moveStart: now };
 		}
 		// (the engine's own headings are the four sides; what it looks at may be anywhere)
 		f = { ...f, facing: FACING[dir], lookAt: { x: at.x + DIRS[dir][0], y: at.y + DIRS[dir][1] } };
@@ -81,7 +95,7 @@ export class Figures {
 		const at = (p: Pos) => [...this.known.values()].find(f => f.diedAt === null && f.cell.x === p.x && f.cell.y === p.y);
 		// (who was hit is told by the cell the number floats over, before anybody moves on)
 		if (fresh) for (const e of g.events) if (e.type === "float" && (e.tone === "hit" || e.tone === "hurt")) { const f = at(e.at); if (f) this.known.set(f.id, { ...f, hitAt: now + e.delay }); }
-		this.set(PLAYER, "hero1", g.p, g.p.dir, false);
+		this.set(PLAYER, `hero_${g.p.weapons[g.p.hand].id}${this.aiming ? "_aim" : ""}`, g.p, this.aiming && this.mark && !same(this.mark, g.p) ? dirTo(g.p, this.mark) as Dir : g.p.dir, false);
 		const alive = new Set([PLAYER]), dark = new Set<number>();
 		for (const a of g.level.actors) {
 			const sheet = SHEETS[a.kind];

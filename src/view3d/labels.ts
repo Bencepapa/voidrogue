@@ -1,4 +1,4 @@
-import { armed, threats, visible } from "../core/game.ts";
+import { drawnAt, armed, threats, visible } from "../core/game.ts";
 import { coverFor, idx, same } from "../core/grid.ts";
 import { BLASTS } from "../core/rooms.ts";
 import type { Cover, Game, Pos } from "../core/types.ts";
@@ -30,7 +30,7 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 		c.beginPath(); c.moveTo(...at(a.x, 0.45, a.y)); c.lineTo(...at(to.x, 0.3, to.y)); c.stroke(); c.setLineDash([]);
 	}
 	const bar = (q: Pos, up: number, part: number, color: string) => { const [x, y] = at(q.x, up, q.y); c.fillStyle = "#000b"; c.fillRect(x - T * 0.38, y, T * 0.76, T * 0.09); c.fillStyle = color; c.fillRect(x - T * 0.38, y, T * 0.76 * part, T * 0.09); };
-	for (const a of l.actors) if (a.hp < a.max && !a.down && visible(g, a)) bar(a, 1.15, a.hp / a.max, "#ff5a3c");
+	for (const a of l.actors) if (a.hp < a.max && !a.down && visible(g, a)) bar(drawnAt(a), 1.15, a.hp / a.max, "#ff5a3c");
 	for (const a of threats(g)) if (stateOf(a)) tag(c, ...at(a.x, 1.1, a.y), stateOf(a), a.state === "cool" || a.stun ? "#8dc8ff" : "#ff8a70", T * 0.85);
 	// (the red cells round it: this is why)
 	for (const q of l.cover) if (BLASTS[q.kind] && (q.lit || (q.over && q.over <= 3)) && q.leak?.length !== 0 && visible(g, q)) { const n = q.lit || q.over!; tag(c, ...at(q.x, 1.05, q.y), n > 1 ? `blows up in ${n}` : "blows up next turn", "#ff8a70", T * 0.85); }
@@ -46,7 +46,7 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	for (const a of threats(g)) if (ENEMIES[a.kind].reach === "shot") { const q = coverFor(l, a, p); if (q) shields.add(q); }
 	for (const q of shields) { const [x, y] = at(q.x, 0.65, q.y); c.save(); c.translate(x, y); c.scale(T, T); shieldMark(c); c.restore(); }
 
-	if (o.shot?.ok) for (const { a, dmg, note } of o.shot.hits) if (!a.down || (o.at && same(a, o.at))) tag(c, ...at(a.x, 1.35, a.y), note ?? `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#8dffc0", T);
+	if (o.shot?.ok) for (const { a, dmg, note } of o.shot.hits) if (!a.down || (o.at && same(a, o.at))) tag(c, ...at(drawnAt(a).x, 1.35, drawnAt(a).y), note ?? `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#8dffc0", T);
 	if (o.wear && o.shot?.ok) for (const { c: q, dmg } of o.shot.covers) if (!o.shot.hits.some(h => same(h.a, q))) tag(c, ...at(q.x, 0, q.y + 0.55), `-${dmg}`, "#c9d3e2", T * 0.85);
 	// the way the laser would take between the mirrors, corner by corner
 	if (o.shot?.ok && o.shot.path) {
@@ -56,7 +56,12 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 		c.globalAlpha = 1;
 	}
 	if (o.shot?.ok && o.shot.self) tag(c, ...at(p.x, 1.35, p.y), o.shot.self, "#ff8a70", T);
-	if (o.at) {
+	const hung = (q: Pos) => l.actors.find(a => a.kind === "camera" && same(a, q) && visible(g, a));
+	if (o.at && hung(o.at)) {
+		// (a camera: a frame round it where it hangs, not on the wall behind)
+		const q = drawnAt(hung(o.at)!), [x, y] = at(q.x, 0.8, q.y), r = T * 0.36; c.strokeStyle = o.aiming ? "#8dffc0" : "rgb(255 255 255 / .5)"; c.lineWidth = Math.max(1.5, T * 0.05); c.strokeRect(x - r, y - r, 2 * r, 2 * r);
+		if (o.aiming && o.shot && !o.shot.ok && o.shot.why) tag(c, x, y - r - T * 0.25, o.shot.why, "#ffc65c", T);
+	} else if (o.at) {
 		c.strokeStyle = o.aiming ? "#8dffc0" : "rgb(255 255 255 / .5)"; c.lineWidth = Math.max(1.5, T * 0.05); c.beginPath();
 		for (const [dx, dy] of [[-0.48, -0.48], [0.48, -0.48], [0.48, 0.48], [-0.48, 0.48]]) c.lineTo(...at(o.at.x + dx, 0, o.at.y + dy));
 		c.closePath(); c.stroke();
@@ -74,7 +79,7 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	const rows = new Map<number, number>();
 	for (const { ev, t } of liveEvents(now)) {
 		if (ev.type === "shot") {
-			const dx = ev.to.x - ev.from.x, dy = ev.to.y - ev.from.y;
+			const lens = l.actors.find(a => a.kind === "camera" && same(a, ev.to)), end = lens ? drawnAt(lens) : ev.to, dx = end.x - ev.from.x, dy = end.y - ev.from.y;
 			if (ev.by === "enemy") {
 				// a red streak that races to where it hits, white hot inside; the line it leaves cools slowly
 				const long = shotMs(ev.by), k = Math.min(1, t / 110), tail = Math.max(0, (t - 60) / 160), fade = 1 - Math.max(0, t - 150) / (long - 150), a = at(ev.from.x, 0.45, ev.from.y), b = at(ev.to.x, 0.42, ev.to.y), on = (f: number): [number, number] => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
@@ -94,7 +99,7 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 			c.globalAlpha = 1 - t / shotMs(ev.by); c.strokeStyle = SHOTS[ev.by]; c.lineWidth = T * (ev.by === "laser" ? 0.2 : 0.09);
 			for (const spread of ev.by === "shotgun" ? [-0.35, -0.12, 0.12, 0.35] : [0]) {
 				c.beginPath(); c.moveTo(...at(ev.from.x, 0.45, ev.from.y));
-				c.lineTo(...at(ev.from.x + dx * Math.cos(spread) - dy * Math.sin(spread), 0.4, ev.from.y + dx * Math.sin(spread) + dy * Math.cos(spread))); c.stroke();
+				c.lineTo(...at(ev.from.x + dx * Math.cos(spread) - dy * Math.sin(spread), lens ? 0.8 : 0.4, ev.from.y + dx * Math.sin(spread) + dy * Math.cos(spread))); c.stroke();
 			}
 		} else if (ev.type === "toss") {
 			const k = Math.min(1, t / 260), [x, y] = at(ev.from.x + (ev.to.x - ev.from.x) * k, 0.4 + 1.3 * Math.sin(Math.PI * k), ev.from.y + (ev.to.y - ev.from.y) * k);
@@ -102,7 +107,7 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 		} else if (ev.type === "boom") {
 			c.globalAlpha = 1 - t / 380; c.fillStyle = ev.hue === "emp" ? "#6fd0ff" : ev.hue === "smoke" ? "#aab2bd" : "#ff9a3c"; c.beginPath(); c.arc(...at(ev.at.x, 0.3, ev.at.y), T * (0.35 + ev.r) * Math.min(1, t / 160), 0, 7); c.fill();
 		} else if (ev.type === "float") {
-			const cell = idx(l, ev.at.x, ev.at.y), row = rows.get(cell) ?? 0, [x, y] = at(ev.at.x, 1.1, ev.at.y);
+			const cell = idx(l, ev.at.x, ev.at.y), row = rows.get(cell) ?? 0, cam = l.actors.find(a => a.kind === "camera" && same(a, ev.at)), spot = cam ? drawnAt(cam) : ev.at, [x, y] = at(spot.x, 1.1, spot.y);
 			rows.set(cell, row + 1);
 			c.globalAlpha = Math.min(1, ((ev.hold ?? 1000) - t) / 350);
 			tag(c, x, y - T * (0.5 * row + Math.min(t, 1000) / 2200), ev.text, FLOATS[ev.tone], T * 1.1);
