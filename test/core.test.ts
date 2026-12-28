@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, stepOut } from "../src/core/game.ts";
+import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
 import { reflected, WORKS } from "../src/core/works.ts";
 import { DRAWER_LOGS, HOLDS, STASH_LOGS } from "../src/core/loot.ts";
@@ -910,4 +910,9 @@ test("a turret is cover whether it is on or not, and whoever stands in the way t
 	act(g, { type: "fire", x: 8, y: 4 }); assert.deepEqual([b.hp, c.hp, s.hp], [40, 50, 55]);
 	// he shoots through the others
 	for (const q of [b, c]) q.stun = 99; delete s.stun; s.state = "aim"; const was = b.hp + c.hp; act(g, { type: "wait" }); assert.ok(b.hp + c.hp < was);
+});
+test("what you died of is told in plain words", () => {
+	const g = hall(), a = foe(g, "brute", g.p.x + 1, g.p.y); g.p.hp = 5; g.p.shield = 0; g.p.moved = false; a.state = "hunt"; a.goal = { x: g.p.x, y: g.p.y };
+	for (let i = 0; i < 6 && !g.over; i++) { g.p.shield = 0; act(g, { type: "wait" }); }
+	assert.equal(g.over, "dead"); assert.match(epitaph(g), /^A loader brute killed you on .+\. You had 5 health left and no shield, and it did \d+ damage\.$/); console.log(epitaph(g));
 });

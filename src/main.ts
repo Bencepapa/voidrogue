@@ -1,5 +1,5 @@
 import { HOLDS } from "./core/loot.ts";
-import { entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
+import { epitaph, entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { BEAT, CRUSH, grating } from "./core/works.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
@@ -358,7 +358,7 @@ function end() {
 	if (!g.over || dlg.open || document.body.classList.contains("after")) return;
 	const t = tally(g), id = `${g.seed}/${g.turn}`;
 	$("end-title").textContent = won ? "You got out" : "You died";
-	$("end-text").textContent = won ? "The lifeboat falls away from the station. Behind your eyes somebody whistles the first half of a tune, and waits. You are the only one left who knows the rest." : `${g.killer} killed you on ${g.level.name}. ${g.msgs.filter(m => m.tone === "bad").at(-2)?.text ?? ""}`;
+	$("end-text").textContent = won ? "The lifeboat falls away from the station. Behind your eyes somebody whistles the first half of a tune, and waits. You are the only one left who knows the rest." : epitaph(g);
 	if (won && g.hard === 3 && !choirOpen()) { openChoir(); $("end-text").textContent += " Somewhere behind you the others take it up. (A new difficulty is open: Choir.)"; }
 	const ever = kept<Ever>(EVER, { games: 0, out: 0, best: {}, kills: 0 });
 	if (tolder !== id) {

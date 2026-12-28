@@ -346,11 +346,17 @@ export function hitOnPlayer(g: Game, from: Pos, base: number, melee = false): Hi
 	if (g.p.moved) { const surge = g.p.on === "surge"; dmg *= surge ? 0.5 : 0.75; why.push(surge ? "you moved, with Surge -50%" : "you moved -25%"); }
 	return { dmg: Math.round(dmg), cover, why, ...(body ? { body } : {}) };
 }
+const an = (name: string) => `${/^[aeiou]/i.test(name) ? "An" : "A"} ${name[0].toLowerCase()}${name.slice(1)}`;
+/** What you died of, in plain words. */
+export function epitaph(g: Game): string {
+	const d = g.last, by = `${d?.who ?? g.killer} killed you on ${g.level.name}.`;
+	return d ? `${by} You had ${d.hp} health${d.shield ? ` and ${d.shield} shield` : ""} left${d.shield ? "" : " and no shield"}, and it did ${d.dmg} damage.` : by;
+}
 function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, melee = false) {
 	// (nobody thinks of it in time: it does so itself)
 	if (g.p.wares.includes("aegis") && !g.p.on && !g.p.hold && g.p.shield > 0 && g.p.energy >= 4 && threats(g).length) { g.p.on = "aegis"; g.p.auto = true; float(g, g.p, "AEGIS", "shield"); say(g, "Aegis switches itself on.", "good"); }
 	const p = g.p;
-	let shield = 0, hp = 0, held = false, last: Hit | undefined;
+	let shield = 0, hp = 0, held = false, last: Hit | undefined; const had = { hp: p.hp, shield: p.shield };
 	const why = new Set<string>();
 	for (let n = 0; n < shots && g.over === ""; n++) {
 		const h = last = hitOnPlayer(g, from, base, melee), delay = n * 110 + (melee ? 0 : 90);
@@ -374,7 +380,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	{ const t = tally(g); t.lost += hp; t.shield += shield; if (hp + shield) t.by[name] = (t.by[name] ?? 0) + hp + shield; }
 	const parts = [shield ? `shield -${shield}` : "", hp ? `health -${hp}` : ""].filter(Boolean).join(", ");
 	say(g, `${name}: ${shots > 1 ? shots + "x" : ""}${base}${why.size ? " (" + [...why].join(", ") + ")" : ""} = ${parts || "nothing"}${held ? ". Your shield is down!" : ""}`, hp ? "bad" : "warn");
-	if (g.over) say(g, `${name} killed you.`, "bad");
+	if (g.over) { g.last = { who: "kind" in from && (from as Actor).kind !== "overseer" && nameOf(from as Actor) === name ? an(name) : /^Exploding /.test(name) ? an(name) : name, ...had, dmg: hp + shield }; say(g, `${name} killed you.`, "bad"); }
 	// (shots strike sparks)
 	if (!melee) {
 		light(g, p, 90);
