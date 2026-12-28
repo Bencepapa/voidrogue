@@ -25,6 +25,12 @@ import { Things } from "./scene.ts";
 // the polished walls of the mirror room: a set of this game's own (public/textures), all metal and hardly rough
 { const at = `${import.meta.env?.BASE_URL ?? "/"}textures/mirror1/`; TEXTURE_SETS.mirror1 ??= { kind: "wall", label: "Mirror", diffuse: at + "diffuse.png", normal: at + "normal.png", depth: at + "depth.png", surface: at + "surface.png", pixelArt: false }; setTextureTuning("mirror1", { roomReflection: true, relief: 0 }); }
 
+// the walls and floors of the greenhouses and the laboratories (art/WALLS.md, tools/walls.sh)
+for (const [name, label] of [["hydrowall1", "Greenhouse wall"], ["hydrofloor1", "Drain plates"], ["labwall1", "Laboratory wall"], ["labfloor1", "Hexagon tiles"]]) {
+	const at = `${import.meta.env?.BASE_URL ?? "/"}textures/${name}/`, wall = name.includes("wall");
+	TEXTURE_SETS[name] ??= { kind: wall ? "wall" : "floor", label, diffuse: at + "diffuse.png", normal: at + "normal.png", depth: at + "depth.png", surface: at + "surface.png", ...(wall ? { glow: at + "glow.png" } : {}), pixelArt: true };
+}
+
 /** The game seen from above, drawn by the Void Crew engine. The rules stay in core/: this only shows a Game. */
 export interface View3D {
 	/** the deck this game is on is built and on screen */

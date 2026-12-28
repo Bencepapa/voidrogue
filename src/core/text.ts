@@ -12,7 +12,7 @@ export const ROOMS = [
 ];
 export const WEAPONS: Record<WeaponId, { name: string; dmg: number; range: number; noise: number; max: number; help: string }> = {
 	hands: { name: "Bare hands", dmg: 8, range: 1, noise: 1, max: 0, help: "Your weapons are in the box." },
-	pistol: { name: "Pistol", dmg: 10, range: 9, noise: 9, max: 0, help: "One accurate shot. Never runs dry." },
+	pistol: { name: "Pistol", dmg: 10, range: 9, noise: 9, max: 0, help: "One accurate shot. Never runs dry. It stops in the first one on its way; Mk II goes on through one of them, Mk III through two, each time for half." },
 	shotgun: { name: "Shotgun", dmg: 26, range: 5, noise: 13, max: 6, help: "Hits everything in a cone, weaker with distance. Double damage to cover." },
 	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, help: "Burns through everything in line and ignores cover. Two charges. One returns in 3 turns for 9 of your energy, as long as you have 8 and no wetware is on. Without that it takes 12 turns. Aimed at a door within 4 cells it welds it shut, or cuts it open again." },
 };

@@ -5,7 +5,7 @@ import { CHAIN } from "./station.ts";
 import { litAt } from "./lamps.ts";
 import { AFTER, DEEDS, HUMS, MARR, MEETING, ORDERS, WORDS, type Deed, type Way } from "./marr.ts";
 import { BEAT, blown, BURSTS, CRUSH, dropZone, LIES, WINDS, doorsOf as roomDoors, coldRooms, GASSED, grating, isCold, LEAVE, reflected, REST, roomOf, worksIn, worksNext } from "./works.ts";
-import { actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, path, ray, same, sees, steps, tile } from "./grid.ts";
+import { bodies, actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, path, ray, same, sees, steps, tile } from "./grid.ts";
 import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, FLANKERS, POUNDS, STILL, WARES, WEAPONS, WELD, WELD_RANGE, WHEELS, WILD } from "./text.ts";
 import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Tally, type Trap, type Works } from "./types.ts";
 
@@ -335,15 +335,16 @@ export const weaponDamage = (w: Weapon) => Math.round(WEAPONS[w.id].dmg * (1 + 0
 /** Half of every blocked hit goes into the cover, so its health tells how long it will hold. */
 export const coverCost = (dmg: number) => Math.ceil(dmg / 2);
 const EDGE = "edge of the pit -50%";
-export interface Hit { dmg: number; cover: Cover | undefined; why: string[] }
+export interface Hit { dmg: number; cover: Cover | undefined; why: string[]; /** one of them who stands in the way, and gets the other half */ body?: Actor }
 /** The whole damage rule for the player. The preview and the real hit both come from here. */
 export function hitOnPlayer(g: Game, from: Pos, base: number, melee = false): Hit {
-	const cover = melee ? undefined : coverFor(g.level, from, g.p), why: string[] = [];
+	const cover = melee ? undefined : coverFor(g.level, from, g.p), body = melee ? undefined : bodies(g.level, from, g.p)[0], why: string[] = [];
 	let dmg = base;
 	if (cover) { dmg /= 2; why.push(`${nameOfCover(cover.kind)} -50%`); }
 	else if (!melee && overEdge(g.level, from, g.p)) { dmg /= 2; why.push(EDGE); }
+	if (body) { dmg /= 2; why.push(`through the ${called(body)} -50%`); }
 	if (g.p.moved) { const surge = g.p.on === "surge"; dmg *= surge ? 0.5 : 0.75; why.push(surge ? "you moved, with Surge -50%" : "you moved -25%"); }
-	return { dmg: Math.round(dmg), cover, why };
+	return { dmg: Math.round(dmg), cover, why, ...(body ? { body } : {}) };
 }
 function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, melee = false) {
 	// (nobody thinks of it in time: it does so itself)
@@ -355,6 +356,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 		const h = last = hitOnPlayer(g, from, base, melee), delay = n * 110 + (melee ? 0 : 90);
 		h.why.forEach(w => why.add(w));
 		if (h.cover) { g.events.push({ type: "dust", at: { x: h.cover.x, y: h.cover.y }, from: { x: from.x, y: from.y }, hard: HARD.has(h.cover.kind), delay }); damageCover(g, h.cover, coverCost(base), delay, true); }
+		if (h.body) { say(g, `The shot goes through the ${called(h.body)}.`, "good"); hurtActor(g, h.body, coverCost(base), delay); }
 		p.calm = 0;
 		if (p.shield > 0) {
 			const loss = p.on === "aegis" ? Math.ceil(h.dmg / 2) : h.dmg, taken = Math.min(p.shield, loss);
@@ -759,7 +761,7 @@ function noise(g: Game, at: Pos, r: number) {
 
 // ---------------------------------------------------------------- the player's shots
 
-export interface Shot { ok: boolean; why: string; cells: Pos[]; hits: { a: Actor; dmg: number; why: string[]; cover: Cover | undefined; /** instead of a number */ note?: string }[]; covers: { c: Cover; dmg: number }[]; /** locks an EMP burns out */ opens?: number; /** traps it sets off */ mines?: Mine[]; /** fuel it sets fire to */ fuel?: Pos[]; /** where fuel will run */ wet?: Pos[]; /** a pipe it makes a hole in */ pipe?: { pipe: Pipe; at: Pos }; /** what it does to you */ self?: string; /** the laser at a door */ weld?: "weld" | "cut"; /** a switch of a burner */ lever?: Pos; /** between mirrors: all the corners of its way, and what it does to you if it comes back */ path?: [number, number][]; back?: number; /** puffballs it bursts */ caps?: Pos[]; /** a welded door it hits, and how hard */ door?: { d: Door; dmg: number } }
+export interface Shot { ok: boolean; why: string; cells: Pos[]; hits: { a: Actor; dmg: number; why: string[]; cover: Cover | undefined; /** instead of a number */ note?: string }[]; covers: { c: Cover; dmg: number }[]; /** locks an EMP burns out */ opens?: number; /** traps it sets off */ mines?: Mine[]; /** fuel it sets fire to */ fuel?: Pos[]; /** where fuel will run */ wet?: Pos[]; /** a pipe it makes a hole in */ pipe?: { pipe: Pipe; at: Pos }; /** what it does to you */ self?: string; /** the laser at a door */ weld?: "weld" | "cut"; /** a switch of a burner */ lever?: Pos; /** between mirrors: all the corners of its way, and what it does to you if it comes back */ path?: [number, number][]; back?: number; /** puffballs it bursts */ caps?: Pos[]; /** who stops the shot, though you aim at somebody behind him */ blocked?: Actor; /** a welded door it hits, and how hard */ door?: { d: Door; dmg: number } }
 /** What a shot at this cell would do. Firing uses the same answer, so the preview never lies. */
 export function aim(g: Game, at: Pos): Shot {
 	const l = g.level, w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], base = weaponDamage(w), out: Shot = { ok: false, why: "", cells: [], hits: [], covers: [] }, tube = pipeAt(l, at);
@@ -805,7 +807,7 @@ export function aim(g: Game, at: Pos): Shot {
 			if (d > SHOTGUN_ARC + 1e-6 || (opaque(l, x, y) && !a)) continue;
 			out.cells.push(c);
 			const dmg = Math.round(base * (dist < 2.3 ? 1 : dist < 4 ? 0.65 : 0.35));
-			if (a) out.hits.push({ a, ...hitOnActor(g, a, dmg) });
+			if (a) { const n = bodies(l, g.p, a).length, h = hitOnActor(g, a, dmg / 2 ** Math.min(2, n)); if (n) h.why.push("behind another"); out.hits.push({ a, ...h }); }
 			onCover(coverAt(l, x, y), dmg * 2);
 		}
 		if (steps(g.p, at) > def.range) return { ...out, why: "Too far" };
@@ -814,7 +816,16 @@ export function aim(g: Game, at: Pos): Shot {
 		if (steps(g.p, at) > def.range) return { ...out, why: "Too far" };
 		out.cells = line(g.p, at).slice(1);
 		const a = who(at.x, at.y);
-		if (a) { const h = hitOnActor(g, a, base); out.hits.push({ a, ...h }); onCover(h.cover, coverCost(base)); }
+		// (the first one in the way takes all of it. A better pistol goes on through him, for half, and the best through two)
+		const way = w.id === "pistol" ? ray(l, g.p, at, def.range).filter(c => visible(g, c)) : [at], deep = low(l, at.x, at.y); let left = w.id === "pistol" ? w.mk : 1, power = base, passed = false;
+		if (w.id === "pistol" && (a || bodies(l, g.p, at).length)) for (const c of way) {
+			const b = who(c.x, c.y), it = same(c, at); if (it) passed = true;
+			if (!b || (!it && (b.down || b.kind === "cleaner" || b.kind === "egg" || b.kind === "camera" || b.ally || (b.kind === "turret" && b.state === "off") || (low(l, c.x, c.y) && !deep)))) continue;
+			const h = hitOnActor(g, b, power); if (power < base) h.why.push("through another"); out.hits.push({ a: b, ...h }); onCover(h.cover, coverCost(power));
+			power /= 2;
+			if (!--left) { if (!passed && a) out.blocked = b; out.cells = out.cells.slice(0, Math.max(1, out.cells.findIndex(q => same(q, c)) + 1 || out.cells.length)); break; }
+		}
+		else if (a) { const h = hitOnActor(g, a, base); out.hits.push({ a, ...h }); onCover(h.cover, coverCost(base)); }
 		else { onCover(coverAt(l, at.x, at.y), base); out.mines = l.mines?.filter(m => same(m, at)); }
 	}
 	if (w.id === "laser") out.mines = l.mines?.filter(m => out.cells.some(c => same(c, m)));
@@ -841,7 +852,7 @@ function fire(g: Game, at: Pos): boolean {
 	if (w.id === "laser" && !g.p.calmLaser) g.p.calmLaser = LASER_TURNS;
 	g.p.dir = dirTo(g.p, at) as Dir;
 	if (w.id === "hands") cue(g, "strike", at);
-	else g.events.push({ type: "shot", from: { x: g.p.x, y: g.p.y }, to: w.id === "laser" ? ray(l0, g.p, at, def.range).at(-1)! : { x: at.x, y: at.y }, ...(s.path ? { path: s.path } : {}), by: w.id, delay: 0 });
+	else g.events.push({ type: "shot", from: { x: g.p.x, y: g.p.y }, to: w.id === "laser" ? ray(l0, g.p, at, def.range).at(-1)! : w.id === "pistol" && s.hits.length ? { x: s.hits.at(-1)!.a.x, y: s.hits.at(-1)!.a.y } : { x: at.x, y: at.y }, ...(s.path ? { path: s.path } : {}), by: w.id, delay: 0 });
 	for (const h of s.hits) {
 		say(g, `You hit the ${called(h.a)}: ${h.dmg}${h.why.length ? " (" + h.why.join(", ") + ")" : ""}`, "good");
 		if (h.cover) { g.events.push({ type: "dust", at: { x: h.cover.x, y: h.cover.y }, from: { x: g.p.x, y: g.p.y }, hard: HARD.has(h.cover.kind), delay: 90 }); float(g, h.cover, "COVER -50%", "block", 60); }
@@ -1370,6 +1381,15 @@ function turret(g: Game, a: Actor) {
 	else { a.goal = null; a.t = 0; turn(a, (a.home + [-1, 0, 1, 0][Math.floor((g.turn + a.id) / 3) % 4] + 8) % 8); }
 }
 /** A sentry that was turned: fires at whatever is nearest and against you, all round. */
+/** One of his own stands before the muzzle: a step to the side, if that helps. Now and then he does not care. */
+function aside(g: Game, a: Actor): boolean {
+	const l = g.level, p = g.p;
+	if (!bodies(l, a, p).length || withRng(g, r => r.next()) < 0.35) return false;
+	const c = DIRS.map(([dx, dy]) => ({ x: a.x + dx, y: a.y + dy, dx, dy })).find(c => free(g, c.x, c.y) && tile(l, c.x, c.y) === FLOOR && canCut(l, a.x, a.y, c.dx, c.dy) && sees(l, c, p) && !bodies(l, c, p).length);
+	if (!c) return false;
+	a.x = c.x; a.y = c.y; a.dir = dirTo(a, p) as Dir;
+	return true;
+}
 function ally(g: Game, a: Actor) {
 	const l = g.level;
 	if (a.state === "cool") { if (--a.t <= 0) a.state = "idle"; return; }
@@ -1535,7 +1555,7 @@ function walker(g: Game, a: Actor) {
 			return hurtPlayer(g, a, nameOf(a), damageOf(a), def.shots);
 		}
 		if (a.state === "cool") { if (leaderOf(g, a)) a.state = "hunt"; else { if (--a.t < 0) a.state = "hunt"; return; } }
-		if (seesYou && dist <= TROOPER_RANGE) { a.state = "aim"; a.dir = dirTo(a, p) as Dir; return; }
+		if (seesYou && dist <= TROOPER_RANGE) { if (aside(g, a)) return; a.state = "aim"; a.dir = dirTo(a, p) as Dir; return; }
 	}
 	if (a.kind === "brute" && bull(g, a, seesYou)) return;
 	if (def.slow && g.turn % 2 && steps(a, p) > 1) return;
@@ -1555,6 +1575,7 @@ function walker(g: Game, a: Actor) {
 			}
 			a.state = "hunt";
 		} else if (seesYou && dist <= TROOPER_RANGE && (a.state === "hunt" || g.turn % 2 === 0)) {
+			if (aside(g, a)) return;
 			a.state = "aim"; a.dir = dirTo(a, p) as Dir;
 			return;
 		}

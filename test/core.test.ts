@@ -378,7 +378,7 @@ test("the Overseer: his signal misses who steps off, he calls twice, holds the c
 	g.p.x = 5; g.p.y = 5; act(g, { type: "move", dx: 0, dy: 1 }); assert.ok(!g.p.cards.includes("white"), "bound to him");
 	m.hp = 90; for (let i = 0; i < 3; i++) act(g, { type: "wait" }); assert.equal(l.actors.filter(a => a.kind === "rewired").length, 2);
 	m.hp = 40; for (let i = 0; i < 3; i++) act(g, { type: "wait" }); assert.ok(g.level.actors.some(a => a.kind === "controller") && m.calls === 2);
-	m.hp = 1; Object.assign(m, { x: 9, y: 9 }); g.level.actors = g.level.actors.filter(a => a === m || !same(a, m)); look(g); act(g, { type: "fire", x: m.x, y: m.y });
+	m.hp = 1; Object.assign(m, { x: 9, y: 9 }); g.level.actors = g.level.actors.filter(a => a === m || (!same(a, m) && !line(g.p, m).some(c => same(c, a)))); look(g); act(g, { type: "fire", x: m.x, y: m.y });
 	assert.ok(!g.level.actors.some(a => a.kind === "overseer" || a.kind === "rewired"));
 	g.p.x = 4; g.p.y = 6; g.level.actors = []; act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(g.p.cards.includes("white"));
 	for (let seed = 1; seed <= 30; seed++) { const { levels } = makeStation(makeRng(seed)), at = levels.filter(l => l.actors.some(a => a.kind === "overseer")); assert.equal(at.length, 1); assert.ok(at[0].items.some(i => i.kind === "card" && i.color === "white")); }
@@ -895,4 +895,19 @@ test("you walk out of a lift on a new deck only where nobody sees you and nothin
 		out++; assert.deepEqual([g.p.x, g.p.y, g.turn, g.p.hp], [from.x, from.y + 2, turn, hp]); assert.ok(!threats(g).some(t => t.kind !== "camera" && sees(g.level, t, g.p) && steps(t, g.p) < 8 && !t.stun && t.state !== "idle"));
 	}
 	assert.equal(ways.size, 3); assert.ok(out > all * 0.4, `${out} of ${all}`); console.log(`${out} of ${all} lifts let you out`);
+});
+test("a turret is cover whether it is on or not, and whoever stands in the way takes the shot first", () => {
+	const g = hall(), l = g.level; Object.assign(g.p, { x: 2, y: 4 }); g.p.moved = false; look(g);
+	const t = foe(g, "turret", 3, 4); t.state = "off"; t.id = 801; const s = foe(g, "trooper", 8, 4); s.id = 802;
+	assert.equal(hitOnPlayer(g, s, 20).dmg, 10); t.state = "idle"; assert.equal(hitOnPlayer(g, s, 20).cover?.kind, "sentry"); l.actors = [s];
+	assert.equal(hitOnPlayer(g, s, 20).dmg, 20);
+	// one of his own before him: half for you, the other half for that one
+	const b = foe(g, "rewired", 5, 4); b.id = 803; b.hp = b.max = 60; b.stun = 99; assert.equal(hitOnPlayer(g, s, 20).dmg, 10); assert.equal(hitOnPlayer(g, s, 20, true).dmg, 20);
+	// the plain pistol stops in him, a better one goes on through him, the best through two
+	const c = foe(g, "rewired", 7, 4); c.id = 804; for (const q of [s, c]) { q.hp = q.max = 60; q.stun = 99; } g.p.hand = 0; const w = g.p.weapons[0]; assert.equal(w.id, "pistol"); w.mk = 1;
+	const hits = () => aim(g, s).hits.map(h => [h.a.id, h.dmg]); assert.deepEqual(hits(), [[803, 10]]); assert.equal(aim(g, s).blocked, b);
+	w.mk = 2; assert.deepEqual(hits(), [[803, 15], [804, 8]]); w.mk = 3; assert.deepEqual(hits(), [[803, 20], [804, 10], [802, 5]]); assert.equal(aim(g, s).blocked, undefined);
+	act(g, { type: "fire", x: 8, y: 4 }); assert.deepEqual([b.hp, c.hp, s.hp], [40, 50, 55]);
+	// he shoots through the others
+	for (const q of [b, c]) q.stun = 99; delete s.stun; s.state = "aim"; const was = b.hp + c.hp; act(g, { type: "wait" }); assert.ok(b.hp + c.hp < was);
 });

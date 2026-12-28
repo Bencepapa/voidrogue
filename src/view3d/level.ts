@@ -15,9 +15,9 @@ const MED = { ceiling: "medceil1", door: "meddoor1", doorFrame: "meddoorframe1",
 const LOOKS: { light: string; star: string; window: string; strip: boolean; textures: { wall?: string; floor?: string; ceiling?: string; door?: string; doorFrame?: string; sky: string } }[] = [
 	/* Quarantine */ { light: "#d6e4ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "medwall1", floor: "medfloor1", ...MED } },
 	/* Concourse */ { light: "#fff0d6", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "crewwall1", floor: "floor2", ...CREW } },
-	/* Hydroponics */ { light: "#ccffc4", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "crewwall1", floor: "medfloor1", ...CREW } },
+	/* Hydroponics */ { light: "#ccffc4", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "hydrowall1", floor: "hydrofloor1", ...CREW } },
 	/* Cargo Hold */ { light: "#ffd9b0", star: "#c4bcff", window: "window1", strip: true, textures: { wall: "wall5", floor: "floor2", sky: "starfield" } },
-	/* Laboratories */ { light: "#dcd8ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "bridgewall1", floor: "medfloor1", ...MED } },
+	/* Laboratories */ { light: "#dcd8ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "labwall1", floor: "labfloor1", ...MED } },
 	/* Reactor */ { light: "#ffb88a", star: "#c4bcff", window: "window1", strip: true, textures: { sky: "starfield" } },
 	/* Signal Deck */ { light: "#b8ccff", star: "#c4bcff", window: "window1", strip: true, textures: { wall: "bridgewall3", floor: "floor1", sky: "starfield" } },
 ];

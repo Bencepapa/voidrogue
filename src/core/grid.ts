@@ -69,8 +69,17 @@ export function coverFor(l: Level, shooter: Pos, target: Pos): Cover | undefined
 	if (c.length < 3) return undefined;
 	const { x, y } = c[c.length - 2];
 	// (what stands down in the pit is no help to somebody at its edge)
-	return low(l, x, y) && !low(l, target.x, target.y) ? undefined : coverAt(l, x, y);
+	if (low(l, x, y) && !low(l, target.x, target.y)) return undefined;
+	// (a turret is a block of steel, whether it is on or not)
+	return coverAt(l, x, y) ?? (l.actors.some(a => a.kind === "turret" && a.x === x && a.y === y) ? { x, y, kind: "sentry", hp: 1, max: 1, fixed: true } : undefined);
 }
+/** Who stands between the two, the nearest to the shooter first: a shot goes through him, if it can. */
+export function bodies(l: Level, shooter: Pos, target: Pos): Actor[] {
+	const deep = (q: Pos) => low(l, q.x, q.y), between = line(shooter, target).slice(1, -1);
+	return between.flatMap(c => deep(c) && !deep(target) ? [] : l.actors.filter(a => a.x === c.x && a.y === c.y && !a.down && !THIN.has(a.kind)));
+}
+/** (a turret is cover; a camera hangs on its wall; the cleaning robot is knee-high) */
+const THIN: ReadonlySet<Actor["kind"]> = new Set(["camera", "turret", "cleaner", "egg"]);
 
 /** Is the cell inside a cone of `half` radians to each side of the heading? */
 export function inCone(from: Pos, dir: number, to: Pos, half: number): boolean {
