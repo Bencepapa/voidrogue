@@ -5,6 +5,11 @@ import glob, os, sys
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
+# how much of the picture's cell one figure fills: small ones are cut out larger (move, act), and the game draws their cells smaller for it
+# (the stalker is drawn a quarter smaller in its first sheet than in its second)
+ZOOM = {"skitter": (1.9, 1.9), "stalker": (1.62, 1.3), "spitter": (1.25, 1.25), "queen": (1.2, 1.2), "mender": (1.5, 1.5), "cleaner": (1.5, 1.5)}
+# what floats has air under it, in parts of a cell
+FLOATS = {"controller": .07}
 SRC, CELL = (sys.argv[1] if len(sys.argv) > 1 else "art/gen/actors"), 128
 def sheet(name, part, kind):
     p = f"{SRC}/{name}_{part}_{kind}.png"; return np.asarray(Image.open(p).convert("RGB")).astype(float) if os.path.exists(p) else None
@@ -14,14 +19,16 @@ for path in sorted(glob.glob(f"{SRC}/*_move_color.png")):
     for half, part in enumerate(("move", "act")):
         im, depth, shine = [sheet(name, part, k) for k in ("color", "depth", "glow")]
         if im is None: sys.exit(f"{name}: no {part} sheet")
-        k = im.shape[0] / 5; solid = np.abs(im - [255, 0, 255]).max(2) >= 60
-        solid &= ~((im[..., 0] - im[..., 1] > 35) & (im[..., 2] - im[..., 1] > 35) & (nd.distance_transform_edt(solid) <= 4))
+        # (what floats is cut out a little below its cell: room for that under the last row)
+        pad = lambda q, v: None if q is None else np.vstack([q, np.tile(np.array(v, float), (64, q.shape[1], 1))])
+        im, depth, shine = pad(im, [255, 0, 255]), pad(depth, [0, 0, 0]), pad(shine, [0, 0, 0]); k = im.shape[1] / 5; solid = np.abs(im - [255, 0, 255]).max(2) >= 30
+        m = round(k / ZOOM.get(name, (1, 1))[half])
         for r in range(5):
-            y0 = round(r * k); rows = np.where(solid[y0:round((r + 1) * k)].any(1))[0]; foot = y0 + rows[-1] + 1
+            y0 = round(r * k); rows = np.where(solid[y0:round((r + 1) * k)].any(1))[0]; foot = y0 + rows[-1] + 1 + round(k * FLOATS.get(name, 0) * (half * 5 + r < 9))
             for c in range(5):
                 # (its feet on the lower edge of the cell: all of a row stand on one line)
-                x0, top, n = round(c * k), foot - round(k), round(k); part_, s = np.zeros((n, n, 3)), np.zeros((n, n), bool); a = max(0, top)
-                part_[a - top:] = im[a:foot, x0:x0 + n]; s[a - top:] = solid[a:foot, x0:x0 + n]; s[:max(0, y0 - top)] = False
+                x0, top, n = round(c * k + (k - m) / 2), foot - m, m; part_, s = np.zeros((n, n, 3)), np.zeros((n, n), bool); a = max(0, top)
+                part_[a - top:] = im[a:foot, x0:x0 + n]; s[a - top:] = solid[a:foot, x0:x0 + n]; s[:max(0, y0 - top)] = False; s[max(0, round(y0 + k) - top):] = False
                 if not s.any(): continue
                 near = nd.distance_transform_edt(~s, return_distances=False, return_indices=True); q, al = small(part_[near[0], near[1]], CELL), small(s * 255., CELL) > 120
                 y, x = (half * 5 + r) * CELL, c * CELL; C[y:y + CELL, x:x + CELL] = np.dstack([q, al * 255.])
@@ -33,5 +40,5 @@ for path in sorted(glob.glob(f"{SRC}/*_move_color.png")):
                 if shine is not None: g = np.zeros((n, n, 3)); g[a - top:] = shine[a:foot, x0:x0 + n]; E[y:y + CELL, x:x + CELL] = small(g, CELL) * al[..., None]; glow = True
     out = f"public/actors/{name}1"; os.makedirs(out, exist_ok=True)
     Image.fromarray(C.astype("uint8"), "RGBA").quantize(256, method=Image.FASTOCTREE).save(f"{out}/diffuse.png"); Image.fromarray(N.astype("uint8"), "RGBA").save(f"{out}/normal.png")
-    if glow: Image.fromarray(E.astype("uint8")).save(f"{out}/glow.png")
+    if glow: Image.fromarray(E.astype("uint8")).save(f"{out}/emissive.png")
     print(name, "depth" if depth is not None else "no depth yet", [os.path.getsize(f"{out}/{f}") // 1024 for f in os.listdir(out)], "KB")

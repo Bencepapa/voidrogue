@@ -9,10 +9,9 @@ import { DIRS, type Actor, type Dir, type Game, type Level, type Pos } from "../
 /** The engine's picture for each kind, and how it is told from others that use the same: size, and a colour over its own. */
 interface Look { size?: number; color?: string; floor?: boolean }
 const SHEETS: Partial<Record<Actor["kind"], [sheet: string, look: Look]>> = {
-	crawler: ["alien2", { size: 2.5, floor: true }], skitter: ["alien1", { size: 0.9 }], stalker: ["alien1", { size: 1.25, color: "#c4a8ff" }], spitter: ["alien1", { color: "#c2ff5e" }],
-	trooper: ["trooper1", {}], cantor: ["zombie1", { size: 1.05, color: "#b98aff" }],
-	rewired: ["zombie1", { size: 1.05, color: "#d8e27a" }], queen: ["alien1", { size: 1.75, color: "#ff8fc0" }], overseer: ["survivor1", { size: 1.5, color: "#e6b8ff" }], controller: ["robot1", { size: 1.15, color: "#6fd0ff" }],
-	brute: ["robot2", {}], robot: ["robot1", {}], bomb: ["vacuum2", { size: 1.3 }], mender: ["vacuum1", { size: 1.2 }], cleaner: ["vacuum1", { size: 1, color: "#8fe8a8" }],
+	crawler: ["alien2", { size: 2.5, floor: true }], skitter: ["skitter1", {}], stalker: ["stalker1", {}], spitter: ["spitter1", {}],
+	trooper: ["trooper1", {}], cantor: ["cantor1", {}], rewired: ["rewired1", {}], queen: ["queen1", {}], overseer: ["overseer1", {}], controller: ["controller1", {}],
+	brute: ["brute1", {}], robot: ["robot1", {}], bomb: ["vacuum2", { size: 1.3 }], mender: ["mender1", {}], cleaner: ["cleaner1", {}],
 };
 const lookOf = (a: Actor, look: Look): Look => a.elite ? { ...look, size: (look.size ?? 1) * 1.25, color: look.color ?? "#ff9c80" } : look;
 // the hero: the engine's survivor, with rows of his own for walking (tools/hero_sheet.py)
@@ -20,11 +19,23 @@ ACTOR_TYPES.hero1 ??= { ...ACTOR_TYPES.survivor1, sheet: "hero1", rows: 9, walkR
 // the enemies drawn for this game (art/gen/actors, put together by tools/actors.py): ten rows each. The second type of each stands there
 // taking aim, or about to strike
 const OWN = { idleRow: 0, walkRows: [1, 2, 3, 4], shootRow: 6, hitRow: 7, dieRows: [8], wreckRow: 9, rows: 10, cols: 5, cellAspect: 1 };
-for (const [name, height] of [["trooper1", 1.02]] as const) {
-	ACTOR_TYPES[name] ??= { ...ACTOR_TYPES.zombie1, ...OWN, sheet: name, height };
+// (how high a cell of its sheet stands; the small ones were cut out larger, see ZOOM there)
+const LEGS4 = [1, 0, 2, 0], ROLLS = [1, 2];
+for (const [name, height, walkRows, base] of [
+	["trooper1", 1.02], ["rewired1", 1.02], ["cantor1", 1.08], ["overseer1", 1.2], ["brute1", 1.3, undefined, "robot1"], ["stalker1", 1, LEGS4], ["spitter1", 0.95, LEGS4], ["queen1", 1.35, LEGS4], ["skitter1", 0.74, LEGS4],
+	["controller1", 1.08, ROLLS, "robot1"], ["mender1", 0.74, ROLLS, "robot1"], ["cleaner1", 0.7, ROLLS, "robot1"],
+] as [string, number, number[]?, string?][]) {
+	const lit = !["rewired1", "skitter1"].includes(name);
+	ACTOR_TYPES[name] ??= { ...ACTOR_TYPES[base ?? "zombie1"], ...OWN, ...(walkRows ? { walkRows } : {}), sheet: name, height, glow: lit ? { intensity: name === "spitter1" ? 0.45 : 1.4 } : undefined };
 	ACTOR_TYPES[name + "_aim"] ??= { ...ACTOR_TYPES[name], idleRow: 5 };
 }
+// (in the air, as long as the leap lasts)
+ACTOR_TYPES.stalker1_leap ??= { ...ACTOR_TYPES.stalker1, walkRows: [4] };
+/** The sheet of a figure, whatever it is doing. */
+const plain = (type: string) => type.replace(/_(aim|leap)$/, "");
 const FACING = ["N", "E", "E", "E", "S", "W", "W", "W"] as const, MOVE_MS = 150, CLIMB_MS = 340, NEVER = -1e9;
+/** What else shows as an attack. */
+const BLOWS: ReadonlySet<string> = new Set(["bite", "hum", "shriek", "mend"]);
 export const PLAYER = 0;
 /** Bodies have numbers of their own, far above the living. */
 const BODIES = 1e6;
@@ -43,7 +54,7 @@ export class Figures {
 	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean, look?: Look) {
 		const now = gameClock.now(), y = floorAt(this.level as Level, at);
 		let f = this.known.get(id);
-		if (f && f.type !== type && f.type.replace("_aim", "") === type.replace("_aim", "") && f.diedAt === null) f = { ...f, type };
+		if (f && f.type !== type && plain(f.type) === plain(type) && f.diedAt === null) f = { ...f, type };
 		if (!f || f.type !== type || f.diedAt !== null || f.hostile !== hostile) this.known.set(id, f = {
 			id, type, cell: { x: at.x, y: at.y }, y, from: { x: at.x, y: at.y }, fromY: y, moveStart: NEVER, moveMs: MOVE_MS, facing: "S", lookAt: at, patrol: [], target: 0, forward: true, waitUntil: 1e12,
 			hp: 1, hostile, lastSeenAt: NEVER, lastSeenCell: null, retreatSteps: 0, advanced: false, volleyLeft: 0, lastAttack: NEVER, stunnedUntil: 0, disarmedUntil: 0, slowedUntil: 0, hitAt: NEVER, diedAt: null, dormant: false, fooled: false, look,
@@ -78,7 +89,8 @@ export class Figures {
 			// (a rewired husk that fell lies there until it gets up)
 			if (a.down) { const f = this.known.get(a.id); if (!f) { this.set(a.id, sheet[0], a, a.dir, true, lookOf(a, sheet[1])); this.known.set(a.id, { ...this.known.get(a.id)!, diedAt: now - 60000 }); } continue; }
 			alive.add(a.id); if (!visible(g, a)) dark.add(a.id);
-			this.set(a.id, a.state === "aim" && `${sheet[0]}_aim` in ACTOR_TYPES ? `${sheet[0]}_aim` : sheet[0], a, a.dir, !a.dormant && a.kind !== "cleaner", a.dormant ? { ...sheet[1], color: "#6d7684" } : lookOf(a, sheet[1]));
+			const was = this.known.get(a.id), leapt = a.kind === "stalker" && was && Math.max(Math.abs(was.cell.x - a.x), Math.abs(was.cell.y - a.y)) > 1;
+			this.set(a.id, leapt ? "stalker1_leap" : a.state === "aim" && `${sheet[0]}_aim` in ACTOR_TYPES ? `${sheet[0]}_aim` : sheet[0], a, a.dir, !a.dormant && a.kind !== "cleaner", a.dormant ? { ...sheet[1], color: "#6d7684" } : lookOf(a, sheet[1]));
 		}
 		// those who were dead before you came
 		(g.level.remains ?? []).forEach((r, i) => {
@@ -86,7 +98,7 @@ export class Figures {
 			if (r.kind === "husk") this.set(BODIES + i, SHEETS.rewired![0], r, r.dir, true, SHEETS.rewired![1]); else this.set(BODIES + i, "survivor1", r, r.dir, false);
 			this.known.set(BODIES + i, { ...this.known.get(BODIES + i)!, diedAt: now - 60000 });
 		});
-		if (fresh) for (const e of g.events) if (e.type === "shot") { const f = at(e.from); if (f) this.known.set(f.id, { ...f, lastAttack: now + e.delay }); }
+		if (fresh) for (const e of g.events) if (e.type === "shot" || (e.type === "cue" && BLOWS.has(e.what))) { const f = at(e.type === "shot" ? e.from : e.at); if (f && (e.type === "shot" || f.id !== PLAYER)) this.known.set(f.id, { ...f, lastAttack: now + (e.type === "shot" ? e.delay : 0) }); }
 		for (const f of this.known.values()) if (f.diedAt === null && (!alive.has(f.id) || (f.id === PLAYER && g.over === "dead"))) this.known.set(f.id, { ...f, diedAt: now + 90 });
 		return [...this.known.values()].filter(f => f.id === PLAYER || (f.diedAt !== null ? g.explored[f.cell.y * g.level.w + f.cell.x] : seen(f.cell) && !dark.has(f.id)));
 	}
