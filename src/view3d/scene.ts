@@ -7,6 +7,7 @@ import { cellsIn, jets } from "../core/works.ts";
 import { WELD } from "../core/text.ts";
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
+import { Blasts, Heat } from "./blast.ts";
 import { Dust, Fire } from "./fire.ts";
 import { Fumes, type MakeSmoke } from "./fumes.ts";
 import { glints, redLamps } from "./air.ts";
@@ -100,6 +101,11 @@ export class Things {
 	private acid = new Spills("acid");
 	private haze = new Haze();
 	private dust = new Dust();
+	private blasts = new Blasts();
+	/** the air over fires trembles */
+	readonly heat = new Heat();
+	/** smoke in all its layers */
+	set fog(on: boolean) { this.haze.full = on; }
 	private seenEvents: unknown = null;
 	private red = new WeakMap<number[], Pos[]>();
 	private rings: THREE.InstancedMesh;
@@ -139,7 +145,7 @@ export class Things {
 		this.root.add(this.built, this.crane.root);
 		// (marks and lights are for the player, not for what the walls mirror)
 		this.root.userData.excludeFromReflectionCapture = true;
-		this.root.add(this.fire.points, this.water.points, this.rain.lines, this.dust.points); scene.add(this.root);
+		this.root.add(this.fire.points, this.water.points, this.rain.lines, this.dust.points, this.blasts.group); scene.add(this.root);
 	}
 
 	/** A plain painted metal the deck's lamps shine on. */
@@ -317,7 +323,7 @@ export class Things {
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
 		for (const o of this.props) if (o.parent) this.gone(o); else this.props.delete(o);
 		this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g); this.acid.sync(g); this.haze.sync(g);
-		if (g.events !== this.seenEvents) { this.seenEvents = g.events; this.salvos.clear(); for (const e of g.events) if (e.type === "cue" && e.what === "bang") this.struck.set(idx(l, e.at.x, e.at.y), gameClock.now()); for (const e of g.events) if (e.type === "shot" && (e.by === "enemy" || e.by === "ally")) { const a = l.actors.find(a => a.kind === "turret" && same(a, e.from)); if (a) this.salvos.set(a.id, [...this.salvos.get(a.id) ?? [], performance.now() + e.delay]); } for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.hard, l.dark ? 0.55 : 0.9, performance.now() + e.delay); }
+		if (g.events !== this.seenEvents) { this.seenEvents = g.events; this.salvos.clear(); for (const e of g.events) if (e.type === "cue" && e.what === "bang") this.struck.set(idx(l, e.at.x, e.at.y), gameClock.now()); for (const e of g.events) if (e.type === "shot" && (e.by === "enemy" || e.by === "ally")) { const a = l.actors.find(a => a.kind === "turret" && same(a, e.from)); if (a) this.salvos.set(a.id, [...this.salvos.get(a.id) ?? [], performance.now() + e.delay]); } for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.hard, l.dark ? 0.55 : 0.9, performance.now() + e.delay); for (const e of g.events) if (e.type === "boom" && e.hue !== "smoke" && visible(g, e.at)) this.blasts.go(e.at, floorAt(l, e.at), e.r, e.hue === "flesh" ? "flesh" : e.hue ? "emp" : e.r ? "fire" : "small", performance.now() + e.delay); }
 		for (const c of this.red.get(l.tiles) ?? this.red.set(l.tiles, redLamps(l)).get(l.tiles)!) if (known(c)) { const o = this.at(c); this.part(o, this.box, this.bright("#2b323b"), [0.3, 0.12, 0.05], [0, 0.84, -0.47]); this.part(o, this.box, visible(g, c) ? this.glow("#ff3826") : this.bright("#5a1812"), [0.22, 0.07, 0.06], [0, 0.84, -0.44]); }
 		for (const w of this.panes.get(l.tiles) ?? this.panes.set(l.tiles, windows(l)).get(l.tiles)!) if (w.cells.some(known)) this.outside(w, g.deck, w.cells.some(c => visible(g, c)));
 		if (l.dark && this.shine) for (const q of glints(l, g.deck)) if (visible(g, { x: Math.round(q.x), y: Math.round(q.y) })) {
@@ -356,7 +362,8 @@ export class Things {
 		this.water.set(l.cover.filter(c => c.kind === "fountain" && visible(g, c)).map(c => ({ x: c.x, y: c.y, up: 0.02 + floorAt(l, c) })), l.dark ? 0.35 : 0.85);
 		this.fumes.sync(g); this.crane.sync(g);
 		this.rain.set((l.works ?? []).filter(w => w.kind === "rain" && w.state === "on").flatMap(w => cellsIn(l, l.rooms[w.room])).filter(c => visible(g, c)));
-		this.fire.set([...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 }))].concat(l.cover.filter(c => c.lit || c.over).map(c => c.lit ? { x: c.x, y: c.y, up: 0.4 + deep(c), size: 1.25 } : { x: c.x, y: c.y, up: 0.7 + deep(c), size: 0.75 + 0.5 * (1 - Math.min(14, c.over!) / 14) })).filter(q => visible(g, q)));
+		const burning = [...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 }))].concat(l.cover.filter(c => c.lit || c.over).map(c => c.lit ? { x: c.x, y: c.y, up: 0.4 + deep(c), size: 1.25 } : { x: c.x, y: c.y, up: 0.7 + deep(c), size: 0.75 + 0.5 * (1 - Math.min(14, c.over!) / 14) })).filter(q => visible(g, q));
+		this.fire.set(burning); this.heat.set(burning);
 		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
 		// over each gate its board: the letter, and what has become of the flight. That part blinks
 		this.boards = [];
@@ -494,10 +501,10 @@ export class Things {
 		for (const d of l.doors) if (d.lock && g.explored[idx(l, d.x, d.y)]) cell(d, COLOR_HEX[d.lock], 0.75);
 		for (const q of o.route) cell(q, "#ffffff", 0.7, 0.3);
 		for (const m of l.mines ?? []) for (let y = m.y - 1; y <= m.y + 1; y++) for (let x = m.x - 1; x <= m.x + 1; x++) if (tile(l, x, y) !== WALL && g.explored[idx(l, x, y)]) cell({ x, y }, armed(g, m) ? "#ffc65c" : "#8d9ab0", 0.22);
-		if (o.shot?.ok) for (const q of o.shot.cells) cell(q, "#78ffbe", 0.36);
+		if (o.shot?.ok) for (const q of o.shot.cells) cell(q, "#ffd23d", 0.4);
 		// (where fuel would run)
 		if (o.shot?.ok) for (const q of o.shot.wet ?? []) cell(q, "#ffa21a", 0.5, 0.8);
-		if (o.at && inside(l, o.at.x, o.at.y) && !l.actors.some(a => a.kind === "camera" && same(a, o.at!) && visible(g, a))) cell(o.at, o.aiming ? "#8dffc0" : "#ffffff", 0.25);
+		if (o.at && inside(l, o.at.x, o.at.y) && !l.actors.some(a => a.kind === "camera" && same(a, o.at!) && visible(g, a))) cell(o.at, o.aiming ? "#ffdd55" : "#ffffff", 0.25);
 		this.cells.count = n; this.cells.instanceMatrix.needsUpdate = true;
 		if (this.cells.instanceColor) this.cells.instanceColor.needsUpdate = true;
 		// who is who: a ring at the feet, red for enemies
@@ -511,6 +518,7 @@ export class Things {
 		this.fumes.frame(now); this.rain.frame(now); this.crane.frame(now);
 		this.water.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		this.dust.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
+		this.blasts.frame(now, zoom * Math.min(devicePixelRatio || 1, 2)); this.heat.frame(this.scene, now, this.blasts.air);
 		this.fire.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		for (const p of this.pulse) p.position.y = p.userData.up + 0.05 * Math.sin(now / 330);
 		for (const s of this.shaken) { const t = now - (this.struck.get(s.at) ?? -1e9), k = t < 420 ? 0.06 * Math.exp(-t / 130) * Math.sin(t / 13) : 0; s.o.position.set(s.x + (s.across ? 0 : k), s.o.position.y, s.z + (s.across ? k : 0)); }
@@ -530,7 +538,7 @@ export class Things {
 
 	dispose() {
 		this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.crane.dispose(); this.water.dispose(); this.rain.dispose();
-		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.acid.dispose(); this.haze.dispose(); this.dust.dispose(); this.ribs.dispose();
+		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.acid.dispose(); this.haze.dispose(); this.dust.dispose(); this.blasts.dispose(); this.heat.dispose(); this.ribs.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }
 		for (const m of [this.cells, this.rings, this.through]) { (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }

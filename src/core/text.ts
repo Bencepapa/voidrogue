@@ -12,9 +12,9 @@ export const ROOMS = [
 ];
 export const WEAPONS: Record<WeaponId, { name: string; dmg: number; range: number; noise: number; max: number; /** when you pick it up */ pick: string; /** when you ask about it. What is left out is in secrets.ts */ help: string }> = {
 	hands: { name: "Bare hands", dmg: 8, range: 1, noise: 1, max: 0, pick: "", help: "Your weapons are in the box." },
-	pistol: { name: "Pistol", dmg: 10, range: 9, noise: 9, max: 0, pick: "One accurate shot. Never runs dry.", help: "One accurate shot, nine cells far. Never runs dry." },
+	pistol: { name: "Pistol", dmg: 10, range: 9, noise: 9, max: 8, pick: "One accurate shot. Its rounds come back by themselves.", help: "One accurate shot, nine cells far. Eight rounds, two more with each Mk. One comes back in every turn in which you do not fire." },
 	shotgun: { name: "Shotgun", dmg: 26, range: 5, noise: 13, max: 6, pick: "Hits everything in a cone. Best from close by.", help: "26 damage to everything in a cone, five cells far, much weaker with distance. Six shells. Very loud." },
-	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, pick: "Burns through everything in line, and cover does not help. It charges by itself.", help: "25 damage to everything in line, cover or not. Two charges. One returns in 3 turns for 9 of your energy, in 12 turns without it." },
+	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, pick: "Burns through everything in line, and cover does not help. It charges by itself.", help: "25 damage to everything in line, cover or not. Two charges. It charges from your energy: 9 for each, in 3 turns, and more slowly when that runs out or wetware needs it." },
 };
 export const GRENADES: Record<GrenadeId, { name: string; noise: number; pick: string; help: string }> = {
 	frag: { name: "Frag", noise: 13, pick: "A big blast. Keep three cells away.", help: "75 damage in the middle, 20 less with each cell outward, two cells far. Cover halves it. It hurts you as well." },
@@ -44,15 +44,15 @@ export const ENEMIES: Record<ActorKind, Foe> = {
 	rewired: { name: "Rewired husk", elite: "Rewired warden", hp: 26, dmg: 13, shots: 1, reach: "melee", opens: true, help: "Dead already, and still walking. You are not the first to have shot it. One more bullet for the body on the floor is never wasted." },
 	queen: { name: "Queen", elite: "Old queen", hp: 75, dmg: 17, shots: 1, reach: "melee", slow: true, help: "Slow and strong. When she sees you, every egg within 5 cells of her begins to hatch. Break the eggs first, or fight her away from them." },
 	egg: { name: "Egg", elite: "Egg", hp: 6, dmg: 0, shots: 0, reach: "none", help: "Harmless, until a queen within 5 cells calls. Then a crawler comes out of it." },
-	cantor: { name: "Cantor", elite: "First cantor", hp: 24, dmg: 0, shots: 0, reach: "none", opens: true, help: "It hums. While it sees you, your energy drains, your shield does not recharge, and all others near know where you are. Shoot it first." },
+	cantor: { name: "Jammer", elite: "Heavy jammer", hp: 24, dmg: 0, shots: 0, reach: "none", opens: true, machine: true, help: "A machine with an antenna on its back. While it sees you it jams your implant: your energy drains, your shield does not come back, and the others near know where you are. Shoot it first." },
 	overseer: { name: "Overseer Marr", elite: "Overseer Marr", hp: 120, dmg: 18, shots: 1, reach: "area", opens: true, help: "He marks your cell and the four beside it, and a turn later the signal burns there: step off diagonally. Then he needs a turn to gather himself. Twice he calls for help. The white card is bound to him. When he falls, every husk on the deck falls with him. The sentry in his room could be yours." },
 	brute: { name: "Loader brute", elite: "Siege loader", hp: 70, dmg: 24, shots: 1, reach: "melee", opens: true, slow: true, machine: true, help: "Charges like a bull: for one turn it shows the line, then it runs up to ten cells and flattens all in its way, its own side too. Step off the line, then shoot while it gathers itself. It never gets out of a pit." },
 	controller: { name: "Controller", elite: "Prime controller", hp: 28, dmg: 0, shots: 0, reach: "none", opens: true, machine: true, help: "Unarmed, but it thinks for the others: robots within 5 cells of it fire without a pause, sentries cool a turn less, and robots in store start up, one a turn. The blue lines show whom it leads. Shoot it first." },
 	robot: { name: "Security robot", elite: "Riot robot", hp: 40, dmg: 9, shots: 2, reach: "shot", opens: true, slow: true, machine: true, help: "Aims, fires twice, then cools for a turn. Slow, and does not look for cover." },
 	bomb: { name: "Rolling charge", elite: "Heavy charge", hp: 8, dmg: 24, shots: 1, reach: "area", machine: true, help: "Rolls up to you, beeps for a turn, then blows up. Step away when it beeps, or shoot it early: the blast hurts the others too." },
-	mender: { name: "Repair drone", elite: "Master drone", hp: 14, dmg: 0, shots: 0, reach: "none", opens: true, help: "Harmless, but it repairs machines, with parts of its own, and switches turrets on again. Shoot it first." },
+	mender: { name: "Repair drone", elite: "Master drone", hp: 14, dmg: 0, shots: 0, reach: "none", opens: true, help: "Harmless. It mends damaged machines with parts of its own, starts robots in store and switches sentries on again. Shoot it first." },
 	cleaner: { name: "Cleaning robot", elite: "Cleaning robot", hp: 12, dmg: 0, shots: 0, reach: "none", opens: true, slow: true, machine: true, help: "Harmless. It mops up fuel and acid, one cell after the other, and minds nobody. Walk into it and it makes room. Shot while it stands in fuel, its sparks set fire to it." },
-	turret: { name: "Sentry turret", elite: "Sentry turret", hp: 60, dmg: 12, shots: 3, reach: "shot", help: "Sees only what is in its red cone. Aims for a turn, turning after you, and fires three shots. Then it cools for two turns and cannot turn: go around it. Strike it from behind (green cell) and it is off for good. Front armour halves shots, the back takes double." },
+	turret: { name: "Sentry turret", elite: "Sentry turret", hp: 60, dmg: 12, shots: 3, reach: "shot", help: "Sees only what is in its red cone. Aims for a turn, turning after you, and fires three shots. Then it cools for two turns and cannot turn: go around it. Strike it from behind and it is off for good. Front armour halves shots, the back takes double." },
 	camera: { name: "Camera", elite: "Camera", hp: 5, dmg: 0, shots: 0, reach: "none", help: "Sweeps the floor. Two turns in its light raise the alarm and bring a patrol. From Hard on it takes more than one shot, and somebody comes to look when its picture goes dead: the console switches all of them off quietly." },
 };
 export const many = (kind: ActorKind, n: number): ActorKind[] => new Array(n).fill(kind);
@@ -111,7 +111,7 @@ export const REMAINS_TEXT: Record<RemainsKind, [name: string, text: string]> = {
 };
 
 /** They walk through fire: too simple to mind, or not made to feel it. The others go round it. */
-export const HEEDLESS: ReadonlySet<ActorKind> = new Set(["crawler", "skitter", "rewired", "robot", "brute", "bomb"]);
+export const HEEDLESS: ReadonlySet<ActorKind> = new Set(["crawler", "skitter", "rewired", "robot", "brute", "bomb", "cantor"]);
 /** Left near fuel on the floor, on some of the decks that have any. */
 export const FUEL_LOGS = [
 	["Loader Bram", "A drum tipped over in {room} and now there is fuel all over the floor. I put up a sign. A robot walked through the sign. Please nobody shoot at anything in there, and please nobody shoot the robots in there either. They spark when they go."],
@@ -152,7 +152,7 @@ export const PIT_PACKS: ActorKind[][] = [["brute", ...many("crawler", 3)], ["rob
 export const PIT_ROOM = "Crane Pit";
 export const PIT_LOG = ["Rigger Tove", "The crane let go at four and took the floor of the pit down with it. There are two ladders. What fell with it is still good. If a loader is after you, go down. It will come after you over the edge, and then you climb out, and it cannot. We have two of them down there now."] as const;
 /** The people who left boxes for the sentries, and what is told about the rule of a deck. */
-export const OVERRIDE_LOG = ["Stoker Reyes", "There are five of us now, and none of us hums. The grey boxes we leave about are for the sentries. Get behind one, push the box into its open back, and it works for us. One box, one sentry. If you found one, it was meant for you."] as const;
+export const OVERRIDE_LOG = ["Stoker Reyes", "There are five of us now, and none of us hums. The grey boxes we leave about are for the sentries. Get behind one, pull its cable, then push the box into the hole, and it works for us. One box, one sentry. If you found one, it was meant for you."] as const;
 export const NEST_LOG = ["Beekeeper Amadou", "The eggs do nothing. I sat with them for nine nights and they do nothing. Then she woke and looked at me, and every egg near her turned to listen. Break them first, or call her away from them."] as const;
 export const SEAL_LOG = ["Safety notice 12", "On this deck the doors of a room lock while anything alien is inside it. This holds for rooms with staff in them as well. Losses among staff are within the plan. The camera console switches off this rule together with the cameras."] as const;
 export const STORE_LOG = ["Night watch Pell", "Forty years of robots, standing in rows. They are only off. An alarm starts them, a repair drone starts them, and so does the tall one with the blue lines, one after the other. Stand beside one and pull its cell, and it stays off."] as const;

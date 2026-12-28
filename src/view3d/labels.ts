@@ -39,15 +39,13 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	for (const m of l.mines ?? []) if (known(m)) tag(c, ...at(m.x, 0.62, m.y), m.ids.length > 1 ? `x${m.ids.length}` : "", armed(g, m) ? "#ffc65c" : "#aab6ca", T * 0.85);
 	for (const d of l.doors) if (d.weld && known(d)) bar(d, 1.08, d.weld / WELD, d.weld > WELD / 2 ? "#ffb35a" : "#ff5a3c");
 	if (o.shot?.ok && o.shot.door) tag(c, ...at(o.shot.door.d.x, 1.35, o.shot.door.d.y), `-${o.shot.door.dmg}`, "#c9d3e2", T);
-	if (o.wear) for (const q of l.cover) if (q.hp < q.max && known(q)) bar(q, 0.75, q.hp / q.max, q.hp > q.max / 2 ? "#cfd8e6" : "#ffb03c");
 
 	// the pieces of cover that protect you from somebody you can see
 	const shields = new Set<Cover>();
 	for (const a of threats(g)) if (ENEMIES[a.kind].reach === "shot") { const q = coverFor(l, a, p); if (q) shields.add(q); }
 	for (const q of shields) { const [x, y] = at(q.x, 0.65, q.y); c.save(); c.translate(x, y); c.scale(T, T); shieldMark(c); c.restore(); }
 
-	if (o.shot?.ok) for (const { a, dmg, note } of o.shot.hits) if (!a.down || (o.at && same(a, o.at))) tag(c, ...at(drawnAt(a).x, 1.35, drawnAt(a).y), note ?? `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#8dffc0", T);
-	if (o.wear && o.shot?.ok) for (const { c: q, dmg } of o.shot.covers) if (!o.shot.hits.some(h => same(h.a, q))) tag(c, ...at(q.x, 0, q.y + 0.55), `-${dmg}`, "#c9d3e2", T * 0.85);
+	if (o.shot?.ok) for (const { a, dmg, note } of o.shot.hits) if (!a.down || (o.at && same(a, o.at))) tag(c, ...at(drawnAt(a).x, 1.35, drawnAt(a).y), note ?? `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#ffdd55", T);
 	// the way the laser would take between the mirrors, corner by corner
 	if (o.shot?.ok && o.shot.path) {
 		const all = o.shot.path; c.strokeStyle = SHOTS.laser; c.globalAlpha = 0.65 + 0.3 * pulse; c.lineWidth = Math.max(2, T * 0.06); c.setLineDash([T * 0.22, T * 0.14]); c.lineDashOffset = -now / 25;
@@ -59,10 +57,10 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	const hung = (q: Pos) => l.actors.find(a => a.kind === "camera" && same(a, q) && visible(g, a));
 	if (o.at && hung(o.at)) {
 		// (a camera: a frame round it where it hangs, not on the wall behind)
-		const q = drawnAt(hung(o.at)!), [x, y] = at(q.x, 0.8, q.y), r = T * 0.36; c.strokeStyle = o.aiming ? "#8dffc0" : "rgb(255 255 255 / .5)"; c.lineWidth = Math.max(1.5, T * 0.05); c.strokeRect(x - r, y - r, 2 * r, 2 * r);
+		const q = drawnAt(hung(o.at)!), [x, y] = at(q.x, 0.8, q.y), r = T * 0.36; c.strokeStyle = o.aiming ? "#ffdd55" : "rgb(255 255 255 / .5)"; c.lineWidth = Math.max(1.5, T * 0.05); c.strokeRect(x - r, y - r, 2 * r, 2 * r);
 		if (o.aiming && o.shot && !o.shot.ok && o.shot.why) tag(c, x, y - r - T * 0.25, o.shot.why, "#ffc65c", T);
 	} else if (o.at) {
-		c.strokeStyle = o.aiming ? "#8dffc0" : "rgb(255 255 255 / .5)"; c.lineWidth = Math.max(1.5, T * 0.05); c.beginPath();
+		c.strokeStyle = o.aiming ? "#ffdd55" : "rgb(255 255 255 / .5)"; c.lineWidth = Math.max(1.5, T * 0.05); c.beginPath();
 		for (const [dx, dy] of [[-0.48, -0.48], [0.48, -0.48], [0.48, 0.48], [-0.48, 0.48]]) c.lineTo(...at(o.at.x + dx, 0, o.at.y + dy));
 		c.closePath(); c.stroke();
 		if (o.aiming && o.shot && !o.shot.ok && o.shot.why) tag(c, ...at(o.at.x, 0.8, o.at.y), o.shot.why, "#ffc65c", T);
@@ -104,8 +102,6 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 		} else if (ev.type === "toss") {
 			const k = Math.min(1, t / 260), [x, y] = at(ev.from.x + (ev.to.x - ev.from.x) * k, 0.4 + 1.3 * Math.sin(Math.PI * k), ev.from.y + (ev.to.y - ev.from.y) * k);
 			c.globalAlpha = 1; c.fillStyle = GRENADE[ev.id]; c.strokeStyle = "#05070b"; c.lineWidth = T * 0.05; c.beginPath(); c.arc(x, y, T * 0.12, 0, 7); c.fill(); c.stroke();
-		} else if (ev.type === "boom") {
-			c.globalAlpha = 1 - t / 380; c.fillStyle = ev.hue === "emp" ? "#6fd0ff" : ev.hue === "smoke" ? "#aab2bd" : "#ff9a3c"; c.beginPath(); c.arc(...at(ev.at.x, 0.3, ev.at.y), T * (0.35 + ev.r) * Math.min(1, t / 160), 0, 7); c.fill();
 		} else if (ev.type === "float") {
 			const cell = idx(l, ev.at.x, ev.at.y), row = rows.get(cell) ?? 0, cam = l.actors.find(a => a.kind === "camera" && same(a, ev.at)), spot = cam ? drawnAt(cam) : ev.at, [x, y] = at(spot.x, 1.1, spot.y);
 			rows.set(cell, row + 1);

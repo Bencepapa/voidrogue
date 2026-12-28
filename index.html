@@ -40,61 +40,75 @@
 	</nav>
 	<dialog id="help">
 		<h1 tabindex="-1" autofocus>How to play</h1>
-		<p>You wake in quarantine with an implant you never agreed to. Seven decks, joined by lifts. The last lifeboat is on the Concourse, behind a white lock. Find the cards, open the locks, get out.</p>
-		<h2>Reading the station</h2>
-		<ul>
-			<li><b>Lines on the floor</b> lead somewhere: yellow to the lifts, the other colours to the lock of that colour. The arrows point the way.</li>
-			<li><b>Bright outline</b>: something to pick up. <b>Red outline</b>: an enemy. Dull colours are scenery.</li>
-			<li><b>Cards</b> stay with you: the ones you can still use are listed under the goal. A locked door shows the shape of its card. A card is often on another deck than its lock, so you will come back to places. No card ever lies behind its own lock.</li>
-			<li><b>Lifts</b> lead both ways, and a deck stays as you left it. If you stay away for long, somebody new may move in.</li>
-			<li>The <b>orange card</b> opens vaults on several decks. You can get out without them, but not as well armed.</li>
-			<li>The crew log holds a plan of every deck you have been on: discs are locks, dashed cards are where a card should be. Bright cards you have, pale ones you have not. Tap a card to read what you know about it; <b>!</b> means that there is something new. Tap a deck to unfold its plan and to go there.</li>
-		</ul>
+		<p>You wake in quarantine with an implant you never agreed to. Seven decks, joined by lifts, and one lifeboat behind a white lock on the Concourse. Find the cards, open the locks, get out.</p>
+		<p><b>Lines on the floor</b> lead somewhere: yellow to the lifts, the other colours to the lock of that colour.</p>
 		<h2>Fighting</h2>
 		<ul>
-			<li><b>Red cells</b> will be hit next turn. Step off them. That goes for whatever marks them: a spitter, a room, or something about to blow up.</li>
-			<li><b>Cover</b> beside you, on the line of fire, takes half of each hit, and most of it wears out. A shield mark shows which piece protects you now. Moving takes a quarter off every hit.</li>
+			<li><b>Red cells</b> will be hit next turn. Step off them.</li>
+			<li><b>Cover</b> beside you, on the line of fire, takes half of each hit, and most of it wears out. A shield mark shows which piece protects you.</li>
+			<li><b>Moving</b> takes a quarter off every hit.</li>
 			<li><b>Whoever stands in the way</b> takes the shot first, yours or theirs.</li>
 			<li>Your <b>shield</b> returns after 6 turns without being hit. The hit that breaks it never reaches your health.</li>
-			<li><b>Sentry turrets</b> see only their red cone. They aim for a turn, fire, then cool and cannot turn. <b>One strike from the green cell at the back</b> switches one off for good.</li>
-			<li><b>Cameras</b> sweep the floor. Two turns in the light raise the alarm. Shoot them, or find the console that switches them off.</li>
-			<li><b>Beasts</b> cannot open doors. Husks and robots can, loaders break them. A <b>gold ring</b> is a stronger one.</li>
-			<li><b>Fire</b> does 15 a turn to all that lives. <b>Fuel</b> on the floor burns all at once, and you with it if you stand in it.</li>
-			<li><b>Furniture</b> may hold something: from close by you see it glint. Walk into it, or break it.</li>
-			<li>Aim a <b>grenade</b> at yourself, and you set it on the floor as a trap.</li>
-			<li>A <b>purple frame</b> is the Overseer. What he says may be true, a lie or a threat.</li>
-			<li><b>Ask.</b> Hold a finger on anything, or right-click it, to read what is known about it. The rest is in the pages of the crew, or for you to find out. What you have found out stays with you in later games.</li>
 		</ul>
 		<h2>Controls</h2>
-		<ul>
-			<li>Move: arrow keys, WASD, number pad (diagonals too), or click a place to walk there. Wait: Space.</li>
-			<li>Shoot: click an enemy, or <kbd>F</kbd> to aim, <kbd>Tab</kbd> for the next target, <kbd>F</kbd> again to fire. Right-click anything to read all about it. Drag with the middle button to tilt the view.</li>
-			<li>Touch: tap an enemy to aim, tap again to fire. <b>Aim</b> lets you pick any cell. The grenade button does the same for a throw; press it again for the next kind. <b>Hold a finger</b> on anything to read what it is.</li>
-			<li>Drag to look around, pinch to zoom, two fingers up or down to tilt. Both go past their ends while you hold them, for a look from far off or from the side. The camera stays where you put it while you fight, and comes back when you walk on (<kbd>C</kbd>).</li>
-			<li>Weapons <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (switching takes a turn), wetware <kbd>Q</kbd> <kbd>E</kbd> (free), grenades <kbd>G</kbd> (again: the next kind; <kbd>T</kbd> sets it at your feet as a trap), log <kbd>L</kbd>, zoom <kbd>+</kbd> <kbd>-</kbd>, lift <kbd>R</kbd> when you stand in one, settings <kbd>O</kbd>, more about an enemy <kbd>I</kbd>.</li>
+		<ul class="by-touch">
+			<li><b>Tap</b> a place to walk there, or an enemy to aim. Tap it again to fire. Tap yourself to wait.</li>
+			<li><b>Hold a finger</b> on anything to read what it is.</li>
+			<li><b>Aim</b> lets you pick any cell. The weapon in your hand does the same, and puts it away again. A grenade is aimed like a weapon.</li>
+			<li>Drag to look around, pinch to zoom, two fingers up or down to tilt.</li>
 		</ul>
-		<p>The game saves itself after every turn.</p>
+		<table class="by-mouse keys">
+			<tr><th>Walk</th><td>click, arrow keys, <kbd>WASD</kbd> or number pad</td></tr>
+			<tr><th>Wait</th><td><kbd>Space</kbd></td></tr>
+			<tr><th>Shoot</th><td>click an enemy, or <kbd>F</kbd> to aim, <kbd>Tab</kbd> for the next one, <kbd>F</kbd> to fire, <kbd>Esc</kbd> to stop</td></tr>
+			<tr><th>Weapons</th><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (switching takes a turn)</td></tr>
+			<tr><th>Wetware</th><td><kbd>Q</kbd> <kbd>E</kbd> (takes no turn)</td></tr>
+			<tr><th>Grenades</th><td><kbd>G</kbd>, again for the next kind, <kbd>T</kbd> to set it as a trap</td></tr>
+			<tr><th>Lift, crane</th><td><kbd>R</kbd></td></tr>
+			<tr><th>Read about</th><td>right-click anything</td></tr>
+			<tr><th>Camera</th><td>drag with the left or middle button to look around, with the right one to tilt, wheel to zoom, <kbd>C</kbd> back to you</td></tr>
+			<tr><th>Settings</th><td><kbd>O</kbd></td></tr>
+		</table>
+		<details>
+			<summary>Tips</summary>
+			<ul>
+				<li><b>Sentry turrets</b> see only their red cone. They aim for a turn, fire, then cool and cannot turn. One strike from behind switches one off for good.</li>
+				<li><b>Cameras</b> sweep the floor. Two turns in the light raise the alarm. Shoot them, or find the console that switches them off.</li>
+				<li><b>Beasts</b> cannot open doors. Husks and robots can, loaders break them. A <b>gold ring</b> is a stronger one.</li>
+				<li><b>Fire</b> does 15 a turn to all that lives. <b>Fuel</b> on the floor burns all at once, and you with it if you stand in it.</li>
+				<li><b>Furniture</b> may hold something: from close by you see it glint. Walk into it, or break it.</li>
+				<li>Aim a <b>grenade</b> at yourself, and you set it on the floor as a trap.</li>
+				<li>A <b>purple frame</b> is the Overseer. What he says may be true, a lie or a threat.</li>
+				<li><b>Ask</b>: <span class="by-touch">hold a finger on anything</span><span class="by-mouse">right-click anything</span> to read what is known about it. The rest is in the pages of the crew, or for you to find out. What you have found out stays with you in later games.</li>
+				<li><b>Lifts</b> lead both ways, and a deck stays as you left it. If you stay away for long, somebody new may move in.</li>
+				<li>The <b>orange card</b> opens vaults on several decks. You can get out without them, but not as well armed.</li>
+				<li>The <b>crew log</b> shows how the decks hang together, and a plan of each one you have been on. Discs are locks, dashed cards are where a card should be. Tap a deck to see its plan and to go there, and a card to read what you know about it.</li>
+			</ul>
+		</details>
+		<p class="dim">The game saves itself after every turn.</p>
 		<form method="dialog"><button>Close</button></form>
 	</dialog>
 	<dialog id="settings">
 		<h1>Settings</h1>
 		<form method="dialog" id="options">
-			<label class="only3d row">Camera tilt <input type="range" name="tilt"><output id="tilt-now"></output></label>
-			<label class="only3d row">Fisheye lens <input type="range" name="fisheye" min="0" max="10"><output id="fisheye-now"></output></label>
-			<fieldset class="only3d"><legend>Walls</legend><label><input type="radio" name="walls" value="low">Low</label><label><input type="radio" name="walls" value="halls">High halls</label><label><input type="radio" name="walls" value="high">High</label></fieldset>
-			<fieldset><legend>Camera in a fight</legend><label><input type="radio" name="camera" value="stay">Stays put</label><label><input type="radio" name="camera" value="return">Back to me</label></fieldset>
-			<label class="row only3d"><input type="checkbox" name="rings">Rings under enemies</label>
-			<label class="row only3d"><input type="checkbox" name="outlines">Bright outline of enemies</label>
-			<label class="row">Walking speed <input type="range" name="pace" min="1" max="5"><output id="pace-now"></output></label>
-			<label class="row" id="o-full"><input type="checkbox" name="full">Full screen on this phone</label>
-			<label class="row"><input type="checkbox" name="glow">Glowing lamps on dark decks</label>
-			<label class="row"><input type="checkbox" name="wear">Damage to furniture</label>
-			<label class="row"><input type="checkbox" name="details">Show all about an enemy</label>
 			<label class="row">Sound <input type="range" name="sound" min="0" max="10"><output id="sound-now"></output></label>
-			<label class="row"><input type="checkbox" name="real">Recorded effects (off: the old, made ones)</label>
-			<label class="row">Echo <input type="range" name="echo" min="0" max="10"><output id="echo-now"></output></label>
 			<label class="row">Music <input type="range" name="music" min="0" max="10"><output id="music-now"></output></label>
-			<p>The game saves itself after every turn, and goes on from there when you come back.</p>
+			<label class="row"><span>Echo<small>How much rooms and corridors ring</small></span><input type="range" name="echo" min="0" max="10"><output id="echo-now"></output></label>
+			<label class="row">Walking speed <input type="range" name="pace" min="1" max="5"><output id="pace-now"></output></label>
+			<label class="row only3d">Camera tilt <input type="range" name="tilt"><output id="tilt-now"></output></label>
+			<label class="row"><input type="checkbox" name="goal">Next goal at the top</label>
+			<label class="row"><input type="checkbox" name="details">Show all about an enemy</label>
+			<label class="row"><input type="checkbox" name="rings"><span>Rings under enemies<small class="never">Not on Nightmare: there you have to look for yourself</small></span></label>
+			<label class="row"><input type="checkbox" name="outlines"><span>Bright outline of enemies<small class="never">Not on Nightmare: there you have to look for yourself</small></span></label>
+			<label class="row" id="o-full"><input type="checkbox" name="full">Full screen on this phone</label>
+			<h2>Graphics</h2>
+			<p>Each of these costs speed. If the game stutters, turn them down.</p>
+			<fieldset><legend>Sharpness</legend><label><input type="radio" name="sharp" value="1">Low</label><label><input type="radio" name="sharp" value="2">Medium</label><label><input type="radio" name="sharp" value="3">High</label></fieldset>
+			<label class="row"><input type="checkbox" name="fog">Layered smoke and mist</label>
+			<label class="row"><input type="checkbox" name="mirror">Reflections on metal floors</label>
+			<label class="row"><input type="checkbox" name="glow">Glowing lamps on dark decks</label>
+			<label class="row"><input type="checkbox" name="heat">Heat haze over fires</label>
+			<label class="row">Fisheye lens <input type="range" name="fisheye" min="0" max="10"><output id="fisheye-now"></output></label>
 			<div class="buttons"><button type="button" id="o-menu">Main menu</button><button type="button" id="o-help">How to play</button><button autofocus>Done</button></div>
 		</form>
 	</dialog>
@@ -102,7 +116,7 @@
 		<canvas id="outro" aria-hidden="true"></canvas><div id="end-name" aria-hidden="true">Voidrogue</div>
 		<section class="card">
 			<h1 id="end-title" tabindex="-1"></h1>
-			<div class="page" data-for="sum"><p id="end-text"></p><div id="end-few"></div><p id="end-ever"></p>
+			<div class="page" data-for="sum"><p id="end-text"></p><div id="end-few"></div><p id="end-ever"></p><p id="end-new" hidden>New difficulty unlocked: <b>Choir</b></p>
 				<div class="buttons"><button type="button" data-page="stats">Statistics<small>all the numbers</small></button><button type="button" data-page="logs">Logs<small id="end-logs-n"></small></button><button type="button" id="end-look">Look round<small>the whole deck</small></button></div>
 				<form method="dialog"><button value="menu">Main menu</button><button value="again" class="main" autofocus>Try again</button></form></div>
 			<div class="page" data-for="stats"><div id="end-stats"></div><button type="button" data-page="sum">Back</button></div>
@@ -121,11 +135,12 @@
 			<button id="t-credits">Credits</button>
 		</div>
 		<form class="menu" data-for="new" id="t-start">
-			<fieldset><legend>How hard should it be?</legend>
-				<label><input type="radio" name="hard" value="1"><b>Normal</b><small>As it is meant to be.</small></label>
-				<label><input type="radio" name="hard" value="2"><b>Hard</b><small>More of them in mixed company, and more keep coming. Cameras hide their light. Your shield comes back later.</small></label>
+			<p class="dim">This is a roguelike: you will die, often, and every station is a new one.</p>
+			<fieldset><legend>Difficulty</legend>
+				<label><input type="radio" name="hard" value="1"><b>Normal</b><small>Start here if roguelikes are new to you.</small></label>
+				<label><input type="radio" name="hard" value="2"><b>Hard</b><small>More enemies, and more keep coming. Cameras are harder to spot.</small></label>
 				<label><input type="radio" name="hard" value="3"><b>Nightmare</b><small>They come sooner, are tougher, and some belong to deeper decks. The dark hides them.</small></label>
-				<label id="t-choir"><input type="radio" name="hard" value="4" disabled><b>???</b><small>Get out of a nightmare first.</small></label>
+				<label id="t-choir" hidden><input type="radio" name="hard" value="4"><b>Choir</b><small>For those whom a nightmare no longer frightens. The dead get up again.</small></label>
 			</fieldset>
 			<p id="t-ends" hidden></p>
 			<div class="buttons"><button type="button" class="back">Back</button><button class="main">Start</button></div>

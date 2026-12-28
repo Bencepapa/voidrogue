@@ -4,7 +4,7 @@ export { windows, type Window };
 import { decals, posts } from "./decals.ts";
 import { air, mood } from "./air.ts";
 import { doorAt, low as sunken, sees, tile } from "../core/grid.ts";
-import { doorTypeId, doorTypeOf } from "./doors.ts";
+import { doorTypeId, doorTypeOf, liftTypeId } from "./doors.ts";
 import { HALLS } from "../core/rooms.ts";
 import type { Settings } from "../settings.ts";
 import { DIRS, DOOR, WALL, type Cover, type Dir, type Game, type Level, type Pos } from "../core/types.ts";
@@ -24,7 +24,7 @@ const LOOKS: { light: string; star: string; window: string; strip: boolean; text
 const LIGHT_STEP = 4;
 /** (the engine's shape of a door type) */
 export interface DoorType { name: string; leaf: string; frame: string; motion: "slide" | "swing" | "rise" | "split"; hinge: "left"; swingTo: "front"; angle: number; tuck: true }
-export const doorTypes = (): Record<string, DoorType> => Object.fromEntries(LOOKS.map((look, deck) => [doorTypeId(deck), doorTypeOf(deck, look.textures)]));
+export const doorTypes = (): Record<string, DoorType> => Object.fromEntries(LOOKS.flatMap((look, deck) => [[doorTypeId(deck), doorTypeOf(deck, look.textures)], [liftTypeId(deck), doorTypeOf(deck, look.textures, true)]]));
 /** The texture set of a deck's floor ("floor1" is the engine's own default). */
 export const floorOf = (deck: number): string => LOOKS[deck].textures.floor ?? "floor1";
 /** What shows past the edge of a wall: nothing. (The sky in the windows is drawn by scene.ts.) */
@@ -41,9 +41,9 @@ const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
  * How high each room is, in wall panels. From above, a wall hides what lies north of it: at the flattest useful tilt as
  * many cells as it is high. So a room is high only where the wall behind it is as thick as that.
  */
-export function heights(l: Level, walls: Settings["walls"]): number[] {
+export function heights(l: Level): number[] {
 	return l.rooms.map(r => {
-		const want = walls === "low" ? 1 : HALLS.has(r.name) ? 2 : walls === "high" ? 1.5 : 1;
+		const want = HALLS.has(r.name) ? 2 : 1;
 		let most = want;
 		const low = new Set(inner(l).map(p => p.y * l.w + p.x));
 		if (want > 1) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
@@ -127,8 +127,8 @@ export function slants(l: Level): { x: number; y: number; at: string }[] {
 	return out;
 }
 
-export function toMapFile(l: Level, deck: number, walls: Settings["walls"] = "low") {
-	const high = heights(l, walls), low = new Map(inner(l).map(p => { const by = DIRS.map(([dx, dy]) => high[l.roomAt[(p.y + dy) * l.w + p.x + dx]]).find(h => h); return [p.y * l.w + p.x, by ?? 1]; }));
+export function toMapFile(l: Level, deck: number, heat = false) {
+	const high = heights(l), low = new Map(inner(l).map(p => { const by = DIRS.map(([dx, dy]) => high[l.roomAt[(p.y + dy) * l.w + p.x + dx]]).find(h => h); return [p.y * l.w + p.x, by ?? 1]; }));
 	const up = (x: number, y: number) => low.get(y * l.w + x) ?? high[l.roomAt[y * l.w + x]] ?? 1, more = air(l, deck), { hue } = mood(l, deck);
 	const wall = (x: number, y: number) => tile(l, x, y) === WALL && !low.has(y * l.w + x), broken = l.broken ?? [];
 	const door = (x: number, y: number) => !!doorAt(l, x, y) || broken.some(b => b.x === x && b.y === y);
@@ -140,12 +140,13 @@ export function toMapFile(l: Level, deck: number, walls: Settings["walls"] = "lo
 			// (another plate on top, so that it does not look like floor)
 			floorTexture: { legend: { b: LOOKS[deck].textures.ceiling ?? "ceiling1", c: "floor1" }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => low.has(y * l.w + x) ? "b" : sunken(l, x, y) ? "c" : ".").join("")) }, ceiling: { legend: { a: 1, b: 1.5, c: 2 }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => ({ 1: "a", 1.5: "b", 2: "c" })[up(x, y)]).join("")) } },
 		// (a door that was torn out keeps its frame: to the engine it is one that stays open. In one order, whatever broke when)
-		doors: [...l.doors, ...broken].sort((a, b) => a.y - b.y || a.x - b.x).map(d => ({ x: d.x, y: d.y, kind: "standard", type: doorTypeId(deck), facing: wall(d.x - 1, d.y) && wall(d.x + 1, d.y) ? "N" : "E", ...("lift" in d && d.lift ? { leafTexture: LOOKS[deck].textures.door?.replace("door", "liftdoor") ?? "liftdoor1" } : {}) })),
+		doors: [...l.doors, ...broken].sort((a, b) => a.y - b.y || a.x - b.x).map(d => ({ x: d.x, y: d.y, kind: "standard", type: "lift" in d && d.lift ? liftTypeId(deck) : doorTypeId(deck), facing: wall(d.x - 1, d.y) && wall(d.x + 1, d.y) ? "N" : "E", ...("lift" in d && d.lift ? { leafTexture: LOOKS[deck].textures.door?.replace("door", "liftdoor") ?? "liftdoor1" } : {}) })),
 		...(l.pit ? { ladders: l.pit.ladders.map(q => ({ x: q.x, y: q.y, wall: { 0: "N", 2: "E", 4: "S", 6: "W" }[q.dir as 0] })) } : {}),
 		// (barriers and fuel barrels are drawn by scene.ts)
 		props: [...l.cover.filter(c => PROPS[c.kind]).map(c => ({ x: c.x, y: c.y, ...PROPS[c.kind]!(c) })), ...slants(l).map(c => ({ prop: "chamfer1", ...c })), ...posts(l, deck).map(p => ({ ...p, prop: `${p.prop}_${up(p.x, p.y)}` }))],
 		decals: decals(l, deck),
-		lights: [...(l.dark ? [] : lamps(l).map(p => ({ ...p, range: 5 + up(p.x, p.y) - 1 }))), ...more.lights], smokes: more.smokes,
+		lights: [...(l.dark ? [] : lamps(l).map(p => ({ ...p, range: 5 + up(p.x, p.y) - 1 }))), ...more.lights], // (one speck of heat haze from the start: else the picture would go through the pass for it only once something burns, and stop for a moment then)
+		smokes: heat ? [...more.smokes, { x: l.start.x, y: l.start.y, pos: [0, 0, 0], effect: "haze", haze: { width: 0.1, height: 0.1, strength: 0.1, speed: 0 } }] : more.smokes,
 		...windowParts(l, deck),
 	};
 }

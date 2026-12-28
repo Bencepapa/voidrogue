@@ -12,7 +12,7 @@ import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type 
 
 export const SIGHT = 11, TURRET_RANGE = 9, CAMERA_RANGE = 7, TROOPER_RANGE = 9;
 const TURRET_COOLS = 2, SPIT_RANGE = 7, LEAP_RANGE = 5, HUM_RANGE = 9, ACID = 5, BLAST = 1.5, DOWN = 6;
-/** How far a controller leads, a queen calls and a cantor wakes the fallen. */
+/** How far a controller leads, a queen calls and a jammer ("cantor" in the code and in saved games) wakes the fallen. */
 export const LINK = 5;
 /** How far anybody sees on this deck. */
 export const sightOf = (l: Level) => l.smoke ? 5 : SIGHT;
@@ -25,16 +25,22 @@ const burns = (l: Level, x: number, y: number) => !!l.fires?.some(q => q.x === x
 export const TURRET_ARC = Math.PI / 4, CAMERA_ARC = Math.PI / 5;
 const SHOTGUN_ARC = Math.PI / 6, SHIELD_WAIT = 6, LASER_TURNS = 12;
 /** The laser takes from your energy to charge four times as fast, as long as there is enough. */
-const LASER_TAKES = 3, LASER_NEEDS = 8;
-export const feeds = (p: Player) => !p.on && p.energy >= LASER_NEEDS && p.weapons.some(w => w.id === "laser" && w.ammo < WEAPONS.laser.max);
+const LASER_TAKES = 3;
+/** What a weapon holds: a better pistol two rounds more. */
+export const holds = (w: Weapon) => WEAPONS[w.id].max + (w.id === "pistol" ? 2 * (w.mk - 1) : 0);
+/** How much of a charge a turn brings: by the energy it takes, and at least by the one that would have come back. */
+const gulp = (energy: number) => 1 + Math.max(1, Math.min(LASER_TAKES, energy));
+/** Turns until the next charge. */
+export function laserIn(p: Player): number { let n = 0; for (let left = p.calmLaser, e = p.energy; left > 0; n++, e -= LASER_TAKES) left -= feeds(p) ? gulp(e) : 1; return n; }
+export const feeds = (p: Player) => !p.on && p.weapons.some(w => w.id === "laser" && w.ammo < WEAPONS.laser.max);
 /** Turns without a hit until the shield comes back. */
 export const shieldWait = (g: Game) => SHIELD_WAIT + [0, 0, 2, 3][g.hard ?? 1];
 
 export function newGame(seed: number, hard: Hardness = 1, known: ReadonlySet<string> = new Set(), choir = false): Game {
 	const g: Game = {
 		seed, rng: seed | 0, deck: 0, turn: 0, level: undefined as never, decks: [], left: DECKS.map(() => -1), facts: [CHAIN.map(fact), fact("orange")].flat(), logs: [], explored: [], vis: [], alarm: 0, suspicion: 0, half: false, nextId: 1000,
-		msgs: [], events: [], over: "", killer: "", kills: 0, hard,
-		p: { x: 0, y: 0, hp: 50, maxHp: 50, shield: 36, maxShield: 36, energy: 20, maxEnergy: 20, weapons: [{ id: "pistol", mk: 1, ammo: 0 }], hand: 0, wares: [], on: null, cards: [], moved: false, calm: 9, calmLaser: 0, dir: 4 },
+		msgs: [], events: [], over: "", killer: "", kills: 0, hard, fired: false,
+		p: { x: 0, y: 0, hp: 50, maxHp: 50, shield: 36, maxShield: 36, energy: 20, maxEnergy: 20, weapons: [{ id: "pistol", mk: 1, ammo: WEAPONS.pistol.max }], hand: 0, wares: [], on: null, cards: [], moved: false, calm: 9, calmLaser: 0, dir: 4 },
 	};
 	if (choir) g.choir = true;
 	const heard = [...known].filter(k => k.startsWith("say:")); if (heard.length) g.heard = heard;
@@ -43,7 +49,6 @@ export function newGame(seed: number, hard: Hardness = 1, known: ReadonlySet<str
 	g.decks = withRng(g, r => makeStation(r, hard, known, choir).levels).map(level => ({ level, explored: new Array(level.w * level.h).fill(0) }));
 	enterDeck(g, 0);
 	say(g, "You wake beside a bed in a dark ward, and something hums behind your eyes.");
-	say(g, "Tap or click a place to walk there. Hold a finger on anything to read what it is.");
 	return g;
 }
 
@@ -261,7 +266,7 @@ function ride(g: Game, lift: Lift) {
 	}
 	say(g, first ? `The lift opens on ${g.level.name}. Your shield is charged again.` : `Back on ${g.level.name}.`, first ? "good" : "info");
 	if (first && HUMS[g.deck]) say(g, HUMS[g.deck]);
-	if (first && g.level.dark) say(g, g.hard === 3 ? "The lights are out here. You only see what is close to you, or in the light of something." : "The lights are out here. Somebody left lanterns.", "warn");
+	if (first && g.level.dark) say(g, `The lights are out here. You only see who is close to you, or in the light of something.${g.hard === 3 ? "" : " Nor do they see you any sooner, unless you stand in it."}`, "warn");
 	if (first && g.level.smoke) say(g, "Thick smoke. You see five steps far, and so do they.", "warn");
 }
 
@@ -302,9 +307,9 @@ export const drawnAt = (at: Pos | Actor): Pos => "kind" in at && at.kind === "ca
 export const faceOf = (at: Pos | Actor): Pos => "kind" in at && at.kind === "camera" ? { x: at.x + DIRS[at.home][0], y: at.y + DIRS[at.home][1] } : at;
 const seenAt = (g: Game, at: Pos | Actor) => { const q = faceOf(at); return q === at ? !!g.vis[idx(g.level, at.x, at.y)] : g.vis[idx(g.level, q.x, q.y)] === 1; };
 export const visible = (g: Game, at: Pos | Actor) => seenAt(g, at) && !("state" in at && inTheDark(g, at));
-/** In a nightmare the dark hides who is in it: you see them close by, in the light of something, when they take aim, or by the lamps they carry. */
-export const DARK_SIGHT = 4;
-const inTheDark = (g: Game, a: Actor) => !!g.level.dark && g.hard === 3 && !a.ally && a.state !== "aim" && !ENEMIES[a.kind].machine && a.kind !== "mender" && a.kind !== "turret" && a.kind !== "camera" && Math.hypot(a.x - g.p.x, a.y - g.p.y) > DARK_SIGHT + 0.5 && !litAt(g.level, a);
+/** Where the lamps are out the dark hides who is in it: you see them close by, in the light of something, when they take aim, or by the lamps they carry. How close, by difficulty. */
+export const DARK_SIGHT = [6, 6, 5, 4];
+const inTheDark = (g: Game, a: Actor) => !!g.level.dark && !a.ally && a.state !== "aim" && !ENEMIES[a.kind].machine && a.kind !== "mender" && a.kind !== "turret" && a.kind !== "camera" && Math.hypot(a.x - g.p.x, a.y - g.p.y) > DARK_SIGHT[g.hard ?? 1] + 0.5 && !litAt(g.level, a);
 /** What a figure is called and how hard it hits. */
 export const nameOf = (a: Actor) => a.elite ? ENEMIES[a.kind].elite : ENEMIES[a.kind].name;
 export const damageOf = (a: Actor) => Math.round(ENEMIES[a.kind].dmg * (a.elite ? ELITE.dmg : 1));
@@ -346,8 +351,8 @@ export function hitOnPlayer(g: Game, from: Pos, base: number, melee = false): Hi
 	let dmg = base;
 	if (cover) { dmg /= 2; why.push(`${nameOfCover(cover.kind)} -50%`); }
 	else if (!melee && overEdge(g.level, from, g.p)) { dmg /= 2; why.push(EDGE); }
-	if (body) { dmg /= 2; why.push(`through the ${called(body)} -50%`); }
-	if (g.p.moved) { const surge = g.p.on === "surge"; dmg *= surge ? 0.5 : 0.75; why.push(surge ? "you moved, with Surge -50%" : "you moved -25%"); }
+	if (body) { dmg /= 2; why.push(`${called(body)} in the way -50%`); }
+	if (g.p.moved) { const surge = g.p.on === "surge"; dmg *= surge ? 0.5 : 0.75; why.push(surge ? "moving, with Surge -50%" : "moving -25%"); }
 	return { dmg: Math.round(dmg), cover, why, ...(body ? { body } : {}) };
 }
 const an = (name: string) => `${/^[aeiou]/i.test(name) ? "An" : "A"} ${name[0].toLowerCase()}${name.slice(1)}`;
@@ -570,7 +575,7 @@ function blaze(g: Game) {
 // ---------------------------------------------------------------- grenades
 
 export const THROW = 7, SHIELD_EXTRA = 18;
-const FRAG = [75, 55, 35], STUN = 6, STAGGER = 2, SMOKES = 8, HUSKS: ReadonlySet<ActorKind> = new Set(["trooper", "rewired", "cantor", "overseer"]);
+const FRAG = [75, 55, 35], STUN = 6, STAGGER = 2, SMOKES = 8, HUSKS: ReadonlySet<ActorKind> = new Set(["trooper", "rewired", "overseer"]);
 const around = (l: Level, at: Pos, r: number): Pos[] => { const out: Pos[] = []; for (let y = at.y - r; y <= at.y + r; y++) for (let x = at.x - r; x <= at.x + r; x++) if (tile(l, x, y) !== WALL) out.push({ x, y }); return out; };
 /** The cells a grenade reaches. */
 const reach = (l: Level, id: GrenadeId, at: Pos) => id === "emp" ? around(l, at, 3) : around(l, at, id === "frag" ? 2 : 1).filter(c => Math.hypot(c.x - at.x, c.y - at.y) <= 2.3 && clear(l, at, c));
@@ -735,21 +740,21 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 		// (it looks as dead as the others: nothing on the screen tells)
 		Object.assign(a, { again: true, down: DOWN + withRng(g, r => r.int(4)), state: "off", hp: 1, goal: null });
 		delete a.mark; g.kills++; fell(g, a.kind);
-		g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: 0, delay }); say(g, `${nameOf(a)} destroyed.`, "good");
+		g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: 0, delay, hue: "flesh" }); say(g, `${nameOf(a)} destroyed.`, "good");
 		return;
 	}
 	g.level.actors.splice(g.level.actors.indexOf(a), 1);
 	if ((ENEMIES[a.kind].machine || a.kind === "mender" || a.kind === "turret") && light(g, a, delay + 80) && visible(g, a)) say(g, `Sparks fly from the broken ${called(a)}.`, "warn");
 	if (a.kind !== "egg" && !a.again) { g.kills++; fell(g, a.kind); }
 	if (a.down) { say(g, "The light at its neck goes out. This one stays down.", "good"); return; }
-	g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: a.kind === "turret" ? 1 : 0, delay });
+	g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: a.kind === "turret" ? 1 : 0, delay, ...(ENEMIES[a.kind].machine || STILL.has(a.kind) && a.kind !== "egg" && a.kind !== "overseer" || a.kind === "mender" ? {} : { hue: "flesh" as const }) });
 	say(g, `${nameOf(a)} destroyed.`, "good");
 	if (a.kind === "camera" && a.state !== "off" && (g.hard ?? 1) > 1) { say(g, "Its picture went dead. Somebody is coming up to look.", "warn"); summon(g, PATROL[g.deck], g.p); }
 	if (a.kind === "overseer") {
 		// what kept them on their feet is gone
-		const husks = g.level.actors.filter(o => o.kind === "trooper" || o.kind === "rewired" || o.kind === "cantor");
+		const husks = g.level.actors.filter(o => o.kind === "trooper" || o.kind === "rewired");
 		g.level.actors = g.level.actors.filter(o => !husks.includes(o)); g.kills += husks.length; g.alarm = 0;
-		for (const o of husks) g.events.push({ type: "boom", at: { x: o.x, y: o.y }, r: 0, delay: delay + 200 });
+		for (const o of husks) g.events.push({ type: "boom", at: { x: o.x, y: o.y }, r: 0, delay: delay + 200, hue: "flesh" });
 		say(g, `The hum stops.${husks.length ? " All over the deck the husks lie down." : ""} The white card is free.`, "good"); cue(g, "shield", a);
 		(g.marr ??= { said: [], quiet: 0 }).said.push("dead"); delete g.marr.now; delete g.level.coming; say(g, AFTER);
 	}
@@ -788,7 +793,7 @@ export function aim(g: Game, at: Pos): Shot {
 	if (tube) at = tube.at;
 	if (same(at, g.p)) return { ...out, why: "" };
 	if (!visible(g, at)) return { ...out, why: "Out of sight" };
-	if (def.max && !w.ammo) return { ...out, why: w.id === "laser" ? "Laser recharging" : "No shells" };
+	if (def.max && !w.ammo) return { ...out, why: w.id === "laser" ? "Laser recharging" : w.id === "pistol" ? "The pistol is empty" : "No shells" };
 	const door = doorAt(l, at.x, at.y);
 	if (leverAt(l, at) && leverAt(l, at)!.kind !== "crane" && steps(g.p, at) <= def.range) return { ...out, ok: true, cells: line(g.p, at).slice(1), lever: at };
 	if (door && w.id === "laser" && !who(at.x, at.y) && !door.lift && !door.lock && !door.sealed && !ray(l, g.p, at, def.range).some(c => who(c.x, c.y) && steps(c, g.p) < steps(at, g.p))) {
@@ -866,7 +871,7 @@ function fire(g: Game, at: Pos): boolean {
 	at = pipeAt(l0, at)?.at ?? at;
 	if (!s.ok) { if (s.why) say(g, s.why + ".", "warn"); return false; }
 	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe && !s.weld && !s.door && !s.lever && !s.caps) { const c = coverAt(l0, at.x, at.y); say(g, c?.fixed ? `The ${nameOfCover(c.kind)} takes no harm.` : "Nothing there to shoot."); return false; }
-	if (def.max) w.ammo--;
+	if (def.max) { w.ammo--; g.fired = true; }
 	{ const t = tally(g).shots; t[w.id] = (t[w.id] ?? 0) + 1; }
 	if (w.id === "laser" && !g.p.calmLaser) g.p.calmLaser = LASER_TURNS;
 	g.p.dir = dirTo(g.p, at) as Dir;
@@ -1120,8 +1125,9 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	const lying = actorAt(l, to.x, to.y), foe = lying?.down || lying?.kind === "cleaner" ? undefined : lying;
 	if (foe && canCut(l, p.x, p.y, dx, dy)) {
 		if (foe.ally) { say(g, "This sentry works for you."); return "no"; }
-		if (foe.kind === "turret" && p.overrides && (foe.state === "off" || behind(foe, p))) {
-			p.overrides--; Object.assign(foe, { ally: true, state: "idle", t: 0, goal: null }); g.kills++; float(g, foe, "YOURS", "info"); cue(g, "ally", foe);
+		// (first it is only switched off. Who wants it for himself walks into it once more: so the box is never spent by mistake)
+		if (foe.kind === "turret" && p.overrides && foe.state === "off") {
+			p.overrides--; Object.assign(foe, { ally: true, state: "idle", t: 0, goal: null }); float(g, foe, "YOURS", "info"); cue(g, "ally", foe);
 			// (its siren calls all who can walk: a sentry is of use only where they come)
 			for (const o of l.actors) if (!STILL.has(o.kind) && o.state !== "off" && !o.dormant && !o.down && !o.trance && o.state !== "aim") { o.goal = { x: foe.x, y: foe.y }; o.state = "hunt"; o.t = 0; }
 			discover(g, "override.siren"); g.events.push({ type: "alarm" }); say(g, "You push the box into the sentry's back. It works for you now, and its siren calls everything on this deck.", "good");
@@ -1134,7 +1140,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		}
 		if (foe.kind === "turret" && foe.state !== "off" && behind(foe, p)) {
 			foe.state = "off"; foe.goal = null; g.kills++; fell(g, foe.kind); float(g, foe, "OFF", "info"); cue(g, "off", foe);
-			say(g, "You tear the cable out of the turret's back. It is dead.", "good");
+			say(g, p.overrides ? "You tear the cable out of the sentry's back. It is off. Once more, and your override box makes it yours." : "You tear the cable out of the sentry's back. It is dead.", "good");
 			return "used";
 		}
 		const dmg = foe.kind === "turret" ? hitOnActor(g, foe, 8).dmg : 8;
@@ -1243,7 +1249,7 @@ function trap(g: Game) {
 		if (!t.n) { say(g, "Something scratches along the duct, and moves on."); cue(g, "rustle", t); continue; }
 		for (const r of l.remains ?? []) if (r.kind === "vent" && t.vents.some(v => same(v, r))) r.kind = "vent_open";
 		for (let i = 0; i < t.n; i++) emerge(g, t, t.vents[i % t.vents.length], false);
-		if ((g.hard ?? 1) > 1) t.more = 10;
+		if ((g.hard ?? 1) > 1 && t.room >= 0) t.more = 10;
 		// (they land, and see you: that takes them this turn)
 		say(g, t.duct ? "A grating bursts out of the wall!" : "The gratings burst out of the wall!", "bad"); cue(g, "vent", t.vents[0]);
 	}
@@ -1263,10 +1269,10 @@ function pickUp(g: Game) {
 			const old = p.weapons.find(w => w.id === it.id), def = WEAPONS[it.id];
 			if (old) {
 				const before = weaponDamage(old);
-				old.mk = Math.max(old.mk, it.mk); old.ammo = def.max;
+				old.mk = Math.max(old.mk, it.mk); old.ammo = holds(old);
 				say(g, weaponDamage(old) > before ? `${label(old)}: damage ${before} -> ${weaponDamage(old)}.` : `${def.name}: no better than yours, but full.`, "good");
 			} else {
-				p.weapons.push({ id: it.id, mk: it.mk, ammo: def.max });
+				p.weapons.push({ id: it.id, mk: it.mk, ammo: 0 }); p.weapons.at(-1)!.ammo = holds(p.weapons.at(-1)!);
 				say(g, `${label(p.weapons[p.weapons.length - 1])}. ${def.pick} Key ${p.weapons.length}.`, "good");
 			}
 		} else if (it.kind === "ware") {
@@ -1277,7 +1283,7 @@ function pickUp(g: Game) {
 		} else if (it.kind === "grenade") {
 			gain(p, it.id, it.n); say(g, `${GRENADES[it.id].name} grenade${it.n > 1 ? ` x${it.n}` : ""}. ${GRENADES[it.id].pick}`, "good");
 		} else if (it.kind === "override") {
-			p.overrides = (p.overrides ?? 0) + 1; say(g, "Override box. It fits into the open back of a sentry turret.", "good");
+			p.overrides = (p.overrides ?? 0) + 1; say(g, "Override box. Switch a sentry off, walk into it once more, and it is yours.", "good");
 		} else if (it.kind === "med") {
 			if (p.hp === p.maxHp) left = "You are in full health. The medkit stays here.";
 			else { const n = Math.min(20, p.maxHp - p.hp); p.hp += n; float(g, p, `+${n}`, "info"); say(g, `Medkit: health +${n}.`, "good"); }
@@ -1294,7 +1300,7 @@ function pickUp(g: Game) {
 			if (it.clue) { const f = g.facts.find(f => f.color === it.clue!.color)!; f.card = it.clue.card; noteDoor(g, it.clue.color, it.clue.door); }
 			say(g, `${it.title}: "${it.text}"`);
 		}
-		if (left) say(g, left); else { l.items.splice(l.items.indexOf(it), 1); tally(g).picked++; cue(g, it.kind === "card" || it.kind === "log" ? it.kind : "pickup", p); }
+		if (left) say(g, left); else { l.items.splice(l.items.indexOf(it), 1); tally(g).picked++; cue(g, it.kind === "card" ? "card" : it.kind === "log" ? it.clue ? "log" : "page" : "pickup", p); }
 	}
 }
 
@@ -1346,15 +1352,17 @@ function endTurn(g: Game) {
 	const calm = !threats(g).length;
 	if (calm) p.hold = false;
 	if (p.auto && p.on === "aegis" && calm && p.calm > 1) { p.on = null; p.auto = false; say(g, "Aegis switches itself off."); }
-	const fed = feeds(p);
+	const fed = feeds(p), energy = p.energy;
 	if (p.on) {
 		p.energy = Math.max(0, p.energy - WARES[p.on].drain);
 		if (p.energy < WARES[p.on].drain) { say(g, `Out of energy: ${WARES[p.on].name} switches off.`, "warn"); p.on = null; }
-	} else p.energy = fed ? p.energy - LASER_TAKES : Math.min(p.maxEnergy, p.energy + 1);
+	} else p.energy = fed ? Math.max(0, p.energy - LASER_TAKES) : Math.min(p.maxEnergy, p.energy + 1);
 	if (p.calm + 1 === shieldWait(g) && p.shield < p.maxShield) cue(g, "shield", p);
 	if (++p.calm >= shieldWait(g)) p.shield = Math.max(p.shield, Math.min(p.maxShield, p.shield + 4));
+	// (a turn without a shot puts a round back into the pistol, whichever weapon it was)
+	const gun = p.weapons.find(w => w.id === "pistol"); if (gun && !g.fired) gun.ammo = Math.min(holds(gun), gun.ammo + 1); g.fired = false;
 	const laser = p.weapons.find(w => w.id === "laser");
-	if (laser && laser.ammo < WEAPONS.laser.max) { p.calmLaser = Math.max(0, (p.calmLaser || LASER_TURNS) - (fed ? 4 : 1)); if (!p.calmLaser) laser.ammo++; } else p.calmLaser = 0;
+	if (laser && laser.ammo < WEAPONS.laser.max) { p.calmLaser = Math.max(0, (p.calmLaser || LASER_TURNS) - (fed ? gulp(energy) : 1)); if (!p.calmLaser) laser.ammo++; } else p.calmLaser = 0;
 	look(g);
 	overloads(g);
 	overhead(g);
@@ -1503,8 +1511,10 @@ function flank(g: Game, a: Actor, goal: Pos, here: number, can: (x: number, y: n
 	if (!round.length || round.length > here + 16) return null;
 	return round.findLast(door) ?? null;
 }
+/** You stand in the dark: who has not noticed you yet does so only from close by. (Not in a nightmare: there they are at home in it.) */
+const unlit = (g: Game) => !!g.level.dark && g.hard !== 3 && !litAt(g.level, g.p);
 function walker(g: Game, a: Actor) {
-	const l = g.level, p = g.p, dist = Math.hypot(a.x - p.x, a.y - p.y), seesYou = dist <= sightOf(l) - 1 && sees(l, a, p), def = ENEMIES[a.kind];
+	const l = g.level, p = g.p, dist = Math.hypot(a.x - p.x, a.y - p.y), seesYou = dist <= sightOf(l) - 1 && sees(l, a, p) && !(a.state === "idle" && unlit(g) && dist > DARK_SIGHT[g.hard ?? 1] + 0.5), def = ENEMIES[a.kind];
 	if (a.down) {
 		// (one that only looks dead lets you come close first)
 		if (a.feign) { if (steps(a, p) <= 2 && clear(l, a, p)) { delete a.feign; a.down = 3 + withRng(g, r => r.int(3)); } return; }
@@ -1535,7 +1545,7 @@ function walker(g: Game, a: Actor) {
 			// one of a swarm wakes the others
 			if (a.kind === "crawler") for (const o of l.actors) if (o.kind === "crawler" && o.state === "idle" && steps(o, a) <= 5) { o.state = "hunt"; o.goal = { x: p.x, y: p.y }; }
 			if (a.kind === "overseer") { (g.marr ??= { said: [], quiet: 0 }).said.push("hello"); delete g.marr.now; speak(g, "face", lineOf(g, "face", MEETING)); }
-			if (a.kind === "cantor") say(g, `A ${called(a)} begins to hum. Your shield stops recharging.`, "warn");
+			if (a.kind === "cantor") say(g, `A ${called(a)} turns its antenna toward you. Your shield stops recharging.`, "warn");
 			return; // noticing takes its turn
 		}
 	}
@@ -1788,12 +1798,12 @@ function overseer(g: Game, a: Actor, seesYou: boolean): boolean {
 	if (a.state === "aim" && a.mark) {
 		const cells = signal(l, a.mark), at = a.mark;
 		a.state = "cool"; a.t = 1; delete a.mark;
-		g.events.push({ type: "boom", at, r: 1, delay: 0 }); cue(g, "hum", a);
+		g.events.push({ type: "boom", at, r: 1, delay: 0, hue: "signal" }); cue(g, "hum", a);
 		if (cells.some(c => same(c, p))) hurtPlayer(g, a, nameOf(a), damageOf(a), 1, true); else say(g, "The signal burns where you stood.", "good");
 		return true;
 	}
 	if (a.hp <= a.max * (1 - (called + 1) / 3) && called < CALLS.length) {
-		a.calls = called + 1; a.state = "hunt"; float(g, a, "CALLS", "info"); cue(g, "shriek", a);
+		a.calls = called + 1; a.state = "hunt"; float(g, a, "CALLS", "info"); cue(g, "call", a);
 		say(g, called ? "Marr: \"All of you, now.\" Machines answer." : "Marr: \"Get up. We have a guest.\" The dead answer.", "bad");
 		const d = flood(l, a, (x, y) => tile(l, x, y) !== WALL && !coverAt(l, x, y) && !doorAt(l, x, y)?.lock);
 		for (const kind of CALLS[called]) {

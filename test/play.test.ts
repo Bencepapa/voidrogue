@@ -47,6 +47,8 @@ function bot(g: Game): Action {
 		const first = (a: Actor) => steps(a, p) - (a.kind === "cantor" || a.kind === "bomb" || a.kind === "mender" || a.kind === "controller" ? 4 : 0), near = foes.filter(a => aim(g, a).ok).sort((a, b) => first(a) - first(b))[0], sg = p.weapons.findIndex(w => w.id === "shotgun"), want = sg > 0 && p.weapons[sg].ammo && near && steps(near, p) <= 3 ? sg : 0;
 		if (p.hand !== want) return { type: "weapon", i: want };
 		if (near) return { type: "fire", ...pos(near) };
+		// (the pistol is empty: with the fists, or a breath for the next round)
+		if (!p.weapons[p.hand].ammo) { const by = foes.find(a => steps(a, p) === 1 && canCut(l, p.x, p.y, a.x - p.x, a.y - p.y) && a.kind !== "turret" && a.kind !== "camera"); return by ? { type: "move", dx: by.x - p.x, dy: by.y - p.y } : { type: "wait" }; }
 	} else if (p.on) return { type: "ware", id: p.on };
 	else if (p.shield < p.maxShield && !g.alarm) return { type: "wait" };
 	// what lies about, then a lock we have the card for, then the lift to a deck with something left to do

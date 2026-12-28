@@ -11,18 +11,18 @@ export const FLOATS = { hurt: "#ff5a6a", shield: "#7fe6ee", block: "#ffffff", hi
 export const SHOTS: Record<Extract<Ev, { type: "shot" }>["by"], string> = { hands: "#ffffff", pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff2436", acid: "#a8f04a", ally: "#62c4ff" };
 const GLOW = "#ffe9a8";
 export interface View { zoom: number; pan: Pos; /** how steeply it looks down, in degrees, if not as set */ tilt?: number; left: number; right: number; top: number; bottom: number; /** where names may stand, in pixels down the screen: clear of the panels */ names?: [number, number] }
-export interface Overlay { shot: Shot | null; at: Pos | null; route: Pos[]; aiming: boolean; /** show what furniture has taken, and would take */ wear?: boolean }
+export interface Overlay { shot: Shot | null; at: Pos | null; route: Pos[]; aiming: boolean }
 /** How long a shot is to be seen: theirs longer than yours, which you expect. */
 export const shotMs = (by: keyof typeof SHOTS) => by === "enemy" ? 480 : by === "laser" ? 260 : by === "acid" ? 320 : 170;
 interface Live { ev: Ev; start: number }
 let live: Live[] = [];
 
 export function addEvents(events: Ev[], now: number) {
-	for (const ev of events) { if (ev.type === "deck") { live = []; } else if (ev.type !== "alarm" && ev.type !== "cue" && ev.type !== "dust") live.push({ ev, start: now + ev.delay }); }
+	for (const ev of events) { if (ev.type === "deck") { live = []; } else if (ev.type !== "alarm" && ev.type !== "cue" && ev.type !== "dust" && ev.type !== "boom") live.push({ ev, start: now + ev.delay }); }
 }
 /** The shots, bangs and numbers to show now, with their age in ms. */
 export function liveEvents(now: number): { ev: Ev; t: number }[] {
-	live = live.filter(({ ev, start }) => now - start < (ev.type === "float" ? ev.hold ?? 1000 : ev.type === "boom" ? 380 : ev.type === "toss" ? 260 : ev.type === "shot" ? shotMs(ev.by) : 170));
+	live = live.filter(({ ev, start }) => now - start < (ev.type === "float" ? ev.hold ?? 1000 : ev.type === "toss" ? 260 : ev.type === "shot" ? shotMs(ev.by) : 170));
 	return live.map(({ ev, start }) => ({ ev, t: now - start })).filter(e => e.t >= 0);
 }
 
@@ -96,16 +96,15 @@ export const stateOf = (a: Actor): string => a.stun ? `${a.frozen ? "FROZEN" : "
 export const LEADS = "#4ab8ff";
 /** Who is led by a controller: pairs that can both be seen. */
 export const links = (g: Game): [Actor, Actor][] => g.level.actors.flatMap(a => { const by = visible(g, a) ? leaderOf(g, a) : undefined; return by && visible(g, by) && by.state !== "idle" ? [[by, a] as [Actor, Actor]] : []; });
-/** The plan of a deck as far as you know it: rooms, lifts, locks, and the cards you know of. `show`: a card whose places are to stand out; `plain`: only its outline, for a small picture. */
-export function drawPlan(canvas: HTMLCanvasElement, g: Game, deck: number, show: Color | null, plain = false) {
-	const l = levelOf(g, deck), here = deck === g.deck, seen = here ? g.explored : g.decks[deck]!.explored, s = plain ? 2 : 10, c = canvas.getContext("2d")!, edge = EDGE[deck];
+/** The plan of a deck as far as you know it: rooms, lifts, locks, and the cards you know of. `show`: a card whose places are to stand out. */
+export function drawPlan(canvas: HTMLCanvasElement, g: Game, deck: number, show: Color | null) {
+	const l = levelOf(g, deck), here = deck === g.deck, seen = here ? g.explored : g.decks[deck]!.explored, s = 10, c = canvas.getContext("2d")!, edge = EDGE[deck];
 	canvas.width = l.w * s; canvas.height = l.h * s;
 	for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) if (seen[idx(l, x, y)] && tile(l, x, y) !== WALL) { const now = here && g.vis[idx(l, x, y)]; c.fillStyle = now ? "#5b7391" : edge; c.globalAlpha = now ? 1 : 0.55; c.fillRect(x * s, y * s, s, s); }
 	c.globalAlpha = 1;
 	const known = (p: Pos) => !!seen[idx(l, p.x, p.y)], dot = (p: Pos, color: string, r: number) => { if (known(p)) { c.fillStyle = "#05070b"; c.fillRect(p.x * s - r - 1, p.y * s - r - 1, s + 2 * r + 2, s + 2 * r + 2); c.fillStyle = color; c.fillRect(p.x * s - r, p.y * s - r, s + 2 * r, s + 2 * r); } };
-	for (const x of l.lifts) dot(x, "#ffc65c", plain ? 1 : 3);
-	if (l.pod) dot(l.pod, "#ffffff", plain ? 1 : 3);
-	if (plain) { if (here) { c.fillStyle = "#fff"; c.fillRect(g.p.x * s - 3, g.p.y * s - 3, 8, 8); } return; }
+	for (const x of l.lifts) dot(x, "#ffc65c", 3);
+	if (l.pod) dot(l.pod, "#ffffff", 3);
 	for (const i of l.items) if (i.kind !== "card") dot(i, "#d9d2a0", -2);
 	// (the name of a lift's deck beside it, small)
 	c.font = "600 17px system-ui, sans-serif"; c.textBaseline = "middle"; c.lineWidth = 4; c.strokeStyle = "#05070b";

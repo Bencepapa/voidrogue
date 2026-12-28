@@ -291,6 +291,7 @@ test("under a controller robots fire without a pause, sentries cool faster, and 
 test("an override box turns a sentry round, from behind", () => {
 	const g = hall(), t = foe(g, "turret", 7, 5, 2); g.p.overrides = 1; g.p.x = 6;
 	const far = foe(g, "crawler", 16, 8); far.id = 8;
+	act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(t.state === "off" && !t.ally && Number(g.p.overrides) === 1, "first it is only off");
 	act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(far.state === "hunt", "its siren calls them"); g.level.actors = [t]; assert.ok(t.ally && g.p.overrides === 0 && !threats(g).includes(t));
 	const a = hunting(foe(g, "trooper", 12, 5)); a.id = 2; a.hp = 30;
 	for (let i = 0; i < 3; i++) act(g, { type: "wait" });
@@ -523,7 +524,10 @@ test("in a nightmare the dark hides who is in it: not close by, in light, taking
 	const g = hall(), l = g.level; l.dark = true; g.hard = 3; g.p.x = 3; g.p.y = 5; look(g); const x = 12, a = foe(g, "trooper", x, 5), r = foe(g, "robot", x, 7);
 	assert.ok(!litAt(l, a)); assert.ok(!visible(g, a) && visible(g, { x, y: 5 }) && visible(g, r)); assert.deepEqual(threats(g).map(t => t.kind), ["robot"]);
 	a.state = "aim"; assert.ok(visible(g, a)); a.state = "hunt"; l.pools = [{ x: x + 1, y: 5, t: 3, fire: true }]; assert.ok(visible(g, a)); l.pools = [];
-	g.hard = 2; assert.ok(visible(g, a)); g.hard = 3; a.x = 6; assert.ok(visible(g, a));
+	a.x = 6; assert.ok(visible(g, a));
+	// on the other difficulties a little farther, and there the dark hides you as well
+	{ const g = hall(), l = g.level; l.dark = true; g.hard = 1; g.p.x = 3; g.p.y = 5; look(g); const far = foe(g, "trooper", 12, 5), near = foe(g, "trooper", 8, 5); near.id = 5; far.dir = near.dir = 6;
+		assert.ok(!litAt(l, g.p)); assert.ok(!visible(g, far) && visible(g, near)); act(g, { type: "wait" }); assert.equal(far.state, "idle"); assert.notEqual(near.state, "idle"); }
 });
 test("a camera console is pressed from the free cell before it", () => {
 	for (let seed = 1; seed <= 20; seed++) for (const l of makeStation(makeRng(seed)).levels) {
@@ -546,7 +550,7 @@ test("the Overseer: his deeds come when they fit, and each ends as he said", asy
 			g.p.x = spot % l.w; g.p.y = Math.floor(spot / l.w); const stay = seed % 2; if (seed % 3 === 0) l.visit = 25;
 			for (let i = 0; i < 70 && !g.over; i++) {
 				const was = g.logs.length, had = l.actors.length;
-				g.p.hp = 200; act(g, stay || i % 3 === 0 || !g.p.wares ? { type: "wait" } : { type: "weapon", i: (g.p.weapons.push({ id: "pistol", mk: 1, ammo: 0 }), g.p.weapons.length - 1) });
+				g.p.hp = 200; act(g, stay || i % 3 === 0 || !g.p.wares ? { type: "wait" } : { type: "weapon", i: (g.p.weapons.push({ id: "pistol", mk: 1, ammo: 8 }), g.p.weapons.length - 1) });
 				for (const e of g.logs.slice(was).filter(e => e.way)) {
 					spoken++;
 					if (DEEDS.help.then.includes(e.text)) { ends.help++; assert.ok(l.actors.length >= had + 1); assert.ok(l.actors.filter(a => a.kind === "trooper" || a.kind === "rewired").length <= 6); }
@@ -567,11 +571,28 @@ test("the Overseer: his deeds come when they fit, and each ends as he said", asy
 	for (const t of [...WORDS.flatMap(w => w.lines), ...ORDERS, ...MEETING, ...Object.values(DEEDS).flatMap(d => Object.values(d).filter(v => Array.isArray(v)).flat())] as string[]) assert.ok(t.length < 200, t);
 });
 
+test("in the choir something may live behind the gratings of the passages, but not much, and nowhere else", () => {
+	let all = 0, full = 0, most = 0;
+	for (let seed = 1; seed <= 30; seed++) {
+		assert.ok(!makeStation(makeRng(seed), 3).levels.some(l => l.traps?.some(t => t.room < 0)));
+		makeStation(makeRng(seed), 3, new Set(), true).levels.forEach((l, d) => { for (const t of (l.traps ?? []).filter(t => t.room < 0)) { all++; if (t.n) full++; most = Math.max(most, t.n); assert.ok(d > 0 && tile(l, t.x, t.y) === FLOOR && l.remains!.some(r => r.kind === "vent" && same(r, t))); } });
+	}
+	assert.ok(all > 400 && full / all > 0.1 && full / all < 0.25 && most === 2, `${full}/${all}`);
+	const g = newGame(4, 3, new Set(), true), l = [...g.decks].find(d => d?.level.traps?.some(t => t.room < 0))!.level, t = l.traps!.find(t => t.room < 0)!; t.n = 2; l.actors = []; g.level = l; const by = [1, -1].find(k => tile(l, t.x + k, t.y) === FLOOR)!; assert.ok(by); g.p.x = t.x + by; g.p.y = t.y; g.explored = l.tiles.map(() => 0); look(g);
+	act(g, { type: "move", dx: -by, dy: 0 }); assert.ok(t.sprung && !t.more); for (let i = 0; i < 6; i++) { g.p.hp = 50; act(g, { type: "wait" }); } assert.ok(l.actors.filter(a => a.kind === "crawler").length <= 2);
+});
+test("the pistol runs dry, Surge or not, and a turn without a shot puts a round back", () => {
+	const g = hall(), gun = g.p.weapons[0], at = { x: 9, y: 5 }, egg = foe(g, "egg", 9, 5); egg.hp = egg.max = 9999; assert.equal(gun.ammo, 8);
+	for (let i = 0; i < 8; i++) assert.ok(act(g, { type: "fire", ...at })); assert.equal(gun.ammo, 0); assert.ok(!aim(g, at).ok); assert.ok(!act(g, { type: "fire", ...at }));
+	for (let i = 0; i < 3; i++) act(g, { type: "wait" }); assert.equal(gun.ammo, 3);
+	gun.mk = 3; for (let i = 0; i < 12; i++) act(g, { type: "wait" }); assert.equal(gun.ammo, 12);
+	g.p.wares = ["surge"]; g.p.energy = 20; act(g, { type: "ware", id: "surge" }); for (let i = 0; i < 4; i++) act(g, { type: i % 2 ? "wait" : "fire", ...at } as Action); assert.equal(gun.ammo, 10, "a turn with one shot in it brings nothing back");
+});
 test("the laser feeds on energy while there is enough, and Aegis minds itself", () => {
 	const g = hall(); g.p.weapons.push({ id: "laser", mk: 1, ammo: 1 }); g.p.energy = 20; let n = 0;
 	while (g.p.weapons[1].ammo < 2) { act(g, { type: "wait" }); n++; }
 	assert.equal(n, 3); assert.equal(g.p.energy, 11);
-	g.p.weapons[1].ammo = 1; g.p.energy = 0; n = 0; while (g.p.weapons[1].ammo < 2) { g.p.energy = 0; act(g, { type: "wait" }); n++; } assert.equal(n, 12);
+	g.p.weapons[1].ammo = 1; g.p.energy = 0; n = 0; while (g.p.weapons[1].ammo < 2) { g.p.energy = 0; act(g, { type: "wait" }); n++; } assert.equal(n, 6);
 	const k = hall(); k.p.wares = ["aegis"]; k.p.energy = 20; foe(k, "skitter", 6, 5).state = "hunt";
 	for (let i = 0; i < 6 && !k.p.on; i++) act(k, { type: "wait" });
 	assert.equal(k.p.on, "aegis"); assert.ok(k.p.auto);
@@ -728,7 +749,7 @@ function doorway() {
 	l.roomAt = l.tiles.map((t, i) => t === FLOOR && i % l.w < 9 ? 0 : -1);
 	for (let y = 0; y < l.h; y++) for (let x = 9; x < l.w; x++) if (x === 9 || y !== 5) l.tiles[y * l.w + x] = WALL;
 	l.tiles[5 * l.w + 9] = DOOR; const d = { x: 9, y: 5, open: 0, lock: null } as Level["doors"][number]; l.doors = [d];
-	Object.assign(g.p, { x: 7, y: 5 }); g.p.weapons = [{ id: "laser", mk: 1, ammo: 2 }, { id: "pistol", mk: 1, ammo: 0 }]; g.p.hand = 0; look(g);
+	Object.assign(g.p, { x: 7, y: 5 }); g.p.weapons = [{ id: "laser", mk: 1, ammo: 2 }, { id: "pistol", mk: 1, ammo: 8 }]; g.p.hand = 0; look(g);
 	return { g, l, d };
 }
 test("the laser welds a door shut and cuts it open again; a trooper takes ten turns to break it down", () => {
@@ -784,7 +805,7 @@ test("the burner: a switch stops a stuck timer, then gives one flame, which is a
 	wait(g); assert.equal(danger(g).length, 9); wait(g); assert.ok(a.hp <= 170 && l.pools!.some(q => q.fire));
 	Object.assign(g.p, { x: 1, y: 1 }); look(g); act(g, { type: "move", dx: 0, dy: -1 }); assert.ok(!w.auto); wait(g, 6); const hp = a.hp;
 	assert.equal(danger(g).length, 0); act(g, { type: "move", dx: 0, dy: -1 }); assert.ok(a.hp === hp || w.state === "rest"); wait(g, 2); assert.ok(a.hp < hp);
-	wait(g, 4); g.p.weapons = [{ id: "pistol", mk: 1, ammo: 0 }]; g.p.hand = 0; assert.ok(aim(g, { x: 9, y: 0 }).lever);
+	wait(g, 4); g.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; g.p.hand = 0; assert.ok(aim(g, { x: 9, y: 0 }).lever);
 });
 test("containment warns, counts to three, locks and gasses what is alien; robots do not set it off", () => {
 	const { g, w, d } = workshop("purge"); const r = foe(g, "robot", 2, 2); r.stun = 99; wait(g); assert.equal(w.state, "idle"); g.level.actors = [];
@@ -828,7 +849,7 @@ test("the Overseer: in order, not everything, and other words in the next game",
 test("puffballs burst beside you and when shot, and blind both sides", () => {
 	const { g, l, w } = workshop("spores"); w.caps = [{ x: 7, y: 4 }, { x: 2, y: 4 }]; wait(g); assert.equal(w.caps.length, 2);
 	act(g, { type: "move", dx: -1, dy: 0 }); assert.equal(w.caps.length, 1); assert.ok(l.clouds!.length >= 6); assert.ok(!sees(l, { x: 9, y: 4 }, { x: 4, y: 4 }));
-	l.clouds = []; look(g); g.p.weapons = [{ id: "pistol", mk: 1, ammo: 0 }]; g.p.hand = 0; act(g, { type: "fire", x: 2, y: 4 }); assert.equal(w.caps.length, 0);
+	l.clouds = []; look(g); g.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; g.p.hand = 0; act(g, { type: "fire", x: 2, y: 4 }); assert.equal(w.caps.length, 0);
 });
 test("rain puts out fire, washes the floor, and hides a shot", () => {
 	const { g, l, w } = workshop("rain"); w.levers = [{ x: 9, y: 0 }]; l.pools = [{ x: 3, y: 3, t: 9, fire: true }, { x: 4, y: 3, t: 9 }]; l.spills = [{ x: 2, y: 6 }]; Object.assign(g.p, { x: 9, y: 1 }); look(g);
@@ -852,7 +873,7 @@ test("between mirrors the laser goes on at the angle it came in, and the preview
 });
 test("the gate screams at weapons; the box takes them and gives them back on the other side", () => {
 	const { g, l, w } = workshop("gate"); w.gate = { x: 5, y: 4 }; w.box = { x: 5, y: 3 }; l.cover = [{ x: 5, y: 3, kind: "locker", hp: 1, max: 1, fixed: true }]; for (let y = 1; y < 8; y++) if (y !== 3 && y !== 4) l.tiles[y * l.w + 5] = WALL;
-	g.p.weapons = [{ id: "pistol", mk: 2, ammo: 0 }, { id: "laser", mk: 1, ammo: 1 }]; g.p.grenades = { frag: 2 }; l.terminal.used = false; Object.assign(g.p, { x: 6, y: 3 }); look(g);
+	g.p.weapons = [{ id: "pistol", mk: 2, ammo: 10 }, { id: "laser", mk: 1, ammo: 1 }]; g.p.grenades = { frag: 2 }; l.terminal.used = false; Object.assign(g.p, { x: 6, y: 3 }); look(g);
 	act(g, { type: "move", dx: -1, dy: 0 }); assert.equal(g.p.weapons[0].id, "hands"); assert.ok(w.kept);
 	const f = foe(g, "trooper", 7, 3); f.stun = 9; const hp = f.hp; act(g, { type: "fire", x: 7, y: 3 }); assert.equal(f.hp, hp - 8); g.level.actors = [];
 	for (const [dx, dy] of [[0, 1], [-1, 0], [-1, 0], [0, -1]]) act(g, { type: "move", dx, dy }); assert.deepEqual([g.p.x, g.p.y, g.alarm], [4, 3, 0]);
@@ -927,7 +948,7 @@ test("a camera that you see and that is near enough can be hit from there, howev
 		const l = g.deck === d ? g.level : g.decks[d]!.level, all = l.actors; delete l.smoke;
 		for (const cam of all.filter(a => a.kind === "camera")) { l.actors = [cam]; for (let y = cam.y - 8; y <= cam.y + 8; y++) for (let x = cam.x - 8; x <= cam.x + 8; x++) {
 			if (tile(l, x, y) !== FLOOR || coverAt(l, x, y)) continue;
-			const h = { ...g, level: l, deck: d, explored: new Array(l.w * l.h).fill(0) } as Game; h.p = { ...g.p, x, y, weapons: [{ id: "pistol", mk: 1, ammo: 0 }, { id: "laser", mk: 1, ammo: 2 }, { id: "shotgun", mk: 1, ammo: 6 }] }; look(h);
+			const h = { ...g, level: l, deck: d, explored: new Array(l.w * l.h).fill(0) } as Game; h.p = { ...g.p, x, y, weapons: [{ id: "pistol", mk: 1, ammo: 8 }, { id: "laser", mk: 1, ammo: 2 }, { id: "shotgun", mk: 1, ammo: 6 }] }; look(h);
 			if (!threats(h).includes(cam)) continue;
 			for (const hand of Math.hypot(x - cam.x, y - cam.y) <= 5 ? [0, 1, 2] : [0, 1]) { h.p.hand = hand; const s = aim(h, { x: cam.x, y: cam.y }); assert.ok(s.ok && s.hits.some(q => q.a === cam), `seed ${seed} deck ${d} camera ${cam.x},${cam.y} from ${x},${y} weapon ${hand}: ${s.why}`); n++; }
 		} } l.actors = all; } }

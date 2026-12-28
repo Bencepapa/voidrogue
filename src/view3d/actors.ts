@@ -11,7 +11,8 @@ import { DIRS, type Actor, type Dir, type Game, type Level, type Pos, type Weapo
 interface Look { size?: number; color?: string; floor?: boolean }
 const SHEETS: Partial<Record<Actor["kind"], [sheet: string, look: Look]>> = {
 	crawler: ["alien2", { size: 2.5, floor: true }], skitter: ["skitter1", {}], stalker: ["stalker1", {}], spitter: ["spitter1", {}],
-	trooper: ["trooper1", {}], cantor: ["cantor1", {}], rewired: ["rewired1", {}], queen: ["queen1", {}], overseer: ["overseer1", {}], controller: ["controller1", {}],
+	trooper: ["trooper1", {}], cantor: ["controller1", { color: "#d9a0ff" }], rewired: ["rewired1", {}], queen: ["queen1", {}], overseer: ["overseer1", {}], controller: ["controller1", {}],
+	// (the jammer has no pictures of its own yet, see art/NEXT.md: it borrows the controller's)
 	brute: ["brute1", {}], robot: ["robot1", {}], bomb: ["vacuum2", { size: 1.3 }], mender: ["mender1", {}], cleaner: ["cleaner1", {}],
 };
 const lookOf = (a: Actor, look: Look): Look => a.elite ? { ...look, size: (look.size ?? 1) * 1.25, color: look.color ?? "#ff9c80" } : look;
@@ -21,7 +22,7 @@ const OWN = { idleRow: 0, walkRows: [1, 2, 3, 4], shootRow: 6, hitRow: 7, dieRow
 // (how high a cell of its sheet stands; the small ones were cut out larger, see ZOOM there)
 const LEGS4 = [1, 0, 2, 0], ROLLS = [1, 2];
 for (const [name, height, walkRows, base] of [
-	["trooper1", 1.02], ["rewired1", 1.02], ["cantor1", 1.08], ["overseer1", 1.2], ["brute1", 1.3, undefined, "robot1"], ["stalker1", 1, LEGS4], ["spitter1", 0.95, LEGS4], ["queen1", 1.35, LEGS4], ["skitter1", 0.92, LEGS4],
+	["trooper1", 1.02], ["rewired1", 1.02], ["overseer1", 1.2], ["brute1", 1.3, undefined, "robot1"], ["stalker1", 1, LEGS4], ["spitter1", 0.95, LEGS4], ["queen1", 1.35, LEGS4], ["skitter1", 0.92, LEGS4],
 	["controller1", 1.08, ROLLS, "robot1"], ["mender1", 0.74, ROLLS, "robot1"], ["cleaner1", 0.7, ROLLS, "robot1"],
 ] as [string, number, number[]?, string?][]) {
 	const lit = !["rewired1", "skitter1"].includes(name);
@@ -42,7 +43,7 @@ ACTOR_TYPES.stalker1_leap ??= { ...ACTOR_TYPES.stalker1, walkRows: [4] };
 const plain = (type: string) => type.startsWith("hero_") ? "hero" : type.replace(/_(aim|leap)$/, "");
 const FACING = ["N", "E", "E", "E", "S", "W", "W", "W"] as const, MOVE_MS = 150, CLIMB_MS = 340, NEVER = -1e9;
 /** What else shows as an attack. */
-const BLOWS: ReadonlySet<string> = new Set(["bite", "hum", "shriek", "mend"]);
+const BLOWS: ReadonlySet<string> = new Set(["bite", "hum", "shriek", "mend", "call"]);
 export const PLAYER = 0;
 const SLOWER = 1.65;
 /** Bodies have numbers of their own, far above the living. */

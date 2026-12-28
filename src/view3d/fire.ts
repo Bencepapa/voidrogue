@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 let sheet: THREE.Texture | null = null;
 /** The painted puffs of the engine: 6 x 6, each column one that thins away row by row. */
-function puffs(): THREE.Texture {
+export function puffs(): THREE.Texture {
 	if (sheet) return sheet;
 	sheet = new THREE.TextureLoader().load("textures/smoke1/puffs.png"); sheet.magFilter = THREE.NearestFilter; sheet.minFilter = THREE.LinearFilter; sheet.generateMipmaps = false;
 	return sheet;

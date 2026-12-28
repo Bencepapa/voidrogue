@@ -132,7 +132,19 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	const levels = station.decks.map((d, i) => makeLevel(rng, d, names[i], stocks[i], told[i], i === hoard, special[i]));
 	hide(rng, station, names, levels);
 	for (const d of dark) darken(rng, levels[d]);
+	if (choir) levels.forEach((l, d) => { if (d) infest(rng, l); });
 	return { station, levels };
+}
+/** In the choir the passages are not safe either: a few loose gratings in their walls, and behind about one in six a crawler or two. */
+const LOOSE = 4, LIVES = 0.17;
+function infest(rng: Rng, l: Level) {
+	const dead = (x: number, y: number) => l.doors.some(d => Math.abs(d.x - x) + Math.abs(d.y - y) < 3) || !!l.remains?.some(q => Math.abs(q.x - x) + Math.abs(q.y - y) < 2) || l.lifts.some(q => Math.abs(q.x - x) + Math.abs(q.y - y) < 4) || l.actors.some(a => Math.abs(a.x - x) <= 1 && Math.abs(a.y - y) <= 1) || !!l.pipes?.some(p => p.cells.some(q => q.x === x && q.y === y)), used: Pos[] = [];
+	for (const i of rng.shuffle(l.tiles.flatMap((t, i) => t === FLOOR && l.roomAt[i] < 0 ? [i] : []))) {
+		if (used.length === LOOSE) return;
+		const v = { x: i % l.w, y: Math.floor(i / l.w) };
+		if (tile(l, v.x, v.y - 1) !== WALL || dead(v.x, v.y) || same(v, l.terminal) || l.cover.some(c => same(c, v)) || used.some(q => Math.abs(q.x - v.x) + Math.abs(q.y - v.y) < 8)) continue;
+		used.push(v); (l.remains ??= []).push({ ...v, kind: "vent", dir: 4 }); (l.traps ??= []).push({ ...v, room: -1, vents: [v], kind: "crawler", n: rng.next() < LIVES ? 1 + rng.int(2) : 0, duct: true });
+	}
 }
 
 /** No lamps but the red ones for emergencies. Those who hid here left lights: lanterns by what they put down, flashlights by the dead. */

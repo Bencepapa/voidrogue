@@ -64,11 +64,11 @@ test("the engine reads 300 decks as they are", { skip: !engine && "no engine: gi
 		const { parseMap } = await server.ssrLoadModule("/engine/src/game/mapFormat.ts");
 		Object.assign((await server.ssrLoadModule("/engine/src/game/props.ts")).PROP_TYPES, postTypes());
 		for (let seed = 1; seed <= 300; seed++) {
-			const l = deckOf(seed), m = parseMap("t", toMapFile(l, seed % 7, "high"));
+			const l = deckOf(seed), m = parseMap("t", toMapFile(l, seed % 7));
 			// (what stands inside a room is raised floor)
 			const low = new Set(pillars(l).map(p => p.y * l.w + p.x));
 			assert.equal(m.doors.length, l.doors.length, `doors, seed ${seed}`);
-			assert.equal(m.props?.length ?? 0, toMapFile(l, seed % 7, "high").props.length, `props, seed ${seed}`);
+			assert.equal(m.props?.length ?? 0, toMapFile(l, seed % 7).props.length, `props, seed ${seed}`);
 			for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) assert.equal(m.cells[y][x] === "wall", tile(l, x, y) === WALL && !low.has(y * l.w + x), `cell ${x},${y}, seed ${seed}`);
 		}
 	} finally { await server.close(); }
@@ -94,24 +94,23 @@ test("floor lines side by side keep their distance, whichever way they run", () 
 	assert.equal(guide(path([[1, 0, 1], [1, 1, 1], [1, 0, 1]]), w, 0).arrow.some(Boolean), false, "no arrow in a bend");
 });
 test("a high wall hides no floor: behind it lies as much wall as it is high", () => {
-	const n = { low: 0, halls: 0, high: 0 };
+	let n = 0;
 	for (let seed = 1; seed <= 140; seed++) {
 		const l = deckOf(seed), low = new Set(pillars(l).map(p => p.y * l.w + p.x));
-		for (const mode of ["low", "halls", "high"] as const) heights(l, mode).forEach((h, id) => {
-			if (h > 1) n[mode]++;
+		heights(l).forEach((h, id) => {
+			if (h > 1) n++;
 			if (h > 1) l.roomAt.forEach((r, i) => {
 				if (r !== id || tile(l, i % l.w, Math.floor(i / l.w)) === WALL || l.tiles[i - l.w] === DOOR || l.roomAt[i - l.w] === id || low.has(i - l.w)) return;
 				for (let k = 1; k <= Math.ceil(h); k++) if (i - k * l.w >= 0) assert.equal(l.tiles[i - k * l.w], WALL, `seed ${seed}, ${l.rooms[id].name}`);
 			});
 		});
 	}
-	assert.equal(n.low, 0); assert.ok(n.halls > 100 && n.high > 2 * n.halls, JSON.stringify(n));
-	console.log(JSON.stringify(n));
+	assert.ok(n > 100, `${n}`);
 });
 test("settings: what makes no sense falls back", () => {
 	const plain = readSettings(null);
-	assert.deepEqual(readSettings("{"), plain); assert.deepEqual(readSettings('{"tilt":5,"walls":"x","camera":1,"details":"yes"}'), plain);
-	assert.deepEqual(readSettings('{"tilt":60,"walls":"low","camera":"return","details":true,"sound":0,"music":11,"echo":3,"rings":false,"hard":2}'), { tilt: 60, walls: "low", camera: "return", details: true, sound: 0, music: 6, echo: 3, real: true, rings: false, outlines: true, wear: false, pace: 3, fisheye: 0, glow: true, full: true, hard: 2 });
+	assert.deepEqual(readSettings("{"), plain); assert.deepEqual(readSettings('{"tilt":5,"details":"yes"}'), plain);
+	assert.deepEqual(readSettings('{"tilt":60,"details":true,"sound":0,"music":11,"echo":3,"rings":false,"hard":2}'), { tilt: 60, goal: true, details: true, sound: 0, music: 6, echo: 3, rings: false, outlines: true, pace: 3, fisheye: 0, glow: true, heat: true, sharp: 3, fog: true, mirror: true, full: true, hard: 2 });
 	assert.deepEqual(readSettings("null"), plain);
 });
 
@@ -158,7 +157,7 @@ test("signs, gratings and posts: on walls and floors that are there, by the same
 		for (const p of ribs) { const [dx, dy] = p.offset!; assert.ok(tile(l, p.x + Math.sign(dx), p.y) === WALL || tile(l, p.x, p.y + Math.sign(dy)) === WALL); }
 		assert.equal(posts(l, deck).length, ribs.length + free.length); assert.ok(free.every(c => c.fixed) && free.length % 2 === 0);
 		if (deck === 2 || deck === 4) assert.equal(posts(l, deck).length, 0);
-		for (const walls of ["low", "halls", "high"] as const) for (const p of toMapFile(l, deck, walls).props as unknown as { prop: string }[]) if (/^(post|rib)/.test(p.prop)) assert.ok(types[p.prop], p.prop);
+		for (const p of toMapFile(l, deck).props as unknown as { prop: string }[]) if (/^(post|rib)/.test(p.prop)) assert.ok(types[p.prop], p.prop);
 		// (many gratings are dry now, so a small deck may have none that blows)
 		if (outlets(l, deck).length) blowing++; else still++;
 	});
