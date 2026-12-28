@@ -148,6 +148,7 @@ test("every door has a type the engine is given, and they open to the side", () 
 	assert.ok(Object.values(types).every(t => (t.motion === "slide" || t.motion === "split") && t.tuck));
 });
 test("signs, gratings and posts: on walls and floors that are there, by the same rule every time, and in no one's way", () => {
+	let blowing = 0, still = 0;
 	for (let seed = 1; seed <= 12; seed++) makeStation(makeRng(seed)).levels.forEach((l, deck) => {
 		const all = decals(l, deck) as { decal: string; x: number; y: number; surface: string; px: number }[]; assert.deepEqual(all, decals(l, deck)); assert.ok(all.length >= 8, `${seed}/${deck}: ${all.length}`);
 		for (const d of all) { assert.ok(tile(l, d.x, d.y) !== WALL); const [dx, dy] = ({ N: [0, -1], E: [1, 0], W: [-1, 0] } as Record<string, number[]>)[d.surface] ?? []; if (dx !== undefined) assert.equal(tile(l, d.x + dx, d.y + dy), WALL, d.decal); assert.ok(d.px < 128, d.decal); }
@@ -158,8 +159,10 @@ test("signs, gratings and posts: on walls and floors that are there, by the same
 		assert.equal(posts(l, deck).length, ribs.length + free.length); assert.ok(free.every(c => c.fixed) && free.length % 2 === 0);
 		if (deck === 2 || deck === 4) assert.equal(posts(l, deck).length, 0);
 		for (const walls of ["low", "halls", "high"] as const) for (const p of toMapFile(l, deck, walls).props as unknown as { prop: string }[]) if (/^(post|rib)/.test(p.prop)) assert.ok(types[p.prop], p.prop);
-		assert.ok(outlets(l, deck).length >= 1);
+		// (many gratings are dry now, so a small deck may have none that blows)
+		if (outlets(l, deck).length) blowing++; else still++;
 	});
+	assert.ok(still <= (blowing + still) * 0.15, `${still} of ${blowing + still} decks have no steam at all`);
 });
 
 test("a flashlight glints at its glass, not where its beam lands", () => {
