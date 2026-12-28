@@ -1,15 +1,16 @@
 import { COLOR_HEX } from "./core/gen.ts";
 import { DECKS, ROOMS } from "./core/text.ts";
+import { WORKS } from "./core/works.ts";
 import type { Color } from "./core/types.ts";
 
 /** Who is spoken of in the logs, by the shortest name used. A title before it is part of it. */
-export const PEOPLE = ["Vance", "Anselm", "Ilse", "Ferreira", "Lund", "Pell", "Halloran", "Edda", "Okoro", "Abara", "Marr", "Pike", "Bram", "Tomo", "Ruiz", "Anton", "Mira", "Nils", "Sanne", "Sorensen", "Tull", "Tove", "Reyes", "Amadou", "Jonas", "Rosalind", "Idris", "Imre", "Hedda", "Ottilie", "Farid", "Ivo", "Joost", "Odile", "Bo", "Biscuit", "Bohl", "Anouk", "Wim", "Sanna", "Roe", "Kata"];
+export const PEOPLE = ["Vance", "Sorel", "Anselm", "Ilse", "Ferreira", "Lund", "Pell", "Halloran", "Edda", "Okoro", "Abara", "Marr", "Pike", "Bram", "Tomo", "Ruiz", "Anton", "Mira", "Nils", "Sanne", "Sorensen", "Tull", "Tove", "Reyes", "Amadou", "Jonas", "Rosalind", "Idris", "Imre", "Hedda", "Ottilie", "Farid", "Ivo", "Joost", "Odile", "Bo", "Biscuit", "Bohl", "Anouk", "Wim", "Sanna", "Roe", "Kata"];
 const TITLES = ["Orderly", "Porter", "Gardener", "Guard", "Dr\\.", "Tech", "Overseer", "Surveyor", "Cook", "Barber", "Quartermaster", "Pilot", "Armourer", "Loader", "Shift Lead", "Rigger", "Stoker", "Beekeeper", "Night watch", "Visitor", "Clerk", "Sapper", "Student", "Tape clerk", "Listener", "Nurse", "Cleaner", "Steward", "Assistant", "Medic", "Welder", "Technician"];
 /** Each deck has a colour of its own, and its rooms with it. */
 export const DECK_HEX = ["#8fb8e6", "#e0c07f", "#83d6b4", "#b9c4dc", "#7fdcf0", "#f09a86", "#bfaef5"];
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), plain = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const PLACES = new Map([...ROOMS.flatMap((names, d) => names.map(n => [n, DECK_HEX[d]] as const)), ...DECKS.map((n, d) => [n, DECK_HEX[d]] as const)]);
+const PLACES = new Map([...ROOMS.flatMap((names, d) => names.map(n => [n, DECK_HEX[d]] as const)), ...DECKS.map((n, d) => [n, DECK_HEX[d]] as const), ...Object.values(WORKS).map(w => [w.name, DECK_HEX[w.decks[0]]] as const)]);
 const all = () => new RegExp([
 	`(${[...PLACES.keys()].sort((a, b) => b.length - a.length).map(plain).join("|")})(?![a-z])`,
 	`((?:(?:${TITLES.join("|")}) )?(?:${PEOPLE.join("|")})(?![a-z])|Overseer(?![a-z]))`,

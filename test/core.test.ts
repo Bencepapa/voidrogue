@@ -759,3 +759,43 @@ test("a step into fuel is heard", () => {
 	const g = hall(), l = g.level; l.spills = [{ x: g.p.x + 1, y: g.p.y }]; look(g);
 	act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(g.events.some(e => e.type === "cue" && e.what === "splash"));
 });
+/** The hall as one room of works, with a door in its right wall. */
+function workshop(kind: "wash" | "burner" | "purge") {
+	const g = hall(), l = g.level; l.rooms = [{ id: 0, name: "Test", zone: 0, x: 1, y: 1, w: 9, h: 7 }];
+	l.tiles = l.tiles.map((_, i) => { const x = i % 20, y = Math.floor(i / 20); return x >= 1 && x <= 9 && y >= 1 && y <= 7 ? FLOOR : x > 10 && x < 19 && y === 4 ? FLOOR : x === 10 && y === 4 ? DOOR : WALL; });
+	l.roomAt = l.tiles.map((t, i) => t === FLOOR && i % 20 < 10 ? 0 : -1); l.doors = [{ x: 10, y: 4, open: 0, lock: null }]; l.terminal = { x: 18, y: 4, used: true };
+	const w = { kind, room: 0, state: "idle", t: 0, levers: kind === "burner" ? [{ x: 1, y: 0 }, { x: 9, y: 0 }] : [] } as NonNullable<Level["works"]>[number]; l.works = [w];
+	Object.assign(g.p, { x: 9, y: 4, hp: 900, maxHp: 900 }); look(g);
+	return { g, l, w, d: l.doors[0] };
+}
+const wait = (g: Game, n = 1) => { for (let i = 0; i < n; i++) act(g, { type: "wait" }); };
+test("the wash shuts the doors two steps in, blows every other row in turn, and lets you go for good", () => {
+	const { g, w, d } = workshop("wash"); wait(g); assert.equal(w.state, "idle");
+	act(g, { type: "move", dx: -1, dy: 0 }); assert.equal(w.state, "on"); assert.ok(d.sealed);
+	const first = danger(g).map(q => `${q.x},${q.y}`); assert.ok(first.length > 20 && first.length < 50);
+	wait(g); const second = danger(g).map(q => `${q.x},${q.y}`); assert.ok(second.length && second.filter(q => !first.includes(q)).length > 10);
+	wait(g, 2); assert.ok(!d.sealed && w.done); wait(g, 3); assert.equal(w.state, "idle");
+	assert.ok(g.p.hp + g.p.shield >= 900 + 36 - 15);
+});
+test("the burner: a switch stops a stuck timer, then gives one flame, which is announced", () => {
+	const { g, l, w } = workshop("burner"); w.auto = true; w.t = 1; const a = foe(g, "rewired", 5, 4); a.stun = 99; a.hp = a.max = 200;
+	wait(g); assert.equal(danger(g).length, 9); wait(g); assert.ok(a.hp <= 170 && l.pools!.some(q => q.fire));
+	Object.assign(g.p, { x: 1, y: 1 }); look(g); act(g, { type: "move", dx: 0, dy: -1 }); assert.ok(!w.auto); wait(g, 6); const hp = a.hp;
+	assert.equal(danger(g).length, 0); act(g, { type: "move", dx: 0, dy: -1 }); assert.ok(a.hp === hp || w.state === "rest"); wait(g, 2); assert.ok(a.hp < hp);
+	wait(g, 4); g.p.weapons = [{ id: "pistol", mk: 1, ammo: 0 }]; g.p.hand = 0; assert.ok(aim(g, { x: 9, y: 0 }).lever);
+});
+test("containment warns, counts to three, locks and gasses what is alien; robots do not set it off", () => {
+	const { g, w, d } = workshop("purge"); const r = foe(g, "robot", 2, 2); r.stun = 99; wait(g); assert.equal(w.state, "idle"); g.level.actors = [];
+	const a = foe(g, "stalker", 2, 4); a.stun = 99; a.hp = a.max = 42; wait(g); assert.equal(w.state, "warn");
+	g.p.x = 12; wait(g, 3); assert.equal(w.state, "on"); assert.ok(d.sealed); const hp = g.p.hp + g.p.shield;
+	wait(g, 4); assert.ok(!g.level.actors.includes(a)); assert.ok(!d.sealed); assert.equal(g.p.hp + g.p.shield, hp); assert.equal(w.state, "rest");
+});
+test("stations have these rooms now and then, whole and with their switches", () => {
+	const n = { wash: 0, burner: 0, purge: 0 }, N = 60;
+	for (let seed = 1; seed <= N; seed++) for (const l of makeStation(makeRng(seed * 31), 1).levels) for (const w of l.works ?? []) {
+		n[w.kind]++; const r = l.rooms[w.room]; assert.ok(!l.lifts.some(x => x.x >= r.x && x.x < r.x + r.w && x.y === r.y - 2));
+		if (w.kind === "burner") { assert.ok(w.levers.length >= 1); for (const q of w.levers) assert.ok(tile(l, q.x, q.y) === WALL && tile(l, q.x, q.y + 1) === FLOOR && !coverAt(l, q.x, q.y + 1)); }
+		if (w.kind === "purge") assert.ok(!l.seal && l.actors.some(a => l.roomAt[idx(l, a.x, a.y)] === w.room));
+	}
+	assert.ok(Object.values(n).every(k => k > N * 0.2 && k < N), JSON.stringify(n));
+});

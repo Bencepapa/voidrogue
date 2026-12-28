@@ -53,4 +53,13 @@ for w, h in ((3, 3), (4, 3), (4, 4)):
     for k in range(-H, W, 58): d.line((k, H, k + H, 0), fill=YELLOW + (225,), width=17)
     d.rectangle((0, 0, W - 1, H - 1), outline=YELLOW + (240,), width=13)
     save(f"vr_pad{w}{h}", worn(im, w * 7 + h, 1))
+# the burner: a black grating of three by three cells in its frame, and a band of black and yellow round it
+W = 5 * 128 - 150; im = Image.new("RGBA", (W, W), (24, 24, 26, 255)); d = ImageDraw.Draw(im); e = (W - 384) // 2
+for k in range(-W, W, 52): d.polygon([(k, W), (k + 26, W), (k + 26 + W, 0), (k + W, 0)], fill=YELLOW + (255,))
+worn(im, 11, 1); d = ImageDraw.Draw(im); d.rectangle((e - 9, e - 9, W - e + 8, W - e + 8), fill=(70, 74, 82, 255)); d.rectangle((e, e, W - e - 1, W - e - 1), fill=(8, 7, 7, 255))
+for i in range(0, 384, 16): d.rectangle((e + i, e, e + i + 6, W - e - 1), fill=(96, 98, 104, 255)); d.line((e + i, e, e + i, W - e - 1), fill=(150, 150, 152, 255), width=2)
+for i in range(4): y = e + i * 126; d.rectangle((e, y, W - e - 1, y + 8), fill=(62, 64, 70, 255)); d.rectangle((e + i * 126, e, e + i * 126 + 8, W - e - 1), fill=(62, 64, 70, 255))
+random.seed(5)
+for _ in range(60): x, y, r = e + random.randrange(384), e + random.randrange(384), random.randrange(6, 26); s = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(s).ellipse((x - r, y - r, x + r, y + r), fill=(20, 9, 4, 90)); im.alpha_composite(s)
+save("vr_burner", im)
 open("src/view3d/signs.ts", "w").write("/** Made by tools/decals.py: how big each sign is, in pixels. */\nexport const SIGN_SIZE: Record<string, readonly [number, number]> = {\n" + "".join(f"\t{k}: [{w}, {h}],\n" for k, (w, h) in sizes.items()) + "};\n")

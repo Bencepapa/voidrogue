@@ -1,5 +1,6 @@
 import { HOLDS } from "./core/loot.ts";
-import { feeds, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
+import { leverAt, feeds, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
+import { BEAT, grating } from "./core/works.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
 import { BLASTS, nameOfCover } from "./core/rooms.ts";
@@ -78,7 +79,7 @@ function step(a: Action): boolean {
 	save();
 	if (g.over) setTimeout(end, g.over === "won" ? 2800 : 900);
 	// walking stops for a foe that comes into sight, for harm, for what scratches behind a wall, and for something to read
-	return used && !g.over && g.p.hp + g.p.shield >= hp && now.every(t => seen.has(t.id)) && g.logs.length === logs && !g.events.some(e => e.type === "cue" && (e.what === "scratch" || e.what === "bell" || e.what === "beep"));
+	return used && !g.over && g.p.hp + g.p.shield >= hp && now.every(t => seen.has(t.id)) && g.logs.length === logs && !g.events.some(e => e.type === "cue" && (e.what === "scratch" || e.what === "bell" || e.what === "beep" || e.what === "klaxon"));
 }
 /** How long a step takes, in ms: a short way is walked, a longer one run, and to a lift you fly. The others move at the same pace. */
 const WALK = 380, FIGHT = 240, RUN = 150, FLY = 75, SHORT = 5, HASTE = [1.6, 1.25, 1, 0.75, 0.5];
@@ -126,7 +127,7 @@ function canTravel(deck: number) {
 /** The way to a place over what you know of the deck. It goes around lifts: they would take you away. (To a lock you cannot open it leads as well: there you read what it needs.) */
 function way(to: Pos): Pos[] {
 	const l = g.level, blocked = (x: number, y: number) => !!coverAt(l, x, y) || same(l.terminal, { x, y }) || (!!l.mines?.some(m => m.x === x && m.y === y) && !same(to, { x, y })) || (!!(doorAt(l, x, y)?.sealed || doorAt(l, x, y)?.weld) && !same(to, { x, y })) || (visible(g, { x, y }) && !!standing({ x, y }) && standing({ x, y })!.kind !== "cleaner") || (tile(l, x, y) === LIFT && !same(to, { x, y }) && !same(g.p, { x, y }));
-	const hot = danger(g);
+	const hot: Pos[] = [...danger(g), ...(l.works ?? []).filter(w => w.kind === "burner" && w.auto).flatMap(w => grating(l, w)).filter(q => !same(q, to) && !same(q, g.p))];
 	return path(l, g.p, to, (x, y) => !hot.some(q => q.x === x && q.y === y) && !!g.explored[idx(l, x, y)] && !blocked(x, y) && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!) && !same(to, { x, y })));
 }
 function goTo(to: Pos, deck: number | null = null) {
@@ -137,6 +138,8 @@ function goTo(to: Pos, deck: number | null = null) {
 	// (to a generator that burns: up to it, and from there each tap turns the wheel)
 	// (the same with a piece of furniture: from beside it a tap opens it)
 	const thing = coverAt(g.level, to.x, to.y);
+	// (a switch in the wall: up to it, and from there a tap pulls it)
+	if (leverAt(g.level, to) && !same(g.p, { x: to.x, y: to.y + 1 })) to = { x: to.x, y: to.y + 1 };
 	if (thing && (thing.over || HOLDS.has(thing.kind)) && steps(g.p, to) > 1) { const near = DIRS.map(([dx, dy]) => ({ x: to.x + dx, y: to.y + dy })).map(q => ({ q, n: way(q).length })).filter(o => o.n).sort((a, b) => a.n - b.n)[0]; if (near) to = near.q; }
 	// (beside the pit's edge the way may lead round to a ladder)
 	// (round a corner the next cell but one is one step off as well, and there is no cutting through the wall)
@@ -253,6 +256,7 @@ function hud() {
 	$("logs").innerHTML = g.logs.length ? part(`The story, ${told.filter(q => q.at >= 0).length} of ${STORY.length}`, told.filter(q => q.at >= 0).sort((a, b) => a.at - b.at)) + part("What Marr said to you", told.filter(q => q.e.way)) + part("Other pages", told.filter(q => q.at < 0 && !q.e.way).reverse()) : `<p style="color:var(--dim)">None yet. Look for the pale glowing pages.</p>`;
 	drawMini($<HTMLCanvasElement>("mini"), g);
 }
+const grated = (at: Pos) => g.level.works?.find(w => w.kind === "burner" && grating(g.level, w).some(q => same(q, at)));
 /** What the button does to what is aimed at. */
 const verb = () => throwing ? !!target && same(target, g.p) ? "Set" : "Throw" : !aiming ? "Aim" : { weld: "Weld", cut: "Cut", none: "Fire" }[(target && aim(g, target).weld) || "none"];
 function info() {
@@ -287,6 +291,8 @@ function info() {
 	else if (l.spills?.some(q => same(q, at)) && !it) show("Fuel on the floor", p("A shot at it, an explosion or a robot that breaks in it sets fire to all of it. Then it burns for 6 turns."));
 	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : it.kind === "grenade" ? `${GRENADES[it.id].name} grenade${it.n > 1 ? ` x${it.n}` : ""}` : { plate: "Bone plating", override: "Override box", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
 		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "grenade" ? GRENADES[it.id].help : it.kind === "cell" ? "Fills your energy, and your shield to more than it usually holds." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.kind === "override" ? "Turns one sentry turret to your side: walk into its open back." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`));
+	else if (leverAt(l, at)) { const w = leverAt(l, at)!; show("Switch of the burner", p(w.auto ? "The timer is stuck: pull it to stop the burner" : w.state === "idle" ? "One flame, a turn after you pull it" : "Not ready yet", w.auto || w.state === "idle" ? "hit" : "dim"), p("Walk into it to pull it, or shoot it from afar. The flame does 15 to you, 30 to other flesh and 5 to machines, and all that lies there burns.")); }
+	else if (!it && grated(at)) show("Grating of the burner", p(grated(at)!.auto ? `Flames every ${BEAT} turns` : "Flames when somebody pulls a switch", "in"), p("Two switches hang on the upper wall."));
 	else if (d?.weld) show(`Welded door, ${d.weld}/${WELD}`, p(aim(g, at).weld === "cut" ? "Cut it open with the laser" : "It holds until they have beaten it down", "hit"), p("Most of them need ten turns for it, a loader about five. Those who cannot open doors leave it alone. The laser cuts it open again; you can also shoot it down or strike it."));
 	else if (d && !d.lock && !d.sealed && !d.lift && aiming && g.p.weapons[g.p.hand].id === "laser") show("Door", p(aim(g, at).weld ? "Weld it shut" : aim(g, at).why || "They are in the way", aim(g, at).weld ? "hit" : "dim"), p("A welded door holds most of them for ten turns. It takes one charge."));
 	else if (d?.lock) show(`Locked door`, p(`Needs the ${d.lock} card.`));

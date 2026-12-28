@@ -4,6 +4,7 @@ import { makeActor, mix, makeRng, makeStation, type Rng } from "./gen.ts";
 import { CHAIN } from "./station.ts";
 import { litAt } from "./lamps.ts";
 import { AFTER, DEEDS, HUMS, MARR, MEETING, ORDERS, WORDS, type Deed, type Way } from "./marr.ts";
+import { BEAT, blown, BURSTS, doorsOf as roomDoors, GASSED, grating, LEAVE, REST, roomOf, worksIn, worksNext } from "./works.ts";
 import { actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, path, ray, same, sees, steps, tile } from "./grid.ts";
 import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, FLANKERS, POUNDS, STILL, WARES, WEAPONS, WELD, WELD_RANGE, WHEELS, WILD } from "./text.ts";
 import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Trap } from "./types.ts";
@@ -294,6 +295,7 @@ export function danger(g: Game): { x: number; y: number; acid: boolean; fire?: b
 		else if (a.mark) out.push({ x: a.mark.x, y: a.mark.y, acid: false });
 		else if (a.kind === "bomb") for (const [dx, dy] of [[0, 0], ...DIRS]) if (tile(l, a.x + dx, a.y + dy) !== WALL) out.push({ x: a.x + dx, y: a.y + dy, acid: false });
 	}
+	for (const q of worksNext(l)) if (g.explored[idx(l, q.x, q.y)]) out.push({ ...q, acid: false });
 	// (what blows up on the next turn)
 	for (const c of l.cover) if ((c.over === 1 || c.lit === 1) && BLASTS[c.kind] && c.leak?.length !== 0) for (const q of around(l, c, 2)) if (Math.hypot(q.x - c.x, q.y - c.y) <= 2.3 && clear(l, c, q)) out.push({ ...q, acid: false });
 	return out;
@@ -603,7 +605,7 @@ function burst(g: Game, at: Pos, ids: GrenadeId[], delay: number) {
 		const doors = shorts(l, at);
 		for (const d of doors) {
 			if (d.lock) { const f = g.facts.find(f => f.color === d.lock)!; f.doors = f.doors.filter(q => q.deck !== g.deck); }
-			delete d.sealed; d.lock = null; d.dead = true; d.open = 3; cue(g, "unlock", d); g.events.push({ type: "float", at: { x: d.x, y: d.y }, text: "OPEN", tone: "info", delay: delay + 60, hold: 1600 });
+			delete d.sealed; delete d.works; d.lock = null; d.dead = true; d.open = 3; cue(g, "unlock", d); g.events.push({ type: "float", at: { x: d.x, y: d.y }, text: "OPEN", tone: "info", delay: delay + 60, hold: 1600 });
 		}
 		if (doors.length) say(g, `The EMP burns out ${doors.length > 1 ? `${doors.length} locks. The doors slide` : "a lock. The door slides"} open.`, "good");
 		if (n || !doors.length) say(g, n ? `The EMP stops ${n === 1 ? "one of them" : `${n} of them`}.` : "The EMP goes off. Nothing here cares.", n ? "good" : "info");
@@ -720,7 +722,7 @@ function noise(g: Game, at: Pos, r: number) {
 
 // ---------------------------------------------------------------- the player's shots
 
-export interface Shot { ok: boolean; why: string; cells: Pos[]; hits: { a: Actor; dmg: number; why: string[]; cover: Cover | undefined; /** instead of a number */ note?: string }[]; covers: { c: Cover; dmg: number }[]; /** locks an EMP burns out */ opens?: number; /** traps it sets off */ mines?: Mine[]; /** fuel it sets fire to */ fuel?: Pos[]; /** where fuel will run */ wet?: Pos[]; /** a pipe it makes a hole in */ pipe?: { pipe: Pipe; at: Pos }; /** what it does to you */ self?: string; /** the laser at a door */ weld?: "weld" | "cut"; /** a welded door it hits, and how hard */ door?: { d: Door; dmg: number } }
+export interface Shot { ok: boolean; why: string; cells: Pos[]; hits: { a: Actor; dmg: number; why: string[]; cover: Cover | undefined; /** instead of a number */ note?: string }[]; covers: { c: Cover; dmg: number }[]; /** locks an EMP burns out */ opens?: number; /** traps it sets off */ mines?: Mine[]; /** fuel it sets fire to */ fuel?: Pos[]; /** where fuel will run */ wet?: Pos[]; /** a pipe it makes a hole in */ pipe?: { pipe: Pipe; at: Pos }; /** what it does to you */ self?: string; /** the laser at a door */ weld?: "weld" | "cut"; /** a switch of a burner */ lever?: Pos; /** a welded door it hits, and how hard */ door?: { d: Door; dmg: number } }
 /** What a shot at this cell would do. Firing uses the same answer, so the preview never lies. */
 export function aim(g: Game, at: Pos): Shot {
 	const l = g.level, w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], base = weaponDamage(w), out: Shot = { ok: false, why: "", cells: [], hits: [], covers: [] }, tube = pipeAt(l, at);
@@ -732,6 +734,7 @@ export function aim(g: Game, at: Pos): Shot {
 	if (!visible(g, at)) return { ...out, why: "Out of sight" };
 	if (def.max && !w.ammo) return { ...out, why: w.id === "laser" ? "Laser recharging" : "No shells" };
 	const door = doorAt(l, at.x, at.y);
+	if (leverAt(l, at) && steps(g.p, at) <= def.range) return { ...out, ok: true, cells: line(g.p, at).slice(1), lever: at };
 	if (door && w.id === "laser" && !who(at.x, at.y) && !door.lift && !door.lock && !door.sealed && !ray(l, g.p, at, def.range).some(c => who(c.x, c.y) && steps(c, g.p) < steps(at, g.p))) {
 		if (steps(g.p, at) > WELD_RANGE) return { ...out, why: door.weld ? "Too far to cut it" : "Too far to weld it" };
 		if (actorAt(l, at.x, at.y) || l.items.some(i => same(i, at))) return { ...out, why: "Something lies in the door" };
@@ -785,7 +788,7 @@ function fire(g: Game, at: Pos): boolean {
 	const s = aim(g, at), w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], l0 = g.level;
 	at = pipeAt(l0, at)?.at ?? at;
 	if (!s.ok) { if (s.why) say(g, s.why + ".", "warn"); return false; }
-	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe && !s.weld && !s.door) { const c = coverAt(l0, at.x, at.y); say(g, c?.fixed ? `The ${nameOfCover(c.kind)} takes no harm.` : "Nothing there to shoot."); return false; }
+	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe && !s.weld && !s.door && !s.lever) { const c = coverAt(l0, at.x, at.y); say(g, c?.fixed ? `The ${nameOfCover(c.kind)} takes no harm.` : "Nothing there to shoot."); return false; }
 	if (def.max) w.ammo--;
 	if (w.id === "laser" && !g.p.calmLaser) g.p.calmLaser = LASER_TURNS;
 	g.p.dir = dirTo(g.p, at) as Dir;
@@ -796,6 +799,7 @@ function fire(g: Game, at: Pos): boolean {
 		hurtActor(g, h.a, h.dmg, 90);
 	}
 	for (const c of s.covers) damageCover(g, c.c, c.dmg, 90, w.id !== "laser");
+	if (s.lever) pull(g, s.lever);
 	if (s.weld) weld(g, doorAt(l0, at.x, at.y)!, s.weld);
 	if (s.door) pound(g, s.door.d, s.door.dmg, g.p, 90);
 	if (s.pipe) breach(g, s.pipe.pipe, s.pipe.at, w.id === "laser", 90);
@@ -812,6 +816,70 @@ function weld(g: Game, d: Door, how: "weld" | "cut") {
 	if (how === "weld") { d.weld = WELD; d.since = g.turn; d.open = 0; delete d.held; say(g, "You weld the door shut. It will hold them for a while. Aim the laser at it again to cut it open.", "good"); }
 	else { delete d.weld; delete d.since; d.open = 3; say(g, "You cut the seam. The door is free again.", "good"); }
 }
+// ---------------------------------------------------------------- rooms that do something themselves
+
+export const leverAt = (l: Level, at: Pos) => l.works?.find(w => w.levers.some(q => same(q, at)));
+/** A switch of the burner: it stops a timer that is stuck, and otherwise calls for one flame. */
+function pull(g: Game, at: Pos) {
+	const w = leverAt(g.level, at)!; cue(g, "switch", at);
+	if (w.auto) { delete w.auto; w.state = "idle"; w.t = 0; float(g, at, "OFF", "info"); say(g, "The timer stops. The switch will give you one flame at a time now.", "good"); }
+	else if (w.state === "idle") { w.state = "warn"; w.t = 1; float(g, at, "ON", "info"); cue(g, "klaxon", at); say(g, "Under the grating something begins to roar. Next turn it burns.", "warn"); }
+	else say(g, "The burner is not ready yet.");
+}
+/** Shuts the doors of a room for as long as its works need, or lets them go. */
+function bolt(g: Game, room: number, on: boolean) {
+	const l = g.level; let any: Door | null = null;
+	for (const d of roomDoors(l, room)) {
+		if (on && !d.works && !d.sealed && !d.lock && !d.dead && !d.weld && !same(d, g.p) && !actorAt(l, d.x, d.y)) { d.works = d.sealed = true; d.open = 0; any = d; }
+		else if (!on && d.works) { delete d.works; delete d.sealed; any = d; }
+	}
+	if (any) cue(g, on ? "seal" : "unlock", any);
+}
+/** What it does to all in these cells: to you, to what is not human, to all other flesh. Machines do not mind. */
+function douse(g: Game, cells: Pos[], what: string, you: number, wild: number, flesh: number) {
+	const l = g.level, in_ = (q: Pos) => cells.some(c => same(c, q));
+	for (const a of [...l.actors]) if (l.actors.includes(a) && !a.down && in_(a) && a.kind !== "camera" && !ENEMIES[a.kind].machine && a.kind !== "turret" && a.kind !== "mender") hurtActor(g, a, WILD.has(a.kind) || a.kind === "egg" ? wild : flesh, 60);
+	if (in_(g.p) && g.over === "") hurtPlayer(g, g.p, what, you, 1, true);
+}
+function works(g: Game) {
+	const l = g.level, p = g.p, here = l.roomAt[idx(l, p.x, p.y)];
+	for (const w of l.works ?? []) {
+		const r = roomOf(l, w), mid = { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }, near = here === w.room, seen = near || visible(g, mid); delete w.now;
+		if (w.kind === "burner") {
+			if (w.state === "warn") {
+				const cells = grating(l, w); w.state = w.auto ? "idle" : "rest"; w.t = w.auto ? BEAT - 1 : 2; cue(g, "burn", mid);
+				for (const q of cells) if (!coverAt(l, q.x, q.y)) { light(g, q); setFire(l, q, 1); }
+				for (const a of [...l.actors]) if (l.actors.includes(a) && cells.some(c => same(c, a)) && a.kind !== "camera") hurtActor(g, a, tough(a) ? HEAT.machine : HEAT.live * 2, 60);
+				for (const m of [...l.mines ?? []]) if (cells.some(c => same(c, m))) blow(g, m);
+				if (cells.some(c => same(c, p)) && g.over === "") hurtPlayer(g, p, "The burner", HEAT.live, 1, true);
+			} else if ((w.auto || w.state === "rest") && --w.t <= 0) { if (w.auto) { w.state = "warn"; w.t = 1; } else w.state = "idle"; }
+		} else if (w.kind === "wash") {
+			if (w.state === "idle" && !w.done && near && roomDoors(l, w.room).every(d => steps(d, p) > 1)) {
+				w.state = "on"; w.t = 0; bolt(g, w.room, true); cue(g, "klaxon", mid);
+				say(g, "A calm voice: \"Please stand still. You will be clean in a moment.\" The doors lock. Step out of the marked rows.", "warn");
+			} else if (w.state === "on") {
+				bolt(g, w.room, true); w.now = w.t; cue(g, "gas", mid); douse(g, blown(l, w, w.t), "The wash", 5, 14, 6);
+				if (++w.t >= BURSTS) { w.state = "idle"; w.done = true; bolt(g, w.room, false); if (near) say(g, "\"Thank you. You are clean.\" The doors unlock.", "good"); }
+			}
+		} else {
+			const alien = l.actors.some(a => WILD.has(a.kind) && l.roomAt[idx(l, a.x, a.y)] === w.room);
+			if (w.state === "rest") { if (--w.t <= 0) { w.state = "idle"; w.t = 0; } }
+			else if (w.state === "idle") {
+				if (!alien || !(near || l.actors.some(a => WILD.has(a.kind) && hunting(a) && l.roomAt[idx(l, a.x, a.y)] === w.room))) continue;
+				w.state = "warn"; w.t = LEAVE; cue(g, "klaxon", mid); for (const d of roomDoors(l, w.room)) if (g.explored[idx(l, d.x, d.y)]) float(g, d, `GAS IN ${LEAVE}`, "info");
+				if (seen) say(g, `A calm voice: "Unknown life in ${r.name}. All staff, please leave the room. The doors lock in three."`, "bad");
+			} else if (w.state === "warn") {
+				if (!alien) { w.state = "rest"; w.t = 4; if (seen) say(g, "\"Nothing found. Thank you for your patience.\"", "good"); continue; }
+				if (--w.t > 0) { cue(g, "klaxon", mid); for (const d of roomDoors(l, w.room)) if (g.explored[idx(l, d.x, d.y)]) float(g, d, `GAS IN ${w.t}`, "info"); if (seen) say(g, `"${w.t === 2 ? "Two" : "One"}."`, "warn"); }
+				else { w.state = "on"; w.t = 0; bolt(g, w.room, true); if (seen) say(g, near ? "The doors lock, with you inside. Green gas comes out of the walls!" : "The doors lock. Behind them the gas comes in.", near ? "bad" : "good"); }
+			} else {
+				bolt(g, w.room, true); w.now = w.t; cue(g, "gas", mid); douse(g, blown(l, w, w.t), "The gas", 8, 15, 8);
+				if (++w.t >= GASSED) { w.state = "rest"; w.t = REST; bolt(g, w.room, false); if (seen) say(g, "\"The room is safe again.\" The doors unlock.", "good"); }
+			}
+		}
+	}
+}
+
 /** Something strikes a welded door, from the side of `from`. At last it falls out of its frame. */
 function pound(g: Game, d: Door, dmg: number, from: Pos, delay = 0) {
 	const l = g.level;
@@ -896,12 +964,13 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		hurtActor(g, foe, dmg, 0);
 		return "used";
 	}
+	if (leverAt(l, to) && !dx) { pull(g, to); return "used"; }
 	if (tile(l, to.x, to.y) === WALL) return "no";
 	if (!canCut(l, p.x, p.y, dx, dy)) { if (low(l, p.x, p.y) !== low(l, to.x, to.y)) say(g, low(l, p.x, p.y) ? "Too high to climb. Take a ladder." : "Too deep to jump. Take a ladder."); return "no"; }
 	const door = doorAt(l, to.x, to.y);
 	if (door?.weld) { say(g, `You strike the welded door: 8. ${door.weld > 8 ? "The laser would cut it open." : ""}`.trim()); pound(g, door, 8, p); return "used"; }
 	if (door?.sealed) {
-		say(g, "Sealed, as long as something alien is in here with you. The camera console would lift it too, and an EMP burns it out.", "warn"); cue(g, "locked", to);
+		say(g, door.works ? "The doors stay shut until the room is done. An EMP would burn the lock out." : "Sealed, as long as something alien is in here with you. The camera console would lift it too, and an EMP burns it out.", "warn"); cue(g, "locked", to);
 		g.events.push({ type: "float", at: { x: to.x, y: to.y }, text: "SEALED", tone: "info", delay: 0, hold: 1600 });
 		return "no";
 	}
@@ -1079,7 +1148,7 @@ function endTurn(g: Game) {
 		if (d.held && l.actors.some(a => hunting(a) && !ENEMIES[a.kind].opens && steps(a, d) <= 2 && a.goal && !l.actors.some(o => o !== a && steps(o, d) < steps(a, d) && hunting(o)))) continue;
 		if (!--d.open) delete d.held;
 	}
-	seal(g); coming(g); visits(g); pour(g);
+	seal(g); if (g.over === "") works(g); coming(g); visits(g); pour(g);
 	if (g.alarm && !--g.alarm) say(g, "The alarm dies down.");
 
 	const calm = !threats(g).length;
@@ -1173,7 +1242,7 @@ function seal(g: Game) {
 	let shut: Pos | null = null, freed: Pos | null = null;
 	for (const d of l.doors) {
 		const on = held && !d.lift && !d.lock && !d.dead && !d.weld && !actorAt(l, d.x, d.y) && [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => inside(l, d.x + dx, d.y + dy) && l.roomAt[idx(l, d.x + dx, d.y + dy)] === at);
-		if (on && !d.sealed) { d.sealed = true; d.open = 0; shut = d; } else if (!on && d.sealed) { delete d.sealed; freed = d; }
+		if (on && !d.sealed) { d.sealed = true; d.open = 0; shut = d; } else if (!on && d.sealed && !d.works) { delete d.sealed; freed = d; }
 	}
 	if (shut) { say(g, "A calm voice: \"Biological hazard contained. Human casualties are within the plan.\" The doors lock.", "bad"); cue(g, "seal", shut); }
 	else if (freed && !held) { say(g, "\"Containment lifted.\" The doors unlock.", "good"); cue(g, "unlock", freed); }

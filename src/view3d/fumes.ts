@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { Game, Level, Pos } from "../core/types.ts";
+import { DIRS, type Game, type Level, type Pos, type Works } from "../core/types.ts";
+import { blown, jets, type Jet } from "../core/works.ts";
 import { outlets, type Outlet } from "./air.ts";
 import { floorAt } from "./level.ts";
 
@@ -15,16 +16,26 @@ const CLOUDS = 36;
 export class Fumes {
 	private make: MakeSmoke;
 	private stop: (() => void) | null = null;
+	private rest: (() => void)[] = [];
 	private jets: { e: Emitter; o: Outlet }[] = [];
 	private clouds: Emitter[] = [];
+	/** what blows out of the walls of the rooms that do something themselves, and the gas that hangs in them */
+	private walls: { e: Emitter; w: number; j?: Jet; at?: Pos }[] = [];
 	private level: Level["tiles"] | null = null;
 	constructor(make: MakeSmoke) { this.make = make; }
 	private start(l: Level, deck: number) {
-		this.stop?.(); this.level = l.tiles;
+		this.clear(); this.level = l.tiles;
 		this.jets = outlets(l, deck).map(o => { const up = floorAt(l, { x: o.x, y: Math.round(o.y) }); return { o, e: { x: o.x, y: up + o.up, z: o.y, floor: up, ceiling: up + 1.5, blow: o.blow, density: o.density, size: o.size, color: new THREE.Color(o.color), cell: `${o.x},${Math.round(o.y)}`, life: o.life, opacity: o.opacity, opacityDark: 0.45 } }; });
 		// (made once and let go where a grenade falls: a new set would begin with all its puffs half way up)
 		this.clouds = Array.from({ length: CLOUDS }, () => ({ x: 0, y: 0, z: 0, floor: 0, ceiling: 1.2, density: 0.8, size: 1.9, spread: 0.9, life: 0.8, color: new THREE.Color("#cfd3d8"), cell: "", paused: true, opacity: 1.25, opacityDark: 0.8 }));
+		this.walls = (l.works ?? []).flatMap((w, i) => {
+			const color = () => new THREE.Color(w.kind === "wash" ? "#ecd25a" : "#7fdc4a"), wash = w.kind === "wash", hang = w.kind !== "purge" ? [] : blown(l, w, 9).filter(c => (c.x + c.y) % 2 === 0);
+			return [...jets(l, w).map(j => { const [dx, dy] = DIRS[j.side], hard = wash ? l.rooms[w.room].w * 0.4 : 1.4; return { w: i, j, e: { x: j.x + dx * 0.4, y: 0.5, z: j.y + dy * 0.4, floor: 0, ceiling: 1.3, blow: [-dx * hard, -0.1, -dy * hard] as [number, number, number], density: wash ? 2.2 : 1.6, size: wash ? 1.25 : 1.35, color: color(), cell: `${j.x},${j.y}`, life: wash ? 0.85 : 0.9, opacity: 1.5, opacityDark: 1.1, paused: true } }; }),
+				...hang.map(at => ({ w: i, at, e: { x: at.x, y: 0.15, z: at.y, floor: 0, ceiling: 1.1, density: 0.9, size: 2.1, spread: 1, life: 0.9, color: color(), cell: `${at.x},${at.y}`, opacity: 1.2, opacityDark: 1, paused: true } }))];
+		});
 		this.stop = this.make([...this.jets.map(j => j.e), ...this.clouds]);
+		// (the engine draws 600 puffs of one set at most: the walls and the hanging gas of each room are sets of their own)
+		for (const [i] of (l.works ?? []).entries()) for (const jet of [true, false]) { const own = this.walls.filter(q => q.w === i && !!q.j === jet).map(q => q.e); if (own.length) this.rest.push(this.make(own)); }
 	}
 	sync(g: Game) {
 		const l = g.level;
@@ -37,10 +48,16 @@ export class Fumes {
 			if (!e || q.t < 2) continue;
 			const up = floorAt(l, q); e.x = q.x; e.z = q.y; e.y = up + 0.12; e.floor = up; e.ceiling = up + 1.2; e.cell = key(q); e.paused = false;
 		}
+		// (in the last burst before the doors open it blows on until you have done something)
+		for (const q of this.walls) {
+			const w: Works | undefined = l.works?.[q.w], n = w?.now;
+			q.e.paused = !w || n === undefined || (q.j ? w.kind === "wash" && q.j.phase !== n % 2 : !blown(l, w, n).some(c => c.x === q.at!.x && c.y === q.at!.y));
+		}
 		const here = new Set(outlets(l, g.deck).map(o => `${o.x},${o.y}`));
 		for (const j of this.jets) j.e.life = here.has(`${j.o.x},${j.o.y}`) ? j.o.life : 0.01;
 	}
 	/** Some gratings blow in bursts. */
 	frame(now: number) { for (const { e, o } of this.jets) if (o.every) e.paused = (now / 1000 + o.x * 3.7 + o.y * 1.9) % o.every > o.on!; }
-	dispose() { this.stop?.(); this.stop = null; this.level = null; }
+	private clear() { this.stop?.(); this.stop = null; for (const f of this.rest) f(); this.rest = []; }
+	dispose() { this.clear(); this.level = null; }
 }

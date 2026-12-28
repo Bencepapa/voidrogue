@@ -3,6 +3,7 @@ import { armed, backOf, CAMERA_ARC, danger, faceOf, rangeOf, TURRET_ARC, visible
 import { COLOR_HEX } from "../core/gen.ts";
 import { idx, inCone, inside, low, opaque, same, sees, tile } from "../core/grid.ts";
 import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
+import { jets } from "../core/works.ts";
 import { WELD } from "../core/text.ts";
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
@@ -333,6 +334,20 @@ export class Things {
 		this.fumes.sync(g);
 		this.fire.set([...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 }))].concat(l.cover.filter(c => c.lit || c.over).map(c => c.lit ? { x: c.x, y: c.y, up: 0.4 + deep(c), size: 1.25 } : { x: c.x, y: c.y, up: 0.7 + deep(c), size: 0.75 + 0.5 * (1 - Math.min(14, c.over!) / 14) })).filter(q => visible(g, q)));
 		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
+		// the switches of the burner: a box on the wall, a handle, and a lamp that tells how it is with it. And the nozzles of the rooms that blow
+		for (const w of l.works ?? []) {
+			for (const q of w.levers) if (known({ x: q.x, y: q.y + 1 })) {
+				const o = this.at({ x: q.x, y: q.y + 1 }), on = w.state === "warn" || (w.state === "rest" && w.t > 1);
+				this.part(o, this.box, this.paint("#e0a92e"), [0.36, 0.5, 0.05], [0, 0.56, -0.475]); this.part(o, this.box, this.paint("#262b33"), [0.28, 0.42, 0.08], [0, 0.56, -0.46]);
+				this.part(o, this.box, this.paint("#c9382a"), [0.09, 0.22, 0.09], [-0.04, on ? 0.46 : 0.62, -0.4]); this.part(o, this.box, this.paint("#8b939f"), [0.2, 0.05, 0.1], [-0.04, 0.55, -0.42]);
+				this.part(o, this.box, this.glow(w.auto ? "#ff3b2a" : w.state === "idle" ? "#5dff8a" : "#ffb03c"), [0.08, 0.08, 0.05], [0.09, 0.7, -0.41]);
+			}
+			for (const j of jets(l, w)) if (j.side !== 4 && known(j)) {
+				const [dx, dy] = DIRS[j.side], o = this.at(j), wide = (a: number, t: number): [number, number, number] => dx ? [t, 0.2, a] : [a, 0.2, t];
+				this.part(o, this.box, this.paint(w.kind === "wash" ? "#b79a35" : "#4f7f3d"), wide(0.42, 0.05), [dx * 0.475, 0.5, dy * 0.475]);
+				for (const k of [-0.12, 0, 0.12]) this.part(o, this.box, this.paint("#0c0e11"), dx ? [0.06, 0.11, 0.06] : [0.06, 0.11, 0.06], [dx * 0.462 + (dx ? 0 : k), 0.5, dy * 0.462 + (dx ? k : 0)]);
+			}
+		}
 		// the seam of a door you welded: white hot, then red, then a rough grey bead; and two bars across that shake when something strikes the door
 		this.shaken.length = 0;
 		for (const d of l.doors) if (d.weld && known(d)) {

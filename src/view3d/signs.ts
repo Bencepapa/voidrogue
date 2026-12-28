@@ -31,4 +31,5 @@ export const SIGN_SIZE: Record<string, readonly [number, number]> = {
 	vr_pad33: [360, 360],
 	vr_pad43: [488, 360],
 	vr_pad44: [488, 488],
+	vr_burner: [490, 490],
 };

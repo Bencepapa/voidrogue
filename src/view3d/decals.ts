@@ -1,6 +1,7 @@
 import { low, tile } from "../core/grid.ts";
 import { PILLARS } from "../core/rooms.ts";
 import { DIRS, FLOOR, WALL, type Level, type Pos } from "../core/types.ts";
+import { cellsIn, grating, jets, roomOf } from "../core/works.ts";
 import { chances } from "./air.ts";
 import { windows } from "./level.ts";
 import { SIGN_SIZE } from "./signs.ts";
@@ -28,7 +29,7 @@ export interface Post { prop: string; x: number; y: number; at: string; offset?:
 export interface Grate extends Pos { side: Side | "floor" }
 /** Floor cells with a plain piece of wall on one side, with nothing on it or in front of it yet. */
 function free(l: Level): { floor: Pos[]; wall: Record<Side, Pos[]> } {
-	const taken = new Set([...l.cover, ...l.items, ...(l.remains ?? []), ...l.doors, ...(l.broken ?? []), l.terminal, ...l.lifts, ...(l.chairs ?? []), l.start].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
+	const taken = new Set([...l.cover, ...l.items, ...(l.remains ?? []), ...l.doors, ...(l.broken ?? []), l.terminal, ...l.lifts, ...(l.chairs ?? []), l.start, ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w), ...(w.kind === "burner" ? grating(l, w) : [])])].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
 	const floor: Pos[] = [], wall: Record<Side, Pos[]> = { N: [], E: [], W: [] };
 	for (let y = 1; y < l.h - 1; y++) for (let x = 1; x < l.w - 1; x++) {
 		const k = y * l.w + x;
@@ -78,6 +79,7 @@ function hangDecals(l: Level, deck: number): object[] {
 	if (near.length) put("vr_deck" + deck, pick(near), "floor", 0.5, 1.1, 0, 0.7);
 	// where the fuel is kept (drawn at half size; between two cells, if it is an even number of them)
 	for (const q of l.pads ?? []) { const [a, b] = [Math.min(q.w, q.h), Math.max(q.w, q.h)], decal = `vr_pad${b}${a}`, [w, h] = SIZE[decal]; for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) used.add(`floor${x},${y}`); out.push({ decal, x: q.x + (q.w >> 1), y: q.y + (q.h >> 1), surface: "floor", px: Math.round((q.w % 2 ? 128 : 0) - w / 2), py: Math.round((q.h % 2 ? 128 : 0) - h / 2), scale: 2, rotation: q.h > q.w ? 90 : 0, opacity: 0.8 }); }
+	for (const w of l.works ?? []) if (w.kind === "burner") { const r = roomOf(l, w), [a, b] = SIZE.vr_burner; for (const c of cellsIn(l, r)) used.add(`floor${c.x},${c.y}`); out.push({ decal: "vr_burner", x: r.x + (r.w >> 1), y: r.y + (r.h >> 1), surface: "floor", px: Math.round(128 - a / 2), py: Math.round(128 - b / 2), scale: 2, rotation: 0, opacity: 1 }); }
 	for (const x of l.lifts) if (tile(l, x.x, x.y + 2) === FLOOR) put("hazard_stripes", { x: x.x, y: x.y + 2 }, "floor", 0.82, 1.5, 0, 0.85);
 	// what happened here has left its marks on the walls near by
 	for (const r of l.remains ?? []) {
@@ -93,7 +95,7 @@ function hangDecals(l: Level, deck: number): object[] {
 function standPosts(l: Level, deck: number): Post[] {
 	const out: Post[] = l.cover.filter(c => c.kind === "pillar").map(c => ({ prop: "post", x: c.x, y: c.y, at: "center" })), much = PILLARS[deck].walls;
 	if (!much) return out;
-	const wall = (x: number, y: number) => tile(l, x, y) === WALL, busy = new Set([...l.doors, ...(l.pipes ?? []).flatMap(q => q.cells), ...(l.broken ?? []), ...l.lifts, ...l.cover, l.terminal, ...(l.chairs ?? []), ...(l.remains ?? []).filter(q => q.kind.startsWith("vent"))].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
+	const wall = (x: number, y: number) => tile(l, x, y) === WALL, busy = new Set([...l.doors, ...(l.pipes ?? []).flatMap(q => q.cells), ...(l.broken ?? []), ...l.lifts, ...l.cover, l.terminal, ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w)]), ...(l.chairs ?? []), ...(l.remains ?? []).filter(q => q.kind.startsWith("vent"))].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
 	// (nothing stands before a sign; the long ones reach over their neighbours)
 	const signs = new Set((decals(l, deck) as { decal: string; x: number; y: number; surface: string }[]).filter(d => d.surface !== "floor").flatMap(d => [-1, 0, 1].map(k => d.surface === "N" ? `N${d.x + k},${d.y}` : `${d.surface}${d.x},${d.y + k}`)));
 	const plain = (x: number, y: number) => tile(l, x, y) === FLOOR && !low(l, x, y) && !busy.has(y * l.w + x) && !glass.has(y * l.w + x);

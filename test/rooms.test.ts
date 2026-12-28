@@ -41,6 +41,7 @@ test("every room has furniture of its own, and the decks use what they are built
 	assert.ok(odd > rooms * 0.25 && joined > 300 && pieces > rooms * 2);
 });
 test("every station tells its stories: logs, bodies, and what did it, all within reach", () => {
+	let bodies = 0;
 	for (let seed = 1; seed <= 60; seed++) {
 		const { levels } = makeStation(makeRng(seed)), texts = levels.flatMap(l => l.items.flatMap(i => i.kind === "log" ? [i.text] : []));
 		assert.equal(new Set(texts).size, texts.length, `seed ${seed}: the same log twice`);
@@ -52,8 +53,9 @@ test("every station tells its stories: logs, bodies, and what did it, all within
 			for (const t of l.traps ?? []) { assert.ok(t.vents.length); for (const v of t.vents) assert.equal(tile(l, v.x, v.y - 1), WALL, m + " a grating without a wall"); }
 		}
 		assert.ok(levels.some(l => l.traps?.length));
-		assert.ok(levels.flatMap(l => l.remains ?? []).filter(q => q.kind === "body").length >= 6);
+		const here = levels.flatMap(l => l.remains ?? []).filter(q => q.kind === "body").length; assert.ok(here >= 3, `seed ${seed}: ${here} bodies`); bodies += here;
 	}
+	assert.ok(bodies / 60 >= 10, `${bodies / 60} bodies a station`);
 });
 test("places, people and cards stand out in the logs, and nothing else gets into the page", () => {
 	assert.equal(markNames("Abara <b> is in Ward A, on the Reactor, with the red card."), '<b class="name" style="color:#ffd76a">Abara</b> &#60;b&#62; is in <b class="name" style="color:#8fb8e6">Ward A</b>, on the <b class="name" style="color:#f09a86">Reactor</b>, with the <b class="name" style="color:#ff4d5e">red card</b>.');
