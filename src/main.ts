@@ -404,6 +404,7 @@ function end() {
 		+ table("All your games", [line("Games", ever.games), line("Got out", ever.out), line("Kills", ever.kills), ...Object.entries(ever.best).map(([k, n]) => line(`Fewest turns on ${k}`, n))]);
 	pageOf("sum"); dlg.classList.toggle("won", won); dlg.classList.remove("told", "named"); dlg.showModal();
 	if (!won) return;
+	sound.theme();
 	void import("./outro.ts").then(({ Outro }) => {
 		if (!dlg.open) return;
 		outro = new Outro($<HTMLCanvasElement>("outro")); outro.run();

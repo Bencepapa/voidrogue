@@ -1,8 +1,7 @@
 """Cuts the recorded effects of art/gen/sfx (or the folder given) to size for public/sounds/fx: no silence before, a soft end, mono mp3.
-Left out: smoke and wake (never recorded), and lift, door_lock, wheelchair, scratch and rustle, which hold only the hum of the recording.
 A better recording for one of them: put it in public/sounds/fx under the game's name, as an mp3.
 Run in the project's folder: python3 tools/sounds.py [folder] [name ...]"""
-import glob, os, subprocess, sys, wave
+import os, subprocess, sys
 import numpy as np
 SRC, OUT = (sys.argv[1] if len(sys.argv) > 1 else "art/gen/sfx"), "public/sounds/fx"
 # (what it is called in the game: what it is called in the folder)
@@ -11,7 +10,7 @@ NAMES = {"pistol": "pistol", "shotgun": "shotgun", "laser": "laser", "enemy": "e
     "alarm": "alarm", "shriek": "queen_scream", "ally": "turret_override", "toss": "grenade_throw", "set": "trap_place", "emp": "emp", "vent": "vent_burst", "mend": "repair", "hum": "cantor_hum",
     "insect": "insect_alert", "husk": "husk_alert", "loader": "loader_alert", "robot": "robot_alert"}
 SR = 48000
-def read(file): w = wave.open(f"{SRC}/{file}.wav"); return np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768
+def read(file): return np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", f"{SRC}/{file}.wav", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout, "<f4").astype(float)
 def part(x, a, b): y = x[int(a * SR):int(b * SR)].copy(); n = SR // 500; y[:n] *= np.linspace(0, 1, n); return y / np.abs(y).max()
 def slow(x, k): return np.interp(np.arange(0, len(x) - 1, k), np.arange(len(x)), x)
 def dull(x, hz): f = np.fft.rfft(x, len(x) * 2); q = np.fft.rfftfreq(len(x) * 2, 1 / SR); y = np.fft.irfft(f / (1 + (q / hz) ** 4) ** .5)[:len(x)]; return y / np.abs(y).max()
@@ -20,12 +19,16 @@ def mix(*all):
     out = np.zeros(max(int(at * SR) + len(x) for x, v, at in all))
     for x, v, at in all: out[int(at * SR):int(at * SR) + len(x)] += x * v
     return out
-# (the recordings of the weapons hold more than one sound each, and hiss: here they are taken apart. The two clicks after the pistol's shot are the pump of the shotgun)
-def pistol(): return mix((dull(slow(part(read("pistol"), .098, .42), .74), 2600), .8, 0), (slide(210, 48, .2, .06), .75, 0))
-def shotgun(): return mix((read("shotgun"), 1, 0), (dull(slow(part(read("pistol"), 1.14, 1.34), .85), 4200), .3, .62))
-def laser(): return mix((dull(part(read("laser"), 1.2, 1.6), 3400), .55, 0), (slide(1500, 170, .34, .11, .35), .5, 0), (slide(90, 50, .2, .07), .35, 0))
+# (the first recording of a hit holds two sounds: the second is the one. The first lot of weapons was hiss, all of them come from the second lot now)
 def hit(): return part(read("enemy_hit"), .55, 1.0)
-MADE = {"pistol": pistol, "shotgun": shotgun, "laser": laser, "hit": hit}
+# the second lot (the folder with a 2 behind its name): one sound to a file. Two of them came out empty, the wet step and the door
+def two(file, a=0, b=99): return part(read("../" + os.path.basename(SRC) + "2/" + file), a, b)
+NEW = {"pistol": lambda: two("01_pistol_shot", .02, .45), "laser": lambda: mix((two("05_electrical_zap", .035), 1, 0), (dull(two("03_laser_rifle", .03, .3), 5200), .4, 0)),
+    "shotgun": lambda: mix((two("02_shotgun_slug", .03), 1, 0), (two("06_shotgun_pump", .14, .6), .3, .6)), "page": lambda: two("12_paper_pickup"), "call": lambda: two("11_loudspeaker_murmur", .2, 1.3),
+    "tannoy": lambda: two("09_tannoy_transmission", 0, 2.2), "voice": lambda: two("10_claustrophobic_whisper", 0, 2.1), "lift": lambda: two("08_freight_elevator", .55, 3.1), "bell": lambda: two("13_elevator_bell", .06),
+    "scratch": lambda: two("14_claw_scrape", .1, 1.15), "wake": lambda: two("16_husk_rise", .35, 1.0), "smoke": lambda: two("17_smoke_grenade", .18, .95), "rustle": lambda: two("19_duct_drag"), "roll": lambda: two("20_wheelchair_roll", 0, .42)}
+MADE = {"hit": hit, **NEW}
+NAMES = {**NAMES, **{n: n for n in NEW}}
 os.makedirs(OUT, exist_ok=True); size = 0
 for name, file in NAMES.items():
     if len(sys.argv) > 2 and name not in sys.argv[2:]: continue

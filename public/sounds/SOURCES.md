@@ -17,3 +17,5 @@ recorded there: look them up before a release outside of this project. All other
 
 `fx/` holds the recorded effects: cut from recordings generated for this game (the brief and the cuts are in `art/gen/sfx/INDEX.md`
 of the author's working copy) and brought to size by `tools/sounds.py`.
+
+The second lot (2026-12-28, also generated for this game): pistol, laser, shotgun, page, call, tannoy, voice, lift, bell, scratch, wake, smoke, rustle, roll, and `title.mp3`.

@@ -38,6 +38,11 @@ weld, bang, klaxon, gas, pop, rain, echo, freeze, switch, burn, leak, seal.
 Seven pieces, one for each deck: Ghost in the Wind (Quarantine), Tales of Darkness (Concourse), Whispers in the Dark (Hydroponics), Dungeon (Cargo Hold), Scarry (Laboratories), Cemetery (Reactor), Crypt (Signal Deck, and until there is a better one the title).
 Wanted: `public/sounds/title.mp3`, 1 to 3 minutes, a loop: slow, sad rather than frightening, a few notes that one remembers, because somebody whistles the first half of a tune at the end of the game. Search for `dark ambient piano space`, `sci-fi horror main theme`, `lonely space ambient melody`.
 
-## For Codex, when it can make sounds again
+## State, 2026-12-29
 
-Make the sounds of the first table, in its order, each as a file of its own (PCM16 mono, 48 kHz) in `art/gen/sfx2/<name>.wav`. One sound in one file, nothing after it, less than 5 ms before it, peak at -3 dB, no reverb. Listen to or measure each one: if there is a second burst after a gap, cut it off.
+The second lot is in: pistol, laser, shotgun with its pump, page, call, tannoy, voice, lift, bell, scratch, wake, smoke, rustle, roll and the title music.
+**Still missing: `splash` and `door`.** The files `07_liquid_footstep.wav` and `15_pneumatic_door.wav` came out empty (peak 0.00).
+
+## For Codex
+
+Make those two again, each as a file of its own (PCM16, 48 kHz) in `art/gen/sfx2/`: `splash.wav`, one boot in a shallow thick puddle, 0.3 s; `door.wav`, a steel sliding door on air, 0.5 s. One sound in one file, less than 5 ms before it, peak at -3 dB, no reverb. Measure the peak before you hand them over: the last ones were silent.

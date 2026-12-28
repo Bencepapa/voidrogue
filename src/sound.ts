@@ -7,8 +7,10 @@ import type { Settings } from "./settings.ts";
 
 type Samples = Partial<Record<string, AudioBuffer>>;
 /** The recorded effects, and how loud each is played: as loud as the made one it stands for (measured). */
-export const RECORDED: Record<string, number> = { acid: 0.34, aim: 0.16, alarm: 0.15, ally: 0.91, beep: 0.15, bite: 0.15, boom: 1.02, break: 0.34, card: 0.56, console: 0.28, emp: 1.14, enemy: 0.22, hit: 0.08, hum: 0.31, hurt: 0.47, husk: 0.29, insect: 0.5, laser: 0.41, loader: 0.22, locked: 0.39, log: 0.2, mend: 0.73, off: 0.71, pickup: 0.66, pistol: 0.42, robot: 0.24, set: 0.37, shield: 0.41, shielded: 0.33, shotgun: 1.83, shriek: 0.3, strike: 0.15, toss: 0.16, unlock: 1.11, vent: 1.15 };
+export const RECORDED: Record<string, number> = { acid: 0.34, aim: 0.16, alarm: 0.15, ally: 0.91, beep: 0.15, bite: 0.15, boom: 1.02, break: 0.34, card: 0.56, console: 0.28, emp: 1.14, enemy: 0.22, hit: 0.08, hum: 0.31, hurt: 0.47, husk: 0.29, insect: 0.5, laser: 0.32, loader: 0.22, locked: 0.39, log: 0.2, mend: 0.73, off: 0.71, pickup: 0.66, pistol: 0.72, robot: 0.24, set: 0.37, shield: 0.41, shielded: 0.33, shotgun: 1.68, shriek: 0.3, strike: 0.15, toss: 0.16, unlock: 1.11, vent: 1.15, page: 0.24, call: 0.69, tannoy: 0.22, voice: 0.49, lift: 0.41, bell: 0.64, scratch: 0.27, wake: 0.69, smoke: 0.86, rustle: 0.08, roll: 0.33 };
 const MUSIC = ["quarantine", "concourse", "hydroponics", "cargo", "laboratories", "reactor", "signal"];
+/** The title and the way out have a piece of their own. */
+const TITLE = -2;
 const BEASTS: ActorKind[] = ["crawler", "skitter", "stalker", "spitter", "queen"], HUSKS: ActorKind[] = ["trooper", "rewired", "overseer"];
 
 /** One set of sounds on one audio context, which may be an offline one (for tests). */
@@ -79,7 +81,7 @@ export class Synth {
 	/** Names are those of the events (see Cue and Ev), and a few of its own. */
 	play(name: string, out: AudioNode, t: number, kind?: ActorKind) {
 		const r = 0.94 + Math.random() * 0.12;
-		{ const [rec, rate] = name === "notice" ? this.voiceOf(kind) : [name, 1]; if (rec in RECORDED && this.sample(rec, out, t, RECORDED[rec], rate * (["card", "log", "hum", "alarm", "shield"].includes(rec) ? 1 : r))) return; }
+		{ const [rec, rate] = name === "notice" ? this.voiceOf(kind) : [name, 1]; if (rec in RECORDED && this.sample(rec, out, t, RECORDED[rec], rate * (["card", "log", "hum", "alarm", "shield", "voice", "tannoy", "call", "lift", "bell"].includes(rec) ? 1 : r))) { if (name === "smoke") this.hiss(out, t + 0.08, 1.4, 0.3, "bandpass", 3400, 900, 0.7, 0.08); return; } }
 		switch (name) {
 			case "step": if (!this.sample("step", out, t, 0.5, r)) this.hiss(out, t, 0.07, 0.2, "lowpass", 500, 150); this.tone(out, t, 0.06, 0.05, "sine", 1700 * r, 1500); break; // (a metal floor)
 			case "pistol": this.hiss(out, t, 0.16, 0.7, "bandpass", 2400 * r, 500, 0.7); this.tone(out, t, 0.12, 0.6, "triangle", 320 * r, 60); break;
@@ -225,12 +227,12 @@ export class Sound {
 		this.music.gain.setTargetAtTime((set.music / 10) ** 2 * 1.2, this.c.currentTime, 0.1);
 		this.turn();
 	}
-	/** The music of the title, until a deck has its own again. */
-	theme() { this.deck = MUSIC.length - 1; this.turn(); }
+	/** The music of the title and of the ending, until a deck has its own again. */
+	theme() { this.deck = TITLE; this.turn(); }
 	/** Each deck has its music; from one to the next they cross. Turned off, nothing is loaded. */
 	private turn() {
-		if (!this.c || this.deck < 0) return;
-		const c = this.c, name = MUSIC[this.deck], now = this.track;
+		if (!this.c || this.deck === -1) return;
+		const c = this.c, name = this.deck === TITLE ? "title" : MUSIC[this.deck], now = this.track;
 		if (!this.set.music) { now?.el.pause(); return; }
 		if (now?.el.dataset.name === name) { if (now.el.paused) void now.el.play().catch(() => { /* the next touch tries again */ }); return; }
 		if (now) { now.gain.gain.setTargetAtTime(0, c.currentTime, 0.9); setTimeout(() => { now.el.pause(); now.el.removeAttribute("src"); now.el.load(); now.gain.disconnect(); }, 5000); }
