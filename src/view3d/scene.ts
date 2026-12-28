@@ -119,7 +119,7 @@ export class Things {
 
 	constructor(scene: THREE.Scene, light: Light, smoke: MakeSmoke) {
 		this.scene = scene; this.light = light; this.fumes = new Fumes(smoke);
-		this.crane = new Crane(c => this.paint(c), c => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, metalness: 0.15, emissive: c, emissiveIntensity: 0.12 }); this.lit.set("crane" + c, m); this.light(m, 0, this.flat); return m; });
+		this.crane = new Crane(c => this.paint(c), (color, name) => { const m = name ? this.skin(name, 0.2).clone() : new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.15, emissive: color, emissiveIntensity: 0.12 }); this.lit.set("crane" + color + name, m); this.light(m, 0, this.flat); return m; });
 		this.flat = new THREE.DataTexture(Uint8Array.from([128, 128, 255, 255]), 1, 1);
 		this.flat.needsUpdate = true;
 		const mark = (geometry: THREE.BufferGeometry, n: number, more: THREE.MeshBasicMaterialParameters) => {
@@ -198,6 +198,15 @@ export class Things {
 			const [map, normal] = ["diffuse", "normal"].map(kind => { const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}${name}/${kind}.png`); t.magFilter = THREE.NearestFilter; if (kind === "diffuse") t.colorSpace = THREE.SRGBColorSpace; return t; });
 			this.lit.set("#" + name + color, m = new THREE.MeshStandardMaterial({ map, color, emissiveMap: map, emissive: color, emissiveIntensity: 0.42, roughness: 0.75, metalness: 0.1, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
 			this.pictures.push(map, normal); this.light(m, 1, normal);
+		}
+		return m;
+	}
+	/** A flat piece of a thing, painted (public/props). */
+	private skin(name: string, own: number): THREE.MeshStandardMaterial {
+		let m = this.lit.get("skin" + name) as THREE.MeshStandardMaterial | undefined;
+		if (!m) {
+			const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}props/${name}.png`); t.magFilter = THREE.NearestFilter; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; this.pictures.push(t);
+			this.lit.set("skin" + name, m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: "#ffffff", emissiveIntensity: own, roughness: 0.65, metalness: 0.15 })); this.light(m, 0, this.flat);
 		}
 		return m;
 	}
@@ -362,9 +371,9 @@ export class Things {
 				if (w.kind === "crane") {
 					// (a panel with a small screen and two sticks)
 					const o = this.at({ x: q.x, y: q.y + 1 }), lamp = this.glow(w.state === "idle" ? "#5dff8a" : "#ffb03c");
-					this.part(o, this.box, this.paint("#e0a92e"), [0.6, 0.62, 0.05], [0, 0.6, -0.475]); this.part(o, this.box, this.paint("#262b33"), [0.52, 0.54, 0.08], [0, 0.6, -0.46]);
-					this.part(o, this.box, this.glow(w.state === "idle" ? "#1f6f86" : "#6b4a12"), [0.4, 0.2, 0.02], [0, 0.72, -0.415]); this.part(o, this.box, lamp, [0.05, 0.05, 0.03], [w.mark ? 0.08 : -0.1, w.mark ? 0.7 : 0.76, -0.4]);
-					for (const x of [-0.12, 0.12]) { this.part(o, this.box, this.paint("#8b939f"), [0.03, 0.03, 0.12], [x, 0.46, -0.38]); this.part(o, this.ball, this.paint("#c9382a"), [0.09, 0.09, 0.09], [x, 0.46, -0.31]); }
+					this.part(o, this.box, this.paint("#8a5a10"), [0.7, 0.7, 0.07], [0, 0.6, -0.47]); this.part(o, this.sheet, this.skin("crane_panel", 0.25), [0.7, 0.7, 1], [0, 0.6, -0.433]);
+					// (its screen is on: a dot shows where the hook is; and its lamp)
+					this.part(o, this.box, this.glow(w.state === "idle" ? "#1f6f86" : "#6b4a12"), [0.22, 0.11, 0.004], [0, 0.76, -0.431]); this.part(o, this.box, lamp, [0.03, 0.03, 0.01], [w.mark ? 0.05 : -0.05, w.mark ? 0.74 : 0.79, -0.43]); this.part(o, this.box, lamp, [0.05, 0.05, 0.01], [0, 0.49, -0.43]);
 					continue;
 				}
 				const o = this.at({ x: q.x, y: q.y + 1 }), on = w.state === "warn" || (w.state === "rest" && w.t > 1);
@@ -372,10 +381,10 @@ export class Things {
 				this.part(o, this.box, this.paint("#c9382a"), [0.09, 0.22, 0.09], [-0.04, on ? 0.46 : 0.62, -0.4]); this.part(o, this.box, this.paint("#8b939f"), [0.2, 0.05, 0.1], [-0.04, 0.55, -0.42]);
 				this.part(o, this.box, this.glow(w.auto ? "#ff3b2a" : w.state === "idle" ? "#5dff8a" : "#ffb03c"), [0.08, 0.08, 0.05], [0.09, 0.7, -0.41]);
 			}
-			// puffballs: a fat white one and two small ones
-			for (const q of w.caps ?? []) if (known(q)) {
-				const o = this.at(q), r = ((q.x * 7 + q.y * 13) % 10) / 10; o.rotation.y = r * 6.28;
-				for (const [x, z, k] of [[0.02, -0.03, 0.44 + 0.08 * r], [0.25, 0.14, 0.23], [-0.23, 0.17, 0.17 + 0.06 * r]]) { this.part(o, this.can, this.paint("#b5a383"), [k * 0.42, k * 0.4, k * 0.42], [x, k * 0.2, z]); this.part(o, this.ball, this.bright("#efe6d2"), [k, k * 0.82, k], [x, k * 0.66, z]); this.part(o, this.ball, this.paint("#8f7a5c"), [k * 0.2, k * 0.1, k * 0.2], [x, k * 1.04, z]); }
+			// puffballs: ripe, ready to burst when you are near, and what is left of them (art/MORE.md)
+			for (const [all, torn] of [[w.caps ?? [], false], [w.torn ?? [], true]] as const) for (const q of all) if (known(q)) {
+				const r = (q.x * 7 + q.y * 13) % 10, o = new THREE.Mesh(this.view(r % 5, torn ? 2 : Math.max(Math.abs(q.x - g.p.x), Math.abs(q.y - g.p.y)) <= 2 ? 1 : 0, 3, r > 4, true), this.picture("props/puffball1"));
+				o.scale.setScalar(1.02 + 0.03 * (r % 4)); o.rotation.x = LEAN; o.renderOrder = 6; this.at({ x: q.x, y: q.y + 0.24 }, 0.02).add(o);
 			}
 			// the gate: two posts and a bar with a row of lamps, red as long as it looks for metal
 			if (w.gate && known(w.gate)) {

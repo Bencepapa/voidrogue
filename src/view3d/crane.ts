@@ -6,7 +6,7 @@ import { cellsIn, dropZone } from "../core/works.ts";
 
 /** How high the container hangs, how fast it goes up, how fast the crane runs, and how hard it falls. */
 const HIGH = 1.3, WINCH = 1.6, RUN = 7, FALL = 22, RAIL = 2.55;
-type Paint = (color: string) => THREE.Material;
+type Paint = (color: string, name?: string) => THREE.Material;
 
 /** The crane of a loading hall: a rail across the room, a trolley on it, and a container on a rope. It moves between the turns. */
 export class Crane {
@@ -22,14 +22,13 @@ export class Crane {
 	/** `make` gives a material of its own, which can be let fade. */
 	constructor(paint: Paint, make: Paint) { this.paint = paint; this.make = make; this.root.visible = false; }
 
-	private part(to: THREE.Object3D, m: THREE.Material, size: [number, number, number], at: [number, number, number]) { const o = new THREE.Mesh(this.box, m); o.scale.set(...size); o.position.set(...at); to.add(o); return o; }
+	private part(to: THREE.Object3D, m: THREE.Material | THREE.Material[], size: [number, number, number], at: [number, number, number]) { const o = new THREE.Mesh(this.box, m); o.scale.set(...size); o.position.set(...at); to.add(o); return o; }
 	private build(width: number) {
 		for (const g of [this.load, this.rail, this.trolley]) g.clear(); this.root.clear(); this.root.add(this.load, this.rail, this.trolley);
-		if (!this.own.length) this.own = ["#b4512c", "#8f3d20", "#5d6673", "#d9b04a"].map(c => { const m = this.make(c); m.transparent = true; return m; });
-		const [body, rib, steel, mark] = this.own, W = 0.92, H = 0.86;
-		this.part(this.load, body, [W, H, W], [0, H / 2, 0]);
-		for (let i = 0; i < 6; i++) { const k = -0.36 + i * 0.144; for (const s of [-1, 1]) { this.part(this.load, rib, [0.06, H * 0.8, 0.03], [k, H / 2, s * W / 2]); this.part(this.load, rib, [0.03, H * 0.8, 0.06], [s * W / 2, H / 2, k]); } this.part(this.load, rib, [W * 0.86, 0.02, 0.05], [0, H, k]); }
-		for (const x of [-1, 1]) for (const z of [-1, 1]) { this.part(this.load, steel, [0.09, H + 0.03, 0.09], [x * W / 2, H / 2, z * W / 2]); this.part(this.load, mark, [0.12, 0.09, 0.12], [x * W / 2, H, z * W / 2]); this.part(this.load, steel, [0.03, 0.36, 0.03], [x * 0.22, H + 0.16, z * 0.22]).rotation.set(z * 0.62, 0, -x * 0.62); }
+		if (!this.own.length) this.own = [["#ffffff", "container_side"], ["#ffffff", "container_door"], ["#ffffff", "container_top"], ["#5d6673"]].map(([c, name]) => { const m = this.make(c, name); m.transparent = true; return m; });
+		const [side, door, top, steel] = this.own, W = 0.94, H = 0.88;
+		this.part(this.load, [side, side, top, top, door, side], [W, H, W], [0, H / 2, 0]);
+		for (const x of [-1, 1]) for (const z of [-1, 1]) this.part(this.load, steel, [0.03, 0.36, 0.03], [x * 0.22, H + 0.16, z * 0.22]).rotation.set(z * 0.62, 0, -x * 0.62);
 		this.part(this.rail, this.paint("#c99a2c"), [width, 0.09, 0.09], [0, RAIL, -0.13]); this.part(this.rail, this.paint("#c99a2c"), [width, 0.09, 0.09], [0, RAIL, 0.13]);
 		this.part(this.trolley, this.paint("#3a424e"), [0.42, 0.16, 0.42], [0, RAIL + 0.08, 0]);
 		this.rope = this.part(this.trolley, this.paint("#20252c"), [0.035, 1, 0.035], [0, 0, 0]);

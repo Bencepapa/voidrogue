@@ -908,7 +908,7 @@ export const leverAt = (l: Level, at: Pos) => l.works?.find(w => w.levers.some(q
 function pop(g: Game, at: Pos) {
 	const l = g.level, w = l.works?.find(w => w.caps?.some(q => same(q, at)));
 	if (!w) return;
-	const first = !w.done; w.done = true; w.caps = w.caps!.filter(q => !same(q, at)); cue(g, "pop", at);
+	const first = !w.done; w.done = true; w.caps = w.caps!.filter(q => !same(q, at)); (w.torn ??= []).push({ x: at.x, y: at.y }); cue(g, "pop", at);
 	const cells = around(l, at, 1).filter(c => clear(l, at, c));
 	l.clouds = [...(l.clouds ?? []).filter(o => o.t > 5 || !cells.some(c => same(c, o))), ...cells.filter(c => !l.clouds?.some(o => o.t > 5 && same(o, c))).map(c => ({ ...c, t: 5 }))];
 	if (first && visible(g, at)) say(g, "A puffball bursts. Nobody sees through the spores, neither you nor they.", "warn");
