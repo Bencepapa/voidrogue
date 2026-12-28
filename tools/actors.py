@@ -8,6 +8,8 @@ from scipy import ndimage as nd
 # how much of the picture's cell one figure fills: small ones are cut out larger (move, act), and the game draws their cells smaller for it
 # (the stalker is drawn a quarter smaller in its first sheet than in its second)
 ZOOM = {"skitter": (1.9, 1.9), "stalker": (1.62, 1.3), "spitter": (1.25, 1.25), "queen": (1.2, 1.2), "mender": (1.5, 1.5), "cleaner": (1.5, 1.5)}
+# the dark ones are lifted: on a phone, on a dark floor, they were not to be seen
+LIFT = {"skitter": .62, "stalker": .78, "trooper": .78, "overseer": .8, "rewired": .9}
 # what floats has air under it, in parts of a cell
 FLOATS = {"controller": .07}
 SRC, CELL = (sys.argv[1] if len(sys.argv) > 1 else "art/gen/actors"), 128
@@ -31,7 +33,7 @@ for path in sorted(glob.glob(f"{SRC}/*_move_color.png")):
                 part_[a - top:] = im[a:foot, x0:x0 + n]; s[a - top:] = solid[a:foot, x0:x0 + n]; s[:max(0, y0 - top)] = False; s[max(0, round(y0 + k) - top):] = False
                 if not s.any(): continue
                 near = nd.distance_transform_edt(~s, return_distances=False, return_indices=True); q, al = small(part_[near[0], near[1]], CELL), small(s * 255., CELL) > 120
-                y, x = (half * 5 + r) * CELL, c * CELL; C[y:y + CELL, x:x + CELL] = np.dstack([q, al * 255.])
+                q = 255 * (q / 255) ** LIFT.get(name, 1); y, x = (half * 5 + r) * CELL, c * CELL; C[y:y + CELL, x:x + CELL] = np.dstack([q, al * 255.])
                 round_ = np.sqrt(np.clip(nd.distance_transform_edt(np.pad(al, 1))[1:-1, 1:-1] / 9, 0, 1)); lum = nd.gaussian_filter(q.mean(2) / 255, .7)
                 if depth is not None: d = np.zeros((n, n, 3)); d[a - top:] = depth[a:foot, x0:x0 + n]; z = nd.gaussian_filter(small(d, CELL)[..., 0] / 255, .6) * 1.6
                 else: z = nd.gaussian_filter(round_, .8) * 1.1 + lum * .8

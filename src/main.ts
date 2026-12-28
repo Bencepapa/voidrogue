@@ -1,5 +1,5 @@
 import { HOLDS } from "./core/loot.ts";
-import { armedWith, leverAt, feeds, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
+import { armedWith, leverAt, tally, feeds, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { BEAT, grating } from "./core/works.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
@@ -8,7 +8,7 @@ import { DECKS, ENEMIES, GRENADES, REMAINS_TEXT, STORY_LOGS, TRAP_HELP, WARES, W
 import { DIRS, LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type GrenadeId, type Hardness, type Msg, type Pos } from "./core/types.ts";
 import { drawMarkers, type Mark } from "./markers.ts";
 import { CREDITS, TRACKS } from "./credits.ts";
-import { addEvents, drawMini, GLYPH, type Overlay, type View } from "./render.ts";
+import { addEvents, drawPlan, GLYPH, type Overlay, type View } from "./render.ts";
 import { readSettings, TILTS, type Settings } from "./settings.ts";
 import { WAYS } from "./core/marr.ts";
 import { LORE, MARR_LOGS, TRAP_LOGS } from "./core/scenes.ts";
@@ -61,10 +61,14 @@ const STORY = STORY_LOGS.flat().map(q => q[1]);
 let bound: number | null = null;
 
 // ---------------------------------------------------------------- turns
+let clockAt = performance.now();
 function step(a: Action): boolean {
 	const seen = new Set(threats(g).map(t => t.id)), hp = g.p.hp + g.p.shield, logs = g.logs.length, deck = g.deck, from = { x: g.p.x, y: g.p.y };
 	view3d?.pace(Math.max(110, pace) + 10);
+	if (g.over) return false;
 	const used = act(g, a);
+	// (a break of more than a minute is none of the game's time)
+	{ const now = performance.now(); tally(g).time += Math.min(60, (now - clockAt) / 1000); clockAt = now; }
 	sound.turnDone(g, g.deck === deck && !same(g.p, from));
 	addEvents(g.events, performance.now());
 	// the camera stays where you put it while you shoot, wait or fight; it comes back when you walk on, or walk out of the picture
@@ -232,29 +236,44 @@ function hud() {
 		+ (now ? `<button id="toss"${throwing ? ' class="live"' : ""} aria-pressed="${!!throwing}" title="${esc(GRENADES[now].help)}">${key("G")}${GRENADES[now].name}<small>${p.grenades![now]} left${all.length > 1 ? " &#9656;" : ""}</small></button>` : "")
 		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}">${key("F")}<span id="verb">${verb()}</span><small>${aiming ? !small.matches ? "Esc: cancel" : throwing && self ? "as trap" : "at target" : "any cell"}</small></button><button id="wait">${aiming ? `Cancel<small>${small.matches ? "no shot" : "Esc"}</small>` : `Wait<small>${small.matches ? "1 turn" : "Space"}</small>`}</button>${throwing ? `<button id="trap" title="It stays at your feet, sleeps while you are beside it, and goes off under whoever comes next.">${key("T")}Set trap<small>at your feet</small></button>` : on ? `<button id="ride">${key("R")}Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
 	if (active) document.getElementById(active)?.focus();
-	// the station as far as you know it, as a tree of lifts
-	const know = (d: number) => d === g.deck || g.left[d] >= 0, rows: string[] = [];
+	log();
+}
+/** The deck whose plan is unfolded in the crew log (null: the one you are on), and the card you have asked about. */
+let shown: number | null = null, told2: Color | null = null;
+const factOf = (f: Fact) => `${f.card?.room}|${f.card?.deck}|${f.doors.map(d => d.room + d.deck).join()}|${f.have}|${f.opened}`;
+/** Something you have not read yet about a card. */
+const fresh_ = (f: Fact) => (f.card || f.doors.length || f.have) && !f.opened && g.noted?.[f.color] !== factOf(f);
+/** The crew log: your cards, the plans of the decks, the pages. */
+function log() {
+	const known = g.facts.filter(f => f.card || f.doors.length || f.have || f.opened), news = known.some(fresh_);
+	$("b-log").classList.toggle("news", news); $("b-log").innerHTML = `Log${news ? "<i>!</i>" : ""}`;
+	if (small.matches && !document.body.classList.contains("log")) return;
+	// bright: you have it. Pale and dashed: you only know of it. Small and grey: its lock is open
+	const cardOf = (f: Fact) => `<button class="mycard ${f.opened ? "done" : f.have ? "have" : "miss"}" style="--c:${COLOR_HEX[f.color]}" data-card="${f.color}" aria-expanded="${told2 === f.color}" aria-label="${COLOR_NAME[f.color]} card, ${f.opened ? "used" : f.have ? "you have it" : "not found yet"}"><i>${GLYPH[f.color]}</i>${f.opened ? "&#10003;" : COLOR_NAME[f.color]}${fresh_(f) ? "<b>!</b>" : ""}</button>`;
+	const f = known.find(f => f.color === told2), doors = (f: Fact) => f.doors.map(d => `<b>${esc(where(g, d))}</b>`).join(", "), vault = f?.color === "orange";
+	$("facts").innerHTML = (known.length ? `<div class="mycards">${[...known].sort((a, b) => Number(a.opened) - Number(b.opened) || Number(b.have) - Number(a.have)).map(cardOf).join("")}</div>` : `<p class="none">No cards and no locks yet.</p>`)
+		+ (f ? `<div class="fact" style="--c:${COLOR_HEX[f.color]}"><p>${f.opened ? "Its lock is open." : f.have ? "You have this card." : f.card ? `It should be in <b>${esc(where(g, f.card))}</b>.` : "You do not know where it is."}</p>${f.opened ? "" : `<p>${f.doors.length ? `${vault ? "It opens vaults" : "Its lock"}${vault ? " by" : " is by"} ${doors(f)}.` : vault ? "It opens vaults. You have not found one yet." : "You have not found its lock yet."}</p>`}</div>` : "");
+	// the decks as a tree of lifts, each with a small picture; one of them unfolded
+	const know = (d: number) => d === g.deck || g.left[d] >= 0, rows: string[] = [], open = shown ?? g.deck;
 	const row = (d: number, from: number, depth: number) => {
-		const u = unseen(g, d), locks = know(d) ? [...new Set(levelOf(g, d).doors.flatMap(q => q.lock && g.facts.some(f => f.color === q.lock && f.doors.some(p => p.deck === d)) ? [q.lock] : []))].map(c => chip(c, `${COLOR_NAME[c]} lock`)).join(" ") : "";
-		rows.push(`<button class="deck" data-deck="${d}" style="margin-left:${depth * 12}px" ${d === g.deck ? 'aria-current="true"' : canTravel(d) ? "" : "disabled"}>${esc(DECKS[d])}<small>${d === g.deck ? "you are here. " : ""}${!know(d) ? "not visited" : u.rooms ? `${u.rooms} room${u.rooms > 1 ? "s" : ""} unseen`   : "all open rooms seen"}</small>${locks ? `<span class="chips">${locks}</span>` : ""}</button>`);
+		const u = unseen(g, d), here = d === g.deck, on = d === open && know(d);
+		const marks = g.facts.filter(f => !f.opened).map(f => `${f.doors.some(p => p.deck === d) ? `<i class="lock${f.have ? " can" : ""}" style="--c:${COLOR_HEX[f.color]}" title="${COLOR_NAME[f.color]} lock">${GLYPH[f.color]}</i>` : ""}${!f.have && f.card?.deck === d ? `<i class="miss" style="--c:${COLOR_HEX[f.color]}" title="${COLOR_NAME[f.color]} card">${GLYPH[f.color]}</i>` : ""}`).join("");
+		rows.push(`<div class="level${here ? " here" : ""}${on ? " on" : ""}" style="margin-left:${on ? 0 : depth * 10}px"><button data-show="${d}" aria-expanded="${on}" ${know(d) ? "" : "disabled"}>${know(d) ? `<canvas data-plan="${d}" class="thumb"></canvas>` : ""}<span>${esc(DECKS[d])}<small>${here ? "you are here. " : ""}${!know(d) ? "not visited" : u.rooms ? `${u.rooms} room${u.rooms > 1 ? "s" : ""} unseen` : "all open rooms seen"}</small></span><em>${marks}</em></button>${on ? `<canvas class="plan" data-plan="${d}"${here ? ' id="mini"' : ""} aria-label="Plan of ${esc(DECKS[d])}"></canvas>${here ? "" : `<button class="goto" data-deck="${d}" ${canTravel(d) ? "" : "disabled"}>${canTravel(d) ? `Go to ${esc(DECKS[d])}` : "No way there now"}</button>`}` : ""}</div>`);
 		if (!know(d)) return;
-		const o = levelOf(g, d), seen = d === g.deck ? g.explored : g.decks[d]!.explored;
+		const o = levelOf(g, d), seen = here ? g.explored : g.decks[d]!.explored;
 		for (const x of o.lifts) if (x.to !== from && (know(x.to) || seen[idx(o, x.x, x.y)])) row(x.to, d, depth + 1);
 	};
 	row(0, -1, 0);
 	$("decks").innerHTML = rows.join("");
-	// what you can use now, what is still to find, and what is done with
-	const doorsOf = (f: Fact) => f.doors.map(d => `<b>${esc(where(g, d))}</b>`).join(", "), what = (f: Fact) => f.color === "orange" ? "vaults" : "a door";
-	const group = (title: string, all: Fact[], line: (f: Fact) => string) => all.length ? `<h3>${title}</h3>${all.map(f => `<div class="fact" style="--c:${COLOR_HEX[f.color]}">${chip(f.color, `${COLOR_NAME[f.color]} card`)}<p>${line(f)}</p></div>`).join("")}` : "";
-	const facts = g.facts.filter(f => f.card || f.doors.length || f.have || f.opened), done = facts.filter(f => f.opened);
-	$("facts").innerHTML = group("You carry", facts.filter(f => f.have && !f.opened), f => f.doors.length ? `Opens ${what(f)} at ${doorsOf(f)}.` : `Opens ${what(f)} you have not found yet.`)
-		+ group("Still to find", facts.filter(f => !f.have && !f.opened), f => `${f.card ? `Lies in <b>${esc(where(g, f.card))}</b>.` : "You do not know where it is."} ${f.doors.length ? `Opens ${what(f)} at ${doorsOf(f)}.` : ""}`)
-		+ (done.length ? `<h3>Already opened</h3><p class="chips">${done.map(f => chip(f.color)).join(" ")}</p>` : "") || `<p style="color:var(--dim)">You know of no locks yet.</p>`;
+	for (const c of $("decks").querySelectorAll<HTMLCanvasElement>("canvas")) drawPlan(c, g, Number(c.dataset.plan), told2, c.className === "thumb");
+	$("logs").innerHTML = pagesOf(g.logs.length - 1);
+}
+/** All pages found, in their order; `open`: the one that is unfolded. */
+function pagesOf(open = -1) {
 	// what the station's own story is told by comes in its order, then what the Overseer said, then all the rest, the last first
-	const page = ({ e, i }: { e: Game["logs"][number]; i: number }) => `<details class="log${e.way ? " voice" : ""}" data-page="${i}"${i === g.logs.length - 1 ? " open" : ""}><summary>${markNames(e.title)}, ${markNames(e.deck)}</summary><p>${markNames(e.text)}</p></details>`;
+	const page = ({ e, i }: { e: Game["logs"][number]; i: number }) => `<details class="log${e.way ? " voice" : ""}" data-page="${i}"${i === open ? " open" : ""}><summary>${markNames(e.title)}, ${markNames(e.deck)}</summary><p>${markNames(e.text)}</p></details>`;
 	const told = g.logs.map((e, i) => ({ e, i, at: STORY.indexOf(e.text) })), part = (title: string, all: typeof told) => all.length ? `<h3>${title}</h3>${all.map(page).join("")}` : "";
-	$("logs").innerHTML = g.logs.length ? part(`The story, ${told.filter(q => q.at >= 0).length} of ${STORY.length}`, told.filter(q => q.at >= 0).sort((a, b) => a.at - b.at)) + part("What Marr said to you", told.filter(q => q.e.way)) + part("Other pages", told.filter(q => q.at < 0 && !q.e.way).reverse()) : `<p style="color:var(--dim)">None yet. Look for the pale glowing pages.</p>`;
-	drawMini($<HTMLCanvasElement>("mini"), g);
+	return g.logs.length ? part(`The story, ${told.filter(q => q.at >= 0).length} of ${STORY.length}`, told.filter(q => q.at >= 0).sort((a, b) => a.at - b.at)) + part("What Marr said to you", told.filter(q => q.e.way)) + part("Other pages", told.filter(q => q.at < 0 && !q.e.way).reverse()) : `<p style="color:var(--dim)">None yet. Look for the pale glowing pages.</p>`;
 }
 const grated = (at: Pos) => g.level.works?.find(w => w.kind === "burner" && grating(g.level, w).some(q => same(q, at)));
 /** What the button does to what is aimed at. */
@@ -310,14 +329,54 @@ function info() {
 }
 const CHOIR = "voidrogue.choir", choirOpen = () => kept(CHOIR, false), openChoir = () => { try { localStorage.setItem(CHOIR, "true"); } catch { /* then it is won again */ } };
 if (new URLSearchParams(location.search).get("unlock") === "choir") openChoir();
+const EVER = "voidrogue.ever";
+/** All games on this device: how many, and how many times you got out, by difficulty. */
+interface Ever { games: number; out: number; best: Record<string, number>; kills: number }
+let outro: import("./outro.ts").Outro | null = null, tolder = "";
+const pageOf = (id: string) => { $("end").dataset.page = id; $("end").querySelector(".card")!.scrollTop = 0; };
+const clock = (s: number) => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min` : `${Math.max(1, Math.round(s / 60))} min`, level = () => g.choir ? "Choir" : HARD[g.hard ?? 1];
 function end() {
-	const dlg = $<HTMLDialogElement>("end");
-	if (!g.over || dlg.open) return;
-	$("end-title").textContent = g.over === "won" ? "You got out" : "You died";
-	$("end-text").textContent = g.over === "won" ? `The lifeboat falls away from the station after ${g.turn} turns and ${g.kills} kills. Behind your eyes somebody whistles the first half of a tune, and waits. You are the only one left who knows the rest.` : `${g.killer} killed you on ${g.level.name}, after ${g.turn} turns and ${g.kills} kills. ${g.msgs.filter(m => m.tone === "bad").at(-2)?.text ?? ""}`;
-	if (g.over === "won" && g.hard === 3 && !choirOpen()) { openChoir(); $("end-text").textContent += " Somewhere behind you the others take it up. (A new difficulty is open: Choir.)"; }
-	dlg.showModal();
+	const dlg = $<HTMLDialogElement>("end"), won = g.over === "won";
+	if (!g.over || dlg.open || document.body.classList.contains("after")) return;
+	const t = tally(g), id = `${g.seed}/${g.turn}`;
+	$("end-title").textContent = won ? "You got out" : "You died";
+	$("end-text").textContent = won ? "The lifeboat falls away from the station. Behind your eyes somebody whistles the first half of a tune, and waits. You are the only one left who knows the rest." : `${g.killer} killed you on ${g.level.name}. ${g.msgs.filter(m => m.tone === "bad").at(-2)?.text ?? ""}`;
+	if (won && g.hard === 3 && !choirOpen()) { openChoir(); $("end-text").textContent += " Somewhere behind you the others take it up. (A new difficulty is open: Choir.)"; }
+	const ever = kept<Ever>(EVER, { games: 0, out: 0, best: {}, kills: 0 });
+	if (tolder !== id) {
+		tolder = id; ever.games++; ever.kills += g.kills;
+		if (won) { ever.out++; const was = ever.best[level()]; if (!was || g.turn < was) ever.best[level()] = g.turn; }
+		try { localStorage.setItem(EVER, JSON.stringify(ever)); } catch { /* private window */ }
+	}
+	const tiles = [[g.turn, "turns"], [clock(t.time), "at the game"], [g.kills, g.kills === 1 ? "kill" : "kills"], [`${g.left.filter((n, d) => n >= 0 || d === g.deck).length}/${DECKS.length}`, "decks"]];
+	$("end-few").innerHTML = tiles.map(([n, what]) => `<div><b>${n}</b>${what}</div>`).join("");
+	$("end-ever").textContent = `${level()}. ${ever.games === 1 ? "Your first game" : `Game ${ever.games}, ${ever.out ? `out ${ever.out} time${ever.out > 1 ? "s" : ""}` : "not out yet"}`}${ever.best[level()] ? `, best on ${level()} in ${ever.best[level()]} turns` : ""}.`;
+	$("end-logs-n").textContent = `${g.logs.filter(e => !e.way).length} found`; $("end-logs").innerHTML = pagesOf(); $("end-look").hidden = won;
+	// the long list
+	const line = (name: string, v: string | number) => `<tr><th>${esc(name)}</th><td>${v}</td></tr>`, table = (title: string, rows: string[]) => rows.length ? `<h2>${title}</h2><table>${rows.join("")}</table>` : "", many = (o: Record<string, number | undefined>, f: (k: string) => string) => Object.entries(o).sort((a, b) => b[1]! - a[1]!).map(([k, n]) => line(f(k), n!));
+	const rooms = DECKS.map((_, d) => d === g.deck || g.left[d] >= 0 ? levelOf(g, d).rooms.length - unseen(g, d).rooms : 0).reduce((a, b) => a + b, 0);
+	$("end-stats").innerHTML = table("The way", [line("Turns", g.turn), line("Time at the game", clock(t.time)), line("Steps", t.steps), line("Rooms seen", rooms), ...DECKS.flatMap((n, d) => t.decks[d] ? [line(`Turns on ${n}`, t.decks[d])] : [])])
+		+ table("What you did", [line("Damage dealt", t.dealt), ...many(t.shots, k => k === "hands" ? "Blows struck" : `${WEAPONS[k as "pistol"].name} fired`), line("Grenades thrown and set", t.thrown), line("Doors welded and cut", t.welds), line("Generators saved", g.saved ?? 0), line("Things picked up", t.picked), line("Logs found", g.logs.filter(e => !e.way).length), line("Cards found", g.facts.filter(f => f.have || f.opened).length)])
+		+ table("Who fell", many(t.fell, k => ENEMIES[k as Actor["kind"]].name)) + table("What it cost", [line("Health lost", t.lost), line("Taken by your shield", t.shield), line("Alarms", t.alarms), ...many(t.by, k => k).slice(0, 8)])
+		+ table("All your games", [line("Games", ever.games), line("Got out", ever.out), line("Kills", ever.kills), ...Object.entries(ever.best).map(([k, n]) => line(`Fewest turns on ${k}`, n))]);
+	pageOf("sum"); dlg.classList.toggle("won", won); dlg.classList.remove("told", "named"); dlg.showModal();
+	if (!won) return;
+	void import("./outro.ts").then(({ Outro }) => {
+		if (!dlg.open) return;
+		outro = new Outro($<HTMLCanvasElement>("outro")); outro.run();
+		const wait = window.setInterval(() => { if (!outro || outro.late) dlg.classList.add("named"); if (!outro || outro.over) { clearInterval(wait); dlg.classList.add("told"); } }, 120);
+	}).catch(() => dlg.classList.add("told"));
 }
+$("end").addEventListener("click", e => {
+	const dlg = $("end"), b = (e.target as HTMLElement).closest<HTMLElement>("button[data-page]");
+	if (dlg.classList.contains("won") && !dlg.classList.contains("told")) { outro?.end(); dlg.classList.add("told"); return; }
+	if (b) pageOf(b.dataset.page!);
+});
+// (Escape would close it and leave you in front of a dead picture)
+$("end").addEventListener("cancel", e => { e.preventDefault(); $("end").classList.add("told"); outro?.end(); });
+/** The deck where you died, with the lights on: all of it, and everybody. */
+$("end-look").onclick = () => { const l = g.level; g.vis = l.tiles.map(() => 1); g.explored = l.tiles.map(() => 1); document.body.classList.add("after"); $("b-back").hidden = false; $<HTMLDialogElement>("end").close("look"); pointed = null; hud(); info(); };
+$("b-back").onclick = () => { document.body.classList.remove("after"); $("b-back").hidden = true; end(); };
 /** The stories of the decks he has seen: the next stations tell them less often. */
 function remember() {
 	const met = [...g.decks.map((d, i) => g.left[i] >= 0 || i === g.deck ? d?.level ?? g.level : null)].flatMap(l => l?.tales ?? []);
@@ -351,7 +410,7 @@ addEventListener("keydown", e => {
 	else if (e.code === "KeyR") press("ride");
 	else if (e.code === "KeyG") press("toss");
 	else if (e.code === "KeyT" && throwing) press("trap");
-	else if (e.code === "KeyL") document.body.classList.toggle("log");
+	else if (e.code === "KeyL") { document.body.classList.toggle("log"); log(); }
 	else if (e.code === "KeyH" || e.key === "?") $<HTMLDialogElement>("help").showModal();
 	else if (e.code === "KeyI") change({ details: !set.details });
 	else if (e.code === "KeyO") options();
@@ -374,17 +433,28 @@ function press(id: string) {
 	info(); hud();
 }
 $("slots").addEventListener("click", e => { const b = (e.target as HTMLElement).closest("button"); if (b) press(b.id); });
-$("decks").addEventListener("click", e => { const b = (e.target as HTMLElement).closest("button"); if (b && Number(b.dataset.deck) !== g.deck) travel(Number(b.dataset.deck)); });
+$("decks").addEventListener("click", e => {
+	const t = e.target as HTMLElement, go = t.closest<HTMLElement>(".goto"), row = t.closest<HTMLElement>("[data-show]");
+	if (go) { shown = null; travel(Number(go.dataset.deck)); }
+	else if (row) { const d = Number(row.dataset.show); shown = d === (shown ?? g.deck) ? d === g.deck ? null : g.deck : d; log(); }
+	// (a tap on the plan of this deck walks there)
+	else if (t.id === "mini" && !g.over) { const b = t.getBoundingClientRect(), l = g.level, at = { x: Math.floor(((e as MouseEvent).clientX - b.left) / b.width * l.w), y: Math.floor(((e as MouseEvent).clientY - b.top) / b.height * l.h) }; if (tile(l, at.x, at.y) !== WALL && g.explored[idx(l, at.x, at.y)]) { document.body.classList.remove("log"); goTo(at); } }
+});
+$("facts").addEventListener("click", e => {
+	const b = (e.target as HTMLElement).closest<HTMLElement>("[data-card]"); if (!b) return;
+	const c = b.dataset.card as Color, f = g.facts.find(f => f.color === c)!; told2 = told2 === c ? null : c;
+	// (its place unfolds: of a card you have, where its lock is; else where it should be)
+	if (told2) { (g.noted ??= {})[c] = factOf(f); const to = f.have ? f.doors[0]?.deck : f.card?.deck ?? f.doors[0]?.deck; shown = to !== undefined && (to === g.deck || g.left[to] >= 0) ? to : shown; save(); }
+	log();
+});
 $("go").onclick = () => travel(Number($("go").dataset.deck));
-// a tap on the small map walks there
-$("mini").addEventListener("click", e => { const b = $("mini").getBoundingClientRect(), l = g.level, at = { x: Math.floor((e.clientX - b.left) / b.width * l.w), y: Math.floor((e.clientY - b.top) / b.height * l.h) }; if (tile(l, at.x, at.y) !== WALL && g.explored[idx(l, at.x, at.y)]) { document.body.classList.remove("log"); goTo(at); } });
 $("msgs").addEventListener("click", e => {
 	const page = (e.target as HTMLElement).closest<HTMLElement>(".read")?.dataset.page;
 	if (page === undefined) return;
-	halt(); document.body.classList.add("log");
+	halt(); document.body.classList.add("log"); log();
 	for (const d of $("logs").querySelectorAll("details")) { d.open = d.dataset.page === page; if (d.open) d.scrollIntoView({ block: "start" }); }
 });
-$("b-log").onclick = () => document.body.classList.toggle("log");
+$("b-log").onclick = () => { shown = null; document.body.classList.toggle("log"); log(); };
 $("b-in").onclick = () => setZoom(zoom * 1.2); $("b-out").onclick = () => setZoom(zoom / 1.2);
 $("b-help").onclick = () => $<HTMLDialogElement>("help").showModal();
 $("b-home").onclick = () => { home = true; };
@@ -418,7 +488,7 @@ $("b-set").onclick = options;
 for (const [name, on] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false]] as const) (field("tilt") as HTMLInputElement).addEventListener(name, () => $("settings").classList.toggle("peek", on));
 $("o-help").onclick = () => { $<HTMLDialogElement>("settings").close(); $<HTMLDialogElement>("help").showModal(); };
 $("o-menu").onclick = () => { $<HTMLDialogElement>("settings").close(); menu(); };
-$<HTMLDialogElement>("end").addEventListener("close", e => { const d = e.target as HTMLDialogElement; if (d.returnValue === "menu") menu(); else restart(); d.returnValue = ""; });
+$<HTMLDialogElement>("end").addEventListener("close", e => { const d = e.target as HTMLDialogElement; outro?.stop(); outro = null; if (d.returnValue === "look") { d.returnValue = ""; return; } if (d.returnValue === "menu") menu(); else restart(); d.returnValue = ""; });
 
 // ---------------------------------------------------------------- title
 const title = $<HTMLDialogElement>("title"), sky = new Title($<HTMLCanvasElement>("sky")), HARD = ["Calm", "Normal", "Hard", "Nightmare"];
@@ -555,7 +625,7 @@ function frame(now: number) {
 	if (home) { const k = Math.exp(-Math.min(100, now - then) / 110); pan = { x: pan.x * k, y: pan.y * k }; if (Math.hypot(pan.x, pan.y) < 0.5) { pan = { x: 0, y: 0 }; home = false; } }
 	settle(now - then); then = now;
 	view3d?.show(!title.open);
-	if (title.open) return;
+	if (title.open || $("end").classList.contains("won") && $<HTMLDialogElement>("end").open) return;
 	$("b-home").hidden = home || Math.hypot(pan.x, pan.y) < zoom / 2;
 	const v = view(), at = aiming ? target : hover, foe = at && inside(g.level, at.x, at.y) && visible(g, at) && standing(at);
 	const o: Overlay = { at, aiming, route, wear: set.wear, shot: throwing && target ? toss(g, throwing, target) : at && !walking.length && (aiming || (foe && !foe.ally)) ? aim(g, at) : null };

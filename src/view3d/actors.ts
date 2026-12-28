@@ -22,7 +22,7 @@ const OWN = { idleRow: 0, walkRows: [1, 2, 3, 4], shootRow: 6, hitRow: 7, dieRow
 // (how high a cell of its sheet stands; the small ones were cut out larger, see ZOOM there)
 const LEGS4 = [1, 0, 2, 0], ROLLS = [1, 2];
 for (const [name, height, walkRows, base] of [
-	["trooper1", 1.02], ["rewired1", 1.02], ["cantor1", 1.08], ["overseer1", 1.2], ["brute1", 1.3, undefined, "robot1"], ["stalker1", 1, LEGS4], ["spitter1", 0.95, LEGS4], ["queen1", 1.35, LEGS4], ["skitter1", 0.74, LEGS4],
+	["trooper1", 1.02], ["rewired1", 1.02], ["cantor1", 1.08], ["overseer1", 1.2], ["brute1", 1.3, undefined, "robot1"], ["stalker1", 1, LEGS4], ["spitter1", 0.95, LEGS4], ["queen1", 1.35, LEGS4], ["skitter1", 0.92, LEGS4],
 	["controller1", 1.08, ROLLS, "robot1"], ["mender1", 0.74, ROLLS, "robot1"], ["cleaner1", 0.7, ROLLS, "robot1"],
 ] as [string, number, number[]?, string?][]) {
 	const lit = !["rewired1", "skitter1"].includes(name);

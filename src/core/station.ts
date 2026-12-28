@@ -69,7 +69,9 @@ function attempt(rng: Rng): Station | null {
 		const t = grow(rng, count, down.length + (deck === HUB ? 2 : 1));
 		// the lifts at the far ends; in the hub any of them, so that some lie near
 		const ends = deck === HUB ? rng.shuffle(t.leaves) : t.leaves, lifts = down.map((to, i) => ({ slot: ends[i], to }));
-		const pod = deck === HUB ? ends[down.length] : null;
+		// (the gates take the whole upper wall of their room: nobody may come in by it)
+		const pod = deck === HUB ? ends.slice(down.length).find(s => t.parent.get(s) !== s - COLS) ?? null : null;
+		if (deck === HUB && pod === null) return null;
 		decks.push({
 			deck, up: up[deck], danger: 0, root: t.root, slots: t.used, edges: [...t.parent].map(([b, a]) => ({ a, b, lock: null })), lifts, pod, vault: null, cards: [],
 			special: [t.root, ...lifts.map(l => l.slot), ...(pod === null ? [] : [pod])], order: new Map(),

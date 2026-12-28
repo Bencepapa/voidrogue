@@ -29,7 +29,7 @@ export interface Post { prop: string; x: number; y: number; at: string; offset?:
 export interface Grate extends Pos { side: Side | "floor" }
 /** Floor cells with a plain piece of wall on one side, with nothing on it or in front of it yet. */
 function free(l: Level): { floor: Pos[]; wall: Record<Side, Pos[]> } {
-	const taken = new Set([...l.cover, ...l.items, ...(l.remains ?? []), ...l.doors, ...(l.broken ?? []), l.terminal, ...l.lifts, ...(l.chairs ?? []), l.start, ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w), ...(w.kind === "burner" ? grating(l, w) : [])])].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
+	const taken = new Set([...l.cover, ...l.items, ...(l.remains ?? []), ...l.doors, ...(l.broken ?? []), l.terminal, ...l.lifts, ...(l.chairs ?? []), l.start, ...(l.gates ?? []).flatMap(q => [-1, 0, 1].map(k => ({ x: q.x + k, y: q.y + 1 }))), ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w), ...(w.kind === "burner" ? grating(l, w) : [])])].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
 	const floor: Pos[] = [], wall: Record<Side, Pos[]> = { N: [], E: [], W: [] };
 	for (let y = 1; y < l.h - 1; y++) for (let x = 1; x < l.w - 1; x++) {
 		const k = y * l.w + x;
@@ -95,7 +95,7 @@ function hangDecals(l: Level, deck: number): object[] {
 function standPosts(l: Level, deck: number): Post[] {
 	const out: Post[] = l.cover.filter(c => c.kind === "pillar").map(c => ({ prop: "post", x: c.x, y: c.y, at: "center" })), much = PILLARS[deck].walls;
 	if (!much) return out;
-	const wall = (x: number, y: number) => tile(l, x, y) === WALL, busy = new Set([...l.doors, ...(l.pipes ?? []).flatMap(q => q.cells), ...(l.broken ?? []), ...l.lifts, ...l.cover, l.terminal, ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w)]), ...(l.chairs ?? []), ...(l.remains ?? []).filter(q => q.kind.startsWith("vent"))].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
+	const wall = (x: number, y: number) => tile(l, x, y) === WALL, busy = new Set([...l.doors, ...(l.pipes ?? []).flatMap(q => q.cells), ...(l.broken ?? []), ...l.lifts, ...l.cover, l.terminal, ...(l.gates ?? []).flatMap(q => [-1, 0, 1].map(k => ({ x: q.x + k, y: q.y + 1 }))), ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w)]), ...(l.chairs ?? []), ...(l.remains ?? []).filter(q => q.kind.startsWith("vent"))].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
 	// (nothing stands before a sign; the long ones reach over their neighbours)
 	const signs = new Set((decals(l, deck) as { decal: string; x: number; y: number; surface: string }[]).filter(d => d.surface !== "floor").flatMap(d => [-1, 0, 1].map(k => d.surface === "N" ? `N${d.x + k},${d.y}` : `${d.surface}${d.x},${d.y + k}`)));
 	const plain = (x: number, y: number) => tile(l, x, y) === FLOOR && !low(l, x, y) && !busy.has(y * l.w + x) && !glass.has(y * l.w + x);

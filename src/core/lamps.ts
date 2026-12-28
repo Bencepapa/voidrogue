@@ -19,7 +19,7 @@ export interface Window { cells: Pos[]; side: 0 | 2 | 6 }
 export function windows(l: Level): Window[] {
 	const out: Window[] = [];
 	const space = (x: number, y: number, [dx, dy]: readonly [number, number]) => { for (x += dx, y += dy; x >= 0 && y >= 0 && x < l.w && y < l.h; x += dx, y += dy) if (tile(l, x, y) !== WALL) return false; return true; };
-	for (const r of l.rooms) if (!l.works?.some(w => w.room === r.id)) for (const side of [0, 2, 6] as const) {
+	for (const r of l.rooms) if (!l.works?.some(w => w.room === r.id) && !(l.gates && l.roomAt[(l.gates[0].y + 1) * l.w + l.gates[0].x] === r.id)) for (const side of [0, 2, 6] as const) {
 		const v = DIRS[side], n = side === 0 ? r.w : r.h;
 		const at = (i: number): Pos => side === 0 ? { x: r.x + i, y: r.y } : { x: side === 2 ? r.x + r.w - 1 : r.x, y: r.y + i };
 		const free = (i: number) => {

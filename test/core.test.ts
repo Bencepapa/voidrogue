@@ -864,3 +864,12 @@ test("in the cold machines freeze and take more, and everybody else is slow", ()
 	const t = g.turn; act(g, { type: "move", dx: 0, dy: 1 }); act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(g.turn - t, 3);
 	assert.ok(n.x <= 5, `${n.x}`);
 });
+test("the last room has three gates, one of them boards, and what you do is counted", () => {
+	for (let seed = 1; seed <= 40; seed++) {
+		const l = makeStation(makeRng(seed * 17)).levels[1], r = l.rooms.find(r => r.name === "Departures")!, on = l.gates!.filter(q => q.state === "BOARDING");
+		assert.equal(l.gates!.length, 3); assert.equal(on.length, 1); assert.deepEqual([on[0].x, on[0].y - 1], [l.pod!.x, l.pod!.y]);
+		for (const q of l.gates!) { assert.equal(l.roomAt[idx(l, q.x, q.y + 1)], r.id); assert.equal(tile(l, q.x, q.y), q === on[0] ? DOOR : WALL); }
+	}
+	const g = hall(), a = foe(g, "trooper", 8, 5); a.hp = 5; a.stun = 9; act(g, { type: "fire", x: 8, y: 5 }); act(g, { type: "move", dx: 0, dy: 1 });
+	assert.equal(g.tally!.shots.pistol, 1); assert.equal(g.tally!.dealt, 5); assert.equal(g.tally!.fell.trooper, 1); assert.equal(g.tally!.steps, 1);
+});

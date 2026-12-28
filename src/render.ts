@@ -1,5 +1,5 @@
 import { drawArt } from "./sheet.ts";
-import { leaderOf, visible, type Shot } from "./core/game.ts";
+import { leaderOf, levelOf, visible, type Shot } from "./core/game.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 
 import { idx, tile } from "./core/grid.ts";
@@ -96,16 +96,27 @@ export const stateOf = (a: Actor): string => a.stun ? `${a.frozen ? "FROZEN" : "
 export const LEADS = "#4ab8ff";
 /** Who is led by a controller: pairs that can both be seen. */
 export const links = (g: Game): [Actor, Actor][] => g.level.actors.flatMap(a => { const by = visible(g, a) ? leaderOf(g, a) : undefined; return by && visible(g, by) && by.state !== "idle" ? [[by, a] as [Actor, Actor]] : []; });
-/** The whole deck, small: rooms, locks, cards seen, lift. */
-export function drawMini(canvas: HTMLCanvasElement, g: Game) {
-	const l = g.level, s = 5, c = canvas.getContext("2d")!, edge = EDGE[g.deck];
+/** The plan of a deck as far as you know it: rooms, lifts, locks, and the cards you know of. `show`: a card whose places are to stand out; `plain`: only its outline, for a small picture. */
+export function drawPlan(canvas: HTMLCanvasElement, g: Game, deck: number, show: Color | null, plain = false) {
+	const l = levelOf(g, deck), here = deck === g.deck, seen = here ? g.explored : g.decks[deck]!.explored, s = plain ? 2 : 10, c = canvas.getContext("2d")!, edge = EDGE[deck];
 	canvas.width = l.w * s; canvas.height = l.h * s;
-	for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) if (g.explored[idx(l, x, y)] && tile(l, x, y) !== WALL) { c.fillStyle = g.vis[idx(l, x, y)] ? "#5b7391" : edge; c.globalAlpha = g.vis[idx(l, x, y)] ? 1 : 0.55; c.fillRect(x * s, y * s, s, s); }
+	for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) if (seen[idx(l, x, y)] && tile(l, x, y) !== WALL) { const now = here && g.vis[idx(l, x, y)]; c.fillStyle = now ? "#5b7391" : edge; c.globalAlpha = now ? 1 : 0.55; c.fillRect(x * s, y * s, s, s); }
 	c.globalAlpha = 1;
-	const dot = (p: Pos, color: string, r: number) => { if (g.explored[idx(l, p.x, p.y)]) { c.fillStyle = "#05070b"; c.fillRect(p.x * s - r - 1, p.y * s - r - 1, s + 2 * r + 2, s + 2 * r + 2); c.fillStyle = color; c.fillRect(p.x * s - r, p.y * s - r, s + 2 * r, s + 2 * r); } };
-	for (const i of l.items) if (i.kind === "card") dot(i, COLOR_HEX[i.color], 1); else dot(i, "#d9d2a0", -1);
-	for (const d of l.doors) if (d.lock) { dot(d, COLOR_HEX[d.lock], 2); if (g.p.cards.includes(d.lock) && g.explored[idx(l, d.x, d.y)]) lockMark(c, (d.x + 0.5) * s, (d.y + 0.5) * s, d.lock, 34, true); }
-	for (const x of l.lifts) dot(x, "#ffc65c", 2);
-	if (l.pod) dot(l.pod, "#ffffff", 2);
-	c.fillStyle = "#fff"; c.beginPath(); c.arc((g.p.x + 0.5) * s, (g.p.y + 0.5) * s, 5, 0, 7); c.fill();
+	const known = (p: Pos) => !!seen[idx(l, p.x, p.y)], dot = (p: Pos, color: string, r: number) => { if (known(p)) { c.fillStyle = "#05070b"; c.fillRect(p.x * s - r - 1, p.y * s - r - 1, s + 2 * r + 2, s + 2 * r + 2); c.fillStyle = color; c.fillRect(p.x * s - r, p.y * s - r, s + 2 * r, s + 2 * r); } };
+	for (const x of l.lifts) dot(x, "#ffc65c", plain ? 1 : 3);
+	if (l.pod) dot(l.pod, "#ffffff", plain ? 1 : 3);
+	if (plain) { if (here) { c.fillStyle = "#fff"; c.fillRect(g.p.x * s - 3, g.p.y * s - 3, 8, 8); } return; }
+	for (const i of l.items) if (i.kind !== "card") dot(i, "#d9d2a0", -2);
+	// (the name of a lift's deck beside it, small)
+	c.font = "600 17px system-ui, sans-serif"; c.textBaseline = "middle"; c.lineWidth = 4; c.strokeStyle = "#05070b";
+	for (const x of l.lifts) if (known(x)) { const t = x.name, w = c.measureText(t).width, tx = Math.max(4, Math.min(canvas.width - w - 4, (x.x + 0.5) * s - w / 2)), ty = Math.max(10, x.y * s - 12); c.textAlign = "left"; c.strokeText(t, tx, ty); c.fillStyle = "#ffc65c"; c.fillText(t, tx, ty); }
+	const ring = (x: number, y: number, color: Color) => { if (show !== color) return; c.strokeStyle = COLOR_HEX[color]; c.lineWidth = 3; c.beginPath(); c.arc(x, y, 30, 0, 7); c.stroke(); };
+	for (const f of g.facts) {
+		// a lock: a disc, with a keyhole if you have its card. A card you have not got: its own shape, pale, in the room where it should be
+		for (const d of l.doors) if (d.lock === f.color && known(d)) { const x = (d.x + 0.5) * s, y = (d.y + 0.5) * s; lockMark(c, x, y, d.lock, 58, f.have); ring(x, y, f.color); }
+		if (f.have || f.opened || f.card?.deck !== deck) continue;
+		const r = l.rooms.find(r => r.name === f.card!.room); if (!r) continue;
+		const x = (r.x + r.w / 2) * s, y = (r.y + r.h / 2) * s; c.save(); c.translate(x, y); c.scale(46, 46); c.setLineDash([0.12, 0.08]); c.fillStyle = "#0a0e15e8"; c.strokeStyle = COLOR_HEX[f.color]; c.lineWidth = 0.06; round(c, -0.4, -0.27, 0.8, 0.54, 0.07); c.fill(); c.stroke(); mark(c, f.color, 0.14); c.restore(); ring(x, y, f.color);
+	}
+	if (here) { c.fillStyle = "#05070b"; c.beginPath(); c.arc((g.p.x + 0.5) * s, (g.p.y + 0.5) * s, 12, 0, 7); c.fill(); c.fillStyle = "#fff"; c.beginPath(); c.arc((g.p.x + 0.5) * s, (g.p.y + 0.5) * s, 9, 0, 7); c.fill(); }
 }

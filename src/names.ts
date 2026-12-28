@@ -10,7 +10,7 @@ const TITLES = ["Orderly", "Porter", "Gardener", "Guard", "Dr\\.", "Tech", "Over
 export const DECK_HEX = ["#8fb8e6", "#e0c07f", "#83d6b4", "#b9c4dc", "#7fdcf0", "#f09a86", "#bfaef5"];
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), plain = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const PLACES = new Map([...ROOMS.flatMap((names, d) => names.map(n => [n, DECK_HEX[d]] as const)), ...DECKS.map((n, d) => [n, DECK_HEX[d]] as const), ...Object.values(WORKS).map(w => [w.name, DECK_HEX[w.decks[0]]] as const)]);
+const PLACES = new Map([...ROOMS.flatMap((names, d) => names.map(n => [n, DECK_HEX[d]] as const)), ...DECKS.map((n, d) => [n, DECK_HEX[d]] as const), ["Departures", DECK_HEX[1]] as const, ...Object.values(WORKS).map(w => [w.name, DECK_HEX[w.decks[0]]] as const)]);
 const all = () => new RegExp([
 	`(${[...PLACES.keys()].sort((a, b) => b.length - a.length).map(plain).join("|")})(?![a-z])`,
 	`((?:(?:${TITLES.join("|")}) )?(?:${PEOPLE.join("|")})(?![a-z])|Overseer(?![a-z]))`,

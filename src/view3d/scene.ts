@@ -81,6 +81,7 @@ export class Things {
 	private turning: { o: THREE.Object3D; yaw: number; show: (dir: Dir) => void }[] = [];
 	/** sentries that fire: when each of their shots goes off */
 	private desks: THREE.BufferGeometry[] = [];
+	private boards: { o: THREE.Object3D; on: boolean; slow: boolean }[] = [];
 	private salvos = new Map<number, number[]>();
 	/** welded doors, and when each was struck last */
 	private shaken: { o: THREE.Object3D; x: number; z: number; across: boolean; at: number }[] = [];
@@ -247,6 +248,15 @@ export class Things {
 			this.built.add(o);
 		}
 	}
+	/** The board over a gate: small lamps on black. */
+	private board(letter: string, state: string, on: boolean): THREE.Material {
+		const key = `board${letter}${state}${on}`, was = this.kinds.get(key); if (was) return was;
+		const o = document.createElement("canvas"); o.width = 384; o.height = 148; const c = o.getContext("2d")!, color = state === "BOARDING" ? "#58f08c" : state === "DELAYED" ? "#ffc23c" : "#ff4a3c";
+		c.fillStyle = "#07090c"; c.fillRect(0, 0, 384, 148); c.strokeStyle = "#2b333e"; c.lineWidth = 4; c.strokeRect(2, 2, 380, 144);
+		c.textBaseline = "middle"; c.textAlign = "center"; c.fillStyle = "#ffe9b0"; c.font = "800 72px ui-monospace, Menlo, Consolas, monospace"; c.fillText(`GATE ${letter}`, 192, 48);
+		c.font = "800 44px ui-monospace, Menlo, Consolas, monospace"; if (on) { c.shadowColor = color; c.shadowBlur = 10; c.fillStyle = color; c.fillText(state === "BOARDING" ? "ON BOARD" : state, 192, 112); }
+		const t = new THREE.CanvasTexture(o); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }); this.kinds.set(key, m); return m;
+	}
 	/** One that hatches glows. */
 	private egg(a: Actor, now: boolean) {
 		const m = a.state === "aim" && now ? this.drawn("#ff8fae", 0.9) : now ? this.drawn("#ffffff", 0.3) : this.drawn("#8c8c8c", 0.2);
@@ -336,6 +346,13 @@ export class Things {
 		this.rain.set((l.works ?? []).filter(w => w.kind === "rain" && w.state === "on").flatMap(w => cellsIn(l, l.rooms[w.room])).filter(c => visible(g, c)));
 		this.fire.set([...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 }))].concat(l.cover.filter(c => c.lit || c.over).map(c => c.lit ? { x: c.x, y: c.y, up: 0.4 + deep(c), size: 1.25 } : { x: c.x, y: c.y, up: 0.7 + deep(c), size: 0.75 + 0.5 * (1 - Math.min(14, c.over!) / 14) })).filter(q => visible(g, q)));
 		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
+		// over each gate its board: the letter, and what has become of the flight. That part blinks
+		this.boards = [];
+		for (const q of l.gates ?? []) if (known({ x: q.x, y: q.y + 1 })) {
+			const o = this.at({ x: q.x, y: q.y + 1 }), hold = new THREE.Group(); hold.position.set(0, 1.36, -0.12); hold.rotation.x = -0.45; o.add(hold); this.part(hold, this.box, this.paint("#262d37"), [2.5, 1.02, 0.08], [0, 0, 0]);
+			for (const on of [false, true]) { const p = new THREE.Mesh(this.sheet, this.board(q.letter, q.state, on)); p.scale.set(2.4, 0.92, 1); p.position.set(0, 0, 0.046); hold.add(p); this.boards.push({ o: p, on, slow: q.state === "BOARDING" }); }
+			if (q.state !== "BOARDING") this.part(o, this.box, this.glow("#7a1a14"), [0.86, 0.04, 0.04], [0, 0.95, -0.48]);
+		}
 		// the switches of the burner: a box on the wall, a handle, and a lamp that tells how it is with it. And the nozzles of the rooms that blow
 		for (const w of l.works ?? []) {
 			for (const q of w.levers) if (known({ x: q.x, y: q.y + 1 })) {
@@ -477,6 +494,7 @@ export class Things {
 		this.fire.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		for (const p of this.pulse) p.position.y = p.userData.up + 0.05 * Math.sin(now / 330);
 		for (const s of this.shaken) { const t = now - (this.struck.get(s.at) ?? -1e9), k = t < 420 ? 0.06 * Math.exp(-t / 130) * Math.sin(t / 13) : 0; s.o.position.set(s.x + (s.across ? 0 : k), s.o.position.y, s.z + (s.across ? k : 0)); }
+		for (const b of this.boards) b.o.visible = b.on === (now % (b.slow ? 1600 : 1000) < (b.slow ? 1200 : 640));
 		for (const { id, fire } of this.guns) { const t = this.salvos.get(id)?.find(t => now >= t && now < t + 85); fire(t === undefined ? 0 : now < t + 45 ? 1 : 2); }
 		for (const { o: head, yaw, show } of this.turning) {
 			const d = Math.atan2(Math.sin(yaw - head.rotation.y), Math.cos(yaw - head.rotation.y));

@@ -79,7 +79,7 @@ const FACE = { 0: "N", 2: "E", 6: "W" } as const;
 function windowParts(l: Level, deck: number) {
 	const look = LOOKS[deck], all = windows(l);
 	return {
-		faceTextures: [...mirrors(l), ...all.flatMap(({ cells, side }) => cells.map((c, i) => {
+		faceTextures: [...mirrors(l), ...(l.gates ?? []).filter(q => q.state !== "BOARDING").map(q => ({ x: q.x, y: q.y + 1, face: "N", level: 0, texture: look.textures.door?.replace("door", "liftdoor") ?? "liftdoor1" })), ...all.flatMap(({ cells, side }) => cells.map((c, i) => {
 			// (left and right as seen from inside)
 			const k = side === 6 ? cells.length - 1 - i : i, part = !look.strip || cells.length === 1 ? "" : k === 0 ? "_left" : k === cells.length - 1 ? "_right" : "_mid";
 			return { ...c, face: FACE[side], level: 0, texture: look.window + part };

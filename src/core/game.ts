@@ -7,7 +7,7 @@ import { AFTER, DEEDS, HUMS, MARR, MEETING, ORDERS, WORDS, type Deed, type Way }
 import { BEAT, blown, BURSTS, doorsOf as roomDoors, coldRooms, GASSED, grating, isCold, LEAVE, reflected, REST, roomOf, worksIn, worksNext } from "./works.ts";
 import { actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, path, ray, same, sees, steps, tile } from "./grid.ts";
 import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, FLANKERS, POUNDS, STILL, WARES, WEAPONS, WELD, WELD_RANGE, WHEELS, WILD } from "./text.ts";
-import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Trap, type Works } from "./types.ts";
+import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Tally, type Trap, type Works } from "./types.ts";
 
 export const SIGHT = 11, TURRET_RANGE = 9, CAMERA_RANGE = 7, TROOPER_RANGE = 9;
 const TURRET_COOLS = 3, SPIT_RANGE = 7, LEAP_RANGE = 5, HUM_RANGE = 9, ACID = 5, BLAST = 1.5, DOWN = 6;
@@ -358,6 +358,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 		if (p.hp <= 0) { p.hp = 0; g.over = "dead"; g.killer = name; }
 	}
 	if (last?.cover) float(g, last.cover, "COVER -50%", "block", 0);
+	{ const t = tally(g); t.lost += hp; t.shield += shield; if (hp + shield) t.by[name] = (t.by[name] ?? 0) + hp + shield; }
 	const parts = [shield ? `shield -${shield}` : "", hp ? `health -${hp}` : ""].filter(Boolean).join(", ");
 	say(g, `${name}: ${shots > 1 ? shots + "x" : ""}${base}${why.size ? " (" + [...why].join(", ") + ")" : ""} = ${parts || "nothing"}${held ? ". Your shield is down!" : ""}`, hp ? "bad" : "warn");
 	if (g.over) say(g, `${name} killed you.`, "bad");
@@ -651,7 +652,7 @@ function blow(g: Game, m: Mine, delay = 0) {
 function throwIt(g: Game, id: GrenadeId, at: Pos): boolean {
 	const l = g.level, p = g.p, s = toss(g, id, at);
 	if (!s.ok) { if (s.why) say(g, s.why + ".", "warn"); return false; }
-	p.grenades![id]!--;
+	p.grenades![id]!--; tally(g).thrown++;
 	if (same(at, p)) {
 		const here = l.mines?.find(m => same(m, p));
 		if (here) here.ids.push(id); else (l.mines ??= []).push({ x: p.x, y: p.y, ids: [id] });
@@ -688,8 +689,11 @@ export function hitOnActor(g: Game, a: Actor, base: number, pierce = false): { d
 }
 /** Behind a turret: in the quarter around its open back. */
 export const behind = (a: Actor, at: Pos) => inCone(a, (a.dir + 4) % 8, at, Math.PI * 0.38);
+/** The counts for the end; an old game begins to count when it is loaded. */
+export const tally = (g: Game): Tally => g.tally ??= { steps: 0, shots: {}, thrown: 0, dealt: 0, lost: 0, shield: 0, by: {}, fell: {}, alarms: 0, welds: 0, picked: 0, decks: DECKS.map(() => 0), time: 0 };
+const fell = (g: Game, kind: ActorKind) => { const t = tally(g).fell; t[kind] = (t[kind] ?? 0) + 1; };
 function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
-	a.hp -= dmg;
+	tally(g).dealt += Math.max(0, Math.min(a.hp, dmg)); a.hp -= dmg;
 	float(g, a, `-${dmg}`, "hit", delay);
 	if (a.dormant && a.hp > 0) start(g, o => o === a || steps(o, a) <= 2);
 	if (a.hp > 0) {
@@ -700,13 +704,13 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 	if ((a.kind === "rewired" || (g.choir && a.kind === "trooper")) && !a.again) {
 		// (it looks as dead as the others: nothing on the screen tells)
 		Object.assign(a, { again: true, down: DOWN + withRng(g, r => r.int(4)), state: "off", hp: 1, goal: null });
-		delete a.mark; g.kills++;
+		delete a.mark; g.kills++; fell(g, a.kind);
 		g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: 0, delay }); say(g, `${nameOf(a)} destroyed.`, "good");
 		return;
 	}
 	g.level.actors.splice(g.level.actors.indexOf(a), 1);
 	if ((ENEMIES[a.kind].machine || a.kind === "mender" || a.kind === "turret") && light(g, a, delay + 80) && visible(g, a)) say(g, `Sparks fly from the broken ${called(a)}.`, "warn");
-	if (a.kind !== "egg" && !a.again) g.kills++;
+	if (a.kind !== "egg" && !a.again) { g.kills++; fell(g, a.kind); }
 	if (a.down) { say(g, "The light at its neck goes out. This one stays down.", "good"); return; }
 	g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: a.kind === "turret" ? 1 : 0, delay });
 	say(g, `${nameOf(a)} destroyed.`, "good");
@@ -822,6 +826,7 @@ function fire(g: Game, at: Pos): boolean {
 	if (!s.ok) { if (s.why) say(g, s.why + ".", "warn"); return false; }
 	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe && !s.weld && !s.door && !s.lever && !s.caps) { const c = coverAt(l0, at.x, at.y); say(g, c?.fixed ? `The ${nameOfCover(c.kind)} takes no harm.` : "Nothing there to shoot."); return false; }
 	if (def.max) w.ammo--;
+	{ const t = tally(g).shots; t[w.id] = (t[w.id] ?? 0) + 1; }
 	if (w.id === "laser" && !g.p.calmLaser) g.p.calmLaser = LASER_TURNS;
 	g.p.dir = dirTo(g.p, at) as Dir;
 	if (w.id === "hands") cue(g, "strike", at);
@@ -847,7 +852,7 @@ function fire(g: Game, at: Pos): boolean {
 // ---------------------------------------------------------------- welded doors
 
 function weld(g: Game, d: Door, how: "weld" | "cut") {
-	cue(g, "weld", d);
+	cue(g, "weld", d); tally(g).welds++;
 	if (how === "weld") { d.weld = WELD; d.since = g.turn; d.open = 0; delete d.held; say(g, "You weld the door shut. It will hold them for a while. Aim the laser at it again to cut it open.", "good"); }
 	else { delete d.weld; delete d.since; d.open = 3; say(g, "You cut the seam. The door is free again.", "good"); }
 }
@@ -1000,7 +1005,7 @@ export function act(g: Game, a: Action): boolean {
 		return false;
 	}
 	if (!used) return false;
-	p.moved = moved;
+	p.moved = moved; if (moved) tally(g).steps++;
 	// (the cold gets into your joints: every second step takes twice as long)
 	const slow = moved && isCold(g.level, p) && !g.over; if (slow && g.chill === undefined) say(g, "It is freezing in here. Every second step takes you twice as long, and them as well. Machines stop altogether.", "warn");
 	if (slow) g.chill = !g.chill;
@@ -1036,7 +1041,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 			return "used";
 		}
 		if (foe.kind === "turret" && foe.state !== "off" && behind(foe, p)) {
-			foe.state = "off"; foe.goal = null; g.kills++; float(g, foe, "OFF", "info"); cue(g, "off", foe);
+			foe.state = "off"; foe.goal = null; g.kills++; fell(g, foe.kind); float(g, foe, "OFF", "info"); cue(g, "off", foe);
 			say(g, "You tear the cable out of the turret's back. It is dead.", "good");
 			return "used";
 		}
@@ -1195,7 +1200,7 @@ function pickUp(g: Game) {
 			if (it.clue) { const f = g.facts.find(f => f.color === it.clue!.color)!; f.card = it.clue.card; noteDoor(g, it.clue.color, it.clue.door); }
 			say(g, `${it.title}: "${it.text}"`);
 		}
-		if (left) say(g, left); else { l.items.splice(l.items.indexOf(it), 1); cue(g, it.kind === "card" || it.kind === "log" ? it.kind : "pickup", p); }
+		if (left) say(g, left); else { l.items.splice(l.items.indexOf(it), 1); tally(g).picked++; cue(g, it.kind === "card" || it.kind === "log" ? it.kind : "pickup", p); }
 	}
 }
 
@@ -1203,7 +1208,7 @@ function pickUp(g: Game) {
 
 function endTurn(g: Game) {
 	const l = g.level, p = g.p;
-	g.turn++;
+	g.turn++; tally(g).decks[g.deck]++;
 	if (g.over === "") blaze(g);
 	runOut(g);
 	if (l.pools) {
@@ -1275,7 +1280,7 @@ function camera(g: Game, a: Actor) {
 }
 function alarm(g: Game) {
 	const l = g.level;
-	g.alarm = 20;
+	g.alarm = 20; tally(g).alarms++;
 	g.events.push({ type: "alarm" });
 	say(g, "ALARM! Everything on this deck knows where you are.", "bad");
 	const near = l.actors.filter(a => a.dormant && steps(a, g.p) <= 12).sort((a, b) => steps(a, g.p) - steps(b, g.p)).slice(0, 2);

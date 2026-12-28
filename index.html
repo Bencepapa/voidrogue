@@ -20,9 +20,8 @@
 	<div id="hurt" aria-hidden="true"></div>
 	<header id="top"><div id="deck"></div><div id="goal"><span id="goal-text" role="status"></span> <button id="go" hidden>Go</button></div><div id="cards"></div></header>
 	<aside id="side">
-		<canvas id="mini" aria-label="Deck overview"></canvas>
-		<h2>Station (tap a deck to go there)</h2><div id="decks"></div>
-		<h2>Locks and cards</h2><div id="facts"></div>
+		<div id="facts"></div>
+		<div id="decks"></div>
 		<h2>Logs</h2><div id="logs"></div>
 	</aside>
 	<section id="info" hidden></section>
@@ -49,7 +48,7 @@
 			<li><b>Cards</b> stay with you: the ones you can still use are listed under the goal. A locked door shows the shape of its card. A card is often on another deck than its lock, so you will come back to places. No card ever lies behind its own lock.</li>
 			<li><b>Lifts</b> lead both ways, and a deck stays as you left it. If you stay away for long, somebody new may move in.</li>
 			<li>The <b>orange card</b> opens vaults on several decks. You can get out without them, but not as well armed.</li>
-			<li>Logs add what they know about a lock to the crew log. There the station map shows what you have not seen yet: choose a deck to walk there.</li>
+			<li>The crew log holds a plan of every deck you have been on: discs are locks, dashed cards are where a card should be. Bright cards you have, pale ones you have not. Tap a card to read what you know about it; <b>!</b> means that there is something new. Tap a deck to unfold its plan and to go there.</li>
 		</ul>
 		<h2>Fighting</h2>
 		<ul>
@@ -119,7 +118,18 @@
 			<div class="buttons"><button type="button" id="o-menu">Main menu</button><button type="button" id="o-help">How to play</button><button autofocus>Done</button></div>
 		</form>
 	</dialog>
-	<dialog id="end"><h1 id="end-title"></h1><p id="end-text"></p><form method="dialog"><button value="menu">Main menu</button><button value="again" autofocus>Try again</button></form></dialog>
+	<dialog id="end" data-page="sum">
+		<canvas id="outro" aria-hidden="true"></canvas><div id="end-name" aria-hidden="true">Voidrogue</div>
+		<section class="card">
+			<h1 id="end-title" tabindex="-1"></h1>
+			<div class="page" data-for="sum"><p id="end-text"></p><div id="end-few"></div><p id="end-ever"></p>
+				<div class="buttons"><button type="button" data-page="stats">Statistics<small>all the numbers</small></button><button type="button" data-page="logs">Logs<small id="end-logs-n"></small></button><button type="button" id="end-look">Look round<small>the whole deck</small></button></div>
+				<form method="dialog"><button value="menu">Main menu</button><button value="again" class="main" autofocus>Try again</button></form></div>
+			<div class="page" data-for="stats"><div id="end-stats"></div><button type="button" data-page="sum">Back</button></div>
+			<div class="page" data-for="logs"><div id="end-logs"></div><button type="button" data-page="sum">Back</button></div>
+		</section>
+	</dialog>
+	<button id="b-back" hidden>Back to the end</button>
 	<dialog id="title" data-view="main" aria-labelledby="name">
 		<canvas id="sky" aria-hidden="true"></canvas>
 		<h1 id="name">Voidrogue</h1>

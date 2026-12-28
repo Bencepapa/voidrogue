@@ -124,6 +124,8 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 		const slot = kind === "wash" ? rng.shuffle(some).sort((a, b) => ways(b) - ways(a))[0] : rng.pick(some);
 		names[deck][d.slots.indexOf(slot)] = WORKS[kind].name; (special[deck].works ??= new Map()).set(slot, kind);
 	}
+	// the last room of all: three gates side by side, and one of them boards
+	{ const d = station.decks[HUB]; names[HUB][d.slots.indexOf(d.pod!)] = "Departures"; }
 	const stocks = stock(rng, station, room, hard, known);
 	const told = tales(rng, station.decks.length, known), hoard = station.decks.find(d => d.vault !== null)!.deck;
 	const levels = station.decks.map((d, i) => makeLevel(rng, d, names[i], stocks[i], told[i], i === hoard, special[i]));
@@ -229,6 +231,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		const tie = ties.get(s)!, joined = tied(s) > 0, X = (s % COLS) * SW, Y = Math.floor(s / COLS) * SH;
 		let rw = small ? (tall ? 4 : 6) + rng.int(2) : 7 + rng.int(4), rh = cabins.includes(s) ? 6 : small ? (tall ? 6 : 4) + rng.int(2) : 6 + rng.int(3), shape: Shape = "full";
 		if (s === sunk) { rw = 10; rh = 8; }
+		else if (s === g.pod) { rw = 11; rh = 6; shape = "full"; }
 		else if (own) [rw, rh] = rng.pick(WORKS[own].sizes);
 		else if (joined) {
 			rw = tie.l && tie.r ? 12 : 8 + rng.int(3); rh = tie.u && tie.d ? 10 : (tie.u || tie.d ? 7 : 6) + rng.int(2);
@@ -240,12 +243,13 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		}
 		const room: Room = {
 			id: l.rooms.length, w: rw, h: rh, name: names[l.rooms.length], zone: g.order.get(s)!,
-			x: X + (tie.l ? 1 : tie.r ? SW - rw : 2 + rng.int(SW - 3 - rw + 1)), y: Y + (cabins.includes(s) ? 4 : tie.u ? 1 : tie.d ? SH - rh : 2 + rng.int(SH - 3 - rh + 1)),
+			// (the gates take all the width there is: the side with the passage needs its wall)
+			x: X + (s === g.pod ? g.edges.some(e => (e.a === s && e.b === s - 1) || (e.b === s && e.a === s - 1)) ? 2 : 1 : tie.l ? 1 : tie.r ? SW - rw : 2 + rng.int(SW - 3 - rw + 1)), y: Y + (cabins.includes(s) ? 4 : tie.u ? 1 : tie.d ? SH - rh : 2 + rng.int(SH - 3 - rh + 1)),
 		};
 		l.rooms.push(room); bySlot.set(s, room);
 		const turn = rng.int(4);
 		// (the gate: a wall across the middle, with two gaps side by side)
-		outline.set(room, own === "gate" ? (x, y) => x >= room.x && y >= room.y && x < room.x + rw && y < room.y + rh && (x !== room.x + (rw >> 1) || y === room.y + (rh >> 1) || y === room.y + (rh >> 1) - 1) : (x, y) => inShape(shape, rw, rh, x - room.x, y - room.y, turn));
+		outline.set(room, s === g.pod ? (x, y) => x >= room.x && y >= room.y && x < room.x + rw && y < room.y + rh && ((x - room.x) % 4 !== 3 || y - room.y > 1) : own === "gate" ? (x, y) => x >= room.x && y >= room.y && x < room.x + rw && y < room.y + rh && (x !== room.x + (rw >> 1) || y === room.y + (rh >> 1) || y === room.y + (rh >> 1) - 1) : (x, y) => inShape(shape, rw, rh, x - room.x, y - room.y, turn));
 		for (let y = room.y; y < room.y + rh; y++) for (let x = room.x; x < room.x + rw; x++) if (outline.get(room)!(x, y)) { l.tiles[idx(l, x, y)] = FLOOR; l.roomAt[idx(l, x, y)] = room.id; }
 	}
 	/** where a wall may have a door: not in a corner, and with floor behind it */
@@ -293,7 +297,11 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	l.start = g.deck > 0 ? cabin(g.root) : center(start);
 	if (g.deck > 0) l.lifts.push({ ...l.start, to: g.up, name: DECKS[g.up] });
 	for (const x of g.lifts) l.lifts.push({ ...cabin(x.slot), to: x.to, name: DECKS[x.to] });
-	if (g.pod !== null) l.pod = cabin(g.pod);
+	if (g.pod !== null) {
+		const r = bySlot.get(g.pod)!, gates = rng.shuffle([0, 1, 2]), open = gates[0];
+		l.pod = { x: r.x + 1 + open * 4, y: r.y - 2 }; l.tiles[idx(l, l.pod.x, r.y - 1)] = DOOR; l.doors.push({ x: l.pod.x, y: r.y - 1, open: 0, lock: null, lift: true });
+		l.gates = [0, 1, 2].map(i => ({ x: r.x + 1 + i * 4, y: r.y - 1, letter: "ABC"[i], state: i === open ? "BOARDING" : rng.next() < 0.5 ? "DELAYED" : "CANCELLED" }));
+	}
 	const taken = new Set<number>([idx(l, l.start.x, l.start.y), ...gaps]);
 	for (const p of [...l.lifts, ...(l.pod ? [l.pod] : [])]) { l.tiles[idx(l, p.x, p.y)] = LIFT; taken.add(idx(l, p.x, p.y)); }
 	const nearDoor = (x: number, y: number) => l.doors.some(d => Math.abs(d.x - x) + Math.abs(d.y - y) <= 2);
