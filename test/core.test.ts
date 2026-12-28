@@ -916,3 +916,7 @@ test("what you died of is told in plain words", () => {
 	for (let i = 0; i < 6 && !g.over; i++) { g.p.shield = 0; act(g, { type: "wait" }); }
 	assert.equal(g.over, "dead"); assert.match(epitaph(g), /^A loader brute killed you on .+\. You had 5 health left and no shield, and it did \d+ damage\.$/); console.log(epitaph(g));
 });
+test("a fuel barrel that kills you is named as well", () => {
+	const g = hall(), l = g.level; g.p.hp = 3; g.p.shield = 0; l.cover = [{ x: g.p.x + 1, y: g.p.y, kind: "barrel", hp: 1, max: 8 }]; look(g);
+	act(g, { type: "fire", x: g.p.x + 1, y: g.p.y }); assert.equal(g.over, "dead"); assert.match(epitaph(g), /^An exploding .+ killed you on .+\. You had 3 health left and no shield, and it did \d+ damage\.$/); console.log(epitaph(g));
+});

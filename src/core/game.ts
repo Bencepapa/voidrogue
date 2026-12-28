@@ -380,7 +380,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	{ const t = tally(g); t.lost += hp; t.shield += shield; if (hp + shield) t.by[name] = (t.by[name] ?? 0) + hp + shield; }
 	const parts = [shield ? `shield -${shield}` : "", hp ? `health -${hp}` : ""].filter(Boolean).join(", ");
 	say(g, `${name}: ${shots > 1 ? shots + "x" : ""}${base}${why.size ? " (" + [...why].join(", ") + ")" : ""} = ${parts || "nothing"}${held ? ". Your shield is down!" : ""}`, hp ? "bad" : "warn");
-	if (g.over) { g.last = { who: "kind" in from && (from as Actor).kind !== "overseer" && nameOf(from as Actor) === name ? an(name) : /^Exploding /.test(name) ? an(name) : name, ...had, dmg: hp + shield }; say(g, `${name} killed you.`, "bad"); }
+	if (g.over) { g.last = { who: "kind" in from && (from as Actor).kind in ENEMIES && (from as Actor).kind !== "overseer" && nameOf(from as Actor) === name ? an(name) : /^Exploding /.test(name) ? an(name) : name, ...had, dmg: hp + shield }; say(g, `${name} killed you.`, "bad"); }
 	// (shots strike sparks)
 	if (!melee) {
 		light(g, p, 90);
