@@ -7,7 +7,7 @@ import { markNames } from "../src/names.ts";
 import { ENEMIES, PACKS } from "../src/core/text.ts";
 import { coverAt, doorAt, flood, idx, line, low, path, same, sees, steps, tile } from "../src/core/grid.ts";
 import { litAt } from "../src/core/lamps.ts";
-import { DIRS, FLOOR, WALL, type Action, type Actor, type Color, type Game, type Level, type Pos } from "../src/core/types.ts";
+import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type Color, type Game, type Level, type Pos } from "../src/core/types.ts";
 
 test("sight and cover lines are the same both ways", () => {
 	const r = makeRng(5);
@@ -718,4 +718,44 @@ test("a piece of furniture gives what is in it when you walk into it, and when i
 		assert.ok(g.level.items.every(i => !same(i, g.p) && tile(g.level, i.x, i.y) === FLOOR && !coverAt(g.level, i.x, i.y)));
 		if (how === "open") { act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(g.level.items.length, 2, "only once"); assert.equal(g.turn, turn + 1); }
 	}
+});
+
+/** A room, a door in its right wall, and a passage behind it. */
+function doorway() {
+	const g = hall(), l = g.level;
+	l.roomAt = l.tiles.map((t, i) => t === FLOOR && i % l.w < 9 ? 0 : -1);
+	for (let y = 0; y < l.h; y++) for (let x = 9; x < l.w; x++) if (x === 9 || y !== 5) l.tiles[y * l.w + x] = WALL;
+	l.tiles[5 * l.w + 9] = DOOR; const d = { x: 9, y: 5, open: 0, lock: null } as Level["doors"][number]; l.doors = [d];
+	Object.assign(g.p, { x: 7, y: 5 }); g.p.weapons = [{ id: "laser", mk: 1, ammo: 2 }, { id: "pistol", mk: 1, ammo: 0 }]; g.p.hand = 0; look(g);
+	return { g, l, d };
+}
+test("the laser welds a door shut and cuts it open again; a trooper takes ten turns to break it down", () => {
+	const { g, l, d } = doorway();
+	assert.equal(aim(g, d).weld, "weld"); act(g, { type: "fire", x: 9, y: 5 });
+	assert.ok(d.weld! > 0); assert.equal(g.p.weapons[0].ammo, 1);
+	const a = foe(g, "trooper", 12, 5); a.state = "hunt"; a.goal = { x: 7, y: 5 };
+	let blows = 0, turns = 0;
+	while (l.doors.includes(d) && turns++ < 30) { act(g, { type: "wait" }); blows += g.events.filter(e => e.type === "cue" && e.what === "bang").length; g.p.hp = 50; }
+	assert.equal(blows, 10); assert.equal(tile(l, 9, 5), FLOOR);
+	const o = doorway(); act(o.g, { type: "fire", x: 9, y: 5 }); assert.equal(aim(o.g, o.d).weld, "cut"); act(o.g, { type: "fire", x: 9, y: 5 }); assert.ok(!o.d.weld && o.d.open);
+});
+test("what cannot open doors leaves a welded one alone; you can shoot and strike it down", () => {
+	const { g, l, d } = doorway(); act(g, { type: "fire", x: 9, y: 5 });
+	const a = foe(g, "skitter", 11, 5); a.state = "hunt"; a.goal = { x: 7, y: 5 };
+	for (let i = 0; i < 6; i++) act(g, { type: "wait" });
+	assert.equal(d.weld, 60);
+	g.p.hand = 1; act(g, { type: "fire", x: 9, y: 5 }); assert.equal(d.weld, 50);
+	g.p.x = 8; look(g); act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(d.weld, 42); assert.equal(g.p.x, 8);
+	assert.ok(l.doors.includes(d));
+});
+test("one who is followed does not stop in the door to shoot, but lets the others in", () => {
+	const { g, l, d } = doorway(); g.p.x = 3; g.p.hp = g.p.maxHp = 9999; d.open = 3; look(g);
+	const all = [10, 11, 12].map(x => foe(g, "trooper", x, 5)); all.forEach((a, i) => { a.state = "hunt"; a.goal = { x: 3, y: 5 }; a.id = 2 + 2 * i; });
+	for (let i = 0; i < 14; i++) act(g, { type: "wait" });
+	// (nobody is behind the last one: he may stay where he sees you)
+	assert.ok(all.slice(0, 2).every(a => a.x < 8) && all[2].x <= 9, all.map(a => `${a.x},${a.y}`).join(" ")); assert.ok(l.doors.includes(d));
+});
+test("a step into fuel is heard", () => {
+	const g = hall(), l = g.level; l.spills = [{ x: g.p.x + 1, y: g.p.y }]; look(g);
+	act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(g.events.some(e => e.type === "cue" && e.what === "splash"));
 });

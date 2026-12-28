@@ -96,6 +96,10 @@ export class Synth {
 			case "shielded": this.tone(out, t, 0.25, 0.16, "sine", 1250 * r, 620); this.hiss(out, t, 0.15, 0.12, "highpass", 4000, 6000); break;
 			case "strike": this.hiss(out, t, 0.12, 0.3, "bandpass", 500, 1600, 1.5, 0.05); this.tone(out, t + 0.06, 0.12, 0.5, "triangle", 190 * r, 60); break;
 			case "bite": this.hiss(out, t, 0.14, 0.4, "bandpass", 1800 * r, 700, 4); if (kind && !BEASTS.includes(kind)) this.tone(out, t, 0.2, 0.6, "sine", 120, 40); else this.tone(out, t, 0.12, 0.14, "sawtooth", 700 * r, 260); break;
+			// (a foot in something wet: the slap, then what drips back)
+			case "splash": this.hiss(out, t, 0.16, 0.34, "bandpass", 620 * r, 1900, 1.1, 0.012); this.hiss(out, t + 0.05, 0.24, 0.16, "bandpass", 2600 * r, 1200, 1.4, 0.03); for (let i = 0; i < 4; i++) { const f = 480 + Math.random() * 620; this.tone(out, t + 0.05 + i * 0.045 + Math.random() * 0.03, 0.06, 0.09, "sine", f, f * 1.7, 0.006); } break;
+			case "weld": this.hiss(out, t, 1.3, 0.3, "highpass", 4200, 5600, 0.8, 0.03); this.tone(out, t, 1.25, 0.12, "sawtooth", 100, 98, 0.03, [30, 47]); for (let i = 0; i < 12; i++) this.hiss(out, t + Math.random() * 1.2, 0.03, 0.35, "bandpass", 2600 + Math.random() * 4000, 3000, 3); break;
+			case "bang": this.tone(out, t, 0.5, 0.75, "sine", 105 * r, 44); this.hiss(out, t, 0.12, 0.6, "lowpass", 1500, 260, 0.8); for (const [f, v] of [[311, 0.17], [497, 0.12], [823, 0.07]]) this.tone(out, t, 0.55, v, "triangle", f * r, f * r * 0.985); break;
 			case "door": this.hiss(out, t, 0.45, 0.22, "bandpass", 3200, 900, 0.8, 0.05); this.sample("door", out, t, 0.28, 1.5); this.tone(out, t + 0.36, 0.09, 0.22, "sine", 130, 60); break;
 			case "lift": this.hiss(out, t, 0.6, 0.2, "bandpass", 2600, 700, 0.8, 0.06); this.tone(out, t + 0.3, 3, 0.2, "sawtooth", 44, 58, 0.8, [2, 7]); this.hiss(out, t + 0.3, 3, 0.12, "lowpass", 240, 320, 1, 0.9); this.tone(out, t + 3.2, 0.7, 0.1, "sine", 880, 878); break;
 			case "pickup": this.tone(out, t, 0.09, 0.16, "triangle", 620); this.tone(out, t + 0.07, 0.13, 0.16, "triangle", 930); break;
@@ -143,10 +147,10 @@ export class Synth {
 }
 
 /** The names Synth.play knows, for tests. */
-export const NAMES = ["step", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
+export const NAMES = ["step", "splash", "weld", "bang", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
 
 /** What has to be heard over the shots although it is a small sound (measured: these came out faint). */
-const LOUDER: Record<string, number> = { bell: 2.4, voice: 1.4, tannoy: 1.4, hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, break: 1.8, locked: 1.5, acid: 1.5 };
+const LOUDER: Record<string, number> = { splash: 1.8, weld: 0.8, bang: 0.7, bell: 2.4, voice: 1.4, tannoy: 1.4, hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, break: 1.8, locked: 1.5, acid: 1.5 };
 
 /** What an event sounds like; null: like nothing. */
 export function soundOf(ev: Ev, p: Pos): { name: string; at: Pos; delay: number; kind?: ActorKind } | null {

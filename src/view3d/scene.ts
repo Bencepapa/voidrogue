@@ -3,6 +3,7 @@ import { armed, backOf, CAMERA_ARC, danger, faceOf, rangeOf, TURRET_ARC, visible
 import { COLOR_HEX } from "../core/gen.ts";
 import { idx, inCone, inside, low, opaque, same, sees, tile } from "../core/grid.ts";
 import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
+import { WELD } from "../core/text.ts";
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
 import { Dust, Fire } from "./fire.ts";
@@ -79,6 +80,9 @@ export class Things {
 	/** sentries that fire: when each of their shots goes off */
 	private desks: THREE.BufferGeometry[] = [];
 	private salvos = new Map<number, number[]>();
+	/** welded doors, and when each was struck last */
+	private shaken: { o: THREE.Object3D; x: number; z: number; across: boolean; at: number }[] = [];
+	private struck = new Map<number, number>();
 	private guns: { id: number; fire: (row: number) => void }[] = [];
 	private level: Level | null = null;
 	private cones = new Map<number, Cone>();
@@ -289,7 +293,7 @@ export class Things {
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
 		for (const o of this.props) if (o.parent) this.gone(o); else this.props.delete(o);
 		this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g); this.acid.sync(g); this.haze.sync(g);
-		if (g.events !== this.seenEvents) { this.seenEvents = g.events; this.salvos.clear(); for (const e of g.events) if (e.type === "shot" && (e.by === "enemy" || e.by === "ally")) { const a = l.actors.find(a => a.kind === "turret" && same(a, e.from)); if (a) this.salvos.set(a.id, [...this.salvos.get(a.id) ?? [], performance.now() + e.delay]); } for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.hard, l.dark ? 0.55 : 0.9, performance.now() + e.delay); }
+		if (g.events !== this.seenEvents) { this.seenEvents = g.events; this.salvos.clear(); for (const e of g.events) if (e.type === "cue" && e.what === "bang") this.struck.set(idx(l, e.at.x, e.at.y), gameClock.now()); for (const e of g.events) if (e.type === "shot" && (e.by === "enemy" || e.by === "ally")) { const a = l.actors.find(a => a.kind === "turret" && same(a, e.from)); if (a) this.salvos.set(a.id, [...this.salvos.get(a.id) ?? [], performance.now() + e.delay]); } for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.hard, l.dark ? 0.55 : 0.9, performance.now() + e.delay); }
 		for (const c of this.red.get(l.tiles) ?? this.red.set(l.tiles, redLamps(l)).get(l.tiles)!) if (known(c)) { const o = this.at(c); this.part(o, this.box, this.bright("#2b323b"), [0.3, 0.12, 0.05], [0, 0.84, -0.47]); this.part(o, this.box, visible(g, c) ? this.glow("#ff3826") : this.bright("#5a1812"), [0.22, 0.07, 0.06], [0, 0.84, -0.44]); }
 		for (const w of this.panes.get(l.tiles) ?? this.panes.set(l.tiles, windows(l)).get(l.tiles)!) if (w.cells.some(known)) this.outside(w, g.deck, w.cells.some(c => visible(g, c)));
 		if (l.dark && this.shine) for (const q of glints(l, g.deck)) if (visible(g, { x: Math.round(q.x), y: Math.round(q.y) })) {
@@ -329,6 +333,16 @@ export class Things {
 		this.fumes.sync(g);
 		this.fire.set([...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 }))].concat(l.cover.filter(c => c.lit || c.over).map(c => c.lit ? { x: c.x, y: c.y, up: 0.4 + deep(c), size: 1.25 } : { x: c.x, y: c.y, up: 0.7 + deep(c), size: 0.75 + 0.5 * (1 - Math.min(14, c.over!) / 14) })).filter(q => visible(g, q)));
 		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
+		// the seam of a door you welded: white hot, then red, then a rough grey bead; and two bars across that shake when something strikes the door
+		this.shaken.length = 0;
+		for (const d of l.doors) if (d.weld && known(d)) {
+			const across = tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL, old = g.turn - (d.since ?? 0), o = this.at(d), bead = old < 2 ? this.glow("#fff0c0") : old < 5 ? this.glow("#ff7a24") : old < 9 ? this.glow("#a8301a") : this.paint("#97a0ab");
+			const put = (m: THREE.Material, [w, h, t]: number[], [s, up]: number[]) => this.part(o, this.box, m, across ? [w, h, t] : [t, h, w], across ? [s, up, 0] : [0, up, s]);
+			for (let i = 0; i < 11; i++) put(bead, [0.045, 0.075, 0.2 + 0.03 * (i % 2)], [0.012 * (i % 3 - 1), 0.06 + i * 0.083]);
+			for (const s of [-1, 1]) for (let i = 0; i < 6; i++) put(bead, [0.05, 0.06, 0.2 + 0.03 * (i % 2)], [s * 0.45, 0.12 + i * 0.15]);
+			for (const up of [0.28, 0.66]) { put(this.paint(d.weld < WELD / 2 ? "#6b5148" : "#66707d"), [0.8, 0.085, 0.24], [0, up]); for (const s of [-0.41, 0.41]) put(bead, [0.03, 0.1, 0.25], [s, up]); }
+			this.shaken.push({ o, x: o.position.x, z: o.position.z, across, at: idx(l, d.x, d.y) });
+		}
 		for (const x of [...l.lifts, ...(l.pod ? [l.pod] : [])]) if (known(x)) {
 			// a lit bar over the door and one down each side
 			const o = this.at({ x: x.x, y: x.y + 1 }), m = this.glow(x === l.pod ? "#ffffff" : "#ffc65c");
@@ -434,6 +448,7 @@ export class Things {
 		this.dust.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		this.fire.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		for (const p of this.pulse) p.position.y = p.userData.up + 0.05 * Math.sin(now / 330);
+		for (const s of this.shaken) { const t = now - (this.struck.get(s.at) ?? -1e9), k = t < 420 ? 0.06 * Math.exp(-t / 130) * Math.sin(t / 13) : 0; s.o.position.set(s.x + (s.across ? 0 : k), s.o.position.y, s.z + (s.across ? k : 0)); }
 		for (const { id, fire } of this.guns) { const t = this.salvos.get(id)?.find(t => now >= t && now < t + 85); fire(t === undefined ? 0 : now < t + 45 ? 1 : 2); }
 		for (const { o: head, yaw, show } of this.turning) {
 			const d = Math.atan2(Math.sin(yaw - head.rotation.y), Math.cos(yaw - head.rotation.y));

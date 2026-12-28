@@ -2,7 +2,7 @@ import { armed, threats, visible } from "../core/game.ts";
 import { coverFor, idx, same } from "../core/grid.ts";
 import { BLASTS } from "../core/rooms.ts";
 import type { Cover, Game, Pos } from "../core/types.ts";
-import { ENEMIES } from "../core/text.ts";
+import { ENEMIES, WELD } from "../core/text.ts";
 import { floorAt } from "./level.ts";
 import { FLOATS, GRENADE, liveEvents, lockMark, SHOTS, shotMs, shieldMark, sign, LEADS, links, stateOf, tag, type Overlay } from "../render.ts";
 
@@ -37,6 +37,8 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	// (from close by you see that there is something in a drawer. Of what somebody has hidden well you only read.)
 	for (const q of l.cover) if (q.loot && !q.stash && Math.max(Math.abs(q.x - p.x), Math.abs(q.y - p.y)) <= 2 && visible(g, q)) { const [x, y] = at(q.x + 0.18, 0.62, q.y), r = T * (0.1 + 0.07 * pulse); c.fillStyle = "#fff3c4"; c.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + now / 1500, k = i % 2 ? r * 0.28 : r; c.lineTo(x + k * Math.cos(a), y + k * Math.sin(a)); } c.fill(); }
 	for (const m of l.mines ?? []) if (known(m)) tag(c, ...at(m.x, 0.62, m.y), m.ids.length > 1 ? `x${m.ids.length}` : "", armed(g, m) ? "#ffc65c" : "#aab6ca", T * 0.85);
+	for (const d of l.doors) if (d.weld && known(d)) bar(d, 1.08, d.weld / WELD, d.weld > WELD / 2 ? "#ffb35a" : "#ff5a3c");
+	if (o.shot?.ok && o.shot.door) tag(c, ...at(o.shot.door.d.x, 1.35, o.shot.door.d.y), `-${o.shot.door.dmg}`, "#c9d3e2", T);
 	if (o.wear) for (const q of l.cover) if (q.hp < q.max && known(q)) bar(q, 0.75, q.hp / q.max, q.hp > q.max / 2 ? "#cfd8e6" : "#ffb03c");
 
 	// the pieces of cover that protect you from somebody you can see

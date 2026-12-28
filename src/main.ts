@@ -3,7 +3,7 @@ import { feeds, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, C
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
 import { BLASTS, nameOfCover } from "./core/rooms.ts";
-import { DECKS, ENEMIES, GRENADES, REMAINS_TEXT, STORY_LOGS, TRAP_HELP, WARES, WEAPONS } from "./core/text.ts";
+import { DECKS, ENEMIES, GRENADES, REMAINS_TEXT, STORY_LOGS, TRAP_HELP, WARES, WEAPONS, WELD } from "./core/text.ts";
 import { DIRS, LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type GrenadeId, type Hardness, type Msg, type Pos } from "./core/types.ts";
 import { drawMarkers, type Mark } from "./markers.ts";
 import { CREDITS, TRACKS } from "./credits.ts";
@@ -125,7 +125,7 @@ function canTravel(deck: number) {
 }
 /** The way to a place over what you know of the deck. It goes around lifts: they would take you away. (To a lock you cannot open it leads as well: there you read what it needs.) */
 function way(to: Pos): Pos[] {
-	const l = g.level, blocked = (x: number, y: number) => !!coverAt(l, x, y) || same(l.terminal, { x, y }) || (!!l.mines?.some(m => m.x === x && m.y === y) && !same(to, { x, y })) || (!!doorAt(l, x, y)?.sealed && !same(to, { x, y })) || (visible(g, { x, y }) && !!standing({ x, y }) && standing({ x, y })!.kind !== "cleaner") || (tile(l, x, y) === LIFT && !same(to, { x, y }) && !same(g.p, { x, y }));
+	const l = g.level, blocked = (x: number, y: number) => !!coverAt(l, x, y) || same(l.terminal, { x, y }) || (!!l.mines?.some(m => m.x === x && m.y === y) && !same(to, { x, y })) || (!!(doorAt(l, x, y)?.sealed || doorAt(l, x, y)?.weld) && !same(to, { x, y })) || (visible(g, { x, y }) && !!standing({ x, y }) && standing({ x, y })!.kind !== "cleaner") || (tile(l, x, y) === LIFT && !same(to, { x, y }) && !same(g.p, { x, y }));
 	const hot = danger(g);
 	return path(l, g.p, to, (x, y) => !hot.some(q => q.x === x && q.y === y) && !!g.explored[idx(l, x, y)] && !blocked(x, y) && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!) && !same(to, { x, y })));
 }
@@ -227,7 +227,7 @@ function hud() {
 	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}"${aiming && !throwing && i === p.hand ? ' class="live"' : ""} aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${label(w)}<small>${w.id === "laser" && p.calmLaser && small.matches ? "" : `${weaponDamage(w)} dmg`}${WEAPONS[w.id].max ? `${w.id === "laser" && p.calmLaser && small.matches ? "" : ", "}${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${feeds(p) ? Math.ceil(p.calmLaser / 4) : p.calmLaser})` : ""}</small></button>`).join("")
 		+ p.wares.map(id => `<button id="${id}" class="ware${id === "surge" && surge ? " now" : ""}" aria-pressed="${p.on === id}" title="${esc(WARES[id].help)}">${key(id === "aegis" ? "Q" : "E")}${WARES[id].name}<small>${id === "aegis" ? p.on === id ? "on: 1/2 loss" : p.hold ? "off" : "auto" : p.on === id ? g.half ? "on: 1 more" : "on: 2 acts" : surge ? "good now" : "2 actions"}</small></button>`).join("")
 		+ (now ? `<button id="toss"${throwing ? ' class="live"' : ""} aria-pressed="${!!throwing}" title="${esc(GRENADES[now].help)}">${key("G")}${GRENADES[now].name}<small>${p.grenades![now]} left${all.length > 1 ? " &#9656;" : ""}</small></button>` : "")
-		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}">${key("F")}${throwing ? self ? "Set" : "Throw" : aiming ? "Fire" : "Aim"}<small>${aiming ? !small.matches ? "Esc: cancel" : throwing && self ? "as trap" : "at target" : "any cell"}</small></button><button id="wait">${aiming ? `Cancel<small>${small.matches ? "no shot" : "Esc"}</small>` : `Wait<small>${small.matches ? "1 turn" : "Space"}</small>`}</button>${throwing ? `<button id="trap" title="It stays at your feet, sleeps while you are beside it, and goes off under whoever comes next.">${key("T")}Set trap<small>at your feet</small></button>` : on ? `<button id="ride">${key("R")}Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
+		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}">${key("F")}<span id="verb">${verb()}</span><small>${aiming ? !small.matches ? "Esc: cancel" : throwing && self ? "as trap" : "at target" : "any cell"}</small></button><button id="wait">${aiming ? `Cancel<small>${small.matches ? "no shot" : "Esc"}</small>` : `Wait<small>${small.matches ? "1 turn" : "Space"}</small>`}</button>${throwing ? `<button id="trap" title="It stays at your feet, sleeps while you are beside it, and goes off under whoever comes next.">${key("T")}Set trap<small>at your feet</small></button>` : on ? `<button id="ride">${key("R")}Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
 	if (active) document.getElementById(active)?.focus();
 	// the station as far as you know it, as a tree of lifts
 	const know = (d: number) => d === g.deck || g.left[d] >= 0, rows: string[] = [];
@@ -253,7 +253,10 @@ function hud() {
 	$("logs").innerHTML = g.logs.length ? part(`The story, ${told.filter(q => q.at >= 0).length} of ${STORY.length}`, told.filter(q => q.at >= 0).sort((a, b) => a.at - b.at)) + part("What Marr said to you", told.filter(q => q.e.way)) + part("Other pages", told.filter(q => q.at < 0 && !q.e.way).reverse()) : `<p style="color:var(--dim)">None yet. Look for the pale glowing pages.</p>`;
 	drawMini($<HTMLCanvasElement>("mini"), g);
 }
+/** What the button does to what is aimed at. */
+const verb = () => throwing ? !!target && same(target, g.p) ? "Set" : "Throw" : !aiming ? "Aim" : { weld: "Weld", cut: "Cut", none: "Fire" }[(target && aim(g, target).weld) || "none"];
 function info() {
+	const word = document.getElementById("verb"); if (word && word.textContent !== verb()) word.textContent = verb();
 	const at = pointed ?? (aiming ? target : hover), l = g.level, box = $("info");
 	box.hidden = true; document.body.classList.remove("asked");
 	if (!at || !inside(l, at.x, at.y) || !g.explored[idx(l, at.x, at.y)]) return;
@@ -284,6 +287,8 @@ function info() {
 	else if (l.spills?.some(q => same(q, at)) && !it) show("Fuel on the floor", p("A shot at it, an explosion or a robot that breaks in it sets fire to all of it. Then it burns for 6 turns."));
 	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : it.kind === "grenade" ? `${GRENADES[it.id].name} grenade${it.n > 1 ? ` x${it.n}` : ""}` : { plate: "Bone plating", override: "Override box", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
 		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "grenade" ? GRENADES[it.id].help : it.kind === "cell" ? "Fills your energy, and your shield to more than it usually holds." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.kind === "override" ? "Turns one sentry turret to your side: walk into its open back." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`));
+	else if (d?.weld) show(`Welded door, ${d.weld}/${WELD}`, p(aim(g, at).weld === "cut" ? "Cut it open with the laser" : "It holds until they have beaten it down", "hit"), p("Most of them need ten turns for it, a loader about five. Those who cannot open doors leave it alone. The laser cuts it open again; you can also shoot it down or strike it."));
+	else if (d && !d.lock && !d.sealed && !d.lift && aiming && g.p.weapons[g.p.hand].id === "laser") show("Door", p(aim(g, at).weld ? "Weld it shut" : aim(g, at).why || "They are in the way", aim(g, at).weld ? "hit" : "dim"), p("A welded door holds most of them for ten turns. It takes one charge."));
 	else if (d?.lock) show(`Locked door`, p(`Needs the ${d.lock} card.`));
 	else if (liftAt(l, at)) show(`Lift to ${liftAt(l, at)!.name}`, p(g.left[liftAt(l, at)!.to] < 0 ? "You have not been there." : "It leads both ways."));
 	else if (l.pod && same(at, l.pod)) show("Lifeboat", p("The way out."));

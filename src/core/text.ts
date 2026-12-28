@@ -13,7 +13,7 @@ export const ROOMS = [
 export const WEAPONS: Record<WeaponId, { name: string; dmg: number; range: number; noise: number; max: number; help: string }> = {
 	pistol: { name: "Pistol", dmg: 10, range: 9, noise: 9, max: 0, help: "One accurate shot. Never runs dry." },
 	shotgun: { name: "Shotgun", dmg: 26, range: 5, noise: 13, max: 6, help: "Hits everything in a cone, weaker with distance. Double damage to cover." },
-	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, help: "Burns through everything in line and ignores cover. Two charges. One returns in 3 turns for 9 of your energy, as long as you have 8 and no wetware is on. Without that it takes 12 turns." },
+	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, help: "Burns through everything in line and ignores cover. Two charges. One returns in 3 turns for 9 of your energy, as long as you have 8 and no wetware is on. Without that it takes 12 turns. Aimed at a door within 4 cells it welds it shut, or cuts it open again." },
 };
 export const GRENADES: Record<GrenadeId, { name: string; noise: number; help: string }> = {
 	frag: { name: "Frag", noise: 13, help: "75 damage in the middle, 20 less with each cell outward, two cells far. Cover halves it. It hurts you as well." },
@@ -65,6 +65,11 @@ export const PACKS: [number, ActorKind[]][][] = [
 	/* Reactor */ [[3, ["robot", "mender"]], [2, ["robot", "robot"]], [1.5, ["brute", "mender"]], [1.5, many("bomb", 3)], [2, ["controller", "robot", "robot"]], [1, many("crawler", 4)], [1, []]],
 	/* Signal Deck */ [[3, ["trooper", "cantor", "trooper"]], [1.5, many("trooper", 3)], [1.5, ["controller", "robot", "robot"]], [2, ["cantor", "rewired", "rewired"]], [1, ["stalker"]], [1.5, many("crawler", 5)], [1, ["brute"]], [1, []]],
 ];
+/** What a welded door stands, and what each of them does to it in a turn. Those who cannot open doors leave it alone. (Most take ten turns, a loader about five.) */
+export const WELD = 60, WELD_RANGE = 4;
+export const POUNDS: Partial<Record<ActorKind, number>> = { trooper: 6, rewired: 6, robot: 12, overseer: 12, brute: 24 };
+/** Who goes round to another door when the way is full of his own, instead of waiting behind them. */
+export const FLANKERS: ReadonlySet<ActorKind> = new Set(["skitter", "stalker", "trooper"]);
 /** Who comes up in the lifts when a camera raises the alarm. */
 export const PATROL: ActorKind[][] = [["trooper", "skitter"], ["trooper", "skitter"], ["trooper", "skitter"], ["robot", "bomb"], ["trooper", "skitter"], ["robot", "bomb"], ["trooper", "robot"]];
 

@@ -10,7 +10,7 @@ export interface Room extends Pos { id: number; w: number; h: number; name: stri
 /** A sunken floor in the middle of a room. The only ways in and out are its ladders: each stands in a cell of the pit, `dir` is the side it goes up. */
 export interface Pit extends Pos { w: number; h: number; ladders: (Pos & { dir: Dir })[] }
 /** open: turns until the door shuts by itself (0 = shut) */
-export interface Door extends Pos { open: number; lock: Color | null; /** shut by the deck itself, because something alien is in the room with you */ sealed?: true; /** an EMP burnt its lock out: the deck cannot shut it any more */ dead?: true; /** of a lift or the lifeboat: nobody tears it out */ lift?: true }
+export interface Door extends Pos { open: number; lock: Color | null; /** shut by the deck itself, because something alien is in the room with you */ sealed?: true; /** an EMP burnt its lock out: the deck cannot shut it any more */ dead?: true; /** of a lift or the lifeboat: nobody tears it out */ lift?: true; /** you welded it shut: what it still stands, and the turn you did it */ weld?: number; since?: number; /** one of them went through last: it stays open for those right behind him, who may not know how to open it */ held?: true }
 export type FurnitureKind = "bed" | "bunk" | "wheelchair" | "counter" | "cabinet" | "locker" | "tank" | "bench" | "desk" | "table" | "shelf" | "kitchen" | "rack" | "planter" | "seat" | "pallet" | "generator" | "fountain" | "plant";
 export type CoverKind = "crate" | "barrier" | "barrel" | "fueltank" | "pillar" | FurnitureKind;
 /** dir: the way its front looks. fixed: bolted down, it takes no harm */
@@ -58,6 +58,8 @@ export interface Actor extends Pos {
 	feign?: true;
 	/** how often the Overseer has called for help */
 	calls?: number;
+	/** where it was before its last step; the door it makes for, to come at you from another side; its goal when it decided that */
+	was?: Pos; via?: Pos; went?: Pos;
 	/** turns it stands still, after an EMP */
 	stun?: number;
 }
@@ -99,7 +101,7 @@ export type Ev =
 	| { type: "alarm" } | { type: "deck" }
 	/** only to be heard */
 	| { type: "cue"; what: Cue; at: Pos; kind?: ActorKind };
-export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally" | "set" | "burn" | "leak" | "voice" | "tannoy" | "bell";
+export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally" | "set" | "burn" | "leak" | "voice" | "tannoy" | "bell" | "weld" | "bang" | "splash";
 export type Hardness = 0 | 1 | 2 | 3;
 export interface Game {
 	seed: number; rng: number; deck: number; turn: number; level: Level;

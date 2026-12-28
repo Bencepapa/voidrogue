@@ -5,8 +5,8 @@ import { CHAIN } from "./station.ts";
 import { litAt } from "./lamps.ts";
 import { AFTER, DEEDS, HUMS, MARR, MEETING, ORDERS, WORDS, type Deed, type Way } from "./marr.ts";
 import { actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, path, ray, same, sees, steps, tile } from "./grid.ts";
-import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, STILL, WARES, WEAPONS, WHEELS, WILD } from "./text.ts";
-import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Trap } from "./types.ts";
+import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, FLANKERS, POUNDS, STILL, WARES, WEAPONS, WELD, WELD_RANGE, WHEELS, WILD } from "./text.ts";
+import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Trap } from "./types.ts";
 
 export const SIGHT = 11, TURRET_RANGE = 9, CAMERA_RANGE = 7, TROOPER_RANGE = 9;
 const TURRET_COOLS = 3, SPIT_RANGE = 7, LEAP_RANGE = 5, HUM_RANGE = 9, ACID = 5, BLAST = 1.5, DOWN = 6;
@@ -404,7 +404,7 @@ function explode(g: Game, at: Pos, delay: number, what: string, r: number, toFoe
 	if (fire) l.pools = [...(l.pools ?? []), ...[[0, 0], ...DIRS].map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy, t: 3 + withRng(g, r => r.int(4)), fire: true as const })).filter((q, i) => tile(l, q.x, q.y) === FLOOR && !coverAt(l, q.x, q.y) && (!i || withRng(g, r => r.next()) < 0.5) && !l.pools?.some(o => same(o, q)))];
 	for (const q of (l.spills ?? []).filter(q => near(q, r))) light(g, q, delay + 60);
 	for (const c of l.cover.filter(c => near(c, 1.5))) { damageCover(g, c, 40, delay + 120); if (fire && l.cover.includes(c) && withRng(g, r => r.next()) < 0.5) kindle(g, c); }
-	burstPipes(g, q => near(q, r), delay + 80);
+	burstPipes(g, q => near(q, r), delay + 80); blastDoors(g, at, q => near(q, r), 25, delay + 80);
 	for (const a of l.actors.filter(a => near(a, r))) if (l.actors.includes(a)) hurtActor(g, a, toFoes, delay + 60);
 	if (near(g.p, r) && g.over === "") hurtPlayer(g, at, `Exploding ${what}`, toYou, 1, true);
 	chain(g, at, r, delay + 120);
@@ -589,7 +589,7 @@ function burst(g: Game, at: Pos, ids: GrenadeId[], delay: number) {
 		if (near(p) && g.over === "") hurtPlayer(g, at, "Your grenade", (FRAG[Math.round(Math.hypot(p.x - at.x, p.y - at.y))] ?? 0) * frags);
 		for (const h of hits) if (h.dmg && l.actors.includes(h.a)) hurtActor(g, h.a, h.dmg, delay + 60);
 		for (const c of l.cover.filter(near)) damageCover(g, c, 40 * frags, delay + 120);
-		burstPipes(g, near, delay + 100);
+		burstPipes(g, near, delay + 100); blastDoors(g, at, near, 30 * frags, delay + 100);
 	}
 	if (count("emp")) {
 		g.events.push({ type: "boom", at, r: 3, delay, hue: "emp" }); noise(g, at, GRENADES.emp.noise);
@@ -720,7 +720,7 @@ function noise(g: Game, at: Pos, r: number) {
 
 // ---------------------------------------------------------------- the player's shots
 
-export interface Shot { ok: boolean; why: string; cells: Pos[]; hits: { a: Actor; dmg: number; why: string[]; cover: Cover | undefined; /** instead of a number */ note?: string }[]; covers: { c: Cover; dmg: number }[]; /** locks an EMP burns out */ opens?: number; /** traps it sets off */ mines?: Mine[]; /** fuel it sets fire to */ fuel?: Pos[]; /** where fuel will run */ wet?: Pos[]; /** a pipe it makes a hole in */ pipe?: { pipe: Pipe; at: Pos }; /** what it does to you */ self?: string }
+export interface Shot { ok: boolean; why: string; cells: Pos[]; hits: { a: Actor; dmg: number; why: string[]; cover: Cover | undefined; /** instead of a number */ note?: string }[]; covers: { c: Cover; dmg: number }[]; /** locks an EMP burns out */ opens?: number; /** traps it sets off */ mines?: Mine[]; /** fuel it sets fire to */ fuel?: Pos[]; /** where fuel will run */ wet?: Pos[]; /** a pipe it makes a hole in */ pipe?: { pipe: Pipe; at: Pos }; /** what it does to you */ self?: string; /** the laser at a door */ weld?: "weld" | "cut"; /** a welded door it hits, and how hard */ door?: { d: Door; dmg: number } }
 /** What a shot at this cell would do. Firing uses the same answer, so the preview never lies. */
 export function aim(g: Game, at: Pos): Shot {
 	const l = g.level, w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], base = weaponDamage(w), out: Shot = { ok: false, why: "", cells: [], hits: [], covers: [] }, tube = pipeAt(l, at);
@@ -731,6 +731,12 @@ export function aim(g: Game, at: Pos): Shot {
 	if (same(at, g.p)) return { ...out, why: "" };
 	if (!visible(g, at)) return { ...out, why: "Out of sight" };
 	if (def.max && !w.ammo) return { ...out, why: w.id === "laser" ? "Laser recharging" : "No shells" };
+	const door = doorAt(l, at.x, at.y);
+	if (door && w.id === "laser" && !who(at.x, at.y) && !door.lift && !door.lock && !door.sealed && !ray(l, g.p, at, def.range).some(c => who(c.x, c.y) && steps(c, g.p) < steps(at, g.p))) {
+		if (steps(g.p, at) > WELD_RANGE) return { ...out, why: door.weld ? "Too far to cut it" : "Too far to weld it" };
+		if (actorAt(l, at.x, at.y) || l.items.some(i => same(i, at))) return { ...out, why: "Something lies in the door" };
+		return { ...out, ok: true, cells: line(g.p, at).slice(1), weld: door.weld ? "cut" : "weld" };
+	}
 	// (what is bolted down takes no harm: no shot is wasted on it)
 	const onCover = (c: Cover | undefined, dmg: number) => { if (c && !c.fixed && !out.covers.some(o => o.c === c)) out.covers.push({ c, dmg }); };
 	if (w.id === "laser") {
@@ -764,6 +770,7 @@ export function aim(g: Game, at: Pos): Shot {
 		else { onCover(coverAt(l, at.x, at.y), base); out.mines = l.mines?.filter(m => same(m, at)); }
 	}
 	if (w.id === "laser") out.mines = l.mines?.filter(m => out.cells.some(c => same(c, m)));
+	if (door?.weld && w.id !== "laser") out.door = { d: door, dmg: w.id === "shotgun" ? Math.round(base * (steps(g.p, at) < 2.3 ? 1 : steps(g.p, at) < 4 ? 0.65 : 0.35)) : base };
 	const plain = w.id !== "laser", holed = out.covers.filter(o => o.c.kind === "fueltank" && !o.c.leak);
 	if (tube && !tube.pipe.hole && !who(at.x, at.y)) { out.pipe = tube; out.wet = spray(l, tube.pipe, at); }
 	if (plain && holed.length) out.wet = [...(out.wet ?? []), ...holed.flatMap(o => flow(l, o.c))];
@@ -778,7 +785,7 @@ function fire(g: Game, at: Pos): boolean {
 	const s = aim(g, at), w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], l0 = g.level;
 	at = pipeAt(l0, at)?.at ?? at;
 	if (!s.ok) { if (s.why) say(g, s.why + ".", "warn"); return false; }
-	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe) { const c = coverAt(l0, at.x, at.y); say(g, c?.fixed ? `The ${nameOfCover(c.kind)} takes no harm.` : "Nothing there to shoot."); return false; }
+	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe && !s.weld && !s.door) { const c = coverAt(l0, at.x, at.y); say(g, c?.fixed ? `The ${nameOfCover(c.kind)} takes no harm.` : "Nothing there to shoot."); return false; }
 	if (def.max) w.ammo--;
 	if (w.id === "laser" && !g.p.calmLaser) g.p.calmLaser = LASER_TURNS;
 	g.p.dir = dirTo(g.p, at) as Dir;
@@ -789,12 +796,38 @@ function fire(g: Game, at: Pos): boolean {
 		hurtActor(g, h.a, h.dmg, 90);
 	}
 	for (const c of s.covers) damageCover(g, c.c, c.dmg, 90, w.id !== "laser");
+	if (s.weld) weld(g, doorAt(l0, at.x, at.y)!, s.weld);
+	if (s.door) pound(g, s.door.d, s.door.dmg, g.p, 90);
 	if (s.pipe) breach(g, s.pipe.pipe, s.pipe.at, w.id === "laser", 90);
 	for (const m of s.mines ?? []) blow(g, m, 90);
 	for (const q of s.fuel ?? []) light(g, q, 90);
 	noise(g, g.p, def.noise);
 	return true;
 }
+
+// ---------------------------------------------------------------- welded doors
+
+function weld(g: Game, d: Door, how: "weld" | "cut") {
+	cue(g, "weld", d);
+	if (how === "weld") { d.weld = WELD; d.since = g.turn; d.open = 0; delete d.held; say(g, "You weld the door shut. It will hold them for a while. Aim the laser at it again to cut it open.", "good"); }
+	else { delete d.weld; delete d.since; d.open = 3; say(g, "You cut the seam. The door is free again.", "good"); }
+}
+/** Something strikes a welded door, from the side of `from`. At last it falls out of its frame. */
+function pound(g: Game, d: Door, dmg: number, from: Pos, delay = 0) {
+	const l = g.level;
+	if (!d.weld || !l.doors.includes(d)) return;
+	d.weld -= dmg;
+	// (you hear it from anywhere near, and see it on every door you know)
+	cue(g, "bang", d); g.events.push({ type: "dust", at: { x: d.x, y: d.y }, from: { x: from.x, y: from.y }, hard: true, delay });
+	if (d.weld > 0) { if (g.explored[idx(l, d.x, d.y)]) g.events.push({ type: "float", at: { x: d.x, y: d.y }, text: `DOOR ${d.weld}/${WELD}`, tone: "block", delay, hold: 1500 }); return; }
+	unhinge(l, d, dirTo(from, d) as Dir); g.events.push({ type: "boom", at: { x: d.x, y: d.y }, r: 0, delay });
+	if (g.explored[idx(l, d.x, d.y)]) say(g, "The welded door gives way.", "bad");
+}
+function unhinge(l: Level, door: Door, dir: Dir) {
+	l.doors.splice(l.doors.indexOf(door), 1); l.tiles[idx(l, door.x, door.y)] = FLOOR;
+	(l.broken ??= []).push({ x: door.x, y: door.y, dir });
+}
+const blastDoors = (g: Game, at: Pos, near: (q: Pos) => boolean, dmg: number, delay: number) => { for (const d of g.level.doors.filter(d => d.weld && near(d))) pound(g, d, dmg, at, delay); };
 
 // ---------------------------------------------------------------- the player's turn
 
@@ -866,6 +899,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	if (tile(l, to.x, to.y) === WALL) return "no";
 	if (!canCut(l, p.x, p.y, dx, dy)) { if (low(l, p.x, p.y) !== low(l, to.x, to.y)) say(g, low(l, p.x, p.y) ? "Too high to climb. Take a ladder." : "Too deep to jump. Take a ladder."); return "no"; }
 	const door = doorAt(l, to.x, to.y);
+	if (door?.weld) { say(g, `You strike the welded door: 8. ${door.weld > 8 ? "The laser would cut it open." : ""}`.trim()); pound(g, door, 8, p); return "used"; }
 	if (door?.sealed) {
 		say(g, "Sealed, as long as something alien is in here with you. The camera console would lift it too, and an EMP burns it out.", "warn"); cue(g, "locked", to);
 		g.events.push({ type: "float", at: { x: to.x, y: to.y }, text: "SEALED", tone: "info", delay: 0, hold: 1600 });
@@ -908,7 +942,8 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	} else if (cover?.loot) { spill(g, cover); return "used"; }
 	else if (cover && HOLDS.has(cover.kind)) { say(g, `You look into the ${nameOfCover(cover.kind)}: nothing that would help you. It is good cover.`); return "no"; }
 	else if (cover) { say(g, `A ${nameOfCover(cover.kind)} is in the way. ${cover.kind === "pillar" ? "It holds the ceiling up: good cover." : cover.fixed ? "It is bolted down: good cover." : "Shoot it, or use it as cover."}`); return "no"; }
-	if (door) { if (!door.open) cue(g, "door", to); door.open = 3; }
+	if (door) { if (!door.open) cue(g, "door", to); door.open = 3; delete door.held; }
+	if (wades(l, to)) cue(g, "splash", to);
 	if (spilled(l, to) && !spilled(l, p)) say(g, "You stand in fuel. One shot at you, and it burns.", "warn");
 	// (the cleaning robot makes room: you change places)
 	if (lying?.kind === "cleaner") { lying.x = p.x; lying.y = p.y; cue(g, "roll", lying); }
@@ -1039,7 +1074,11 @@ function endTurn(g: Game) {
 		tread(g, a);
 	}
 	if (!l.actors.some(a => a.kind === "camera" && a.state !== "off" && !a.stun && cameraSees(g, a))) g.suspicion = 0;
-	for (const d of l.doors) if (d.open && !same(d, p) && !actorAt(l, d.x, d.y)) d.open--;
+	for (const d of l.doors) if (d.open && !same(d, p) && !actorAt(l, d.x, d.y)) {
+		// (one of them went through: it stays open for those right behind him)
+		if (d.held && l.actors.some(a => hunting(a) && !ENEMIES[a.kind].opens && steps(a, d) <= 2 && a.goal && !l.actors.some(o => o !== a && steps(o, d) < steps(a, d) && hunting(o)))) continue;
+		if (!--d.open) delete d.held;
+	}
 	seal(g); coming(g); visits(g); pour(g);
 	if (g.alarm && !--g.alarm) say(g, "The alarm dies down.");
 
@@ -1133,7 +1172,7 @@ function seal(g: Game) {
 	const held = at >= 0 && !l.terminal.used && l.actors.some(a => WILD.has(a.kind) && l.roomAt[idx(l, a.x, a.y)] === at);
 	let shut: Pos | null = null, freed: Pos | null = null;
 	for (const d of l.doors) {
-		const on = held && !d.lift && !d.lock && !d.dead && !actorAt(l, d.x, d.y) && [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => inside(l, d.x + dx, d.y + dy) && l.roomAt[idx(l, d.x + dx, d.y + dy)] === at);
+		const on = held && !d.lift && !d.lock && !d.dead && !d.weld && !actorAt(l, d.x, d.y) && [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => inside(l, d.x + dx, d.y + dy) && l.roomAt[idx(l, d.x + dx, d.y + dy)] === at);
 		if (on && !d.sealed) { d.sealed = true; d.open = 0; shut = d; } else if (!on && d.sealed) { delete d.sealed; freed = d; }
 	}
 	if (shut) { say(g, "A calm voice: \"Biological hazard contained. Human casualties are within the plan.\" The doors lock.", "bad"); cue(g, "seal", shut); }
@@ -1141,17 +1180,51 @@ function seal(g: Game) {
 }
 function turn(a: Actor, to: number) { const d = (to - a.dir + 8) % 8; if (d) a.dir = ((a.dir + (d <= 4 ? 1 : 7)) % 8) as Dir; }
 
-const vacant = (g: Game, x: number, y: number) => tile(g.level, x, y) !== WALL && !coverAt(g.level, x, y) && !actorAt(g.level, x, y) && !(g.p.x === x && g.p.y === y) && !same(g.level.terminal, { x, y }) && !doorAt(g.level, x, y)?.lock && !doorAt(g.level, x, y)?.sealed;
+const vacant = (g: Game, x: number, y: number) => tile(g.level, x, y) !== WALL && !coverAt(g.level, x, y) && !actorAt(g.level, x, y) && !(g.p.x === x && g.p.y === y) && !same(g.level.terminal, { x, y }) && !doorAt(g.level, x, y)?.lock && !doorAt(g.level, x, y)?.sealed && !doorAt(g.level, x, y)?.weld;
 const free = (g: Game, x: number, y: number) => vacant(g, x, y) && !burns(g.level, x, y);
 /** Who gets through what: beasts and charges need an open door, the crew and the robots open doors, brutes break doors and cover. */
 /** (the door of a lift opens by itself, for whatever stands in front of it) */
-function canPass(g: Game, a: Actor, x: number, y: number): boolean {
+function canPass(g: Game, a: Actor, x: number, y: number, breaks = false): boolean {
 	const l = g.level, d = doorAt(l, x, y);
 	if (d?.lock || (d && !d.open && !d.lift && !ENEMIES[a.kind].opens) || same(l.terminal, { x, y })) return false;
+	if (d?.weld && !breaks) return false;
 	if (d?.sealed && a.kind !== "brute") return false;
 	if (WHEELS.has(a.kind) && low(l, x, y) !== low(l, a.x, a.y)) return false; // (a brute goes over the edge: see walker)
 	const c = coverAt(l, x, y);
 	return !c || (a.kind === "brute" && !c.fixed);
+}
+/** After you, on its feet and in its senses. */
+const hunting = (a: Actor) => !STILL.has(a.kind) && a.kind !== "cleaner" && a.kind !== "mender" && !a.ally && !a.down && !a.dormant && !a.trance && !a.stun && (a.state === "hunt" || a.state === "move" || a.state === "aim");
+/** Fuel or acid underfoot. */
+const wades = (l: Level, q: Pos) => spilled(l, q) || !!l.pools?.some(o => !o.fire && same(o, q));
+/** Where one alone stops all the others: in a door, right before one, and in a passage. */
+const narrow = (l: Level, q: Pos) => tile(l, q.x, q.y) !== FLOOR || l.roomAt[idx(l, q.x, q.y)] < 0 || SIDES.some(([dx, dy]) => tile(l, q.x + dx, q.y + dy) === DOOR);
+/** He knows that he is followed: so he does not stop in the door to shoot or bite, but goes in and a step aside. Returns whether he did. */
+function makeWay(g: Game, a: Actor, later = false): boolean {
+	const l = g.level, p = g.p, room = l.roomAt[idx(l, p.x, p.y)];
+	if (room < 0 || !narrow(l, a) || low(l, p.x, p.y) !== low(l, a.x, a.y)) return false;
+	if (!l.actors.some(o => o !== a && hunting(o) && steps(o, a) <= 2 && !(sees(l, o, p) && !narrow(l, o)))) return false;
+	const d = flood(l, p, (x, y) => (a.x === x && a.y === y) || canPass(g, a, x, y)), here = d[idx(l, a.x, a.y)];
+	if (here < 0 || here > 8) return false;
+	const to = DIRS.map(([dx, dy]) => ({ x: a.x + dx, y: a.y + dy, dx, dy })).filter(c => free(g, c.x, c.y) && canCut(l, a.x, a.y, c.dx, c.dy) && canPass(g, a, c.x, c.y) && (narrow(l, c) ? d[idx(l, c.x, c.y)] < here && tile(l, a.x, a.y) !== FLOOR || (l.roomAt[idx(l, a.x, a.y)] < 0 && d[idx(l, c.x, c.y)] < here) : l.roomAt[idx(l, c.x, c.y)] === room))
+		.sort((b, c) => Number(narrow(l, b)) - Number(narrow(l, c)) || d[idx(l, b.x, b.y)] - d[idx(l, c.x, c.y)])[0];
+	if (!to) return false;
+	if (later) return true; // (a slow one: next turn)
+	const door = doorAt(l, to.x, to.y);
+	if (door) { if (!door.open) cue(g, "door", door); door.open = 3; door.held = true; }
+	a.dir = dirTo(a, to) as Dir; go(g, a, to);
+	return true;
+}
+function go(g: Game, a: Actor, to: Pos) {
+	a.was = { x: a.x, y: a.y }; a.x = to.x; a.y = to.y;
+	if (wades(g.level, to) && steps(a, g.p) <= 12) cue(g, "splash", to);
+}
+/** The way is full of his own: is there another door to come through? Where to, or nothing. */
+function flank(g: Game, a: Actor, goal: Pos, here: number, can: (x: number, y: number) => boolean): Pos | null {
+	const l = g.level, crowd = new Set(l.actors.filter(o => o !== a && hunting(o)).map(o => idx(l, o.x, o.y))), door = (q: Pos) => tile(l, q.x, q.y) === DOOR;
+	const round = path(l, a, goal, (x, y) => can(x, y) && !burns(l, x, y) && !crowd.has(idx(l, x, y)));
+	if (!round.length || round.length > here + 16) return null;
+	return round.findLast(door) ?? null;
 }
 function walker(g: Game, a: Actor) {
 	const l = g.level, p = g.p, dist = Math.hypot(a.x - p.x, a.y - p.y), seesYou = dist <= sightOf(l) - 1 && sees(l, a, p), def = ENEMIES[a.kind];
@@ -1178,7 +1251,9 @@ function walker(g: Game, a: Actor) {
 	if (heeds && burns(l, a.x, a.y) && escape(g, a)) return;
 	if (a.kind === "cleaner") return cleaner(g, a);
 	if (seesYou) {
-		a.goal = { x: p.x, y: p.y };
+		a.goal = { x: p.x, y: p.y }; delete a.via;
+		// (those behind him learn from him where you are)
+		if (a.state !== "idle") for (const o of l.actors) if (o !== a && hunting(o) && steps(o, a) <= 4 && !o.via) { o.goal = { x: p.x, y: p.y }; o.t = o.kind === "trooper" || o.kind === "rewired" ? 0 : o.t; }
 		if (a.state === "idle") { a.state = "hunt"; float(g, a, "!", "info"); a.dir = dirTo(a, p) as Dir; cue(g, "notice", a, a.kind);
 			// one of a swarm wakes the others
 			if (a.kind === "crawler") for (const o of l.actors) if (o.kind === "crawler" && o.state === "idle" && steps(o, a) <= 5) { o.state = "hunt"; o.goal = { x: p.x, y: p.y }; }
@@ -1200,6 +1275,7 @@ function walker(g: Game, a: Actor) {
 		if (withRng(g, r => r.next()) < 0.25) { const [dx, dy] = withRng(g, r => r.pick(DIRS)); if (free(g, a.x + dx, a.y + dy) && canCut(l, a.x, a.y, dx, dy) && tile(l, a.x + dx, a.y + dy) !== DOOR) { a.x += dx; a.y += dy; } }
 		return;
 	}
+	if (seesYou && (a.state === "hunt" || a.state === "move") && a.kind !== "bomb" && a.kind !== "brute" && makeWay(g, a, !!def.slow && g.turn % 2 > 0)) { a.state = "hunt"; return; }
 	if (a.kind === "controller" && seesYou) {
 		for (const o of l.actors) if (o.kind === "robot" && steps(o, a) <= LINK && o.state !== "off") { o.goal = { x: p.x, y: p.y }; if (o.state === "idle") o.state = "hunt"; }
 		const next = l.actors.filter(o => o.dormant && steps(o, a) <= LINK).sort((b, c) => steps(b, a) - steps(c, a))[0];
@@ -1267,8 +1343,9 @@ function walker(g: Game, a: Actor) {
 			if (seesYou && dist < 4) return;
 		}
 	}
-	if (!a.goal || same(a, a.goal)) { a.state = "idle"; a.goal = null; return; }
-	let goal = a.goal;
+	if (!a.goal || same(a, a.goal)) { a.state = "idle"; a.goal = null; delete a.via; return; }
+	if (a.via && steps(a, a.via) <= 1) delete a.via;
+	let goal = a.via ?? a.goal;
 	if (a.kind === "brute" && low(l, goal.x, goal.y) && !low(l, a.x, a.y)) {
 		// no hands for a ladder: it makes for the edge and goes over it
 		const over = (q: Pos) => [DIRS[0], DIRS[2], DIRS[4], DIRS[6]].map(([dx, dy]) => ({ x: q.x + dx, y: q.y + dy })).find(c => low(l, c.x, c.y) && free(g, c.x, c.y));
@@ -1289,6 +1366,15 @@ function walker(g: Game, a: Actor) {
 	if (close.size && here < 0) { d = flood(l, goal, cool); here = d[idx(l, a.x, a.y)]; }
 	// (no way round the fire: up to its edge, and through it only if he will live to see the other side)
 	if (heeds && here < 0) { d = flood(l, goal, can); here = d[idx(l, a.x, a.y)]; through = true; }
+	// (a door you welded: round it if that is not much farther, and else he breaks it down)
+	if (POUNDS[a.kind] && l.doors.some(d => d.weld)) {
+		const f = flood(l, goal, (x, y) => (can(x, y) || canPass(g, a, x, y, true)) && !burns(l, x, y)), n = f[idx(l, a.x, a.y)];
+		if (n >= 0 && (here < 0 || here > n + 12)) { d = f; here = n; through = false; }
+	}
+	// (you move, and the shorter way is the other one: nobody turns round for a few steps)
+	const back = a.was, on = back && !seesYou && here > 0 && steps(a, back) === 1 && d[idx(l, back.x, back.y)] >= 0 && d[idx(l, back.x, back.y)] < here;
+	if (on) { const f = flood(l, goal, (x, y) => (can(x, y) || !!doorAt(l, x, y)?.weld && canPass(g, a, x, y, true) && !!POUNDS[a.kind]) && !same(back, { x, y }) && !burns(l, x, y)), n = f[idx(l, a.x, a.y)]; if (n >= 0 && n <= here + 6) { d = f; here = n; } }
+	if (here < 0 && a.via) { delete a.via; return; }
 	if (here < 0) { if (!seesYou && ++a.t > 12) { a.state = "idle"; a.goal = null; a.t = 0; } return; }
 	let best: Pos | null = null, score = here;
 	for (const [dx, dy] of DIRS) {
@@ -1296,6 +1382,14 @@ function walker(g: Game, a: Actor) {
 		if (n >= 0 && n < score && canCut(l, a.x, a.y, dx, dy) && !actorAt(l, c.x, c.y) && !same(c, p)) { best = c; score = n; }
 	}
 	if (!best) { // someone stands in the way: go around, or give up on a place that is taken
+		// (as long as somebody before him is on your heels, he stays behind him)
+		const ahead = l.actors.find(o => o !== a && hunting(o) && steps(o, a) <= 2 && o.goal && d[idx(l, o.x, o.y)] >= 0 && d[idx(l, o.x, o.y)] < here);
+		if (ahead) {
+			if (!seesYou && !a.via) a.goal = { ...ahead.goal! };
+			// (some would rather come from another side; each decides it once for the place where you are)
+			if (!seesYou && !a.via && here > 2 && FLANKERS.has(a.kind) && (a.kind !== "trooper" || a.id % 2) && !(a.went && steps(a.went, a.goal) <= 4)) { a.went = { ...a.goal }; const to = flank(g, a, a.goal, here, can); if (to) a.via = { x: to.x, y: to.y }; }
+			return;
+		}
 		if (!seesYou && steps(a, a.goal) <= 1) { a.state = "idle"; a.goal = null; }
 		return;
 	}
@@ -1308,19 +1402,19 @@ function walker(g: Game, a: Actor) {
 	const cover = coverAt(l, best.x, best.y), door = doorAt(l, best.x, best.y);
 	if (cover) { damageCover(g, cover, 30); return; }
 	if (door) {
+		if (door.weld) { pound(g, door, Math.round(POUNDS[a.kind]! * (a.elite ? 1.5 : 1)), a); return; }
 		if (a.kind === "brute" && !door.open && !door.lift) {
 			tear(g, a, door, 0); return;
 		}
 		if (!door.open) cue(g, "door", door);
-		door.open = 3;
+		door.open = 3; door.held = true;
 	}
-	a.x = best.x; a.y = best.y;
+	go(g, a, best);
 }
 
 function tear(g: Game, a: Actor, door: Level["doors"][number], delay: number) {
 	const l = g.level;
-	l.doors.splice(l.doors.indexOf(door), 1); l.tiles[idx(l, door.x, door.y)] = 1;
-	(l.broken ??= []).push({ x: door.x, y: door.y, dir: a.dir });
+	unhinge(l, door, a.dir);
 	if (visible(g, door)) say(g, `The ${called(a)} tears the door out of its frame.`, "warn");
 	g.events.push({ type: "boom", at: { x: door.x, y: door.y }, r: 0, delay });
 }
@@ -1362,7 +1456,7 @@ export function rush(l: Level, a: Pos, to: Pos): Pos[] {
 	let was: Pos = a;
 	for (const c of [...line(a, to).slice(1), ...line(to, on).slice(1)].slice(0, RUSH)) {
 		const here = tile(l, c.x, c.y), door = doorAt(l, c.x, c.y), cross = c.x !== was.x && c.y !== was.y;
-		if ((here !== FLOOR && here !== DOOR) || same(c, l.terminal) || door?.lock || door?.lift || coverAt(l, c.x, c.y)?.fixed || (low(l, was.x, was.y) && !low(l, c.x, c.y))) break;
+		if ((here !== FLOOR && here !== DOOR) || same(c, l.terminal) || door?.lock || door?.lift || door?.weld || coverAt(l, c.x, c.y)?.fixed || (low(l, was.x, was.y) && !low(l, c.x, c.y))) break;
 		if (cross && (here === DOOR || tile(l, was.x, was.y) === DOOR || tile(l, c.x, was.y) === WALL || tile(l, was.x, c.y) === WALL)) break;
 		out.push(was = { x: c.x, y: c.y });
 	}
