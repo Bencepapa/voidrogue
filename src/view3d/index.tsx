@@ -12,7 +12,7 @@ import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import { cameraLens, pickPoint, shownPoint } from "@engine/render/lens";
-import { visible } from "../core/game.ts";
+import { entrance, visible } from "../core/game.ts";
 import { coverAt, doorAt, low, path } from "../core/grid.ts";
 import type { Game, Level, Pos } from "../core/types.ts";
 import type { Overlay, View } from "../render.ts";
@@ -89,7 +89,8 @@ class Guard extends Component<{ failed: () => void; children: ReactNode }> {
 	render() { return this.state.broken ? null : this.props.children; }
 }
 
-export function mount(stage: HTMLElement, failed: () => void): View3D {
+/** `stride`: a step in the film, to be heard. */
+export function mount(stage: HTMLElement, failed: () => void, stride?: () => void): View3D {
 	const root = createRoot(stage), figures = new Figures(), eye = { x: 0, z: 0, set: false }, point = new THREE.Vector3();
 	let tilt = 55, walls: Settings["walls"] = "halls", rings = true, outlines = true, fisheye = 0, glow = true;
 	let stats: object = {}, game: Game | null = null, seen: number[] | null = null, onScreen = "", id = "", key = "", map: object = {}, doors: ReadonlySet<string> = new Set(), open: string[] = [], doorKey = "", actors: Figure[] = [], reveal: CellReveal;
@@ -124,7 +125,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			camera = cam;
 			if (game) {
 				const k = eye.set ? 1 - Math.exp(-dt * 9) : 1;
-				const at = cut ? game.p : figures.place(PLAYER, game.p);
+				const at = cut ? cut.at ?? game.p : figures.place(PLAYER, game.p);
 				eye.x += (at.x - eye.x) * k; eye.z += (at.y - eye.z) * k; eye.set = true;
 				things?.frame(game, overlay, performance.now(), view.zoom, !!cut, (id, p) => figures.place(id, p));
 			}
@@ -136,10 +137,10 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 			cam.lookAt(x, 0, z);
 			// (the panels cover the edges: the middle of what they leave free)
 			let up = 1;
-			if (cut && document.querySelector("dialog[open]") === null) cut.step(dt);
+			if (cut && document.querySelector("dialog[open]") === null) { const n = cut.stride; cut.step(dt); if (cut.stride > n) stride?.(); }
 			if (cut && (up = cut.height) < 1) {
 				over.at.copy(cam.position); over.look.copy(cam.quaternion);
-				eyes.at.set(eye.x, 0.62, eye.z); eyes.look.setFromEuler(turn.set(-0.06, -cut.yaw - cut.look, 0));
+				eyes.at.set(eye.x, 0.62 + cut.bob, eye.z); eyes.look.setFromEuler(turn.set(-0.06, -cut.yaw - cut.look, 0));
 				// (most of the way is far off, where it hardly shows: so slower and slower toward the eyes)
 				cam.position.lerpVectors(eyes.at, over.at, up ** 3);
 				cam.quaternion.slerpQuaternions(eyes.look, over.look, Math.min(1, up * 1.25));
@@ -164,7 +165,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 	};
 	/** Which doors stand open: as the rules have it, but in the film the lift's own door shuts and opens in time with it. */
 	const swing = () => {
-		const p = game!.p, own = cut && doorAt(game!.level, p.x, p.y + 1)?.lift ? `${p.x},${p.y + 1}` : "", now = own ? [...open.filter(d => d !== own), ...cut!.shut ? [] : [own]] : open, next = now.join(";");
+		const p = cut?.way && cut.phase !== "leave" ? cut.way.from : game!.p, own = cut && doorAt(game!.level, p.x, p.y + 1)?.lift ? `${p.x},${p.y + 1}` : "", now = own ? [...open.filter(d => d !== own), ...cut!.shut ? [] : [own]] : open, next = now.join(";");
 		if (next === doorKey) return false;
 		doorKey = next; doors = new Set(now);
 		return true;
@@ -200,7 +201,7 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 		c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
 		c.clearRect(0, 0, w, h);
 		c.fillStyle = "#000"; c.fillRect(0, 0, w, bar); c.fillRect(0, h - bar, w, bar);
-		const inLift = !!game && !!doorAt(game.level, game.p.x, game.p.y + 1)?.lift;
+		const inLift = !!game && !cut!.way && !!doorAt(game.level, game.p.x, game.p.y + 1)?.lift;
 		c.globalAlpha = Math.max(cut!.dark, inLift ? cut!.roof : 0); c.fillRect(0, 0, w, h);
 		c.globalAlpha = cut!.dark;
 		c.textAlign = "center"; c.textBaseline = "middle"; c.font = `650 ${size}px system-ui, sans-serif`; c.fillStyle = "#ffc65c";
@@ -236,7 +237,9 @@ export function mount(stage: HTMLElement, failed: () => void): View3D {
 				else if (cut.phase === "leave") {
 					if (!cut.left) return;
 					if (g.over) return; // out of the last lift: it stays dark
-					cut.go("load", wayOut(g));
+					// (the rules have let you out of the lift already: the film shows how)
+					const box = g.level.lifts.find(x => x.to === game!.deck), out = box && !(g.p.x === box.x && g.p.y === box.y);
+					cut.go("load", out ? Math.PI : wayOut(g), out ? { from: { x: box.x, y: box.y }, to: { x: g.p.x, y: g.p.y }, round: entrance(g) === 2 } : null);
 				} else if (cut.phase === "load" && isReady(g)) { if (cut.warmed(now)) cut.go("arrive"); }
 				else if (cut.done) cut = null;
 			} else if (game && watched && isReady(game) && game.seed === g.seed && !game.over) {

@@ -1,6 +1,6 @@
 import { HOLDS } from "./core/loot.ts";
-import { armedWith, leverAt, tally, feeds, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
-import { BEAT, grating } from "./core/works.ts";
+import { entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
+import { BEAT, CRUSH, grating } from "./core/works.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
 import { BLASTS, nameOfCover } from "./core/rooms.ts";
@@ -66,7 +66,9 @@ function step(a: Action): boolean {
 	const seen = new Set(threats(g).map(t => t.id)), hp = g.p.hp + g.p.shield, logs = g.logs.length, deck = g.deck, from = { x: g.p.x, y: g.p.y };
 	view3d?.pace(Math.max(110, pace) + 10);
 	if (g.over) return false;
-	const used = act(g, a);
+	const film = shows3d(), used = act(g, a);
+	// (a new deck: sometimes the film shows you walking out of the lift, and then that is where you are)
+	if (g.deck !== deck && g.left[g.deck] < 0 && film && entrance(g) && !matchMedia("(prefers-reduced-motion: reduce)").matches) stepOut(g);
 	// (a break of more than a minute is none of the game's time)
 	{ const now = performance.now(); tally(g).time += Math.min(60, (now - clockAt) / 1000); clockAt = now; }
 	sound.turnDone(g, g.deck === deck && !same(g.p, from));
@@ -77,7 +79,7 @@ function step(a: Action): boolean {
 	for (const t of now) if (!noticed.has(t.id)) noticed.set(t.id, performance.now());
 	if (g.deck !== deck) pan = { x: 0, y: 0 };
 	else if (set.camera === "return" || (moved && (lost() || !now.some(t => t.kind !== "camera")))) home = true;
-	if (aiming && !throwing && target && !(visible(g, target) && (standing(target) || coverAt(g.level, target.x, target.y)))) stopAim();
+	if (aiming && !throwing && !craning && target && !(visible(g, target) && (standing(target) || coverAt(g.level, target.x, target.y)))) stopAim();
 	hud();
 	info();
 	save();
@@ -141,6 +143,7 @@ function goTo(to: Pos, deck: number | null = null) {
 	bound = deck;
 	// (to a generator that burns: up to it, and from there each tap turns the wheel)
 	// (the same with a piece of furniture: from beside it a tap opens it)
+	if (atPanel(to)) return startCrane();
 	const thing = coverAt(g.level, to.x, to.y);
 	// (a switch in the wall: up to it, and from there a tap pulls it)
 	if (leverAt(g.level, to) && !same(g.p, { x: to.x, y: to.y + 1 })) to = { x: to.x, y: to.y + 1 };
@@ -157,9 +160,18 @@ function goTo(to: Pos, deck: number | null = null) {
 function standing(at: Pos) { const a = actorAt(g.level, at.x, at.y); return a && !a.down && visible(g, a) ? a : undefined; }
 const byHand = (a: Actor) => steps(a, g.p) === 1 && (!!a.dormant || !!a.ally || (a.kind === "turret" && (a.state === "off" ? !!g.p.overrides : behind(a, g.p))));
 const clear = () => { target = null; };
-function stopAim() { aiming = false; throwing = null; clear(); info(); }
+/** The panel of a crane, from the cell under it: you choose where the container falls. */
+let craning = false;
+function startCrane() {
+	halt(); const w = craneAt(g); if (!w || w.state !== "idle") return;
+	craning = aiming = true; throwing = null; const t = threats(g).filter(t => hoist(g, t).ok).sort((a, b) => steps(a, g.p) - steps(b, g.p))[0], r = g.level.rooms[w.room], mid = { x: r.x + (r.w - 1) / 2, y: r.y + (r.h - 1) / 2 }; target = t ? { x: t.x, y: t.y } : { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }; info(); hud();
+	// (the whole room in the picture: you stand at its edge)
+	const v = view(), s = onScreen(mid); home = false; pan = { x: pan.x + (v.left + innerWidth - v.right) / 2 - s.x, y: pan.y + (v.top + innerHeight - v.bottom) / 2 - s.y };
+}
+const atPanel = (to: Pos) => !!craneAt(g) && same(to, { x: g.p.x, y: g.p.y - 1 });
+function stopAim() { if (craning && craneAt(g)?.state === "idle") home = true; aiming = craning = false; throwing = null; clear(); info(); }
 function targets() { return threats(g).filter(t => aim(g, t).ok).sort((a, b) => Number(a.kind === "camera") - Number(b.kind === "camera") || steps(a, g.p) - steps(b, g.p)); }
-function startAim(at?: Pos) { halt(); aiming = true; throwing = null; const t = at ?? targets()[0] ?? threats(g)[0] ?? g.p; target = { x: t.x, y: t.y }; info(); hud(); }
+function startAim(at?: Pos) { halt(); aiming = true; craning = false; throwing = null; const t = at ?? targets()[0] ?? threats(g)[0] ?? g.p; target = { x: t.x, y: t.y }; info(); hud(); }
 function nextTarget() { const all = targets(); if (!all.length) return; const i = all.findIndex(t => target && same(t, target)); target = { x: all[(i + 1) % all.length].x, y: all[(i + 1) % all.length].y }; info(); }
 const KINDS: GrenadeId[] = ["frag", "emp", "smoke", "napalm"];
 let lastThrown: GrenadeId = "frag";
@@ -169,13 +181,14 @@ const carried = () => { const i = KINDS.indexOf(lastThrown); return [...KINDS.sl
 function nextGrenade() {
 	const all = carried(), next = all[throwing ? all.indexOf(throwing) + 1 : 0];
 	if (!next) { stopAim(); return; }
-	halt(); throwing = next; aiming = true;
+	halt(); throwing = next; aiming = true; craning = false;
 	const t = target ?? targetsOf(next)[0] ?? g.p;
 	target = { x: t.x, y: t.y }; info(); hud();
 }
 const targetsOf = (id: GrenadeId) => threats(g).filter(t => toss(g, id, t).ok).sort((a, b) => steps(a, g.p) - steps(b, g.p));
 function shoot(at: Pos) {
 	halt();
+	if (craning) { if (hoist(g, at).ok) { step({ type: "crane", x: at.x, y: at.y }); stopAim(); hud(); } return; }
 	if (!throwing) { step({ type: "fire", x: at.x, y: at.y }); info(); return; }
 	const id = throwing, set = same(at, g.p);
 	if (!toss(g, id, at).ok) return;
@@ -196,7 +209,7 @@ function lesson(): string {
 	if (teaching === "aim" && g.kills) { teaching = "won"; since = g.turn; learn(1); }
 	else if (teaching === "aim" && !foes) return "";
 	if (teaching === "won" && g.turn - since > 6) { teaching = ""; learn(2); }
-	return teaching === "aim" ? `<div class="hint">Nothing here moves until you do. Take all the time you want. <b>${aiming ? "Fire" : "Aim"}</b> ${aiming ? "shoots at the marked one." : "picks a target."}</div>`
+	return teaching === "aim" && !craning ? `<div class="hint">Nothing here moves until you do. Take all the time you want. <b>${aiming ? "Fire" : "Aim"}</b> ${aiming ? "shoots at the marked one." : "picks a target."}</div>`
 		: teaching === "won" ? `<div class="hint">You won this one. You will also die here, many times. Each time it is another station, and you will know a little more.</div>` : "";
 }
 
@@ -231,10 +244,10 @@ function hud() {
 		return `<button class="read${way ? " voice" : ""}${now ? " now" : old}" data-page="${page}"><span>${markNames(m.text)}</span><b>Read</b></button>`;
 	}).join("");
 	const surge = surgeHelps(g), active = document.activeElement?.id, key = (k: string | number) => small.matches ? "" : `${k} `, all = carried(), now = throwing ?? all[0], self = !!target && same(target, p);
-	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}"${aiming && !throwing && i === p.hand ? ' class="live"' : ""} aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${label(w)}<small>${w.id === "laser" && p.calmLaser && small.matches ? "" : `${weaponDamage(w)} dmg`}${WEAPONS[w.id].max ? `${w.id === "laser" && p.calmLaser && small.matches ? "" : ", "}${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${feeds(p) ? Math.ceil(p.calmLaser / 4) : p.calmLaser})` : ""}</small></button>`).join("")
+	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}"${aiming && !throwing && !craning && i === p.hand ? ' class="live"' : ""} aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${label(w)}<small>${w.id === "laser" && p.calmLaser && small.matches ? "" : `${weaponDamage(w)} dmg`}${WEAPONS[w.id].max ? `${w.id === "laser" && p.calmLaser && small.matches ? "" : ", "}${w.ammo}/${WEAPONS[w.id].max}` : ""}${w.id === "laser" && p.calmLaser ? ` (+1 in ${feeds(p) ? Math.ceil(p.calmLaser / 4) : p.calmLaser})` : ""}</small></button>`).join("")
 		+ p.wares.map(id => `<button id="${id}" class="ware${id === "surge" && surge ? " now" : ""}" aria-pressed="${p.on === id}" title="${esc(WARES[id].help)}">${key(id === "aegis" ? "Q" : "E")}${WARES[id].name}<small>${id === "aegis" ? p.on === id ? "on: 1/2 loss" : p.hold ? "off" : "auto" : p.on === id ? g.half ? "on: 1 more" : "on: 2 acts" : surge ? "good now" : "2 actions"}</small></button>`).join("")
 		+ (now ? `<button id="toss"${throwing ? ' class="live"' : ""} aria-pressed="${!!throwing}" title="${esc(GRENADES[now].help)}">${key("G")}${GRENADES[now].name}<small>${p.grenades![now]} left${all.length > 1 ? " &#9656;" : ""}</small></button>` : "")
-		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}">${key("F")}<span id="verb">${verb()}</span><small>${aiming ? !small.matches ? "Esc: cancel" : throwing && self ? "as trap" : "at target" : "any cell"}</small></button><button id="wait">${aiming ? `Cancel<small>${small.matches ? "no shot" : "Esc"}</small>` : `Wait<small>${small.matches ? "1 turn" : "Space"}</small>`}</button>${throwing ? `<button id="trap" title="It stays at your feet, sleeps while you are beside it, and goes off under whoever comes next.">${key("T")}Set trap<small>at your feet</small></button>` : on ? `<button id="ride">${key("R")}Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
+		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}">${key("F")}<span id="verb">${verb()}</span><small>${aiming ? !small.matches ? "Esc: cancel" : throwing && self ? "as trap" : "at target" : "any cell"}</small></button><button id="wait">${aiming ? `Cancel<small>${small.matches ? "no shot" : "Esc"}</small>` : `Wait<small>${small.matches ? "1 turn" : "Space"}</small>`}</button>${throwing ? `<button id="trap" title="It stays at your feet, sleeps while you are beside it, and goes off under whoever comes next.">${key("T")}Set trap<small>at your feet</small></button>` : craneAt(g) ? `<button id="crane"${craning ? ' class="live"' : ""} ${craneAt(g)!.state === "idle" ? "" : "disabled"}>${key("R")}Crane<small>${craneAt(g)!.state === "idle" ? "choose a cell" : "not ready"}</small></button>` : on ? `<button id="ride">${key("R")}Lift<small>to ${esc(on.name)}</small></button>` : ""}`;
 	if (active) document.getElementById(active)?.focus();
 	log();
 }
@@ -277,7 +290,7 @@ function pagesOf(open = -1) {
 }
 const grated = (at: Pos) => g.level.works?.find(w => w.kind === "burner" && grating(g.level, w).some(q => same(q, at)));
 /** What the button does to what is aimed at. */
-const verb = () => throwing ? !!target && same(target, g.p) ? "Set" : "Throw" : !aiming ? "Aim" : { weld: "Weld", cut: "Cut", none: "Fire" }[(target && aim(g, target).weld) || "none"];
+const verb = () => craning ? "Drop" : throwing ? !!target && same(target, g.p) ? "Set" : "Throw" : !aiming ? "Aim" : { weld: "Weld", cut: "Cut", none: "Fire" }[(target && aim(g, target).weld) || "none"];
 function info() {
 	const word = document.getElementById("verb"); if (word && word.textContent !== verb()) word.textContent = verb();
 	const at = pointed ?? (aiming ? target : hover), l = g.level, box = $("info");
@@ -293,7 +306,10 @@ function info() {
 	const p = (text: string, cls = "") => `<p class="${cls}">${esc(text)}</p>`;
 	const tube = g.explored[at.y * l.w + at.x] || visible(g, at) ? pipeAt(l, at) : undefined;
 	const fire = visible(g, at) ? l.pools?.find(q => q.fire && same(q, at)) : undefined;
-	if (throwing && !pointed) {
+	if (craning && !pointed) {
+		const s = hoist(g, at);
+		show("Crane", s.ok ? p(s.hits.length ? `${s.hits.length} of them there now` : "Tap a cell to choose it, again to drop", "hit") + (s.self ? p(`You are in it: ${s.self}`, "in") : "") : p(s.why, "dim"), p(`The container falls next turn, after they have moved: ${CRUSH.foe} damage in the middle, ${CRUSH.near} round it. Then it lies there for a few turns, as cover for you or in their way.`));
+	} else if (throwing && !pointed) {
 		const s = toss(g, throwing, at), set = same(at, g.p), here = mine?.ids.filter(id => id === "frag").length ?? 0;
 		show(`${GRENADES[throwing].name}, ${g.p.grenades?.[throwing] ?? 0} left`, s.ok ? p(set ? throwing === "frag" && here ? `Set another here: ${75 * (here + 1)} in the middle` : "Set it here as a trap" : s.hits.length || s.opens ? [s.hits.length ? `Reaches ${s.hits.length} of them` : "", s.opens ? `Opens ${s.opens > 1 ? `${s.opens} locks` : "the lock"}` : ""].filter(Boolean).join(". ") : "Tap a cell to throw it there, or yourself to set a trap", "hit") + (s.self ? p(`You are in it: ${s.self}`, "in") : "") : p(s.why, "dim"), p(set ? TRAP_HELP : GRENADES[throwing].help));
 	} else if (a?.down) show("A husk on the floor", p("The light at its neck is still on."), p("Aim at it and fire, to make sure."));
@@ -305,12 +321,14 @@ function info() {
 			(mine && s.ok && mine.why.length ? p(`Your ${WEAPONS[g.p.weapons[g.p.hand].id].name.toLowerCase()}: ${mine.why.join(", ")}`, "hit") : "") + (hit?.why.length ? p(`Its hit: ${hit.why.join(", ")}`, "in") : "") + p(def.help));
 	} else if (mine) show(`Trap: ${mine.ids.map(id => GRENADES[id].name).join(", ")}`, p(armed(g, mine) ? "Armed. Goes off when one of them is beside it, never for you." : "Sleeps while you stand beside it."), p("Shoot it to set it off. Walk onto it to take it up again."));
 	else if (l.works?.some(w => w.box && same(w.box, at))) { const w = l.works.find(w => w.box && same(w.box, at))!; show("Box beside the gate", p(w.kept ? `Your ${w.kept.weapons.map(q => WEAPONS[q.id].name.toLowerCase()).join(", ") || "grenades"} and all grenades are in it. Walk into it` : "Walk into it to put your weapons in", "hit"), p("It opens to both sides of the gate.")); }
+	else if (c?.kind === "container") show("Freight container", p("It goes up again in a few turns", "dim"), p("Nobody gets past it as long as it lies here. Beside you, it takes half of each hit."));
 	else if (c) show(`${c.leak ? c.leak.length ? "Leaking " : "Empty " : ""}${c.kind === "barrel" ? "Fuel barrel" : c.leak ? nameOfCover(c.kind) : nameOfCover(c.kind)[0].toUpperCase() + nameOfCover(c.kind).slice(1)}${c.fixed ? "" : `, ${c.hp}/${c.max}`}`, (c.over ? p(`OVERLOADING: blows up in ${c.over} turn${c.over === 1 ? "" : "s"}. Walk into it ${3 - (c.hand ?? 0)} more time${c.hand === 2 ? "" : "s"} to shut it down by hand, or get three steps away`, "in") : "") + (c.lit ? p(BLASTS[c.kind]?.fire ? `ABOUT TO BLOW UP: ${c.lit === 1 ? "next turn" : `in ${c.lit} turns`}. Get three steps away` : `On fire for ${c.lit} more turn${c.lit === 1 ? "" : "s"}`, "in") : "") + (c.loot && !c.stash && steps(c, g.p) <= 2 ? p("Something is in it. Walk into it", "hit") : HOLDS.has(c.kind) ? p("Walk into it to look what is in it", "dim") : "") + p(c.fixed ? `${c.kind === "pillar" ? "Holds the ceiling up" : "Bolted down"}. Beside you, it takes half of each hit, for as long as you like.` : c.kind === "wheelchair" ? "Light cover on wheels: walk into it and it rolls ahead of you." : c.kind === "tank" ? "Beside you, it takes half of each hit, but it bursts easily and leaves acid." : BLASTS[c.kind] ? BLASTS[c.kind]!.help : `Beside you, it takes half of each hit. Holds about ${Math.ceil(c.hp / 18)} more turret burst${c.hp > 18 ? "s" : ""}.`));
 	else if (tube && (aiming || at === pointed || !same(tube.at, at))) show("Fuel pipe", p(tube.pipe.t ? tube.pipe.lit ? `Burns for ${tube.pipe.t} more turn${tube.pipe.t === 1 ? "" : "s"}` : `Runs for ${tube.pipe.t} more turn${tube.pipe.t === 1 ? "" : "s"}` : tube.pipe.hole ? "Dry" : aiming ? "Shoot it to make a hole" : "Full", tube.pipe.t ? "in" : "dim"), p(tube.pipe.hole && !tube.pipe.t ? "Nothing comes out of it any more." : "With a hole in it, it sprays 4 cells into the room for 6 turns. Set fire to that, or use the laser, and it is a jet of flame. If they hit you while you stand before it, they hit the pipe too."));
 	else if (fire) show("Fire", p(`Burns for ${fire.t} more turn${fire.t === 1 ? "" : "s"}. ${HEAT.live} damage a turn, ${HEAT.besideLive} beside it.`));
 	else if (l.spills?.some(q => same(q, at)) && !it) show("Fuel on the floor", p("A shot at it, an explosion or a robot that breaks in it sets fire to all of it. Then it burns for 6 turns."));
 	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : it.kind === "grenade" ? `${GRENADES[it.id].name} grenade${it.n > 1 ? ` x${it.n}` : ""}` : { plate: "Bone plating", override: "Override box", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
 		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "grenade" ? GRENADES[it.id].help : it.kind === "cell" ? "Fills your energy, and your shield to more than it usually holds." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.kind === "override" ? "Turns one sentry turret to your side: walk into its open back." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`));
+	else if (leverAt(l, at)?.kind === "crane") { const w = leverAt(l, at)!; show("Panel of the crane", p(w.state === "idle" ? "Stand under it and choose where the container falls" : w.state === "warn" ? "The container falls next turn" : "Not ready yet", w.state === "idle" ? "hit" : "dim"), p(`${CRUSH.foe} damage in the middle, ${CRUSH.near} round it, a turn after you have chosen. It does not ask whose side anybody is on.`)); }
 	else if (leverAt(l, at)) {
 		const w = leverAt(l, at)!, rain = w.kind === "rain", ready = w.auto || w.state === "idle";
 		show(rain ? "Switch of the sprinklers" : "Switch of the burner", p(rain ? ready ? "Eight turns of rain" : w.state === "on" ? `Rains for ${w.t} more turn${w.t === 1 ? "" : "s"}` : "The tanks are filling up again" : w.auto ? "The timer is stuck: pull it to stop the burner" : ready ? "One flame, a turn after you pull it" : "Not ready yet", ready ? "hit" : "dim"),
@@ -399,7 +417,8 @@ addEventListener("keydown", e => {
 	if (document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey) return;
 	if ((e.code === "Space" || e.code === "Enter") && (e.target as HTMLElement).closest?.("button, summary")) return;
 	const m = MOVES[e.code], slot = /^Digit([1-3])$/.exec(e.code);
-	if (m) { if (aiming && target) { const t = { x: target.x + m[0], y: target.y + m[1] }; if (inside(g.level, t.x, t.y)) target = t; info(); } else { halt(); step({ type: "move", dx: m[0], dy: m[1] }); info(); } }
+	if (m && !aiming && atPanel({ x: g.p.x + m[0], y: g.p.y + m[1] })) startCrane();
+	else if (m) { if (aiming && target) { const t = { x: target.x + m[0], y: target.y + m[1] }; if (inside(g.level, t.x, t.y)) target = t; info(); } else { halt(); step({ type: "move", dx: m[0], dy: m[1] }); info(); } }
 	else if (slot) press("w" + (Number(slot[1]) - 1));
 	else if (e.code === "KeyF" || (e.code === "Enter" && aiming)) press("aim");
 	else if (e.code === "Tab" && aiming) nextTarget();
@@ -426,9 +445,10 @@ function press(id: string) {
 	else if (id === "toss") { if (throwing || carried().length) nextGrenade(); }
 	else if (id === "wait") { if (aiming) { stopAim(); hud(); } else step({ type: "wait" }); }
 	else if (id === "trap") { if (throwing) shoot({ x: g.p.x, y: g.p.y }); }
+	else if (id === "crane" || (id === "ride" && craneAt(g))) { if (craning) stopAim(); else startCrane(); }
 	else if (id === "ride") step({ type: "lift" });
 	else if (id === "aegis" || id === "surge") step({ type: "ware", id });
-	else if (/^w\d$/.test(id) && throwing) stopAim();
+	else if (/^w\d$/.test(id) && (throwing || craning)) stopAim();
 	else if (/^w\d$/.test(id)) step({ type: "weapon", i: Number(id[1]) });
 	info(); hud();
 }
@@ -590,10 +610,10 @@ canvas.addEventListener("pointerup", e => {
 	document.body.classList.remove("log");
 	if (walking.length) return halt();
 	if (!inside(l, at.x, at.y)) return;
-	if (aiming) { if (same(at, g.p) && !throwing) stopAim(); else if (target && same(target, at)) shoot(at); else { target = at; info(); } hud(); }
+	if (aiming) { if (same(at, g.p) && !throwing && !craning) stopAim(); else if (target && same(target, at)) shoot(at); else { target = at; info(); } hud(); }
 	else if (foe && !byHand(foe)) { if (e.pointerType === "mouse") shoot(foe); else startAim(foe); }
 	else if (same(at, g.p)) press("wait");
-	else if (tile(l, at.x, at.y) !== WALL && g.explored[idx(l, at.x, at.y)]) { goTo(at); info(); }
+	else if ((tile(l, at.x, at.y) !== WALL || leverAt(l, at)) && g.explored[idx(l, at.x, at.y)]) { goTo(at); info(); }
 });
 canvas.addEventListener("contextmenu", e => { e.preventDefault(); if (filming() || !shows3d() || (e as PointerEvent).pointerType === "touch") return; allOfIt = true; pointed = cellAt(e); info(); });
 canvas.addEventListener("wheel", e => { e.preventDefault(); rolled = performance.now(); setZoom(zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), true); }, { passive: false });
@@ -614,7 +634,7 @@ const parts = () => import("./view3d/index.tsx"), broken = () => { const d = $<H
 async function load3d() {
 	if (view3d || loading) return;
 	loading = true;
-	try { view3d = (await parts()).mount($("stage"), broken); view3d.look(set); }
+	try { view3d = (await parts()).mount($("stage"), broken, () => sound.stride(g)); view3d.look(set); }
 	catch (e) { console.error("3D view:", e); broken(); }
 	loading = false;
 }
@@ -628,7 +648,7 @@ function frame(now: number) {
 	if (title.open || $("end").classList.contains("won") && $<HTMLDialogElement>("end").open) return;
 	$("b-home").hidden = home || Math.hypot(pan.x, pan.y) < zoom / 2;
 	const v = view(), at = aiming ? target : hover, foe = at && inside(g.level, at.x, at.y) && visible(g, at) && standing(at);
-	const o: Overlay = { at, aiming, route, wear: set.wear, shot: throwing && target ? toss(g, throwing, target) : at && !walking.length && (aiming || (foe && !foe.ally)) ? aim(g, at) : null };
+	const o: Overlay = { at, aiming, route, wear: set.wear, shot: craning && target ? hoist(g, target) : throwing && target ? toss(g, throwing, target) : at && !walking.length && (aiming || (foe && !foe.ally)) ? aim(g, at) : null };
 	if (view3d) { view3d.update(g, v); document.body.classList.toggle("film", filming()); }
 	if (shows3d()) { view3d!.draw(ctx, r, g, o, now); return arrows(r, now); }
 	ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#05070b"; ctx.fillRect(0, 0, w, h);

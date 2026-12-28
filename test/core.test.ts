@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush } from "../src/core/game.ts";
+import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, stepOut } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
 import { reflected, WORKS } from "../src/core/works.ts";
 import { DRAWER_LOGS, HOLDS, STASH_LOGS } from "../src/core/loot.ts";
@@ -765,7 +765,7 @@ function workshop(kind: keyof typeof WORKS) {
 	const g = hall(), l = g.level; l.rooms = [{ id: 0, name: "Test", zone: 0, x: 1, y: 1, w: 9, h: 7 }];
 	l.tiles = l.tiles.map((_, i) => { const x = i % 20, y = Math.floor(i / 20); return x >= 1 && x <= 9 && y >= 1 && y <= 7 ? FLOOR : x > 10 && x < 19 && y === 4 ? FLOOR : x === 10 && y === 4 ? DOOR : WALL; });
 	l.roomAt = l.tiles.map((t, i) => t === FLOOR && i % 20 < 10 ? 0 : -1); l.doors = [{ x: 10, y: 4, open: 0, lock: null }]; l.terminal = { x: 18, y: 4, used: true };
-	const w = { kind, room: 0, state: "idle", t: 0, levers: kind === "burner" ? [{ x: 1, y: 0 }, { x: 9, y: 0 }] : [] } as NonNullable<Level["works"]>[number]; l.works = [w];
+	const w = { kind, room: 0, state: "idle", t: 0, levers: kind === "burner" || kind === "crane" ? [{ x: 1, y: 0 }, { x: 9, y: 0 }] : [] } as NonNullable<Level["works"]>[number]; l.works = [w];
 	Object.assign(g.p, { x: 9, y: 4, hp: 900, maxHp: 900 }); look(g);
 	return { g, l, w, d: l.doors[0] };
 }
@@ -795,7 +795,7 @@ test("stations have these rooms now and then, whole and with their switches", ()
 	const n = Object.fromEntries(Object.keys(WORKS).map(k => [k, 0])), N = 60;
 	for (let seed = 1; seed <= N; seed++) for (const l of makeStation(makeRng(seed * 31), 1).levels) for (const w of l.works ?? []) {
 		n[w.kind]++; const r = l.rooms[w.room]; assert.ok(!l.lifts.some(x => x.x >= r.x && x.x < r.x + r.w && x.y === r.y - 2));
-		if (w.kind === "burner") { assert.ok(w.levers.length >= 1); for (const q of w.levers) assert.ok(tile(l, q.x, q.y) === WALL && tile(l, q.x, q.y + 1) === FLOOR && !coverAt(l, q.x, q.y + 1)); }
+		if (w.kind === "burner" || w.kind === "crane") { assert.ok(w.levers.length >= 1); for (const q of w.levers) assert.ok(tile(l, q.x, q.y) === WALL && tile(l, q.x, q.y + 1) === FLOOR && !coverAt(l, q.x, q.y + 1)); }
 		if (w.kind === "gate") {
 			// the only way from one half to the other is through the gate; the box can be reached from both sides
 			assert.equal(tile(l, w.gate!.x, w.gate!.y), FLOOR); assert.ok(coverAt(l, w.box!.x, w.box!.y)?.fixed); for (const s of [-1, 1]) assert.ok(tile(l, w.box!.x + s, w.box!.y) === FLOOR && !coverAt(l, w.box!.x + s, w.box!.y));
@@ -872,4 +872,27 @@ test("the last room has three gates, one of them boards, and what you do is coun
 	}
 	const g = hall(), a = foe(g, "trooper", 8, 5); a.hp = 5; a.stun = 9; act(g, { type: "fire", x: 8, y: 5 }); act(g, { type: "move", dx: 0, dy: 1 });
 	assert.equal(g.tally!.shots.pistol, 1); assert.equal(g.tally!.dealt, 5); assert.equal(g.tally!.fell.trooper, 1); assert.equal(g.tally!.steps, 1);
+});
+test("the crane drops its container a turn after you chose the cell, on whoever is there then, and takes it up again", () => {
+	const { g, l, w } = workshop("crane"); assert.equal(hoist(g, { x: 4, y: 4 }).ok, false); assert.equal(act(g, { type: "crane", x: 4, y: 4 }), false);
+	Object.assign(g.p, { x: 1, y: 1, shield: 0 }); look(g); assert.ok(craneAt(g));
+	const a = foe(g, "rewired", 5, 4), b = foe(g, "robot", 6, 4), c = foe(g, "robot", 8, 4); [b, c].forEach((q, i) => { q.id = 700 + i; }); for (const q of [a, b, c]) { q.stun = 99; q.hp = q.max = 80; }
+	l.cover = [{ x: 8, y: 6, kind: "pillar", hp: 1, max: 1, fixed: true }]; assert.equal(hoist(g, { x: 8, y: 6 }).ok, false); assert.equal(hoist(g, { x: 12, y: 4 }).ok, false);
+	assert.deepEqual(hoist(g, { x: 5, y: 4 }).hits.map(h => h.dmg), [90, 30]);
+	assert.ok(act(g, { type: "crane", x: 5, y: 4 })); assert.equal(a.hp, 80); assert.equal(danger(g).length, 9); assert.equal(hoist(g, { x: 4, y: 4 }).ok, false);
+	wait(g); assert.ok(!l.actors.includes(a)); assert.equal(b.hp, 50); assert.equal(c.hp, 80); assert.equal(coverAt(l, 5, 4)?.kind, "container"); assert.equal(danger(g).length, 0);
+	wait(g, 4); assert.ok(!coverAt(l, 5, 4)); assert.equal(w.state, "rest"); wait(g, 4); assert.equal(w.state, "idle");
+	// on yourself: it hurts, and it does not bury you
+	const hp = g.p.hp + g.p.shield; act(g, { type: "crane", x: 1, y: 1 }); wait(g); assert.ok(g.p.hp + g.p.shield <= hp - 20, `${hp} ${g.p.hp} ${g.p.shield} ${g.msgs.slice(-4).map(m => m.text).join("|")}`); assert.ok(!coverAt(l, 1, 1)); wait(g, 5); assert.equal(w.state, "idle");
+	// walking into the panel costs no turn
+	const t = g.turn; assert.equal(act(g, { type: "move", dx: 0, dy: -1 }), false); assert.equal(g.turn, t);
+});
+test("you walk out of a lift on a new deck only where nobody sees you and nothing waits, and it costs no turn", () => {
+	let out = 0, all = 0; const ways = new Set<number>();
+	for (let seed = 1; seed <= 25; seed++) for (const x of newGame(seed).level.lifts) {
+		const g = newGame(seed); Object.assign(g.p, { x: x.x, y: x.y }); act(g, { type: "lift" }); assert.equal(g.deck, x.to); all++; ways.add(entrance(g));
+		const from = { ...g.p }, turn = g.turn, hp = g.p.hp; if (!stepOut(g)) { assert.ok(same(g.p, from)); continue; }
+		out++; assert.deepEqual([g.p.x, g.p.y, g.turn, g.p.hp], [from.x, from.y + 2, turn, hp]); assert.ok(!threats(g).some(t => t.kind !== "camera" && sees(g.level, t, g.p) && steps(t, g.p) < 8 && !t.stun && t.state !== "idle"));
+	}
+	assert.equal(ways.size, 3); assert.ok(out > all * 0.4, `${out} of ${all}`); console.log(`${out} of ${all} lifts let you out`);
 });

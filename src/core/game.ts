@@ -4,7 +4,7 @@ import { makeActor, mix, makeRng, makeStation, type Rng } from "./gen.ts";
 import { CHAIN } from "./station.ts";
 import { litAt } from "./lamps.ts";
 import { AFTER, DEEDS, HUMS, MARR, MEETING, ORDERS, WORDS, type Deed, type Way } from "./marr.ts";
-import { BEAT, blown, BURSTS, doorsOf as roomDoors, coldRooms, GASSED, grating, isCold, LEAVE, reflected, REST, roomOf, worksIn, worksNext } from "./works.ts";
+import { BEAT, blown, BURSTS, CRUSH, dropZone, LIES, WINDS, doorsOf as roomDoors, coldRooms, GASSED, grating, isCold, LEAVE, reflected, REST, roomOf, worksIn, worksNext } from "./works.ts";
 import { actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, path, ray, same, sees, steps, tile } from "./grid.ts";
 import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, FLANKERS, POUNDS, STILL, WARES, WEAPONS, WELD, WELD_RANGE, WHEELS, WILD } from "./text.ts";
 import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Tally, type Trap, type Works } from "./types.ts";
@@ -261,6 +261,17 @@ function ride(g: Game, lift: Lift) {
 	if (first && HUMS[g.deck]) say(g, HUMS[g.deck]);
 	if (first && g.level.dark) say(g, g.hard === 3 ? "The lights are out here. You only see what is close to you, or in the light of something." : "The lights are out here. Somebody left lanterns.", "warn");
 	if (first && g.level.smoke) say(g, "Thick smoke. You see five steps far, and so do they.", "warn");
+}
+
+/** How you come out of a lift on a deck you have never seen. 0: its door opens, and you stand there; 1: you walk out slowly; 2: and then look round. In turn, beginning with another in each game. */
+export const entrance = (g: Game) => (g.seed + g.left.filter(t => t >= 0).length) % 3;
+/** Out of the lift, into the room, before anything has happened: it costs nothing. Not if somebody would see you there, or something waits for you. True if you went. */
+export function stepOut(g: Game): boolean {
+	const l = g.level, p = g.p, d = doorAt(l, p.x, p.y + 1), to = { x: p.x, y: p.y + 2 }, room = l.roomAt[idx(l, to.x, to.y)];
+	if (g.over || !liftAt(l, p) || !d?.lift || tile(l, to.x, to.y) !== FLOOR || room < 0 || !vacant(g, to.x, to.y) || burns(l, to.x, to.y) || spilled(l, to) || l.pools?.some(q => same(q, to)) || l.items.some(q => same(q, to)) || l.mines?.length || l.traps?.some(t => !t.sprung && t.room === room) || worksIn(l, room)) return false;
+	if (l.actors.some(a => a.state !== "off" && !a.dormant && !a.down && steps(a, to) <= sightOf(l) + 1 && sees(l, a, to))) return false;
+	p.x = to.x; p.y = to.y; p.dir = 4; d.open = 3; look(g);
+	return true;
 }
 
 /** What the player sees now; also notes locks for the crew log. */
@@ -760,7 +771,7 @@ export function aim(g: Game, at: Pos): Shot {
 	if (!visible(g, at)) return { ...out, why: "Out of sight" };
 	if (def.max && !w.ammo) return { ...out, why: w.id === "laser" ? "Laser recharging" : "No shells" };
 	const door = doorAt(l, at.x, at.y);
-	if (leverAt(l, at) && steps(g.p, at) <= def.range) return { ...out, ok: true, cells: line(g.p, at).slice(1), lever: at };
+	if (leverAt(l, at) && leverAt(l, at)!.kind !== "crane" && steps(g.p, at) <= def.range) return { ...out, ok: true, cells: line(g.p, at).slice(1), lever: at };
 	if (door && w.id === "laser" && !who(at.x, at.y) && !door.lift && !door.lock && !door.sealed && !ray(l, g.p, at, def.range).some(c => who(c.x, c.y) && steps(c, g.p) < steps(at, g.p))) {
 		if (steps(g.p, at) > WELD_RANGE) return { ...out, why: door.weld ? "Too far to cut it" : "Too far to weld it" };
 		if (actorAt(l, at.x, at.y) || l.items.some(i => same(i, at))) return { ...out, why: "Something lies in the door" };
@@ -896,6 +907,46 @@ function pull(g: Game, at: Pos) {
 	else if (w.state === "idle") { w.state = "warn"; w.t = 1; float(g, at, "ON", "info"); cue(g, "klaxon", at); say(g, "Under the grating something begins to roar. Next turn it burns.", "warn"); }
 	else say(g, "The burner is not ready yet.");
 }
+/** The crane whose panel you stand at. */
+export const craneAt = (g: Game) => { const w = leverAt(g.level, { x: g.p.x, y: g.p.y - 1 }); return w?.kind === "crane" ? w : undefined; };
+/** What the container would do there, to those who are still there when it comes. */
+export function hoist(g: Game, at: Pos): Shot {
+	const l = g.level, w = craneAt(g), out: Shot = { ok: false, why: "", cells: [], hits: [], covers: [] }, c = coverAt(l, at.x, at.y);
+	if (!w) return { ...out, why: "Stand at the panel" };
+	if (w.state !== "idle") return { ...out, why: "Not ready yet" };
+	if (tile(l, at.x, at.y) !== FLOOR || l.roomAt[idx(l, at.x, at.y)] !== w.room) return { ...out, why: "Out of its reach" };
+	if (c?.fixed) return { ...out, why: "Something is bolted down there" };
+	out.ok = true; out.cells = dropZone(l, { ...w, mark: at });
+	for (const a of l.actors) if (a.kind !== "camera" && visible(g, a) && out.cells.some(q => same(q, a))) out.hits.push({ a, dmg: same(a, at) ? CRUSH.foe : CRUSH.near, why: [], cover: undefined });
+	if (c) out.covers.push({ c, dmg: c.hp });
+	if (out.cells.some(q => same(q, g.p))) out.self = `-${same(at, g.p) ? CRUSH.you : CRUSH.nearYou} if you stay`;
+	return out;
+}
+function send(g: Game, at: Pos): boolean {
+	const s = hoist(g, at), w = craneAt(g);
+	if (!s.ok || !w) { say(g, s.why + ".", "warn"); return false; }
+	w.state = "warn"; w.t = 2; w.mark = { x: at.x, y: at.y }; g.p.dir = dirTo(g.p, at) as Dir; cue(g, "switch", { x: g.p.x, y: g.p.y - 1 });
+	say(g, "The crane swings out. Next turn the container falls on the marked cells.", "warn");
+	return true;
+}
+/** The container falls: whoever is under it, whoever is beside it, and what stands there. */
+function drop(g: Game, w: Works) {
+	const l = g.level, p = g.p, at = { ...w.mark! }, cells = dropZone(l, w), in_ = (q: Pos) => cells.some(c => same(c, q)), n = g.kills;
+	w.now = 1; cue(g, "bang", at); noise(g, at, 12);
+	g.events.push({ type: "boom", at, r: 0, delay: 330 }); for (const [dx, dy] of DIRS) g.events.push({ type: "dust", at: { x: at.x + dx * 0.5, y: at.y + dy * 0.5 }, from: at, hard: true, delay: 330 });
+	const under = coverAt(l, at.x, at.y); if (under) damageCover(g, under, 999, 340);
+	for (const m of [...l.mines ?? []]) if (in_(m)) blow(g, m, 360);
+	for (const a of [...l.actors]) if (a.kind !== "camera" && in_(a) && l.actors.includes(a)) {
+		const mid = same(a, at); hurtActor(g, a, mid ? CRUSH.foe : CRUSH.near, 340);
+		// (what lies under eleven tons does not get up again)
+		if (mid && a.down && l.actors.includes(a)) hurtActor(g, a, 1, 340);
+	}
+	if (in_(p) && g.over === "") hurtPlayer(g, at, "A freight container", same(p, at) ? CRUSH.you : CRUSH.nearYou, 1, true);
+	say(g, g.kills > n ? "Eleven tons come down. Nobody gets up from under that." : "Eleven tons come down, and the floor jumps.", g.kills > n ? "good" : "warn");
+	// (somebody still stands there, or lies too big under it: up it goes again at once)
+	if (!actorAt(l, at.x, at.y) && !same(p, at) && !coverAt(l, at.x, at.y)) { l.cover.push({ ...at, kind: "container", hp: 1, max: 1, fixed: true }); w.load = at; w.state = "on"; w.t = LIES; }
+	else { w.state = "rest"; w.t = WINDS + 1; }
+}
 /** Shuts the doors of a room for as long as its works need, or lets them go. */
 function bolt(g: Game, room: number, on: boolean) {
 	const l = g.level; let any: Door | null = null;
@@ -926,6 +977,12 @@ function works(g: Game) {
 			for (const c of l.cover) if (c.lit && wet(c)) delete c.lit;
 			if (--w.t <= 0) { w.state = "rest"; w.t = 10; delete w.now; if (seen) say(g, "The rain stops."); }
 		} else if (w.kind === "echo" || w.kind === "mirror" || w.kind === "gate") continue;
+		else if (w.kind === "crane") {
+			if (w.state === "idle" || --w.t > 0) { if (w.state === "warn") cue(g, "klaxon", w.mark!); continue; }
+			if (w.state === "warn") drop(g, w);
+			else if (w.state === "on") { l.cover = l.cover.filter(c => c.kind !== "container"); delete w.load; delete w.mark; w.state = "rest"; w.t = WINDS; if (seen) { cue(g, "roll", mid); say(g, "The crane takes the container up again."); } }
+			else { w.state = "idle"; w.t = 0; delete w.mark; }
+		}
 		else
 		if (w.kind === "burner") {
 			if (w.state === "warn") {
@@ -992,6 +1049,7 @@ export function act(g: Game, a: Action): boolean {
 	else if (a.type === "wait") used = true;
 	else if (a.type === "fire") used = fire(g, a);
 	else if (a.type === "throw") used = throwIt(g, a.id, a);
+	else if (a.type === "crane") used = send(g, a);
 	else if (a.type === "weapon") {
 		if (a.i === p.hand || !p.weapons[a.i]) return false;
 		p.hand = a.i; used = true;
@@ -1050,6 +1108,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		hurtActor(g, foe, dmg, 0);
 		return "used";
 	}
+	if (leverAt(l, to)?.kind === "crane") { if (!dx) say(g, "The panel of the crane. Choose where the container is to fall."); return "no"; }
 	if (leverAt(l, to) && !dx) { pull(g, to); return "used"; }
 	if (tile(l, to.x, to.y) === WALL) return "no";
 	if (!canCut(l, p.x, p.y, dx, dy)) { if (low(l, p.x, p.y) !== low(l, to.x, to.y)) say(g, low(l, p.x, p.y) ? "Too high to climb. Take a ladder." : "Too deep to jump. Take a ladder."); return "no"; }

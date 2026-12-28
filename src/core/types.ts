@@ -12,14 +12,14 @@ export interface Pit extends Pos { w: number; h: number; ladders: (Pos & { dir: 
 /** open: turns until the door shuts by itself (0 = shut) */
 export interface Door extends Pos { open: number; lock: Color | null; /** shut by the deck itself, because something alien is in the room with you */ sealed?: true; /** an EMP burnt its lock out: the deck cannot shut it any more */ dead?: true; /** of a lift or the lifeboat: nobody tears it out */ lift?: true; /** shut by the works of its room, until they are done */ works?: true; /** you welded it shut: what it still stands, and the turn you did it */ weld?: number; since?: number; /** one of them went through last: it stays open for those right behind him, who may not know how to open it */ held?: true }
 export type FurnitureKind = "bed" | "bunk" | "wheelchair" | "counter" | "cabinet" | "locker" | "tank" | "bench" | "desk" | "table" | "shelf" | "kitchen" | "rack" | "planter" | "seat" | "pallet" | "generator" | "fountain" | "plant";
-export type CoverKind = "crate" | "barrier" | "barrel" | "fueltank" | "pillar" | FurnitureKind;
+export type CoverKind = "crate" | "barrier" | "barrel" | "fueltank" | "pillar" | "container" | FurnitureKind;
 /** dir: the way its front looks. fixed: bolted down, it takes no harm */
 export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; dir?: Dir; fixed?: true; /** what is in it, until somebody opens or breaks it; stash: a lot, and nothing shows that it is there */ loot?: Find[]; stash?: true; /** on fire, for so many turns more */ lit?: number; /** a generator that takes more than it can: turns until it blows up, and how often its wheel has been turned; tried: it has had its chance */ over?: number; hand?: number; tried?: true; /** a fuel tank with a hole: the cells it will still run into, next ones first; none left: it is empty */ leak?: Pos[]; /** bolted down, and nothing left in it to burn */ burnt?: true }
 /** A thick fuel pipe along a wall: the floor cells it runs over, and on which side of them the wall is. Shot, it sprays into the room for a while, once. */
 export interface Pipe { cells: Pos[]; side: 0 | 2 | 6; /** where it was hit, and the turns it still runs */ hole?: Pos; t?: number; /** what comes out burns */ lit?: true }
-export type WorksKind = "wash" | "burner" | "purge" | "spores" | "rain" | "echo" | "mirror" | "gate";
+export type WorksKind = "wash" | "burner" | "purge" | "spores" | "rain" | "echo" | "mirror" | "gate" | "crane";
 /** A room that does something itself (see works.ts). t: the turns until it goes on, or how often it has blown. now: the burst that was on just now */
-export interface Works { kind: WorksKind; room: number; state: "idle" | "warn" | "on" | "rest"; t: number; /** the burner's timer is stuck */ auto?: true; /** the wash has had you */ done?: true; /** its switches: cells of the upper wall */ levers: Pos[]; now?: number; /** puffballs that have not burst yet */ caps?: Pos[]; /** the room where the echo comes out */ other?: number; /** the gate: its cell, the box beside it, and what you have left in there */ gate?: Pos; box?: Pos; kept?: { weapons: Weapon[]; grenades: Partial<Record<GrenadeId, number>> } }
+export interface Works { kind: WorksKind; room: number; state: "idle" | "warn" | "on" | "rest"; t: number; /** the burner's timer is stuck */ auto?: true; /** the wash has had you */ done?: true; /** its switches: cells of the upper wall */ levers: Pos[]; now?: number; /** puffballs that have not burst yet */ caps?: Pos[]; /** the room where the echo comes out */ other?: number; /** the gate: its cell, the box beside it, and what you have left in there */ gate?: Pos; box?: Pos; kept?: { weapons: Weapon[]; grenades: Partial<Record<GrenadeId, number>> }; /** the crane: where it lets go, and where the container lies */ mark?: Pos; load?: Pos }
 export type ChairKind = "swivel" | "stool";
 /** What lies about and is in nobody's way. */
 export type RemainsKind = "body" | "husk" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "lantern" | "torch";
@@ -124,4 +124,6 @@ export type Action =
 	| { type: "move"; dx: number; dy: number } | { type: "wait" } | { type: "fire"; x: number; y: number }
 	| { type: "lift" } | { type: "weapon"; i: number } | { type: "ware"; id: WareId }
 	/** at your own feet: set as a trap */
-	| { type: "throw"; id: GrenadeId; x: number; y: number };
+	| { type: "throw"; id: GrenadeId; x: number; y: number }
+	/** from beside its panel: the container comes down there next turn */
+	| { type: "crane"; x: number; y: number };

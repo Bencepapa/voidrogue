@@ -24,6 +24,7 @@ import { Haze } from "./haze.ts";
 import { FloorPaint, type Stroke } from "./paint.ts";
 import { posts } from "./decals.ts";
 import { Ribs } from "./ribs.ts";
+import { Crane } from "./crane.ts";
 
 /** What the engine does not have: the marks on the floor, pickups, turrets, cameras, barriers, the console and the lifts. */
 
@@ -76,6 +77,7 @@ export class Things {
 	private fumes: Fumes;
 	private water = new Water();
 	private rain = new Rain();
+	private crane: Crane;
 	/** the lamps of a dark deck draw a streak across the picture, as in an old film about space */
 	shine = true;
 	private turning: { o: THREE.Object3D; yaw: number; show: (dir: Dir) => void }[] = [];
@@ -117,6 +119,7 @@ export class Things {
 
 	constructor(scene: THREE.Scene, light: Light, smoke: MakeSmoke) {
 		this.scene = scene; this.light = light; this.fumes = new Fumes(smoke);
+		this.crane = new Crane(c => this.paint(c), c => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, metalness: 0.15, emissive: c, emissiveIntensity: 0.12 }); this.lit.set("crane" + c, m); this.light(m, 0, this.flat); return m; });
 		this.flat = new THREE.DataTexture(Uint8Array.from([128, 128, 255, 255]), 1, 1);
 		this.flat.needsUpdate = true;
 		const mark = (geometry: THREE.BufferGeometry, n: number, more: THREE.MeshBasicMaterialParameters) => {
@@ -133,7 +136,7 @@ export class Things {
 		this.root.add(this.furniture.root, this.puddles.root, this.spills.root, this.acid.root, this.haze.root);
 		this.rings = mark(new THREE.RingGeometry(0.36, 0.45, 28).rotateX(-Math.PI / 2), 64, {});
 		this.through = mark(this.rings.geometry, 64, { depthFunc: THREE.GreaterDepth, opacity: 0.75 });
-		this.root.add(this.built);
+		this.root.add(this.built, this.crane.root);
 		// (marks and lights are for the player, not for what the walls mirror)
 		this.root.userData.excludeFromReflectionCapture = true;
 		this.root.add(this.fire.points, this.water.points, this.rain.lines, this.dust.points); scene.add(this.root);
@@ -342,7 +345,7 @@ export class Things {
 		// what burns for a while (the fires that stay are the engine's), and doors the deck has shut
 		const deep = (q: Pos) => floorAt(l, q);
 		this.water.set(l.cover.filter(c => c.kind === "fountain" && visible(g, c)).map(c => ({ x: c.x, y: c.y, up: 0.02 + floorAt(l, c) })), l.dark ? 0.35 : 0.85);
-		this.fumes.sync(g);
+		this.fumes.sync(g); this.crane.sync(g);
 		this.rain.set((l.works ?? []).filter(w => w.kind === "rain" && w.state === "on").flatMap(w => cellsIn(l, l.rooms[w.room])).filter(c => visible(g, c)));
 		this.fire.set([...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 }))].concat(l.cover.filter(c => c.lit || c.over).map(c => c.lit ? { x: c.x, y: c.y, up: 0.4 + deep(c), size: 1.25 } : { x: c.x, y: c.y, up: 0.7 + deep(c), size: 0.75 + 0.5 * (1 - Math.min(14, c.over!) / 14) })).filter(q => visible(g, q)));
 		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
@@ -356,6 +359,14 @@ export class Things {
 		// the switches of the burner: a box on the wall, a handle, and a lamp that tells how it is with it. And the nozzles of the rooms that blow
 		for (const w of l.works ?? []) {
 			for (const q of w.levers) if (known({ x: q.x, y: q.y + 1 })) {
+				if (w.kind === "crane") {
+					// (a panel with a small screen and two sticks)
+					const o = this.at({ x: q.x, y: q.y + 1 }), lamp = this.glow(w.state === "idle" ? "#5dff8a" : "#ffb03c");
+					this.part(o, this.box, this.paint("#e0a92e"), [0.6, 0.62, 0.05], [0, 0.6, -0.475]); this.part(o, this.box, this.paint("#262b33"), [0.52, 0.54, 0.08], [0, 0.6, -0.46]);
+					this.part(o, this.box, this.glow(w.state === "idle" ? "#1f6f86" : "#6b4a12"), [0.4, 0.2, 0.02], [0, 0.72, -0.415]); this.part(o, this.box, lamp, [0.05, 0.05, 0.03], [w.mark ? 0.08 : -0.1, w.mark ? 0.7 : 0.76, -0.4]);
+					for (const x of [-0.12, 0.12]) { this.part(o, this.box, this.paint("#8b939f"), [0.03, 0.03, 0.12], [x, 0.46, -0.38]); this.part(o, this.ball, this.paint("#c9382a"), [0.09, 0.09, 0.09], [x, 0.46, -0.31]); }
+					continue;
+				}
 				const o = this.at({ x: q.x, y: q.y + 1 }), on = w.state === "warn" || (w.state === "rest" && w.t > 1);
 				this.part(o, this.box, this.paint("#e0a92e"), [0.36, 0.5, 0.05], [0, 0.56, -0.475]); this.part(o, this.box, this.paint("#262b33"), [0.28, 0.42, 0.08], [0, 0.56, -0.46]);
 				this.part(o, this.box, this.paint("#c9382a"), [0.09, 0.22, 0.09], [-0.04, on ? 0.46 : 0.62, -0.4]); this.part(o, this.box, this.paint("#8b939f"), [0.2, 0.05, 0.1], [-0.04, 0.55, -0.42]);
@@ -488,7 +499,7 @@ export class Things {
 		for (const a of l.actors) if (a.kind !== "camera" && a.kind !== "egg" && !a.down && visible(g, a) && (this.marks || a.ally)) ring(a, a.ally ? "#4ab8ff" : a.kind === "cleaner" ? "#7fae8c" : a.stun ? "#8dc8ff" : a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c", a.id);
 		this.through.count = t; this.through.instanceMatrix.needsUpdate = true; if (this.through.instanceColor) this.through.instanceColor.needsUpdate = true;
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
-		this.fumes.frame(now); this.rain.frame(now);
+		this.fumes.frame(now); this.rain.frame(now); this.crane.frame(now);
 		this.water.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		this.dust.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		this.fire.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
@@ -509,7 +520,7 @@ export class Things {
 	}
 
 	dispose() {
-		this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.water.dispose(); this.rain.dispose();
+		this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.crane.dispose(); this.water.dispose(); this.rain.dispose();
 		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.acid.dispose(); this.haze.dispose(); this.dust.dispose(); this.ribs.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }

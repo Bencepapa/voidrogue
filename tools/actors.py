@@ -39,7 +39,7 @@ for path in sorted(glob.glob(f"{SRC}/*_move_color.png")):
                 else: z = nd.gaussian_filter(round_, .8) * 1.1 + lum * .8
                 z = np.where(al, z, 0); gx, gy = nd.sobel(z, 1) * .9, nd.sobel(z, 0) * .9; l = np.sqrt(gx ** 2 + gy ** 2 + 1)
                 N[y:y + CELL, x:x + CELL] = np.dstack([(-gx / l + 1) * 127.5, (gy / l + 1) * 127.5, (1 / l + 1) * 127.5, al * 255.])
-                if shine is not None: g = np.zeros((n, n, 3)); g[a - top:] = shine[a:foot, x0:x0 + n]; E[y:y + CELL, x:x + CELL] = small(g, CELL) * al[..., None]; glow = True
+                if shine is not None: g = np.zeros((n, n, 3)); g[a - top:] = shine[a:foot, x0:x0 + n]; E[y:y + CELL, x:x + CELL] = small(nd.maximum_filter(g, (5, 5, 1)) if name == "trooper" else g, CELL) * al[..., None]; glow = True
     out = f"public/actors/{name}1"; os.makedirs(out, exist_ok=True)
     Image.fromarray(C.astype("uint8"), "RGBA").quantize(256, method=Image.FASTOCTREE).save(f"{out}/diffuse.png"); Image.fromarray(N.astype("uint8"), "RGBA").save(f"{out}/normal.png")
     if glow: Image.fromarray(E.astype("uint8")).save(f"{out}/emissive.png")

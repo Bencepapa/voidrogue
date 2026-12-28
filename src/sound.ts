@@ -240,6 +240,8 @@ export class Sound {
 		void el.play().catch(() => { /* the next touch tries again */ });
 	}
 	/** After every turn, and for a new game: what happened, and whether the hero took a step. */
+	/** One step, in the film at a lift. */
+	stride(g: Game) { if (this.c && this.synth && this.set.sound && this.c.state === "running") this.synth.play("step", this.synth.place(voicesOf(g.level, g.p, g.p, {}), 0.7), this.c.currentTime + 0.01); }
 	turnDone(g: Game, stepped: boolean) {
 		if (this.deck !== g.deck) { this.deck = g.deck; this.turn(); }
 		if (!this.c || !this.synth || !this.set.sound || this.c.state !== "running") return;

@@ -328,7 +328,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		}
 		if (kind === "spores") w.caps = cells(r).slice(0, 7 + rng.int(3)).map(q => { taken.add(idx(l, q.x, q.y)); return q; });
 		if (kind === "echo") { const c = center(r), far = l.rooms.filter(o => o !== r && size(o) > 14).map(o => ({ o, n: Math.hypot(center(o).x - c.x, center(o).y - c.y) })).sort((a, b) => b.n - a.n); w.other = rng.pick(far.slice(0, 3)).o.id; }
-		if (kind === "burner" || kind === "rain") {
+		if (kind === "burner" || kind === "rain" || kind === "crane") {
 			// two switches, as far from each other as the upper wall lets them be
 			const xs = [...Array(r.w).keys()].map(i => r.x + i).filter(x => tile(l, x, r.y - 1) === WALL && !l.doors.some(d => Math.abs(d.x - x) + Math.abs(d.y - r.y + 1) <= 1));
 			for (const x of new Set([xs[0], xs.at(-1)])) if (x !== undefined) { w.levers.push({ x, y: r.y - 1 }); taken.add(idx(l, x, r.y)); }
@@ -429,7 +429,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	if (nest) { enemy("queen", claim(nest), rng.int(8) as Dir); who.set(nest, ["queen"]); rule(NEST_LOG); l.items.push({ kind: "med", ...claim(nest) }, { kind: "cell", ...claim(nest) }); }
 	if (purged) { settle(purged, rng.pick([["stalker"], ["skitter", "skitter"], many("crawler", 3), ["spitter", "skitter"]] as ActorKind[][])); l.items.push({ kind: rng.pick(["cell", "med"]), ...claim(purged) }); }
 	// (somebody lives among the puffballs, and between the mirrors)
-	for (const w of l.works ?? []) if (w.kind === "spores" || w.kind === "mirror") settle(l.rooms[w.room], rng.pick<ActorKind[]>(w.kind === "spores" ? [["spitter"], many("crawler", 4), ["skitter", "skitter"]] : [["trooper", "trooper"], ["robot", "robot"], ["rewired", "rewired"]]));
+	for (const w of l.works ?? []) if (w.kind === "crane") settle(l.rooms[w.room], rng.pick<ActorKind[]>([["brute"], ["robot", "robot", "robot"], ["trooper", "rewired"]])); else if (w.kind === "spores" || w.kind === "mirror") settle(l.rooms[w.room], rng.pick<ActorKind[]>(w.kind === "spores" ? [["spitter"], many("crawler", 4), ["skitter", "skitter"]] : [["trooper", "trooper"], ["robot", "robot"], ["rewired", "rewired"]]));
 	for (const w of l.works ?? []) rule([WORKS[w.kind].log[0], WORKS[w.kind].log[1].replaceAll("{room}", l.rooms[w.room].name)]);
 	if (stores.length) rule(STORE_LOG);
 	for (const r of stores) l.items.push({ kind: rng.pick(["med", "shells"]), ...claim(r) });
