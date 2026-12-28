@@ -33,6 +33,7 @@ export const RINGS = {
 	/** two panels high */ high: { reverb: 1, decay: 3.1, softness: 0.35, insulation: 0.2 },
 	/** metal on all sides, and near: short and bright */ corridor: { reverb: 0.75, decay: 0.8, softness: 0.05, insulation: 0.2 },
 	/** over a pit it goes down a long way */ pit: { reverb: 1.15, decay: 3.9, softness: 0.6, insulation: 0.1 },
+	/** the echo chamber: far too much of it */ echo: { reverb: 1.7, decay: 6.5, softness: 0.15, insulation: 0.05 },
 } satisfies Record<string, Acoustics>;
 const known = new WeakMap<number[], Map<number, number>>();
 /** How much floor lies open round a place, through every gap and open door. */
@@ -44,6 +45,7 @@ function open(l: Level, at: Pos): number {
 /** What the place you stand in is like: by its size, its height, and what lies open to it. */
 export function ringOf(l: Level, at: Pos): Acoustics {
 	const id = l.roomAt[at.y * l.w + at.x] ?? -1;
+	if (id >= 0 && l.works?.some(w => w.kind === "echo" && w.room === id)) return RINGS.echo;
 	let all = known.get(l.tiles);
 	if (!all) known.set(l.tiles, all = new Map());
 	let cells = all.get(id);

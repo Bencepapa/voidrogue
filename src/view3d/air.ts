@@ -1,5 +1,6 @@
 import { chances, redLamps, windows, type Window } from "../core/lamps.ts";
 export { chances, redLamps };
+import { isCold } from "../core/works.ts";
 import { low, sees, tile } from "../core/grid.ts";
 import { DIRS, FLOOR, WALL, type Level, type Pos } from "../core/types.ts";
 import { grates } from "./decals.ts";
@@ -32,7 +33,7 @@ function shafts(l: Level, deck: number, m: Mood) {
 	}) : [];
 }
 
-const FOG = new Set(["Mist Hall", "Cold Store", "Fume Hall", "Coolant Pumps", "Waste Lock", "Autoclave", "Morgue", "Tissue Bank"]), LEAVES = new Set(["Orchard", "Apiary", "Drying Loft", "Seed Vault", "Fountain Court"]);
+const FOG = new Set(["Mist Hall", "Cold Store", "Cold Freight", "Fume Hall", "Coolant Pumps", "Waste Lock", "Autoclave", "Morgue", "Tissue Bank"]), LEAVES = new Set(["Orchard", "Apiary", "Drying Loft", "Seed Vault", "Fountain Court"]);
 /** Puddles, failing lamps: how many on each deck. */
 const PUDDLES = [2, 1, 4, 1, 1, 4, 0], SPARKS = [1, 0, 0, 1, 0, 1, 2];
 
@@ -57,13 +58,14 @@ export function puddles(l: Level, deck: number): Puddle[] {
 }
 
 /** What lies over the floor (haze.ts draws it): thick smoke all over the deck, or the mist of some rooms. How thick in each cell, 0 to 1. */
-export function haze(l: Level, deck: number): { color: string; at: Float32Array } | null {
+export function haze(l: Level, deck: number): { color: string; at: Float32Array; /** the cells of the cold rooms: their mist is bluish white */ cold: Uint8Array } | null {
+	const cold = Uint8Array.from(l.tiles, (_, i) => +isCold(l, { x: i % l.w, y: Math.floor(i / l.w) }));
 	const at = new Float32Array(l.tiles.length);
-	if (l.smoke) { l.tiles.forEach((t, i) => { if (t !== WALL) at[i] = 1; }); return { color: "#9aa0a8", at }; }
+	if (l.smoke) { l.tiles.forEach((t, i) => { if (t !== WALL) at[i] = 1; }); return { color: "#9aa0a8", at, cold: new Uint8Array(l.tiles.length) }; }
 	const misty = new Set(l.rooms.filter(r => FOG.has(r.name)).map(r => r.id));
 	if (!misty.size) return null;
 	l.tiles.forEach((t, i) => { if (t !== WALL && misty.has(l.roomAt[i])) at[i] = 0.62; });
-	return { color: { 2: "#c8f0d0", 4: "#cfe0ff", 5: "#ffd9bd" }[deck] ?? "#dbe6f2", at };
+	return { color: { 2: "#c8f0d0", 4: "#cfe0ff", 5: "#ffd9bd" }[deck] ?? "#dbe6f2", at, cold };
 }
 /** Where steam and smoke come out, how, and for how long at a time (`on` seconds of `every`; none: always). */
 export interface Outlet extends Pos { up: number; blow: [number, number, number]; density: number; size: number; life: number; opacity: number; color: string; every?: number; on?: number }

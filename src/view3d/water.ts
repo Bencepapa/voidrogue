@@ -40,3 +40,27 @@ export class Water {
 	frame(now: number, cell: number) { this.material.uniforms.time.value = now / 1000 % 3600; this.material.uniforms.cell.value = cell; }
 	dispose() { this.points.geometry.dispose(); this.material.dispose(); }
 }
+
+/** Rain in a room: short streaks that fall from the ceiling. */
+export class Rain {
+	readonly lines: THREE.LineSegments;
+	private material: THREE.ShaderMaterial;
+	private key = "";
+	constructor() {
+		this.material = new THREE.ShaderMaterial({
+			transparent: true, depthWrite: false, toneMapped: false, uniforms: { time: { value: 0 } },
+			vertexShader: "attribute vec2 fall; attribute float end; uniform float time; varying float vEnd; void main() { float k = fract(time * (1.5 + fall.y * 0.5) + fall.x); vec3 at = position; at.y += 1.35 * (1.0 - k) + end * 0.16; at.x += end * 0.012; vEnd = end; gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0); }",
+			fragmentShader: "varying float vEnd; void main() { gl_FragColor = vec4(0.62, 0.8, 0.95, 0.42 * (1.0 - 0.7 * vEnd));\n#include <colorspace_fragment>\n}",
+		});
+		this.lines = new THREE.LineSegments(new THREE.BufferGeometry(), this.material); this.lines.frustumCulled = false; this.lines.raycast = () => {}; this.lines.renderOrder = 4; this.lines.visible = false;
+	}
+	set(cells: { x: number; y: number }[]) {
+		this.lines.visible = cells.length > 0; const key = cells.map(c => c.x + "," + c.y).join(";"); if (!cells.length || key === this.key) return; this.key = key;
+		const at: number[] = [], fall: number[] = [], end: number[] = [], n = 16;
+		for (const c of cells) for (let i = 0; i < n; i++) { const x = c.x + Math.random() - 0.5, z = c.y + Math.random() - 0.5, a = Math.random(), b = Math.random(); for (const e of [0, 1]) { at.push(x, 0, z); fall.push(a, b); end.push(e); } }
+		const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("fall", new THREE.Float32BufferAttribute(fall, 2)); g.setAttribute("end", new THREE.Float32BufferAttribute(end, 1));
+		this.lines.geometry.dispose(); this.lines.geometry = g;
+	}
+	frame(now: number) { this.material.uniforms.time.value = now / 1000 % 3600; }
+	dispose() { this.lines.geometry.dispose(); this.material.dispose(); }
+}

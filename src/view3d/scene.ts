@@ -3,7 +3,7 @@ import { armed, backOf, CAMERA_ARC, danger, faceOf, rangeOf, TURRET_ARC, visible
 import { COLOR_HEX } from "../core/gen.ts";
 import { idx, inCone, inside, low, opaque, same, sees, tile } from "../core/grid.ts";
 import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
-import { jets } from "../core/works.ts";
+import { cellsIn, jets } from "../core/works.ts";
 import { WELD } from "../core/text.ts";
 import { item, lift, type Overlay } from "../render.ts";
 import { Cone } from "./cone.ts";
@@ -16,7 +16,7 @@ import { gameClock } from "@engine/game/clock";
 import { lightLevel } from "@engine/game/lightEffects";
 import { Furniture } from "./furniture.ts";
 import { artMaterial, Sheet, standing } from "./art.ts";
-import { Water } from "./water.ts";
+import { Rain, Water } from "./water.ts";
 import { whenDrawn } from "../sheet.ts";
 import { Puddles } from "./puddles.ts";
 import { Spills } from "./spills.ts";
@@ -75,6 +75,7 @@ export class Things {
 	private fire = new Fire();
 	private fumes: Fumes;
 	private water = new Water();
+	private rain = new Rain();
 	/** the lamps of a dark deck draw a streak across the picture, as in an old film about space */
 	shine = true;
 	private turning: { o: THREE.Object3D; yaw: number; show: (dir: Dir) => void }[] = [];
@@ -134,7 +135,7 @@ export class Things {
 		this.root.add(this.built);
 		// (marks and lights are for the player, not for what the walls mirror)
 		this.root.userData.excludeFromReflectionCapture = true;
-		this.root.add(this.fire.points, this.water.points, this.dust.points); scene.add(this.root);
+		this.root.add(this.fire.points, this.water.points, this.rain.lines, this.dust.points); scene.add(this.root);
 	}
 
 	/** A plain painted metal the deck's lamps shine on. */
@@ -332,6 +333,7 @@ export class Things {
 		const deep = (q: Pos) => floorAt(l, q);
 		this.water.set(l.cover.filter(c => c.kind === "fountain" && visible(g, c)).map(c => ({ x: c.x, y: c.y, up: 0.02 + floorAt(l, c) })), l.dark ? 0.35 : 0.85);
 		this.fumes.sync(g);
+		this.rain.set((l.works ?? []).filter(w => w.kind === "rain" && w.state === "on").flatMap(w => cellsIn(l, l.rooms[w.room])).filter(c => visible(g, c)));
 		this.fire.set([...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 }))].concat(l.cover.filter(c => c.lit || c.over).map(c => c.lit ? { x: c.x, y: c.y, up: 0.4 + deep(c), size: 1.25 } : { x: c.x, y: c.y, up: 0.7 + deep(c), size: 0.75 + 0.5 * (1 - Math.min(14, c.over!) / 14) })).filter(q => visible(g, q)));
 		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
 		// the switches of the burner: a box on the wall, a handle, and a lamp that tells how it is with it. And the nozzles of the rooms that blow
@@ -341,6 +343,17 @@ export class Things {
 				this.part(o, this.box, this.paint("#e0a92e"), [0.36, 0.5, 0.05], [0, 0.56, -0.475]); this.part(o, this.box, this.paint("#262b33"), [0.28, 0.42, 0.08], [0, 0.56, -0.46]);
 				this.part(o, this.box, this.paint("#c9382a"), [0.09, 0.22, 0.09], [-0.04, on ? 0.46 : 0.62, -0.4]); this.part(o, this.box, this.paint("#8b939f"), [0.2, 0.05, 0.1], [-0.04, 0.55, -0.42]);
 				this.part(o, this.box, this.glow(w.auto ? "#ff3b2a" : w.state === "idle" ? "#5dff8a" : "#ffb03c"), [0.08, 0.08, 0.05], [0.09, 0.7, -0.41]);
+			}
+			// puffballs: a fat white one and two small ones
+			for (const q of w.caps ?? []) if (known(q)) {
+				const o = this.at(q), r = ((q.x * 7 + q.y * 13) % 10) / 10; o.rotation.y = r * 6.28;
+				for (const [x, z, k] of [[0.02, -0.03, 0.44 + 0.08 * r], [0.25, 0.14, 0.23], [-0.23, 0.17, 0.17 + 0.06 * r]]) { this.part(o, this.can, this.paint("#b5a383"), [k * 0.42, k * 0.4, k * 0.42], [x, k * 0.2, z]); this.part(o, this.ball, this.bright("#efe6d2"), [k, k * 0.82, k], [x, k * 0.66, z]); this.part(o, this.ball, this.paint("#8f7a5c"), [k * 0.2, k * 0.1, k * 0.2], [x, k * 1.04, z]); }
+			}
+			// the gate: two posts and a bar with a row of lamps, red as long as it looks for metal
+			if (w.gate && known(w.gate)) {
+				const o = this.at(w.gate), on = !w.done && !l.terminal.used, lamp = this.glow(on ? "#ff4632" : "#4dffa0");
+				for (const s of [-0.44, 0.44]) { this.part(o, this.box, this.paint("#5d6673"), [0.3, 1.04, 0.1], [0, 0.52, s]); this.part(o, this.box, lamp, [0.05, 0.82, 0.02], [s < 0 ? 0 : 0.151, 0.5, s < 0 ? s + 0.061 : s]); }
+				this.part(o, this.box, this.paint("#737d8b"), [0.34, 0.14, 0.98], [0, 1.08, 0]); for (const k of [-0.3, -0.1, 0.1, 0.3]) this.part(o, this.box, lamp, [0.36, 0.05, 0.09], [0, 1.08, k]);
 			}
 			for (const j of jets(l, w)) if (j.side !== 4 && known(j)) {
 				const [dx, dy] = DIRS[j.side], o = this.at(j), wide = (a: number, t: number): [number, number, number] => dx ? [t, 0.2, a] : [a, 0.2, t];
@@ -458,7 +471,7 @@ export class Things {
 		for (const a of l.actors) if (a.kind !== "camera" && a.kind !== "egg" && !a.down && visible(g, a) && (this.marks || a.ally)) ring(a, a.ally ? "#4ab8ff" : a.kind === "cleaner" ? "#7fae8c" : a.stun ? "#8dc8ff" : a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c", a.id);
 		this.through.count = t; this.through.instanceMatrix.needsUpdate = true; if (this.through.instanceColor) this.through.instanceColor.needsUpdate = true;
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
-		this.fumes.frame(now);
+		this.fumes.frame(now); this.rain.frame(now);
 		this.water.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		this.dust.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		this.fire.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
@@ -478,7 +491,7 @@ export class Things {
 	}
 
 	dispose() {
-		this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.water.dispose();
+		this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.water.dispose(); this.rain.dispose();
 		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.acid.dispose(); this.haze.dispose(); this.dust.dispose(); this.ribs.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }

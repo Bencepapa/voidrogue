@@ -17,9 +17,9 @@ export type CoverKind = "crate" | "barrier" | "barrel" | "fueltank" | "pillar" |
 export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; dir?: Dir; fixed?: true; /** what is in it, until somebody opens or breaks it; stash: a lot, and nothing shows that it is there */ loot?: Find[]; stash?: true; /** on fire, for so many turns more */ lit?: number; /** a generator that takes more than it can: turns until it blows up, and how often its wheel has been turned; tried: it has had its chance */ over?: number; hand?: number; tried?: true; /** a fuel tank with a hole: the cells it will still run into, next ones first; none left: it is empty */ leak?: Pos[]; /** bolted down, and nothing left in it to burn */ burnt?: true }
 /** A thick fuel pipe along a wall: the floor cells it runs over, and on which side of them the wall is. Shot, it sprays into the room for a while, once. */
 export interface Pipe { cells: Pos[]; side: 0 | 2 | 6; /** where it was hit, and the turns it still runs */ hole?: Pos; t?: number; /** what comes out burns */ lit?: true }
-export type WorksKind = "wash" | "burner" | "purge";
+export type WorksKind = "wash" | "burner" | "purge" | "spores" | "rain" | "echo" | "mirror" | "gate";
 /** A room that does something itself (see works.ts). t: the turns until it goes on, or how often it has blown. now: the burst that was on just now */
-export interface Works { kind: WorksKind; room: number; state: "idle" | "warn" | "on" | "rest"; t: number; /** the burner's timer is stuck */ auto?: true; /** the wash has had you */ done?: true; /** its switches: cells of the upper wall */ levers: Pos[]; now?: number }
+export interface Works { kind: WorksKind; room: number; state: "idle" | "warn" | "on" | "rest"; t: number; /** the burner's timer is stuck */ auto?: true; /** the wash has had you */ done?: true; /** its switches: cells of the upper wall */ levers: Pos[]; now?: number; /** puffballs that have not burst yet */ caps?: Pos[]; /** the room where the echo comes out */ other?: number; /** the gate: its cell, the box beside it, and what you have left in there */ gate?: Pos; box?: Pos; kept?: { weapons: Weapon[]; grenades: Partial<Record<GrenadeId, number>> } }
 export type ChairKind = "swivel" | "stool";
 /** What lies about and is in nobody's way. */
 export type RemainsKind = "body" | "husk" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "lantern" | "torch";
@@ -27,7 +27,8 @@ export interface Remains extends Pos { kind: RemainsKind; dir: Dir }
 /** Something waits behind the gratings of a room until you come near a place. heard: you have been in the room */
 export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true; /** turns more in which others may come out of it (hard) */ more?: number; /** one loose grating: you never know (n may be 0) */ duct?: true }
 
-export type WeaponId = "pistol" | "shotgun" | "laser";
+/** hands: what is left when you have put everything else away */
+export type WeaponId = "hands" | "pistol" | "shotgun" | "laser";
 export type GrenadeId = "frag" | "emp" | "smoke" | "napalm";
 /** Grenades set on the floor of one cell. They go off together. */
 export interface Mine extends Pos { ids: GrenadeId[] }
@@ -63,8 +64,8 @@ export interface Actor extends Pos {
 	calls?: number;
 	/** where it was before its last step; the door it makes for, to come at you from another side; its goal when it decided that */
 	was?: Pos; via?: Pos; went?: Pos;
-	/** turns it stands still, after an EMP */
-	stun?: number;
+	/** turns it stands still, after an EMP or in the cold; frozen: it was the cold. chill: how long it has been in it */
+	stun?: number; frozen?: true; chill?: number;
 }
 export interface Place { room: string; deck: number }
 export interface Clue { color: Color; card: Place; door: Place }
@@ -96,7 +97,7 @@ export interface Player extends Pos {
 }
 export interface Msg { turn: number; text: string; tone: "info" | "good" | "bad" | "warn" }
 export type Ev =
-	| { type: "shot"; from: Pos; to: Pos; by: "pistol" | "shotgun" | "laser" | "enemy" | "acid" | "ally"; delay: number }
+	| { type: "shot"; from: Pos; to: Pos; /** of a laser between mirrors: all the corners of its way */ path?: [number, number][]; by: WeaponId | "enemy" | "acid" | "ally"; delay: number }
 	| { type: "float"; at: Pos; text: string; tone: "hurt" | "shield" | "block" | "hit" | "info"; delay: number; /** ms it stays, if longer than usual */ hold?: number }
 	| { type: "toss"; id: GrenadeId; from: Pos; to: Pos; delay: number }
 	| { type: "boom"; at: Pos; r: number; delay: number; /** a grenade that is not one of fire */ hue?: "emp" | "smoke" }
@@ -105,7 +106,7 @@ export type Ev =
 	| { type: "alarm" } | { type: "deck" }
 	/** only to be heard */
 	| { type: "cue"; what: Cue; at: Pos; kind?: ActorKind };
-export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally" | "set" | "burn" | "leak" | "voice" | "tannoy" | "bell" | "weld" | "bang" | "splash" | "klaxon" | "gas" | "switch";
+export type Cue = "door" | "pickup" | "card" | "log" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally" | "set" | "burn" | "leak" | "voice" | "tannoy" | "bell" | "weld" | "bang" | "splash" | "klaxon" | "gas" | "switch" | "pop" | "rain" | "echo" | "freeze";
 export type Hardness = 0 | 1 | 2 | 3;
 export interface Game {
 	seed: number; rng: number; deck: number; turn: number; level: Level;
@@ -113,7 +114,7 @@ export interface Game {
 	decks: ({ level: Level; explored: number[] } | null)[]; left: number[]; p: Player; facts: Fact[]; logs: { title: string; text: string; deck: string; /** not found but heard: the Overseer, and by which way */ way?: "head" | "speaker" | "face"; /** the turn it was found */ at?: number }[];
 	explored: number[]; vis: number[]; alarm: number; suspicion: number; half: boolean; nextId: number;
 	/** beyond a nightmare (hard is 3 then): the troopers get up again as well, most decks are dark, and he leaves you no peace */ choir?: true;
-	/** lines of his from your earlier games: he says others first */ heard?: string[];
+	/** the cold is in your joints: the next step is a slow one */ chill?: boolean; /** lines of his from your earlier games: he says others first */ heard?: string[];
 	msgs: Msg[]; events: Ev[]; over: "" | "dead" | "won"; killer: string; kills: number; /** generators shut down by hand */ saved?: number; /** the Overseer: what he has said and done, how long he keeps quiet, and what he is about to do */ marr?: { said: string[]; quiet: number; /** what he will keep to himself in this game has been drawn */ drawn?: true; /** the lines you have heard */ lines?: string[]; now?: { deed: "help" | "offer"; t: number; room: number; still: number } }; /** 0 calm, 1 normal, 2 hard, 3 nightmare */ hard?: Hardness;
 }
 export type Action =

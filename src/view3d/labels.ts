@@ -48,6 +48,13 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 
 	if (o.shot?.ok) for (const { a, dmg, note } of o.shot.hits) if (!a.down || (o.at && same(a, o.at))) tag(c, ...at(a.x, 1.35, a.y), note ?? `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#8dffc0", T);
 	if (o.wear && o.shot?.ok) for (const { c: q, dmg } of o.shot.covers) if (!o.shot.hits.some(h => same(h.a, q))) tag(c, ...at(q.x, 0, q.y + 0.55), `-${dmg}`, "#c9d3e2", T * 0.85);
+	// the way the laser would take between the mirrors, corner by corner
+	if (o.shot?.ok && o.shot.path) {
+		const all = o.shot.path; c.strokeStyle = SHOTS.laser; c.globalAlpha = 0.65 + 0.3 * pulse; c.lineWidth = Math.max(2, T * 0.06); c.setLineDash([T * 0.22, T * 0.14]); c.lineDashOffset = -now / 25;
+		c.beginPath(); all.forEach(([x, y], i) => { const q = at(x, 0.45, y); if (i) c.lineTo(...q); else c.moveTo(...q); }); c.stroke(); c.setLineDash([]); c.fillStyle = "#ffe6ff";
+		for (const [x, y] of all.slice(1, -1)) { c.beginPath(); c.arc(...at(x, 0.45, y), T * 0.08, 0, 7); c.fill(); }
+		c.globalAlpha = 1;
+	}
 	if (o.shot?.ok && o.shot.self) tag(c, ...at(p.x, 1.35, p.y), o.shot.self, "#ff8a70", T);
 	if (o.at) {
 		c.strokeStyle = o.aiming ? "#8dffc0" : "rgb(255 255 255 / .5)"; c.lineWidth = Math.max(1.5, T * 0.05); c.beginPath();
@@ -75,6 +82,13 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 				stroke(0, k, "#ff1020", 0.34, 0.28 * fade); stroke(0, k, SHOTS.enemy, 0.13, 0.95 * fade); if (tail < 1) stroke(Math.min(k, tail), k, "#fff0e8", 0.07, 1);
 				const flash = (p: [number, number], r: number, alpha: number) => { const glow = c.createRadialGradient(...p, 0, ...p, r); glow.addColorStop(0, "#fff"); glow.addColorStop(0.3, "#ff5a48"); glow.addColorStop(1, "transparent"); c.globalAlpha = alpha; c.fillStyle = glow; c.fillRect(p[0] - r, p[1] - r, 2 * r, 2 * r); };
 				if (t < 140) flash(a, T * 0.5, 1 - t / 140); if (t > 90 && t < 330) flash(b, T * 0.55, 1 - (t - 90) / 240);
+				continue;
+			}
+			if (ev.path) {
+				// (between mirrors: it runs along its whole way)
+				const all = ev.path, far = all.slice(1).map((q, i) => Math.hypot(q[0] - all[i][0], q[1] - all[i][1])), sum = far.reduce((a, b) => a + b, 0); let left = sum * Math.min(1, t / 120);
+				c.globalAlpha = 1 - Math.max(0, t - 120) / (shotMs(ev.by) - 120);
+				for (const [color, wide] of [[SHOTS.laser, 0.2], ["#ffe6ff", 0.07]] as const) { let rest = left; c.strokeStyle = color; c.lineWidth = T * wide; c.beginPath(); c.moveTo(...at(all[0][0], 0.45, all[0][1])); for (let i = 0; i < far.length && rest > 0; i++) { const k = Math.min(1, rest / (far[i] || 1)); c.lineTo(...at(all[i][0] + (all[i + 1][0] - all[i][0]) * k, 0.45, all[i][1] + (all[i + 1][1] - all[i][1]) * k)); rest -= far[i]; } c.stroke(); }
 				continue;
 			}
 			c.globalAlpha = 1 - t / shotMs(ev.by); c.strokeStyle = SHOTS[ev.by]; c.lineWidth = T * (ev.by === "laser" ? 0.2 : 0.09);

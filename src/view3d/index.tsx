@@ -1,3 +1,5 @@
+import { TEXTURE_SETS } from "@engine/render/textureSets";
+import { setTextureTuning } from "@engine/render/textureTuning";
 import { ShaderChunk } from "three";
 import { PROP_TYPES } from "@engine/game/props";
 import { postTypes } from "./decals.ts";
@@ -20,6 +22,8 @@ import { Cut } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
 import { DEEP, doorTypes, floorAt, floorOf, openDoors, revealOf, toMapFile } from "./level.ts";
 import { Things } from "./scene.ts";
+// the polished walls of the mirror room: a set of this game's own (public/textures), all metal and hardly rough
+{ const at = `${import.meta.env?.BASE_URL ?? "/"}textures/mirror1/`; TEXTURE_SETS.mirror1 ??= { kind: "wall", label: "Mirror", diffuse: at + "diffuse.png", normal: at + "normal.png", depth: at + "depth.png", surface: at + "surface.png", pixelArt: false }; setTextureTuning("mirror1", { roomReflection: true, relief: 0 }); }
 
 /** The game seen from above, drawn by the Void Crew engine. The rules stay in core/: this only shows a Game. */
 export interface View3D {

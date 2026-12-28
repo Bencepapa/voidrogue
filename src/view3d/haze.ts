@@ -68,14 +68,15 @@ export class Haze {
 		this.mesh.visible = !!all; this.thick = all?.at ?? null; this.map?.dispose(); this.map = null; this.mesh.geometry.dispose();
 		if (!all) return;
 		this.lamps = new Float32Array(l.tiles.length * 3); this.bytes = new Uint8Array(l.tiles.length * 4);
-		const c = new THREE.Color();
+		// (one tint for the whole deck: where there is ice it is the ice's, and the light on other mists makes up for it)
+		const icy = all.cold.some(v => v), ice = new THREE.Color("#b4dcff").toArray(), own = new THREE.Color(all.color).toArray(), c = new THREE.Color();
 		for (const q of deckLights(l, deck)) { c.set(q.color); for (let y = Math.floor(q.y) - 5; y <= q.y + 5; y++) for (let x = Math.floor(q.x) - 5; x <= q.x + 5; x++) if (inside(l, x, y)) { const n = Math.max(0, 1 - Math.hypot(x - q.x, y - q.y) / 5) ** 2, i = (y * l.w + x) * 3; this.lamps[i] += c.r * n; this.lamps[i + 1] += c.g * n; this.lamps[i + 2] += c.b * n; } }
-		for (let i = 0; i < l.tiles.length; i++) for (let k = 0; k < 3; k++) this.bytes[i * 4 + k] = Math.min(255, Math.round(this.lamps[i * 3 + k] * 255));
+		for (let i = 0; i < l.tiles.length; i++) for (let k = 0; k < 3; k++) this.bytes[i * 4 + k] = all.cold[i] ? Math.min(255, Math.round(300 * Math.max(this.lamps[i * 3], this.lamps[i * 3 + 1], this.lamps[i * 3 + 2]))) : Math.min(255, Math.round(this.lamps[i * 3 + k] * 255 * (all.cold[i] || !icy ? 1 : own[k] / ice[k])));
 		this.map = new THREE.DataTexture(this.bytes, l.w, l.h); this.map.magFilter = this.map.minFilter = THREE.LinearFilter;
 		const at: number[] = [], sheet: number[] = [];
 		SHEETS.forEach((up, n) => { for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) { if (!all.at[y * l.w + x]) continue; const h = up + floorAt(l, { x, y }); for (const [dx, dy] of [[-0.5, -0.5], [-0.5, 0.5], [0.5, 0.5], [-0.5, -0.5], [0.5, 0.5], [0.5, -0.5]]) { at.push(x + dx, h, y + dy); sheet.push(n); } } });
 		this.mesh.geometry = new THREE.BufferGeometry(); this.mesh.geometry.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); this.mesh.geometry.setAttribute("sheet", new THREE.Float32BufferAttribute(sheet, 1));
-		const u = this.mesh.material.uniforms; u.cells.value = this.map; u.deck.value.set(l.w, l.h); u.tint.value.set(all.color);
+		const u = this.mesh.material.uniforms; u.cells.value = this.map; u.deck.value.set(l.w, l.h); if (icy) u.tint.value.setRGB(...ice as [number, number, number]); else u.tint.value.set(all.color);
 	}
 	frame(now: number) { this.mesh.material.uniforms.time.value = now / 1000 % 3600; }
 	dispose() { this.map?.dispose(); this.clouds.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }

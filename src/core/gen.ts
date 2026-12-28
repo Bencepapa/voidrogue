@@ -86,7 +86,7 @@ function traits(rng: Rng, n: number, dark: number[], hard: Hardness): Traits[] {
 		if (d.length) { const at = rng.pick(d); out[at][what] = true; taken.add(at); }
 	};
 	// (the labs lock their doors more often than others)
-	give("seal", [4, 4, 4, 2, 1]); give("nest", [2, 4, 1]); give("store", [3, 5, 6]); give("ducts", [1, 2, 5, 6]);
+	give("seal", [4, 4, 2, 1]); give("nest", [2, 4, 1]); give("store", [3, 5, 6]); give("ducts", [1, 2, 5, 6]);
 	// (smoke goes with anything but the dark)
 	taken.clear(); for (const d of dark) taken.add(d);
 	if (hard > 1 || (hard === 1 && rng.next() < 0.6)) give("smoke", [1, 2, 3, 5, 6]);
@@ -114,12 +114,12 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	{ const d = station.decks[2], some = d.slots.filter(s => !d.special.includes(s)); if (names[2].indexOf("Canteen") >= d.slots.length) swap(2, d.slots.indexOf(rng.pick(some)), "Canteen"); }
 	// the lights are out on one deck (on two, if it is to be hard), never on the first or the last
 	const inner = rng.shuffle(station.decks.slice(1, -1).map(d => d.deck)), dark = inner.slice(0, choir ? 4 : hard > 1 ? 2 : 1), special = traits(rng, station.decks.length, dark, hard);
-	for (const kind of rng.shuffle(Object.keys(WORKS) as WorksKind[])) {
+	for (const kind of rng.shuffle(Object.keys(WORKS) as WorksKind[]).sort((a, b) => Number(b === "purge") - Number(a === "purge"))) {
 		// (a deck that locks its doors on what is alien needs no room that does the same)
 		const deck = rng.pick(WORKS[kind].decks), d = station.decks[deck];
 		if (rng.next() >= WORKS[kind].odds || (kind === "purge" && special[deck].seal)) continue;
-		const some = d.slots.filter(s => !d.special.includes(s) && !d.cards.some(c => c.slot === s) && names[deck][d.slots.indexOf(s)] !== PIT_ROOM && !special[deck].works?.has(s)), ways = (s: number) => Math.min(2, d.edges.filter(e => e.a === s || e.b === s).length);
-		if (some.length < 5) continue;
+		const some = d.slots.filter(s => !d.special.includes(s) && !d.cards.some(c => c.slot === s) && names[deck][d.slots.indexOf(s)] !== PIT_ROOM && !special[deck].works?.has(s)), full = (special[deck].works?.size ?? 0) > (special[deck].nest ? -1 : special[deck].store ? 0 : 1), ways = (s: number) => Math.min(2, d.edges.filter(e => e.a === s || e.b === s).length);
+		if (some.length < 5 || full) continue;
 		// (you are washed on the way to somewhere, best of all)
 		const slot = kind === "wash" ? rng.shuffle(some).sort((a, b) => ways(b) - ways(a))[0] : rng.pick(some);
 		names[deck][d.slots.indexOf(slot)] = WORKS[kind].name; (special[deck].works ??= new Map()).set(slot, kind);
@@ -244,7 +244,8 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		};
 		l.rooms.push(room); bySlot.set(s, room);
 		const turn = rng.int(4);
-		outline.set(room, (x, y) => inShape(shape, rw, rh, x - room.x, y - room.y, turn));
+		// (the gate: a wall across the middle, with two gaps side by side)
+		outline.set(room, own === "gate" ? (x, y) => x >= room.x && y >= room.y && x < room.x + rw && y < room.y + rh && (x !== room.x + (rw >> 1) || y === room.y + (rh >> 1) || y === room.y + (rh >> 1) - 1) : (x, y) => inShape(shape, rw, rh, x - room.x, y - room.y, turn));
 		for (let y = room.y; y < room.y + rh; y++) for (let x = room.x; x < room.x + rw; x++) if (outline.get(room)!(x, y)) { l.tiles[idx(l, x, y)] = FLOOR; l.roomAt[idx(l, x, y)] = room.id; }
 	}
 	/** where a wall may have a door: not in a corner, and with floor behind it */
@@ -311,13 +312,21 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	};
 	for (const [slot, kind] of special.works ?? []) {
 		const r = bySlot.get(slot)!, w: Works = { kind, room: r.id, state: "idle", t: 0, levers: [] };
-		if (kind === "burner") {
+		if (kind === "gate") {
+			const c = center(r), d = flood(l, l.start, () => true), side = (s: number) => cells(r, x => Math.sign(x - c.x) === s), deep = [-1, 1].sort((a, b) => Math.min(...side(b).map(q => d[idx(l, q.x, q.y)]), 999) - Math.min(...side(a).map(q => d[idx(l, q.x, q.y)]), 999))[0];
+			w.gate = c; w.box = { x: c.x, y: c.y - 1 }; for (const q of [w.gate, w.box]) for (const k of [-1, 0, 1]) taken.add(idx(l, q.x + k, q.y));
+			l.cover.push({ ...w.box, kind: "locker", hp: 1, max: 1, dir: 4, fixed: true });
+			for (const item of [{ kind: "cell" }, { kind: rng.pick(["med", "shells"]) }, { kind: "grenade", id: rng.pick(["frag", "emp"]), n: 2 }]) { const at = side(deep)[0]; if (at) { taken.add(idx(l, at.x, at.y)); l.items.push({ ...item, ...at } as Item); } }
+		}
+		if (kind === "spores") w.caps = cells(r).slice(0, 7 + rng.int(3)).map(q => { taken.add(idx(l, q.x, q.y)); return q; });
+		if (kind === "echo") { const c = center(r), far = l.rooms.filter(o => o !== r && size(o) > 14).map(o => ({ o, n: Math.hypot(center(o).x - c.x, center(o).y - c.y) })).sort((a, b) => b.n - a.n); w.other = rng.pick(far.slice(0, 3)).o.id; }
+		if (kind === "burner" || kind === "rain") {
 			// two switches, as far from each other as the upper wall lets them be
 			const xs = [...Array(r.w).keys()].map(i => r.x + i).filter(x => tile(l, x, r.y - 1) === WALL && !l.doors.some(d => Math.abs(d.x - x) + Math.abs(d.y - r.y + 1) <= 1));
 			for (const x of new Set([xs[0], xs.at(-1)])) if (x !== undefined) { w.levers.push({ x, y: r.y - 1 }); taken.add(idx(l, x, r.y)); }
-			if (rng.next() < 0.5) { w.auto = true; w.t = 1 + rng.int(3); }
+			if (kind === "burner") { if (rng.next() < 0.5) { w.auto = true; w.t = 1 + rng.int(3); }
 			for (const c of grating(l, w)) taken.add(idx(l, c.x, c.y));
-			l.items.push({ kind: rng.pick(["cell", "med"]), ...center(r) });
+			l.items.push({ kind: rng.pick(["cell", "med"]), ...center(r) }); }
 		}
 		(l.works ??= []).push(w);
 	}
@@ -411,6 +420,8 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	if (deep) settle(deep, rng.pick(PIT_PACKS));
 	if (nest) { enemy("queen", claim(nest), rng.int(8) as Dir); who.set(nest, ["queen"]); rule(NEST_LOG); l.items.push({ kind: "med", ...claim(nest) }, { kind: "cell", ...claim(nest) }); }
 	if (purged) { settle(purged, rng.pick([["stalker"], ["skitter", "skitter"], many("crawler", 3), ["spitter", "skitter"]] as ActorKind[][])); l.items.push({ kind: rng.pick(["cell", "med"]), ...claim(purged) }); }
+	// (somebody lives among the puffballs, and between the mirrors)
+	for (const w of l.works ?? []) if (w.kind === "spores" || w.kind === "mirror") settle(l.rooms[w.room], rng.pick<ActorKind[]>(w.kind === "spores" ? [["spitter"], many("crawler", 4), ["skitter", "skitter"]] : [["trooper", "trooper"], ["robot", "robot"], ["rewired", "rewired"]]));
 	for (const w of l.works ?? []) rule([WORKS[w.kind].log[0], WORKS[w.kind].log[1].replaceAll("{room}", l.rooms[w.room].name)]);
 	if (stores.length) rule(STORE_LOG);
 	for (const r of stores) l.items.push({ kind: rng.pick(["med", "shells"]), ...claim(r) });
@@ -556,7 +567,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	}
 
 	// (somebody has stood in the wrong place)
-	for (const w of l.works ?? []) if (w.kind !== "wash") { const at = spotIn(l.rooms[w.room])(); if (at) (l.remains ??= []).push({ ...at, kind: "blood", dir: 4 }, { ...at, kind: "body", dir: rng.int(8) as Dir }); }
+	for (const w of l.works ?? []) if (w.kind === "burner" || w.kind === "purge") { const at = spotIn(l.rooms[w.room])(); if (at) (l.remains ??= []).push({ ...at, kind: "blood", dir: 4 }, { ...at, kind: "body", dir: rng.int(8) as Dir }); }
 	// (the tubes broke from the inside)
 	if (purged) for (const kind of ["glass", "glass"] as const) { const tubes = l.cover.filter(c => c.kind === "tank" && l.roomAt[idx(l, c.x, c.y)] === purged.id), at = spotIn(purged)(() => true, tubes.length ? rng.pick(tubes) : undefined); if (at) (l.remains ??= []).push({ ...at, kind, dir: rng.int(8) as Dir }); }
 	for (const [r, kinds] of who) if (!staged.has(r)) litter(rng, l, kinds, () => spotIn(r)());
@@ -564,11 +575,22 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	// guide lines on the floor, from where you come in: yellow to the lifts, and to two locks at most in their colours
 	const hot = new Set((l.works ?? []).filter(w => w.kind === "burner").flatMap(w => grating(l, w)).map(c => idx(l, c.x, c.y)));
 	const clear = (x: number, y: number) => !hot.has(idx(l, x, y)) && !l.cover.some(c => c.x === x && c.y === y) && !same(l.terminal, { x, y }) && !l.fires?.some(q => q.x === x && q.y === y) && !l.actors.some(a => a.x === x && a.y === y && solidOne(a));
-	// (round the pit)
-	const way = (goal: Pos) => { const round = path(l, l.start, goal, (x, y) => clear(x, y) && !low(l, x, y)); return round.length ? round : path(l, l.start, goal, clear); };
-	const run = (to: string, color: string, goal: Pos, lane: number) => l.stripes.push({ to, color, lane, path: [l.start, ...way(goal)].map(c => idx(l, c.x, c.y)) });
-	for (const x of l.lifts) if (!same(x, l.start)) run(`Lift to ${x.name}`, LIFT_HEX, x, 0);
-	[...CHAIN, "orange" as const].filter(c => l.doors.some(d => d.lock === c)).slice(0, 2).forEach((c, i) => run(`${c} door`, COLOR_HEX[c], l.doors.find(d => d.lock === c)!, i + 1));
+	// The lines were painted before the furniture came: only pillars, the console and the pit stand in their way, not a table or a plant.
+	const paintable = (x: number, y: number) => tile(l, x, y) !== WALL && !hot.has(idx(l, x, y)) && !l.cover.some(c => c.kind === "pillar" && c.x === x && c.y === y) && !same(l.terminal, { x, y });
+	const way = (from: Pos, goal: Pos) => { const round = path(l, from, goal, (x, y) => paintable(x, y) && !low(l, x, y)); return round.length ? round : path(l, from, goal, paintable); };
+	const run = (to: string, color: string, from: Pos, goal: Pos, lane: number) => l.stripes.push({ to, color, lane, path: [from, ...way(from, goal)].map(c => idx(l, c.x, c.y)) });
+	// Yellow from lift to lift, whichever you came by: the first line joins two of them, and each further one leaves it where that is nearest.
+	// With only one lift on the deck it begins in the room that is farthest from it.
+	const gateway = l.lifts[0];
+	if (gateway) {
+		const away = flood(l, gateway, paintable), most = l.rooms.map(center).filter(c => away[idx(l, c.x, c.y)] > 0).sort((a, b) => away[idx(l, b.x, b.y)] - away[idx(l, a.x, a.y)])[0];
+		if (l.lifts.length === 1) { if (most) run(`Lift to ${gateway.name}`, LIFT_HEX, most, gateway, 0); }
+		else for (const x of l.lifts.slice(1)) {
+			const d = flood(l, x, paintable), on = l.stripes.flatMap(s => s.path.slice(2, -2)).filter(i => d[i] > 0).sort((a, b) => d[a] - d[b])[0], from = on === undefined ? gateway : { x: on % l.w, y: Math.floor(on / l.w) };
+			run(`Lift to ${x.name}`, LIFT_HEX, from, x, 0);
+		}
+	}
+	[...CHAIN, "orange" as const].filter(c => l.doors.some(d => d.lock === c)).slice(0, 2).forEach((c, i) => run(`${c} door`, COLOR_HEX[c], gateway ?? l.start, l.doors.find(d => d.lock === c)!, i + 1));
 
 	// fuel on the floor: by a drum or a generator, if there is one
 	let spills = [0, 1, 0, 3, 1, 3, 1][g.deck] + Number(g.deck > 0 && rng.next() < 0.4), first: Room | null = null;

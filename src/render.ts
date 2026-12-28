@@ -8,12 +8,12 @@ import { WALL, type Actor, type Color, type Ev, type Game, type GrenadeId, type 
 /** How each deck shows on the small map. */
 const EDGE = ["#6d8fb3", "#a8946c", "#6fa58f", "#8d94a2", "#6aa9b8", "#b57a69", "#9284bf"];
 export const FLOATS = { hurt: "#ff5a6a", shield: "#7fe6ee", block: "#ffffff", hit: "#ffe08a", info: "#ffffff" };
-export const SHOTS = { pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff2436", acid: "#a8f04a", ally: "#62c4ff" };
+export const SHOTS: Record<Extract<Ev, { type: "shot" }>["by"], string> = { hands: "#ffffff", pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff2436", acid: "#a8f04a", ally: "#62c4ff" };
 const GLOW = "#ffe9a8";
 export interface View { zoom: number; pan: Pos; /** how steeply it looks down, in degrees, if not as set */ tilt?: number; left: number; right: number; top: number; bottom: number; /** where names may stand, in pixels down the screen: clear of the panels */ names?: [number, number] }
 export interface Overlay { shot: Shot | null; at: Pos | null; route: Pos[]; aiming: boolean; /** show what furniture has taken, and would take */ wear?: boolean }
 /** How long a shot is to be seen: theirs longer than yours, which you expect. */
-export const shotMs = (by: keyof typeof SHOTS) => by === "enemy" ? 480 : by === "acid" ? 320 : 170;
+export const shotMs = (by: keyof typeof SHOTS) => by === "enemy" ? 480 : by === "laser" ? 260 : by === "acid" ? 320 : 170;
 interface Live { ev: Ev; start: number }
 let live: Live[] = [];
 
@@ -92,7 +92,7 @@ export function shieldMark(c: CanvasRenderingContext2D) {
 	c.fillStyle = "#1e7fd0"; c.fill(); c.strokeStyle = "#fff"; c.lineWidth = 0.06; c.stroke();
 }
 export const GRENADE: Record<GrenadeId, string> = { frag: "#ff9a5c", emp: "#6fd0ff", smoke: "#c3cad4", napalm: "#ff5a1f" };
-export const stateOf = (a: Actor): string => a.stun ? `off ${a.stun}` : a.kind === "turret" ? a.state === "cool" ? `cools ${a.t}` : a.state === "aim" ? "aims" : "" : a.kind === "bomb" && a.state === "aim" ? "beeps" : a.kind === "egg" && a.state === "aim" ? `hatches ${a.t}` : "";
+export const stateOf = (a: Actor): string => a.stun ? `${a.frozen ? "FROZEN" : "off"} ${a.stun}` : a.kind === "turret" ? a.state === "cool" ? `cools ${a.t}` : a.state === "aim" ? "aims" : "" : a.kind === "bomb" && a.state === "aim" ? "beeps" : a.kind === "egg" && a.state === "aim" ? `hatches ${a.t}` : "";
 export const LEADS = "#4ab8ff";
 /** Who is led by a controller: pairs that can both be seen. */
 export const links = (g: Game): [Actor, Actor][] => g.level.actors.flatMap(a => { const by = visible(g, a) ? leaderOf(g, a) : undefined; return by && visible(g, by) && by.state !== "idle" ? [[by, a] as [Actor, Actor]] : []; });

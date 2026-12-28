@@ -103,6 +103,11 @@ export class Synth {
 			case "klaxon": for (const d of [0, 0.42]) { this.tone(out, t + d, 0.34, 0.2, "square", 311, 311, 0.01); this.tone(out, t + d, 0.34, 0.14, "sawtooth", 233, 233, 0.01); } break;
 			case "gas": this.hiss(out, t, 1.7, 0.4, "bandpass", 3100, 1500, 0.6, 0.06); this.hiss(out, t, 1.5, 0.22, "highpass", 6000, 4200, 0.7, 0.1); this.tone(out, t, 0.1, 0.35, "triangle", 210, 80); break;
 			case "switch": this.tone(out, t, 0.07, 0.4, "triangle", 240 * r, 120); this.hiss(out, t, 0.05, 0.3, "bandpass", 1900, 900, 2); this.tone(out, t + 0.09, 0.12, 0.45, "sine", 130, 60); break;
+			case "pop": this.tone(out, t, 0.09, 0.5, "sine", 210 * r, 90); this.hiss(out, t + 0.02, 0.7, 0.34, "lowpass", 2600, 500, 0.6, 0.02); break;
+			case "rain": this.hiss(out, t, 2.6, 0.2, "highpass", 2600, 2300, 0.4, 0.5); this.hiss(out, t, 2.6, 0.14, "bandpass", 900, 800, 0.5, 0.5); for (let i = 0; i < 14; i++) { const f = 900 + Math.random() * 1600; this.tone(out, t + Math.random() * 2.3, 0.04, 0.05, "sine", f, f * 1.5, 0.004); } break;
+			// (a bang that comes back from a long way off, again and again)
+			case "echo": for (let i = 0; i < 6; i++) { const v = 0.7 * 0.62 ** i; this.hiss(out, t + 0.35 + i * 0.34, 0.3, v, "bandpass", 1100 - i * 120, 300, 0.7); this.tone(out, t + 0.35 + i * 0.34, 0.22, v * 0.7, "triangle", 230 - i * 14, 60); } break;
+			case "freeze": for (let i = 0; i < 9; i++) this.tone(out, t + i * 0.045 + Math.random() * 0.03, 0.12, 0.12, "triangle", 2300 + Math.random() * 2600, 2100); this.hiss(out, t, 0.6, 0.2, "highpass", 5200, 7000, 0.8, 0.05); break;
 			case "door": this.hiss(out, t, 0.45, 0.22, "bandpass", 3200, 900, 0.8, 0.05); this.sample("door", out, t, 0.28, 1.5); this.tone(out, t + 0.36, 0.09, 0.22, "sine", 130, 60); break;
 			case "lift": this.hiss(out, t, 0.6, 0.2, "bandpass", 2600, 700, 0.8, 0.06); this.tone(out, t + 0.3, 3, 0.2, "sawtooth", 44, 58, 0.8, [2, 7]); this.hiss(out, t + 0.3, 3, 0.12, "lowpass", 240, 320, 1, 0.9); this.tone(out, t + 3.2, 0.7, 0.1, "sine", 880, 878); break;
 			case "pickup": this.tone(out, t, 0.09, 0.16, "triangle", 620); this.tone(out, t + 0.07, 0.13, 0.16, "triangle", 930); break;
@@ -150,7 +155,7 @@ export class Synth {
 }
 
 /** The names Synth.play knows, for tests. */
-export const NAMES = ["step", "splash", "weld", "bang", "klaxon", "gas", "switch", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
+export const NAMES = ["step", "splash", "weld", "bang", "klaxon", "gas", "pop", "rain", "echo", "freeze", "switch", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
 
 /** What has to be heard over the shots although it is a small sound (measured: these came out faint). */
 const LOUDER: Record<string, number> = { splash: 1.8, weld: 0.8, bang: 0.7, bell: 2.4, voice: 1.4, tannoy: 1.4, hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, break: 1.8, locked: 1.5, acid: 1.5 };
@@ -245,7 +250,7 @@ export class Sound {
 			const s = soundOf(ev, g.p);
 			if (!s) continue;
 			// (of a swarm that bites three are heard, not five at the same instant)
-			const n = count.get(s.name) ?? 0, voices = s.name === "bell" ? [distant(g.p, s.at)] : voicesOf(g.level, g.p, s.at, ways);
+			const n = count.get(s.name) ?? 0, voices = s.name === "bell" || s.name === "echo" ? [distant(g.p, s.at)] : voicesOf(g.level, g.p, s.at, ways);
 			if (!voices.length || n >= 3) continue;
 			count.set(s.name, n + 1);
 			this.synth.play(s.name, this.synth.place(voices, LOUDER[s.name] ?? 1), t + s.delay / 1000 + (s.delay ? 0 : n * 0.06), s.kind);

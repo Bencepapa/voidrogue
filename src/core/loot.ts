@@ -30,7 +30,7 @@ export function hide(rng: Rng, plan: Plan, names: string[][], levels: Level[]) {
 	const slotOf = (d: number, room: number) => { const p = plan.decks[d]; return p.slots.find((_, i) => names[d][i] === levels[d].rooms.find(r => r.id === room)?.name); }, order = (d: number, room: number) => plan.decks[d].order.get(slotOf(d, room)!) ?? 9;
 	const reach = levels.map(l => { const solid = new Set([...l.cover, ...l.actors.filter(a => a.kind === "egg" || a.dormant), ...(l.fires ?? []), l.terminal].map(c => idx(l, c.x, c.y))); return flood(l, l.start, (x, y) => !solid.has(idx(l, x, y))); });
 	const at = (l: Level, p: Pos) => l.roomAt[idx(l, p.x, p.y)], beside = (d: number, c: Pos) => DIRS.some(([dx, dy], k) => k % 2 === 0 && tile(levels[d], c.x + dx, c.y + dy) === FLOOR && reach[d][idx(levels[d], c.x + dx, c.y + dy)] >= 0);
-	const able = levels.map((l, d) => l.cover.filter(c => HOLDS.has(c.kind) && at(l, c) >= 0 && slotOf(d, at(l, c)) !== plan.decks[d].vault && beside(d, c)));
+	const able = levels.map((l, d) => l.cover.filter(c => HOLDS.has(c.kind) && !c.fixed && at(l, c) >= 0 && slotOf(d, at(l, c)) !== plan.decks[d].vault && beside(d, c)));
 
 	// the big ones
 	const texts = rng.shuffle([...STASH_LOGS]), many = rng.next() < 0.5 ? 1 : 2;

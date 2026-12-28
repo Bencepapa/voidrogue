@@ -20,6 +20,8 @@ declare module "@engine/game/worlds" { export function registerMapWorld(id: stri
 declare module "@engine/game/clock" { export const gameClock: { now(): number } }
 declare module "@engine/game/sharedBuiltins" { export const bundledDefinitions: { door: Record<string, { rev: number; definition: unknown }> } }
 declare module "@engine/editor/sharedDoorTypes" { export function installBundledDoors(): void }
+declare module "@engine/render/textureSets" { export const TEXTURE_SETS: Record<string, object> }
+declare module "@engine/render/textureTuning" { export function setTextureTuning(id: string, value: object): void }
 declare module "@engine/render/space" { export function getStarfield(): import("three").CubeTexture }
 declare module "@engine/game/props" { export const PROP_TYPES: Record<string, object> }
 declare module "@engine/game/actors" { export const ACTOR_TYPES: Record<string, Record<string, unknown>> }

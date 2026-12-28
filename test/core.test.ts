@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
+import { reflected, WORKS } from "../src/core/works.ts";
 import { DRAWER_LOGS, HOLDS, STASH_LOGS } from "../src/core/loot.ts";
 import { markNames } from "../src/names.ts";
 import { ENEMIES, PACKS } from "../src/core/text.ts";
@@ -760,7 +761,7 @@ test("a step into fuel is heard", () => {
 	act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(g.events.some(e => e.type === "cue" && e.what === "splash"));
 });
 /** The hall as one room of works, with a door in its right wall. */
-function workshop(kind: "wash" | "burner" | "purge") {
+function workshop(kind: keyof typeof WORKS) {
 	const g = hall(), l = g.level; l.rooms = [{ id: 0, name: "Test", zone: 0, x: 1, y: 1, w: 9, h: 7 }];
 	l.tiles = l.tiles.map((_, i) => { const x = i % 20, y = Math.floor(i / 20); return x >= 1 && x <= 9 && y >= 1 && y <= 7 ? FLOOR : x > 10 && x < 19 && y === 4 ? FLOOR : x === 10 && y === 4 ? DOOR : WALL; });
 	l.roomAt = l.tiles.map((t, i) => t === FLOOR && i % 20 < 10 ? 0 : -1); l.doors = [{ x: 10, y: 4, open: 0, lock: null }]; l.terminal = { x: 18, y: 4, used: true };
@@ -791,13 +792,19 @@ test("containment warns, counts to three, locks and gasses what is alien; robots
 	wait(g, 4); assert.ok(!g.level.actors.includes(a)); assert.ok(!d.sealed); assert.equal(g.p.hp + g.p.shield, hp); assert.equal(w.state, "rest");
 });
 test("stations have these rooms now and then, whole and with their switches", () => {
-	const n = { wash: 0, burner: 0, purge: 0 }, N = 60;
+	const n = Object.fromEntries(Object.keys(WORKS).map(k => [k, 0])), N = 60;
 	for (let seed = 1; seed <= N; seed++) for (const l of makeStation(makeRng(seed * 31), 1).levels) for (const w of l.works ?? []) {
 		n[w.kind]++; const r = l.rooms[w.room]; assert.ok(!l.lifts.some(x => x.x >= r.x && x.x < r.x + r.w && x.y === r.y - 2));
 		if (w.kind === "burner") { assert.ok(w.levers.length >= 1); for (const q of w.levers) assert.ok(tile(l, q.x, q.y) === WALL && tile(l, q.x, q.y + 1) === FLOOR && !coverAt(l, q.x, q.y + 1)); }
+		if (w.kind === "gate") {
+			// the only way from one half to the other is through the gate; the box can be reached from both sides
+			assert.equal(tile(l, w.gate!.x, w.gate!.y), FLOOR); assert.ok(coverAt(l, w.box!.x, w.box!.y)?.fixed); for (const s of [-1, 1]) assert.ok(tile(l, w.box!.x + s, w.box!.y) === FLOOR && !coverAt(l, w.box!.x + s, w.box!.y));
+			for (let y = r.y; y < r.y + r.h; y++) if (y !== w.gate!.y && y !== w.box!.y) assert.equal(tile(l, w.gate!.x, y), WALL);
+		}
+		if (w.kind === "spores") assert.ok(w.caps!.length >= 4); if (w.kind === "echo") assert.ok(w.other !== w.room && l.rooms[w.other!]);
 		if (w.kind === "purge") assert.ok(!l.seal && l.actors.some(a => l.roomAt[idx(l, a.x, a.y)] === w.room));
 	}
-	assert.ok(Object.values(n).every(k => k > N * 0.2 && k < N), JSON.stringify(n));
+	console.log(JSON.stringify(n)); assert.ok(Object.values(n).every(k => k > N * 0.15 && k < N * 0.9), JSON.stringify(n));
 });
 
 test("the Overseer: in order, not everything, and other words in the next game", async () => {
@@ -815,4 +822,45 @@ test("the Overseer: in order, not everything, and other words in the next game",
 	}
 	console.log(`he says ${said / N} of ${WORDS.length} sets a game`);
 	assert.ok(said / N > WORDS.length * 0.35 && said / N < WORDS.length * 0.6); assert.ok(sets.size > N * 0.9);
+});
+
+test("puffballs burst beside you and when shot, and blind both sides", () => {
+	const { g, l, w } = workshop("spores"); w.caps = [{ x: 7, y: 4 }, { x: 2, y: 4 }]; wait(g); assert.equal(w.caps.length, 2);
+	act(g, { type: "move", dx: -1, dy: 0 }); assert.equal(w.caps.length, 1); assert.ok(l.clouds!.length >= 6); assert.ok(!sees(l, { x: 9, y: 4 }, { x: 4, y: 4 }));
+	l.clouds = []; look(g); g.p.weapons = [{ id: "pistol", mk: 1, ammo: 0 }]; g.p.hand = 0; act(g, { type: "fire", x: 2, y: 4 }); assert.equal(w.caps.length, 0);
+});
+test("rain puts out fire, washes the floor, and hides a shot", () => {
+	const { g, l, w } = workshop("rain"); w.levers = [{ x: 9, y: 0 }]; l.pools = [{ x: 3, y: 3, t: 9, fire: true }, { x: 4, y: 3, t: 9 }]; l.spills = [{ x: 2, y: 6 }]; Object.assign(g.p, { x: 9, y: 1 }); look(g);
+	const a = foe(g, "trooper", 15, 4); act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(w.state, "on"); assert.ok(!l.pools!.length && !l.spills!.length);
+	g.p.weapons = [{ id: "shotgun", mk: 1, ammo: 6 }]; g.p.hand = 0; w.levers.push({ x: 7, y: 0 }); act(g, { type: "fire", x: 7, y: 0 }); assert.equal(a.state, "idle");
+	wait(g, 30); assert.equal(w.state, "idle");
+});
+test("what is loud in the echo chamber sends them to another room", () => {
+	const { g, l, w } = workshop("echo"); l.rooms.push({ id: 1, name: "Far", zone: 0, x: 14, y: 3, w: 3, h: 3 }); w.other = 1; const a = foe(g, "trooper", 12, 4);
+	w.kind = "echo"; const m = { kind: "burner", room: 0, state: "idle", t: 0, levers: [{ x: 9, y: 0 }] } as NonNullable<Level["works"]>[number]; l.works!.push(m);
+	act(g, { type: "fire", x: 9, y: 0 }); assert.equal(a.state, "hunt"); assert.deepEqual(a.goal, { x: 15, y: 4 });
+});
+test("between mirrors the laser goes on at the angle it came in, and the preview shows all of it", () => {
+	const { g, l } = workshop("mirror"); g.p.weapons = [{ id: "laser", mk: 1, ammo: 2 }]; g.p.hand = 0; Object.assign(g.p, { x: 2, y: 2 }); look(g);
+	const straight = reflected(l, { x: 2, y: 5 }, { x: 5, y: 5 }, 30); assert.ok(straight.cells.some(c => c.x === 1 && c.y === 5), "back past where you stand"); assert.ok(straight.path.every(([, y]) => Math.abs(y - 5) < 1e-6));
+	const slant = reflected(l, { x: 2, y: 2 }, { x: 4, y: 4 }, 30); assert.ok(slant.path.length > 3);
+	for (let i = 1; i < slant.path.length; i++) assert.ok(Math.abs(Math.abs(slant.path[i][0] - slant.path[i - 1][0]) - Math.abs(slant.path[i][1] - slant.path[i - 1][1])) < 1e-6);
+	// somebody behind a corner of the way, not on the straight line
+	const a = foe(g, "trooper", 8, 6); a.stun = 99; const s = aim(g, { x: 6, y: 6 }); assert.ok(s.path && s.hits.some(h => h.a === a) === s.cells.some(c => same(c, a)));
+	const t = aim(g, { x: 5, y: 2 }); assert.ok(t.back! > 0 && t.self); const hp = g.p.hp + g.p.shield; a.x = 5; a.y = 2; look(g); act(g, { type: "fire", x: 5, y: 2 }); assert.ok(g.p.hp + g.p.shield < hp); assert.ok(g.events.some(e => e.type === "shot" && e.path!.length > 2));
+});
+test("the gate screams at weapons; the box takes them and gives them back on the other side", () => {
+	const { g, l, w } = workshop("gate"); w.gate = { x: 5, y: 4 }; w.box = { x: 5, y: 3 }; l.cover = [{ x: 5, y: 3, kind: "locker", hp: 1, max: 1, fixed: true }]; for (let y = 1; y < 8; y++) if (y !== 3 && y !== 4) l.tiles[y * l.w + 5] = WALL;
+	g.p.weapons = [{ id: "pistol", mk: 2, ammo: 0 }, { id: "laser", mk: 1, ammo: 1 }]; g.p.grenades = { frag: 2 }; l.terminal.used = false; Object.assign(g.p, { x: 6, y: 3 }); look(g);
+	act(g, { type: "move", dx: -1, dy: 0 }); assert.equal(g.p.weapons[0].id, "hands"); assert.ok(w.kept);
+	const f = foe(g, "trooper", 7, 3); f.stun = 9; const hp = f.hp; act(g, { type: "fire", x: 7, y: 3 }); assert.equal(f.hp, hp - 8); g.level.actors = [];
+	for (const [dx, dy] of [[0, 1], [-1, 0], [-1, 0], [0, -1]]) act(g, { type: "move", dx, dy }); assert.deepEqual([g.p.x, g.p.y, g.alarm], [4, 3, 0]);
+	act(g, { type: "move", dx: 1, dy: 0 }); assert.deepEqual(g.p.weapons.map(q => q.id + q.mk), ["pistol2", "laser1"]); assert.equal(g.p.grenades!.frag, 2); assert.ok(!w.kept);
+	act(g, { type: "move", dx: 0, dy: 1 }); act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(g.alarm > 0);
+});
+test("in the cold machines freeze and take more, and everybody else is slow", () => {
+	const { g, l } = workshop("echo"); l.works = []; l.rooms[0].name = "Cold Store"; const r = foe(g, "robot", 2, 2), n = foe(g, "rewired", 1, 6); n.id = 3; r.id = 2; for (const a of [r, n]) { a.state = "hunt"; a.goal = { x: 9, y: 4 }; }
+	g.p.hp = 900; wait(g, 3); assert.ok(r.frozen && r.stun); assert.ok(hitOnActor(g, r, 10).dmg === 15);
+	const t = g.turn; act(g, { type: "move", dx: 0, dy: 1 }); act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(g.turn - t, 3);
+	assert.ok(n.x <= 5, `${n.x}`);
 });

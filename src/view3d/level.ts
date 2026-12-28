@@ -1,3 +1,4 @@
+import { cellsIn } from "../core/works.ts";
 import { windows, type Window } from "../core/lamps.ts";
 export { windows, type Window };
 import { decals, posts } from "./decals.ts";
@@ -72,15 +73,17 @@ export function lamps(now: Level): Pos[] {
 }
 
 
+// (its texture: see index.tsx)
+const mirrors = (l: Level) => (l.works ?? []).filter(w => w.kind === "mirror").flatMap(w => cellsIn(l, l.rooms[w.room]).flatMap(c => ([0, 2, 6] as const).filter(s => tile(l, c.x + DIRS[s][0], c.y + DIRS[s][1]) === WALL).map(s => ({ ...c, face: FACE[s], level: 0, texture: "mirror1" }))));
 const FACE = { 0: "N", 2: "E", 6: "W" } as const;
 function windowParts(l: Level, deck: number) {
 	const look = LOOKS[deck], all = windows(l);
 	return {
-		faceTextures: all.flatMap(({ cells, side }) => cells.map((c, i) => {
+		faceTextures: [...mirrors(l), ...all.flatMap(({ cells, side }) => cells.map((c, i) => {
 			// (left and right as seen from inside)
 			const k = side === 6 ? cells.length - 1 - i : i, part = !look.strip || cells.length === 1 ? "" : k === 0 ? "_left" : k === cells.length - 1 ? "_right" : "_mid";
 			return { ...c, face: FACE[side], level: 0, texture: look.window + part };
-		})),
+		}))],
 	};
 }
 
