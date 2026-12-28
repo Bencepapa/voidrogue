@@ -28,8 +28,16 @@ for path in sorted(glob.glob(f"{SRC}/*_move_color.png")):
         if name.startswith("hero_"):
             of, n = nd.label(solid, np.ones((3, 3))); size = nd.sum(solid, of, range(n + 1))
             speck = (size < 420)[of] & solid; speck[round((2 if half else 5) * k):round((3 if half else 5) * k)] &= not half; solid &= ~speck
+            # (what shines: the lamp, the flash, and the small implant at his neck. Not every violet pixel of an outline or a cable)
+            keep = np.zeros_like(solid)
+            if shine is not None:
+                of, n = nd.label(shine.max(2) > 40, np.ones((3, 3)))
+                for i, s in enumerate(nd.find_objects(of), 1):
+                    spot = of[s] == i; y = s[0].start % k
+                    if spot.sum() >= 30 or (spot.sum() >= 8 and .16 * k < y < .34 * k and .3 * k < s[1].start % k < .7 * k): keep[s] |= spot
+                shine = np.where(keep[..., None], shine, 0)
             # (a breath of the magenta round him in his outline)
-            rim = solid & nd.binary_dilation(~solid, iterations=5); r_, g_, b_ = im[..., 0], im[..., 1], im[..., 2]; rim &= (r_ > g_ + 12) & (b_ > g_ + 12); im = im.copy(); im[rim] = (np.minimum(np.minimum(r_, g_), b_)[rim, None] + [6, 4, 4])
+            rim = solid & ~nd.binary_dilation(keep, iterations=3) & nd.binary_dilation(~solid, iterations=5); r_, g_, b_ = im[..., 0], im[..., 1], im[..., 2]; rim &= (r_ > g_ + 12) & (b_ > g_ + 12); im = im.copy(); im[rim] = (np.minimum(np.minimum(r_, g_), b_)[rim, None] + [6, 4, 4])
         m = round(k / ZOOM.get(name, (1, 1))[half])
         for r in range(5):
             y0 = round(r * k); rows = np.where(solid[y0:round((r + 1) * k)].any(1))[0]; foot = y0 + rows[-1] + 1 + round(k * FLOATS.get(name, 0) * (half * 5 + r < 9))
@@ -45,7 +53,7 @@ for path in sorted(glob.glob(f"{SRC}/*_move_color.png")):
                 else: z = nd.gaussian_filter(round_, .8) * 1.1 + lum * .8
                 z = np.where(al, z, 0); gx, gy = nd.sobel(z, 1) * .9, nd.sobel(z, 0) * .9; l = np.sqrt(gx ** 2 + gy ** 2 + 1)
                 N[y:y + CELL, x:x + CELL] = np.dstack([(-gx / l + 1) * 127.5, (gy / l + 1) * 127.5, (1 / l + 1) * 127.5, al * 255.])
-                if shine is not None: g = np.zeros((n, n, 3)); g[a - top:] = shine[a:foot, x0:x0 + n]; E[y:y + CELL, x:x + CELL] = small(nd.maximum_filter(g, (5, 5, 1)) if name == "trooper" else g, CELL) * al[..., None]; glow = True
+                if shine is not None: g = np.zeros((n, n, 3)); g[a - top:] = shine[a:foot, x0:x0 + n]; E[y:y + CELL, x:x + CELL] = small(nd.maximum_filter(g, (5, 5, 1)) if name == "trooper" or name.startswith("hero_") else g, CELL) * al[..., None]; glow = True
     out = f"public/actors/{name}1"; os.makedirs(out, exist_ok=True)
     Image.fromarray(C.astype("uint8"), "RGBA").quantize(256, method=Image.FASTOCTREE).save(f"{out}/diffuse.png"); Image.fromarray(N.astype("uint8"), "RGBA").save(f"{out}/normal.png")
     if glow: Image.fromarray(E.astype("uint8")).save(f"{out}/emissive.png")

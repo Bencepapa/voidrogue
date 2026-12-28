@@ -31,7 +31,7 @@ for (const [name, height, walkRows, base] of [
 // the hero (art/gen/hero), once for each weapon. One step is half of his walk: which half, he changes himself (see `set`)
 const HERO: WeaponId[] = ["pistol", "shotgun", "laser", "hands"], HALVES = [[1, 2], [3, 4]];
 for (const w of HERO) {
-	ACTOR_TYPES[`hero_${w}`] ??= { ...ACTOR_TYPES.survivor1, ...OWN, walkRows: HALVES[0], sheet: `hero_${w}1`, height: 1.08, glow: undefined };
+	ACTOR_TYPES[`hero_${w}`] ??= { ...ACTOR_TYPES.survivor1, ...OWN, walkRows: HALVES[0], sheet: `hero_${w}1`, height: 1.08, glow: { intensity: 1.1 } };
 	ACTOR_TYPES[`hero_${w}_aim`] ??= { ...ACTOR_TYPES[`hero_${w}`], idleRow: 5 };
 }
 /** The pictures of all who are on a deck, and of the hero: fetched before anybody is seen. */
