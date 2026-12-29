@@ -66,6 +66,8 @@ document.body.classList.toggle("touch", touch);
 // (it takes a pass over the whole picture: on a phone only for who asks for it)
 if (touch) try { if (!localStorage.getItem(SETTINGS)?.includes('"heat"')) set = { ...set, heat: false }; } catch { set = { ...set, heat: false }; }
 addEventListener("click", () => { if (set.full && !matchMedia("(display-mode: fullscreen)").matches) fill(true); }, { capture: true, once: true });
+// (some older WebViews have a scheduler that cannot yield, and the engine asks it to)
+{ const s = (window as unknown as { scheduler?: { yield?: () => Promise<void> } }).scheduler; if (s && !s.yield) s.yield = () => new Promise(done => setTimeout(done, 0)); }
 const STORY = STORY_LOGS.flat().map(q => q[1]);
 /** the deck the player is walking to, over as many lifts as it takes */
 let bound: number | null = null;

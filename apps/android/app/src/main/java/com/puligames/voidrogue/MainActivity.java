@@ -16,7 +16,6 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
-import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
@@ -98,15 +97,13 @@ public class MainActivity extends Activity {
 				headers.put("Accept-Ranges", "bytes");
 				String range = null;
 				for (Map.Entry<String, String> h : request.getRequestHeaders().entrySet()) if (h.getKey().equalsIgnoreCase("Range")) range = h.getValue();
-				// music is asked for in parts, and could not start again from its beginning without them
-				if (range == null || !range.matches("bytes=\\d+-\\d*") || !type.startsWith("audio/")) return new WebResourceResponse(type, text, 200, "OK", headers, in);
+				// Music is asked for in parts, and could not start again from its beginning without them. The WebView itself takes
+				// the part out of the stream: it only has to be told that there are parts.
+				if (range == null || !range.matches("bytes=\\d+-\\d*")) return new WebResourceResponse(type, text, 200, "OK", headers, in);
 				String[] ends = range.substring(6).split("-");
 				long size = in.available(), from = Long.parseLong(ends[0]), to = ends.length > 1 ? Math.min(Long.parseLong(ends[1]), size - 1) : size - 1;
-				if (from > to) { in.close(); headers.put("Content-Range", "bytes */" + size); return new WebResourceResponse(type, null, 416, "Range Not Satisfiable", headers, new ByteArrayInputStream(new byte[0])); }
-				for (long left = from; left > 0; ) { long n = in.skip(left); if (n <= 0) throw new IOException("skip"); left -= n; }
 				headers.put("Content-Range", "bytes " + from + "-" + to + "/" + size);
-				headers.put("Content-Length", String.valueOf(to - from + 1));
-				return new WebResourceResponse(type, null, 206, "Partial Content", headers, new Part(in, to - from + 1));
+				return new WebResourceResponse(type, text, 206, "Partial Content", headers, in);
 			} catch (IOException e) {
 				return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", headers, new ByteArrayInputStream(new byte[0]));
 			}
@@ -121,14 +118,5 @@ public class MainActivity extends Activity {
 			open();
 			return true;
 		}
-	}
-
-	/** The first `left` bytes of a stream. */
-	private static class Part extends FilterInputStream {
-		private long left;
-		Part(InputStream in, long length) { super(in); left = length; }
-		@Override public int read() throws IOException { if (left <= 0) return -1; int b = super.read(); if (b >= 0) left--; return b; }
-		@Override public int read(byte[] to, int at, int n) throws IOException { if (left <= 0) return -1; int got = super.read(to, at, (int) Math.min(n, left)); if (got > 0) left -= got; return got; }
-		@Override public int available() throws IOException { return (int) Math.min(super.available(), left); }
 	}
 }
