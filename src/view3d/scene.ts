@@ -210,11 +210,11 @@ export class Things {
 	}
 	/** A flat piece of a thing, painted (public/props). */
 	private skin(name: string, own: number): THREE.MeshStandardMaterial {
-		let m = this.lit.get("skin" + name) as THREE.MeshStandardMaterial | undefined;
+		let m = this.lit.get("skin" + name + own) as THREE.MeshStandardMaterial | undefined;
 		if (!m) {
 			const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}props/${name}.png`); t.magFilter = THREE.NearestFilter; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace;
 			const relief = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}props/${name}_normal.png`); this.pictures.push(t, relief);
-			this.lit.set("skin" + name, m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: "#ffffff", emissiveIntensity: own, roughness: 0.65, metalness: 0.15 })); this.light(m, 1, relief); m.userData.relief = relief;
+			this.lit.set("skin" + name + own, m = new THREE.MeshStandardMaterial({ map: t, color: own < 0.1 ? "#808080" : "#ffffff", emissiveMap: t, emissive: "#ffffff", emissiveIntensity: own, roughness: 0.65, metalness: 0.15 })); this.light(m, 1, relief); m.userData.relief = relief;
 		}
 		return m;
 	}
@@ -379,10 +379,10 @@ export class Things {
 			for (const q of w.levers) if (known({ x: q.x, y: q.y + 1 })) {
 				if (w.kind === "crane") {
 					// (a panel with a small screen and two sticks)
-					const o = this.at({ x: q.x, y: q.y + 1 }), lamp = this.glow(w.state === "idle" ? "#5dff8a" : "#ffb03c");
-					this.part(o, this.box, this.paint("#8a5a10"), [0.7, 0.7, 0.07], [0, 0.6, -0.47]); this.part(o, this.sheet, this.skin("crane_panel", 0.25), [0.7, 0.7, 1], [0, 0.6, -0.433]);
-					// (its screen is on: a dot shows where the hook is; and its lamp)
-					this.part(o, this.box, this.glow(w.state === "idle" ? "#1f6f86" : "#6b4a12"), [0.22, 0.11, 0.004], [0, 0.76, -0.431]); this.part(o, this.box, lamp, [0.03, 0.03, 0.01], [w.mark ? 0.05 : -0.05, w.mark ? 0.74 : 0.79, -0.43]); this.part(o, this.box, lamp, [0.05, 0.05, 0.01], [0, 0.49, -0.43]);
+					// (it takes its light from the deck, so in the dark only its lamp shows: green when it can be used, red while it cannot)
+					const o = this.at({ x: q.x, y: q.y + 1 }), lamp = this.glow(w.state === "idle" ? "#5dff8a" : "#ff3b2a");
+					this.part(o, this.box, this.paint("#3d2a0c"), [0.7, 0.7, 0.07], [0, 0.6, -0.47]); this.part(o, this.sheet, this.skin("crane_panel", l.dark ? 0.02 : 0.12), [0.7, 0.7, 1], [0, 0.6, -0.433]);
+					this.part(o, this.box, this.paint("#262b33"), [0.16, 0.1, 0.08], [0, 0.99, -0.46]); this.part(o, this.box, lamp, [0.1, 0.05, 0.09], [0, 0.99, -0.45]);
 					continue;
 				}
 				const o = this.at({ x: q.x, y: q.y + 1 }), on = w.state === "warn" || (w.state === "rest" && w.t > 1);

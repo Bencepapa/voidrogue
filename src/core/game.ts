@@ -343,12 +343,15 @@ export const weaponDamage = (w: Weapon) => Math.round(WEAPONS[w.id].dmg * (1 + 0
 
 /** Half of every blocked hit goes into the cover, so its health tells how long it will hold. */
 export const coverCost = (dmg: number) => Math.ceil(dmg / 2);
-const EDGE = "edge of the pit -50%";
+const EDGE = "edge of the pit -50%", CHOIR = 1.2;
+/** A loader hits harder with a run-up. */
+export const RAM = 1.2;
 export interface Hit { dmg: number; cover: Cover | undefined; why: string[]; /** one of them who stands in the way, and gets the other half */ body?: Actor }
 /** The whole damage rule for the player. The preview and the real hit both come from here. */
 export function hitOnPlayer(g: Game, from: Pos, base: number, melee = false): Hit {
 	const cover = melee ? undefined : coverFor(g.level, from, g.p), body = melee ? undefined : bodies(g.level, from, g.p)[0], why: string[] = [];
-	let dmg = base;
+	// (in the choir all of them hit harder)
+	let dmg = g.choir && "kind" in from && (from as Actor).kind in ENEMIES && !(from as Actor).ally ? base * CHOIR : base;
 	if (cover) { dmg /= 2; why.push(`${nameOfCover(cover.kind)} -50%`); }
 	else if (!melee && overEdge(g.level, from, g.p)) { dmg /= 2; why.push(EDGE); }
 	if (body) { dmg /= 2; why.push(`${called(body)} in the way -50%`); }
@@ -365,7 +368,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	// (nobody thinks of it in time: it does so itself)
 	if (g.p.wares.includes("aegis") && !g.p.on && !g.p.hold && g.p.shield > 0 && g.p.energy >= 4 && threats(g).length) { g.p.on = "aegis"; g.p.auto = true; float(g, g.p, "AEGIS", "shield"); say(g, "Aegis switches itself on.", "good"); }
 	const p = g.p;
-	let shield = 0, hp = 0, held = false, last: Hit | undefined; const had = { hp: p.hp, shield: p.shield };
+	let shield = 0, hp = 0, held = false, more = false, last: Hit | undefined; const had = { hp: p.hp, shield: p.shield };
 	const why = new Set<string>();
 	for (let n = 0; n < shots && g.over === ""; n++) {
 		const h = last = hitOnPlayer(g, from, base, melee), delay = n * 110 + (melee ? 0 : 90);
@@ -376,7 +379,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 		if (p.shield > 0) {
 			const loss = p.on === "aegis" ? Math.ceil(h.dmg / 2) : h.dmg, taken = Math.min(p.shield, loss);
 			if (p.on === "aegis") why.add("Aegis -50%");
-			p.shield -= taken; shield += taken;
+			p.shield -= taken; shield += taken; more ||= taken < loss;
 			float(g, p, `-${taken}`, "shield", delay);
 			if (!p.shield) { held = true; float(g, p, "SHIELD DOWN", "hurt", delay + 120); }
 		} else {
@@ -387,8 +390,8 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	}
 	if (last?.cover) float(g, last.cover, "COVER -50%", "block", 0);
 	{ const t = tally(g); t.lost += hp; t.shield += shield; if (hp + shield) t.by[name] = (t.by[name] ?? 0) + hp + shield; }
-	const parts = [shield ? `shield -${shield}` : "", hp ? `health -${hp}` : ""].filter(Boolean).join(", ");
-	say(g, `${name}: ${shots > 1 ? shots + "x" : ""}${base}${why.size ? " (" + [...why].join(", ") + ")" : ""} = ${parts || "nothing"}${held ? ". Your shield is down!" : ""}`, hp ? "bad" : "warn");
+	const parts = [shield ? `${shield} shield` : "", hp ? `${hp} health` : ""].filter(Boolean).join(" and ");
+	say(g, `${name} inflicted ${parts ? `${parts} loss` : "no loss"}${shots > 1 ? ` in ${shots} shots` : ""}${why.size ? ` (${[...why].join(", ")})` : ""}.${held ? more ? " Your shield stopped the rest, and is down!" : " Your shield is down!" : ""}`, hp ? "bad" : "warn");
 	if (p.moved && p.on === "surge" && !melee && hp + shield) discover(g, "surge.move");
 	if (g.over) { g.last = { who: "kind" in from && (from as Actor).kind in ENEMIES && (from as Actor).kind !== "overseer" && nameOf(from as Actor) === name ? an(name) : /^Exploding /.test(name) ? an(name) : name, ...had, dmg: hp + shield }; say(g, `${name} killed you.`, "bad"); }
 	// (shots strike sparks)
@@ -1756,7 +1759,7 @@ function bull(g: Game, a: Actor, seesYou: boolean): boolean {
 	const l = g.level, p = g.p, name = called(a);
 	if (a.state === "cool") { a.state = "hunt"; a.t = a.elite ? 1 : 2; return true; }
 	if (a.state === "aim" && a.mark) {
-		const way = rush(l, a, a.mark), dmg = Math.round(damageOf(a) * 1.25); let hit = false, done = 0;
+		const way = rush(l, a, a.mark), dmg = Math.round(damageOf(a) * RAM); let hit = false, done = 0;
 		delete a.mark; a.state = "cool"; a.t = 0; noise(g, a, 12);
 		for (const c of way) {
 			const delay = done * 45, door = doorAt(l, c.x, c.y), cover = coverAt(l, c.x, c.y);

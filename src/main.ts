@@ -1,5 +1,5 @@
 import { HOLDS } from "./core/loot.ts";
-import { epitaph, entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, holds, laserIn, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
+import { RAM, epitaph, entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, holds, laserIn, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { foundOf, HINTS, knows } from "./core/secrets.ts";
 import { BEAT, CRUSH, grating } from "./core/works.ts";
 import { COLOR_HEX } from "./core/gen.ts";
@@ -199,6 +199,8 @@ function nextGrenade() {
 }
 function takeGrenade(id: GrenadeId) {
 	halt(); throwing = id; aiming = true; craning = false;
+	// (not everybody knows them by their pictures; only the last choice stays)
+	{ const last = g.msgs.at(-1), text = (id: GrenadeId) => `${GRENADES[id].name} grenade chosen.`; if (last && KINDS.some(k => last.text === text(k))) g.msgs.pop(); g.msgs.push({ turn: g.turn, text: text(id), tone: "info" }); }
 	const t = target ?? targetsOf(id)[0] ?? g.p;
 	target = { x: t.x, y: t.y }; info(); hud();
 }
@@ -249,10 +251,11 @@ function hud() {
 	// or if it is really long, there is only how it begins, and a tap opens the whole of it.
 	const pages = new Map(g.logs.map((e, i) => [`${e.title}: "${e.text}"`, i])), way = (m: Msg) => g.logs[pages.get(m.text)!].way;
 	// (the last page and the last thing that was said, each in full: one does not push the other out)
-	const lately = g.msgs.filter(m => pages.has(m.text) && m.turn >= g.turn - (way(m) ? 3 : 6)), whole = new Set([lately.findLast(m => !way(m)), lately.findLast(m => way(m))].filter(m => m));
-	const first = g.msgs.findIndex(m => whole.has(m)), from = first < 0 ? g.msgs.length - n : Math.max(first, Math.min(g.msgs.length - n, g.msgs.findLastIndex(m => whole.has(m)))), hint = whole.size ? "" : lesson();
-	$("msgs").classList.toggle("page", whole.size > 0 || !!hint);
-	$("msgs").innerHTML = hint + g.msgs.filter((m, i) => hint ? i === g.msgs.length - 1 : whole.has(m) || i >= from).map(m => {
+	// Each stands in full until something new is told in a later turn: then it folds to two lines you can see through.
+	const lately = g.msgs.filter(m => pages.has(m.text) && m.turn >= g.turn - (way(m) ? 3 : 6)), kept2 = new Set([lately.findLast(m => !way(m)), lately.findLast(m => way(m))].filter(m => m)), newest = g.msgs.at(-1)?.turn ?? 0;
+	const whole = new Set([...kept2].filter(m => m!.turn >= newest)), from = Math.max(g.msgs.length - n, g.msgs.findIndex(m => whole.has(m))), hint = whole.size ? "" : lesson();
+	$("msgs").classList.toggle("page", kept2.size > 0 || !!hint);
+	$("msgs").innerHTML = hint + g.msgs.filter((m, i) => hint ? i === g.msgs.length - 1 : kept2.has(m) || i >= from).map(m => {
 		const old = m.turn < g.turn - 1 ? " old" : "", page = pages.get(m.text), now = whole.has(m);
 		if (page === undefined) return `<div class="${m.tone}${old}">${esc(m.text)}</div>`;
 		// (what is heard and not found has a frame of its own, and says how it reaches you)
@@ -348,7 +351,7 @@ function info() {
 		const def = ENEMIES[a.kind], s = aim(g, a), mine = s.hits.find(h => h.a === a), shots = def.shots > 1 ? `${def.shots}x` : "";
 		const calm = ({ mender: "Looks for something to mend", cleaner: "Mops the floor and minds nobody", controller: "Leads the robots near it", cantor: "Jams your implant as long as it sees you" } as Partial<Record<Actor["kind"], string>>)[a.kind];
 		// (what it does to you if you stand still, and if you move: that is still yours to choose)
-		const hitIf = (moved: boolean) => { const was = g.p.moved; g.p.moved = moved; const h = hitOnPlayer(g, a, damageOf(a), def.reach !== "shot"); g.p.moved = was; return h; };
+		const hitIf = (moved: boolean) => { const was = g.p.moved; g.p.moved = moved; const h = hitOnPlayer(g, a, Math.round(damageOf(a) * (a.kind === "brute" && a.state === "aim" ? RAM : 1)), def.reach !== "shot"); g.p.moved = was; return h; };
 		const hit = def.dmg && !a.ally ? hitIf(false) : null, less = hit && def.reach !== "area" && a.kind !== "brute" && a.kind !== "stalker" ? hitIf(true).dmg : 0, state = { idle: a.kind === "cleaner" ? calm! : "Has not noticed you", hunt: calm ?? "Hunting you", aim: a.kind === "overseer" ? "The signal burns on the marked cells next turn" : a.kind === "bomb" ? "BEEPING: blows up next turn" : a.kind === "brute" ? "REVVING UP: charges down the marked line next turn" : a.mark ? "AIMING at the marked cell" : "AIMING: shoots next turn", move: "Changing place", cool: a.kind === "overseer" ? "Gathering himself" : a.kind === "brute" ? "Gathering itself" : `Cooling, ${a.t} more turn${a.t === 1 ? "" : "s"}: cannot shoot or turn`, off: a.kind === "camera" ? "Dead. It sees nothing" : a.dormant ? "In store. Strike it from beside: it stays off" : a.kind !== "turret" ? "Switched off" : g.p.overrides ? "Switched off. Walk into it: the override box makes it yours" : "Switched off" }[a.state], leader = leaderOf(g, a);
 		const yours = a.ally ? "" : mine && s.ok ? `<p class="hit">You hit ${mine.dmg}${mine.why.length ? ` (${esc(mine.why.join(", "))})` : ""}</p>` : s.blocked ? p(`${nameOf(s.blocked)} is in the way`, "dim") : s.why ? p(s.why, "dim") : "", its = hit ? p(`It hits ${shots}${hit.dmg}${hit.why.length ? ` (${hit.why.join(", ")})` : ""}${less && less < hit.dmg ? `, ${shots}${less} if you move` : ""}`, "in") : "";
 		show(`${a.ally ? "Your sentry" : nameOf(a)}, ${a.hp}/${a.max}`, p(a.stun ? `Stopped for ${a.stun} more turn${a.stun === 1 ? "" : "s"}` : a.ally ? "Fires at your enemies" : a.kind === "egg" ? a.state === "aim" ? `Hatches in ${a.t}` : "Quiet, as long as no queen calls" : state + (leader ? ". Led by the controller" : ""), "dim") + yours + its,

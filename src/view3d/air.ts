@@ -43,8 +43,10 @@ export const deckLights = (l: Level, deck: number): Lamp[] => [...(l.dark ? [] :
 /** Where a streak crosses the picture: at each lamp of a dark deck, and at the glass of a flashlight, not where its beam lands. */
 export function glints(l: Level, deck: number): Lamp[] {
 	const torches = (l.remains ?? []).filter(q => q.kind === "torch");
-	return [...deckLights(l, deck).map((q, nth) => ({ ...q, nth })).filter(q => q.color !== BEAM), ...torches.map(q => { const [dx, dy] = DIRS[q.dir], n = Math.hypot(dx, dy); return { x: q.x, y: q.y, pos: [dx / n * 0.14, 0.08, dy / n * 0.14], color: BEAM } as Lamp; })];
+	return [...deckLights(l, deck).map((q, nth) => ({ ...q, nth, ...(q.color === RED ? { pos: ON_WALL } : {}) })).filter(q => q.color !== BEAM), ...torches.map(q => { const [dx, dy] = DIRS[q.dir], n = Math.hypot(dx, dy); return { x: q.x, y: q.y, pos: [dx / n * 0.14, 0.08, dy / n * 0.14], color: BEAM } as Lamp; })];
 }
+/** A lamp on a wall shines from a good way before it: from close by it only grazes the wall, and lights its corners and not its face. */
+const RED = "#ff2616", OFF_WALL = [0, 0.82, 0.05], ON_WALL = [0, 0.82, -0.36];
 /** the light of a flashlight, and of nothing else */
 const BEAM = "#dfeaff";
 export interface Puddle extends Pos { size: number; seed: number }
@@ -104,7 +106,7 @@ export function air(l: Level, deck: number): { smokes: object[]; lights: object[
 	// what burns on the floor, and the smoke it makes
 	for (const c of l.fires ?? []) lights.push({ x: c.x, y: c.y, pos: [0, 0.5, 0], color: "#ff7a2a", intensity: 1, range: 3.2, effect: "flicker" });
 	if (!l.dark) return { smokes, lights };
-	redLamps(l).forEach((c, i) => lights.push({ ...c, pos: [0, 0.82, -0.36], color: "#ff2616", intensity: 1.5, range: 4, ...(i % 4 === 1 ? { effect: "pulse" } : {}) }));
+	redLamps(l).forEach((c, i) => lights.push({ ...c, pos: OFF_WALL, color: RED, intensity: 1.5, range: 4, ...(i % 4 === 1 ? { effect: "pulse" } : {}) }));
 	for (const q of l.remains ?? []) {
 		if (q.kind === "lantern") lights.push({ x: q.x, y: q.y, pos: [0, 0.3, 0], color: "#ffae55", intensity: 1.7, range: 3.4 });
 		if (q.kind !== "torch") continue;

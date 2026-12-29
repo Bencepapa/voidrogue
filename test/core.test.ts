@@ -226,10 +226,10 @@ test("only the ladders lead into the pit and out, and whoever is above has its e
 	g.p.x = 8; g.p.y = 3; g.p.moved = false; act(g, { type: "move", dx: 0, dy: 1 }); assert.ok(low(l, g.p.x, g.p.y));
 	// what rolls stays above, what bites comes down after you
 	for (const [kind, comes] of [["brute", true], ["skitter", true]] as const) {
-		l.actors = []; g.p.x = 9; g.p.y = 6; g.p.hp = 900;
+		l.actors = []; g.p.x = 9; g.p.y = 6; g.p.hp = 9000;
 		const b = foe(g, kind, 14, 5); b.hp = b.max = 900;
 		let down = false;
-		for (let i = 0; i < 30; i++) { act(g, { type: "wait" }); down ||= low(l, b.x, b.y); assert.ok(comes || g.p.hp === 900 || kind !== "brute"); }
+		for (let i = 0; i < 30; i++) { act(g, { type: "wait" }); down ||= low(l, b.x, b.y); assert.ok(comes || g.p.hp === 9000 || kind !== "brute"); }
 		assert.equal(down, comes, kind);
 	}
 });
@@ -477,11 +477,18 @@ test("hard: they keep coming, a shot camera brings somebody, the shield waits lo
 test("a loader shows its line, runs down all that stands on it, then rests; off the line you are safe", () => {
 	const g = hall(), b = hunting(foe(g, "brute", 12, 5)), c = foe(g, "crawler", 9, 5); b.hp = b.max = 900; c.id = 7; c.hp = 8; c.stun = 99; g.level.cover = [{ x: 8, y: 5, kind: "crate", hp: 60, max: 60 }]; g.p.hp = 900;
 	act(g, { type: "wait" }); assert.equal(b.state, "aim"); const way = danger(g).filter(q => !q.acid); assert.ok(way.length >= 7 && way.every(q => q.y === 5) && way.some(q => q.x === 5)); assert.ok(!way.some(q => q.x === 12));
-	act(g, { type: "wait" }); assert.ok(b.x < 5, `${b.x}`); assert.ok(!g.level.actors.includes(c)); assert.deepEqual(g.level.cover, []); assert.equal(g.p.shield, 6); assert.notEqual(g.p.y, 5); assert.equal(b.state, "cool");
+	act(g, { type: "wait" }); assert.ok(b.x < 5, `${b.x}`); assert.ok(!g.level.actors.includes(c)); assert.deepEqual(g.level.cover, []); assert.equal(g.p.shield, 0); assert.notEqual(g.p.y, 5); assert.equal(b.state, "cool");
 	const x = b.x; act(g, { type: "wait" }); assert.equal(b.x, x, "it rests");
 	const h = hall(), a = hunting(foe(h, "brute", 12, 5)); act(h, { type: "wait" }); act(h, { type: "move", dx: 0, dy: 1 }); assert.equal(h.p.shield, 36); assert.ok(a.x < 5);
 	// a locked door holds, a plain one does not
 	const l = hall().level; assert.equal(rush(l, { x: 12, y: 5 }, { x: 10, y: 5 }).length, 10); l.cover = [{ x: 8, y: 5, kind: "crate", hp: 1, max: 1, fixed: true } as never]; assert.equal(rush(l, { x: 12, y: 5 }, { x: 10, y: 5 }).length, 3);
+});
+test("a loader hits for 50, and for 60 with a run-up, on every difficulty; in the choir all of them hit a fifth harder", () => {
+	for (const hard of [0, 1, 2, 3] as const) {
+		const g = hall(), b = hunting(foe(g, "brute", g.p.x + 1, g.p.y)); g.hard = hard; b.t = 2; g.p.hp = 900; g.p.shield = 0; act(g, { type: "wait" }); assert.equal(900 - g.p.hp, 50); assert.match(g.msgs.at(-1)!.text, /^Loader brute inflicted 50 health loss\.$/);
+		const h = hall(), r = hunting(foe(h, "brute", 12, 5)); h.hard = hard; r.hp = r.max = 900; h.p.hp = 900; h.p.shield = h.p.maxShield = 0; act(h, { type: "wait" }); act(h, { type: "wait" }); assert.equal(900 - h.p.hp, 60);
+	}
+	const g = hall(), e = foe(g, "skitter", g.p.x + 1, g.p.y); g.p.moved = false; assert.equal(hitOnPlayer(g, e, 10, true).dmg, 10); g.choir = true; assert.equal(hitOnPlayer(g, e, 10, true).dmg, 12); assert.equal(hitOnPlayer(g, g.p, 10, true).dmg, 10, "fire and acid as before");
 });
 test("the harder, the more crawlers; and loaders bring company", () => {
 	const r = makeRng(3), size = ([0, 1, 2, 3] as const).map(h => Math.max(...Array.from({ length: 200 }, () => mix(r, ["crawler", "crawler", "crawler", "crawler", "crawler"], 4, h).filter(k => k === "crawler").length)));
