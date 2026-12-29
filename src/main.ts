@@ -556,19 +556,19 @@ function change(s: Partial<Settings>) {
 	$("goal").hidden = !set.goal; info();
 }
 const form = $<HTMLFormElement>("options"), field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | RadioNodeList;
-const numbers = () => { $("tilt-now").textContent = `${set.tilt}\u00b0`; $("pace-now").textContent = ["slow", "easy", "normal", "brisk", "fast"][set.pace - 1]; for (const k of ["sound", "echo", "music", "fisheye"] as const) $(k + "-now").textContent = set[k] ? String(set[k]) : "off"; };
+const numbers = () => { $("tilt-now").textContent = `${set.tilt}\u00b0`; $("pace-now").textContent = ["slow", "easy", "normal", "brisk", "fast"][set.pace - 1]; for (const k of ["sound", "around", "echo", "music", "fisheye"] as const) $(k + "-now").textContent = set[k] ? String(set[k]) : "off"; };
 function options() {
 	const tilt = field("tilt") as HTMLInputElement;
 	tilt.min = String(TILTS.min); tilt.max = String(TILTS.max); tilt.step = String(TILTS.step); tilt.value = String(set.tilt);
 	(field("sharp") as RadioNodeList).value = String(set.sharp);
 	{ const bad = playing && g.hard === 3; for (const k of ["rings", "outlines"]) (field(k) as HTMLInputElement).disabled = bad; $("settings").classList.toggle("nightmare", bad); }
 	for (const k of ["goal", "details", "rings", "outlines", "glow", "heat", "blood", "fog", "mirror", "full"] as const) (field(k) as HTMLInputElement).checked = set[k];
-	for (const k of ["sound", "echo", "music", "pace", "fisheye"] as const) (field(k) as HTMLInputElement).value = String(set[k]);
+	for (const k of ["sound", "around", "echo", "music", "pace", "fisheye"] as const) (field(k) as HTMLInputElement).value = String(set[k]);
 	numbers(); $("o-menu").hidden = !playing;
 	$<HTMLDialogElement>("settings").showModal(); $("settings").scrollTop = 0;
 }
 form.addEventListener("input", () => {
-	change({ tilt: Number((field("tilt") as HTMLInputElement).value), sharp: Number((field("sharp") as RadioNodeList).value) as Settings["sharp"], fog: (field("fog") as HTMLInputElement).checked, blood: (field("blood") as HTMLInputElement).checked, mirror: (field("mirror") as HTMLInputElement).checked, pace: Number((field("pace") as HTMLInputElement).value), fisheye: Number((field("fisheye") as HTMLInputElement).value), goal: (field("goal") as HTMLInputElement).checked, details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, glow: (field("glow") as HTMLInputElement).checked, heat: (field("heat") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value), echo: Number((field("echo") as HTMLInputElement).value), full: (field("full") as HTMLInputElement).checked });
+	change({ tilt: Number((field("tilt") as HTMLInputElement).value), sharp: Number((field("sharp") as RadioNodeList).value) as Settings["sharp"], fog: (field("fog") as HTMLInputElement).checked, blood: (field("blood") as HTMLInputElement).checked, mirror: (field("mirror") as HTMLInputElement).checked, pace: Number((field("pace") as HTMLInputElement).value), fisheye: Number((field("fisheye") as HTMLInputElement).value), goal: (field("goal") as HTMLInputElement).checked, details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, glow: (field("glow") as HTMLInputElement).checked, heat: (field("heat") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value), echo: Number((field("echo") as HTMLInputElement).value), around: Number((field("around") as HTMLInputElement).value), full: (field("full") as HTMLInputElement).checked });
 	if (set.full !== !!document.fullscreenElement) fill(set.full);
 	numbers();
 });

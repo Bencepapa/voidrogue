@@ -12,6 +12,7 @@ const root = new URL("../", import.meta.url);
 const server = await createServer({ root: root.pathname, configFile: false, appType: "custom", logLevel: "error", resolve: { alias: { "@engine": new URL("engine/src", root).pathname } }, server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
 after(() => server.close());
 const { ringOf, voicesOf } = await server.ssrLoadModule("/src/ears.ts") as typeof import("../src/ears.ts");
+const { heard, loopOf, sourcesOf, LOUD } = await server.ssrLoadModule("/src/hums.ts") as typeof import("../src/hums.ts");
 const { NAMES, soundOf } = await server.ssrLoadModule("/src/sound.ts") as typeof import("../src/sound.ts");
 
 /** A deck drawn in letters: # wall, + door, digits the rooms; "." belongs to none, as corridors do. */
@@ -55,4 +56,21 @@ test("each deck has its music", () => {
 test("every recorded effect is there", async () => {
 	const { RECORDED } = await server.ssrLoadModule("/src/sound.ts") as typeof import("../src/sound.ts");
 	for (const n of Object.keys(RECORDED)) assert.ok(existsSync(new URL(`public/sounds/fx/${n}.mp3`, root)), n);
+});
+test("steady sounds: loops without a seam, each as loud as it should be", () => {
+	for (const kind of Object.keys(LOUD) as (keyof typeof LOUD)[]) {
+		const d = loopOf(kind, 24000); let sum = 0, peak = 0, step = 0; for (let i = 0; i < d.length; i++) { sum += d[i] ** 2; peak = Math.max(peak, Math.abs(d[i])); if (i) step = Math.max(step, Math.abs(d[i] - d[i - 1])); }
+		const rms = Math.sqrt(sum / d.length); assert.ok(Math.abs(rms / LOUD[kind] - 1) < 0.1, `${kind} ${rms}`); assert.ok(peak < 0.9, `${kind} ${peak}`); assert.ok(Math.abs(d[0] - d[d.length - 1]) <= step, `${kind} clicks`);
+	}
+});
+test("steady sounds come from what burns, runs and turns: five at most, and none from a sentry that is off", () => {
+	const kinds = new Set<string>();
+	for (let seed = 1; seed <= 25; seed++) { const g = newGame(seed); for (const l of [g.level, ...g.decks.flatMap(d => d ? [d.level] : [])]) {
+		for (const s of sourcesOf(l)) kinds.add(s.kind);
+		for (const at of l.lifts) { const h = heard({ ...g, level: l, p: { ...g.p, x: at.x, y: at.y } }); assert.ok(h.length <= 5); for (const s of h) { assert.ok(h.filter(o => o.kind === s.kind).length <= 2); assert.ok(s.voices.length <= 2); } }
+	} }
+	for (const k of ["fire", "server", "engine", "bubbles", "servo", "water"]) assert.ok(kinds.has(k), k);
+	const g = newGame(1), l = g.level, near = { x: g.p.x + 1, y: g.p.y }; l.cover = []; l.fires = []; l.actors = [{ id: 1, kind: "turret", hp: 9, max: 9, dir: 0, state: "idle", t: 0, goal: null, home: 0, ...near }];
+	assert.equal(heard(g).filter(s => s.kind === "servo").length, 1); l.actors[0].state = "off"; assert.equal(heard(g).length, 0);
+	l.cover = [{ ...near, kind: "generator", hp: 9, max: 9, over: 10 }]; const early = heard(g)[0].rate; l.cover[0].over = 2; assert.ok(heard(g)[0].kind === "howl" && heard(g)[0].rate > early);
 });

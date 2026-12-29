@@ -1,6 +1,7 @@
 import { createReverbBus, type ReverbBus } from "@engine/audio/reverbBus";
 import type { ActorKind, Ev, Game, Pos } from "./core/types.ts";
 import { distant, ringOf, voicesOf, type Voice, type Ways } from "./ears.ts";
+import { Around, heard } from "./hums.ts";
 import type { Settings } from "./settings.ts";
 
 /** What you hear: recordings where there are any (public/sounds/fx, cut by tools/sounds.py), and else sounds made here from noise and simple waves. */
@@ -189,9 +190,12 @@ export class Sound {
 	private music!: GainNode;
 	private deck = -1;
 	private track: { el: HTMLAudioElement; gain: GainNode } | null = null;
-	private set: Pick<Settings, "sound" | "music" | "echo">;
+	private set: Pick<Settings, "sound" | "music" | "echo" | "around">;
+	/** fire and machines, and the game they belong to (none on the title) */
+	private around: Around | null = null;
+	private last: Game | null = null;
 	private base = `${import.meta.env.BASE_URL}sounds/`;
-	constructor(set: Pick<Settings, "sound" | "music" | "echo">) {
+	constructor(set: Pick<Settings, "sound" | "music" | "echo" | "around">) {
 		this.set = set;
 		const wake = () => { this.start(); };
 		for (const type of ["pointerup", "keydown"]) addEventListener(type, wake, { capture: true });
@@ -211,15 +215,17 @@ export class Sound {
 		this.synth = new Synth(c, this.effects);
 		// (what goes in is already as loud as it is heard, so the echo is turned down with the effects)
 		this.wet = c.createGain(); this.wet.connect(this.effects); this.bus = createReverbBus(c, this.wet); this.synth.echo = this.bus.input;
+		this.around = new Around(c, c.destination, this.bus.input);
 		const synth = this.synth;
 		for (const name of ["step"] as const) void fetch(`${this.base}${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
 		for (const name of Object.keys(RECORDED)) void fetch(`${this.base}fx/${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
 		this.levels(this.set);
 	}
 	/** From the settings: 0 to 10 each, 0 is off. */
-	levels(set: Pick<Settings, "sound" | "music" | "echo">) {
-		this.set = { sound: set.sound, music: set.music, echo: set.echo };
+	levels(set: Pick<Settings, "sound" | "music" | "echo" | "around">) {
+		this.set = { sound: set.sound, music: set.music, echo: set.echo, around: set.around };
 		if (!this.c) return;
+		this.around?.level(set.around, set.echo > 0); this.breathe();
 		this.effects.gain.setTargetAtTime((set.sound / 10) ** 2 * 1.1, this.c.currentTime, 0.03);
 		// (6 is as in VoidCrew, 10 nearly three times that; at 0 the echo has nothing to work out)
 		if (this.synth) this.synth.echo = set.echo ? this.bus.input : null;
@@ -228,7 +234,9 @@ export class Sound {
 		this.turn();
 	}
 	/** The music of the title and of the ending, until a deck has its own again. */
-	theme() { this.deck = TITLE; this.turn(); }
+	theme() { this.deck = TITLE; this.last = null; this.breathe(); this.turn(); }
+	/** The steady sounds, as they are heard from where the hero stands now. */
+	private breathe(ways: Ways = {}) { const g = this.last; this.around?.set(g && !g.over && this.set.around ? heard(g, ways) : []); }
 	/** Each deck has its music; from one to the next they cross. Turned off, nothing is loaded. */
 	private turn() {
 		if (!this.c || this.deck === -1) return;
@@ -248,9 +256,11 @@ export class Sound {
 	stride(g: Game) { if (this.c && this.synth && this.set.sound && this.c.state === "running") this.synth.play("step", this.synth.place(voicesOf(g.level, g.p, g.p, {}), 0.7), this.c.currentTime + 0.01); }
 	turnDone(g: Game, stepped: boolean) {
 		if (this.deck !== g.deck) { this.deck = g.deck; this.turn(); }
+		this.last = g;
+		const ways: Ways = {};
+		if (this.c) { const ring = ringOf(g.level, g.p); this.bus.setRoom(ring.decay, ring.softness); this.breathe(ways); }
 		if (!this.c || !this.synth || !this.set.sound || this.c.state !== "running") return;
-		const t = this.c.currentTime + 0.01, count = new Map<string, number>(), ways: Ways = {}, ring = ringOf(g.level, g.p);
-		this.bus.setRoom(ring.decay, ring.softness);
+		const t = this.c.currentTime + 0.01, count = new Map<string, number>();
 		const wet = g.events.some(e => e.type === "cue" && e.what === "splash" && e.at.x === g.p.x && e.at.y === g.p.y);
 		if (stepped && !wet) this.synth.play("step", this.synth.place(voicesOf(g.level, g.p, g.p, ways), 0.7), t);
 		for (const ev of g.events) {

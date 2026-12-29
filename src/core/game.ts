@@ -374,7 +374,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	// (nobody thinks of it in time: it does so itself)
 	if (g.p.wares.includes("aegis") && !g.p.on && !g.p.hold && g.p.shield > 0 && g.p.energy >= 4 && threats(g).length) { g.p.on = "aegis"; g.p.auto = true; float(g, g.p, "AEGIS", "shield"); say(g, "Aegis switches itself on.", "good"); }
 	const p = g.p;
-	let shield = 0, hp = 0, held = false, last: Hit | undefined; const had = { hp: p.hp, shield: p.shield };
+	let shield = 0, hp = 0, held = false, more = false, last: Hit | undefined; const had = { hp: p.hp, shield: p.shield };
 	const why = new Set<string>();
 	for (let n = 0; n < shots && g.over === ""; n++) {
 		const h = last = hitOnPlayer(g, from, base, melee), delay = n * 110 + (melee ? 0 : 90);
@@ -388,8 +388,9 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 			p.shield -= taken; shield += taken;
 			float(g, p, `-${taken}`, "shield", delay);
 			if (!p.shield) { held = true; float(g, p, "SHIELD DOWN", "hurt", delay + 120); }
-			// (what it cannot hold goes on to you)
-			if (loss > taken) { p.hp -= loss - taken; hp += loss - taken; float(g, p, `-${loss - taken}`, "hurt", delay + 240); }
+			// (what it cannot hold goes on to you, from Hard on)
+			if (loss > taken && tierOf(g) < HARDER) more = true;
+			else if (loss > taken) { p.hp -= loss - taken; hp += loss - taken; float(g, p, `-${loss - taken}`, "hurt", delay + 240); }
 		} else {
 			p.hp -= h.dmg; hp += h.dmg;
 			float(g, p, `-${h.dmg}`, "hurt", delay);
@@ -399,7 +400,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	if (last?.cover) float(g, last.cover, "COVER -50%", "block", 0);
 	{ const t = tally(g); t.lost += hp; t.shield += shield; if (hp + shield) t.by[name] = (t.by[name] ?? 0) + hp + shield; }
 	const parts = [shield ? `${shield} shield` : "", hp ? `${hp} health` : ""].filter(Boolean).join(" and ");
-	say(g, `${name} inflicted ${parts ? `${parts} loss` : "no loss"}${shots > 1 ? ` in ${shots} shots` : ""}${why.size ? ` (${[...why].join(", ")})` : ""}.${held ? " Your shield is down!" : ""}`, hp ? "bad" : "warn");
+	say(g, `${name} inflicted ${parts ? `${parts} loss` : "no loss"}${shots > 1 ? ` in ${shots} shots` : ""}${why.size ? ` (${[...why].join(", ")})` : ""}.${held ? more ? " Your shield stopped the rest, and is down!" : " Your shield is down!" : ""}`, hp ? "bad" : "warn");
 	if (p.moved && p.on === "surge" && !melee && hp + shield) discover(g, "surge.move");
 	if (g.over) { g.last = { who: "kind" in from && (from as Actor).kind in ENEMIES && (from as Actor).kind !== "overseer" && nameOf(from as Actor) === name ? an(name) : /^Exploding /.test(name) ? an(name) : name, ...had, dmg: hp + shield }; say(g, `${name} killed you.`, "bad"); }
 	// (shots strike sparks)

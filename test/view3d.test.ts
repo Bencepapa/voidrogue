@@ -110,7 +110,7 @@ test("a high wall hides no floor: behind it lies as much wall as it is high", ()
 test("settings: what makes no sense falls back", () => {
 	const plain = readSettings(null);
 	assert.deepEqual(readSettings("{"), plain); assert.deepEqual(readSettings('{"tilt":5,"details":"yes"}'), plain);
-	assert.deepEqual(readSettings('{"tilt":60,"details":true,"sound":0,"music":11,"echo":3,"rings":false,"hard":2}'), { tilt: 60, goal: true, details: true, sound: 0, music: 6, echo: 3, rings: false, outlines: true, pace: 3, fisheye: 0, glow: true, heat: true, sharp: 3, fog: true, mirror: true, full: true, hard: 2, blood: true, rev: 1 });
+	assert.deepEqual(readSettings('{"tilt":60,"details":true,"sound":0,"music":11,"echo":3,"rings":false,"hard":2}'), { tilt: 60, goal: true, details: true, sound: 0, music: 6, echo: 3, rings: false, outlines: true, pace: 3, fisheye: 0, glow: true, heat: true, sharp: 3, fog: true, mirror: true, full: true, hard: 2, blood: true, rev: 1, around: 6 });
 	assert.deepEqual(readSettings("null"), plain);
 	// a phone has the quick smoke, until somebody asks for the other
 	assert.equal(readSettings(null, true).fog, false); assert.equal(readSettings('{"fog":true}', true).fog, false); assert.equal(readSettings('{"fog":true,"rev":1}', true).fog, true); assert.equal(readSettings('{"blood":false}').blood, false);
