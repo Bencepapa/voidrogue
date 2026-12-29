@@ -9,7 +9,7 @@ export interface Source { kind: Hum; at: Pos; /** how fast its loop runs: a gene
 /** At most so many at once, so many of a kind, and from no farther off. */
 const MOST = 5, ALIKE = 2, EARSHOT = 14, APART = 3, FAINT = 0.05;
 /** Small things are heard only from close by: [alone, a few of them side by side, many], in cells. */
-const REACH: Partial<Record<Hum, [number, number, number]>> = { fire: [1, 2, 3], bubbles: [1, 1, 3] };
+const REACH: Partial<Record<Hum, [number, number, number]>> = { fire: [1, 2, 3], bubbles: [1, 2, 4] };
 /** How many of its kind lie side by side with it: enough to know which of the three it is. */
 function together(s: Source, alike: readonly Source[]): number {
 	const all = [s];

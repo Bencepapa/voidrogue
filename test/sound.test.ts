@@ -73,11 +73,11 @@ test("steady sounds come from what burns, runs and turns: five at most", () => {
 	const g = newGame(1), l = g.level, near = { x: g.p.x + 1, y: g.p.y }; l.cover = []; l.fires = []; l.actors = [{ id: 1, kind: "turret", hp: 9, max: 9, dir: 0, state: "idle", t: 0, goal: null, home: 0, ...near }];
 	// a sentry is heard when it turns, and only then
 	const faces = new Map<number, number>(), turret = l.actors[0]; assert.equal(turned(g, faces).length, 0); assert.equal(turned(g, faces).length, 0); turret.dir = 1; assert.equal(turned(g, faces).length, 1); assert.equal(turned(g, faces).length, 0); turret.state = "off"; turret.dir = 2; assert.equal(turned(g, faces).length, 0); assert.equal(heard(g).length, 0);
-	// a small fire from one cell, a big one from three; a tank from one, three in a row from three
+	// a small fire from one cell, a big one from three; a tank from one, two from two, three in a row from four
 	const from = (n: number, d: number, kind: "fire" | "tank") => { l.actors = []; const at = Array.from({ length: n }, (_, i) => ({ x: g.p.x + d + i, y: g.p.y })); l.fires = kind === "fire" ? at.map(c => ({ ...c, t: 3 })) : []; l.cover = kind === "tank" ? at.map(c => ({ ...c, kind, hp: 9, max: 9 })) : []; return sourcesOf(l).length === n && heard(g).length > 0; };
 	const open = l.tiles; l.tiles = open.map(() => 1);
 	assert.deepEqual([from(1, 1, "fire"), from(1, 2, "fire"), from(2, 2, "fire"), from(2, 3, "fire"), from(5, 3, "fire"), from(5, 4, "fire")], [true, false, true, false, true, false]);
-	assert.deepEqual([from(1, 1, "tank"), from(2, 2, "tank"), from(3, 3, "tank"), from(3, 4, "tank")], [true, false, true, false]);
+	assert.deepEqual([from(1, 1, "tank"), from(1, 2, "tank"), from(2, 2, "tank"), from(2, 3, "tank"), from(3, 4, "tank"), from(3, 5, "tank")], [true, false, true, false, true, false]);
 	l.tiles = open; l.fires = [];
 	l.cover = [{ ...near, kind: "generator", hp: 9, max: 9, over: 10 }]; const early = heard(g)[0].rate; l.cover[0].over = 2; assert.ok(heard(g)[0].kind === "howl" && heard(g)[0].rate > early);
 });

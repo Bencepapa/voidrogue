@@ -188,8 +188,16 @@ test("a wheelchair rolls ahead of you, bolted furniture takes no harm, a tank le
 	act(g, { type: "move", dx: 1, dy: 0 }); act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(g.p.x, 7, "the bed stops it"); assert.equal(chair.x, 8);
 	act(g, { type: "fire", x: 8, y: 5 }); act(g, { type: "fire", x: 8, y: 5 }); assert.deepEqual(g.level.cover, [bed]);
 	act(g, { type: "fire", x: 9, y: 5 }); assert.deepEqual(g.level.cover, [bed]);
-	g.level.cover = [{ x: 10, y: 6, kind: "tank", hp: 5, max: 12 }]; act(g, { type: "fire", x: 10, y: 6 });
-	assert.equal(g.level.cover.length, 0); assert.ok(g.level.pools!.some(q => same(q, { x: 10, y: 6 })));
+	// a specimen tank leaves acid, or somebody who was not dead: about as often the one as the other
+	const empty = hall(), again = () => structuredClone(empty); let acid = 0, alive = 0;
+	for (let seed = 1; seed <= 60; seed++) {
+		const h = again(); h.rng = seed * 7919; h.level.cover = [{ x: 10, y: 6, kind: "tank", hp: 5, max: 12 }]; look(h); act(h, { type: "fire", x: 10, y: 6 }); assert.equal(h.level.cover.length, 0);
+		if (h.level.pools?.some(q => same(q, { x: 10, y: 6 }))) acid++; if (h.level.actors.length) { alive++; assert.equal(h.level.actors.length, 1); }
+	}
+	assert.equal(acid + alive, 60); assert.ok(alive > 15 && acid > 15, `${alive} of 60`);
+	// and once in about twenty times it bursts when you come near, each time anew, but never in quarantine
+	const comes = (deck: number) => { let n = 0; for (let seed = 1; seed <= 400; seed++) { const h = again(); h.deck = deck; h.rng = seed * 104729; h.level.cover = [{ x: 8, y: 5, kind: "tank", hp: 12, max: 12 }]; look(h); act(h, { type: "move", dx: 1, dy: 0 }); n += h.level.actors.length; } return n; };
+	const n = comes(2); assert.ok(n >= 8 && n <= 36, `${n} of 400`); assert.equal(comes(0), 0);
 });
 test("a cantor stops the shield from recharging, and a strong one of a kind is stronger", () => {
 	const g = hall(), c = foe(g, "cantor", 11, 5); c.state = "hunt"; g.p.shield = 10; g.p.calm = 9;

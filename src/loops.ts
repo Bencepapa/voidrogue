@@ -1,7 +1,7 @@
 import type { Hum } from "./hums.ts";
 
 /** How loud each is on average, right beside you. */
-export const LOUD: Record<Hum, number> = { fire: 0.06, server: 0.026, engine: 0.04, howl: 0.07, bubbles: 0.015, hiss: 0.045, fizz: 0.022, water: 0.034, beat: 0.045 };
+export const LOUD: Record<Hum, number> = { fire: 0.06, server: 0.026, engine: 0.04, howl: 0.07, bubbles: 0.032, hiss: 0.045, fizz: 0.022, water: 0.034, beat: 0.045 };
 export const SECONDS = 8;
 /** One loop. All that is in it closes at its end: waves of whole turns, filters that have run round once already, and clicks that wrap. */
 export function loopOf(kind: Hum, rate: number, seconds = SECONDS): Float32Array<ArrayBuffer> {
@@ -21,7 +21,7 @@ export function loopOf(kind: Hum, rate: number, seconds = SECONDS): Float32Array
 		case "server": wave(120, 0.16); wave(240, 0.13); wave(360, 0.1); wave(480, 0.05); wave(961, 0.03, slow(3, 0.8)); noise(300, 1300, 0.7, slow(2, 0.15)); break;
 		case "engine": for (const [f, v] of [[50, 0.16], [100, 0.24], [150, 0.16], [200, 0.2], [301, 0.18], [400, 0.13], [602, 0.07]]) wave(f, v, slow(50, 0.35)); noise(150, 1300, 0.8, slow(50, 0.6)); break;
 		case "howl": for (const [f, v] of [[210, 0.3], [212, 0.3], [420, 0.3], [633, 0.24], [1270, 0.12]]) wave(f, v, slow(26, 0.5)); noise(400, 2200, 0.5, slow(26, 0.8)); break;
-		case "bubbles": blips(20, 230, 520, 0.12, 0.4); blips(12, 140, 260, 0.2, 0.6); noise(80, 260, 0.1); break;
+		case "bubbles": blips(26, 300, 760, 0.1, 0.5); blips(12, 200, 330, 0.18, 0.5); noise(120, 420, 0.12); break;
 		case "hiss": noise(2200, 9000, 1, slow(7, 0.25)); noise(500, 1500, 0.3); break;
 		case "fizz": noise(3500, 9000, 0.2, slow(5, 0.4)); clicks(420, 2500, 7000, 0.006, 0.9); break;
 		// (four beats to a second pair: a drum, a cymbal between, and a bass that jumps its octaves)
@@ -36,7 +36,7 @@ export function loopOf(kind: Hum, rate: number, seconds = SECONDS): Float32Array
 			}
 			break;
 		}
-		case "water": noise(400, 2600, 0.6, slow(6, 0.3)); blips(150, 500, 1700, 0.035, 0.22); break;
+		case "water": noise(400, 2600, 0.6, slow(6, 0.3)); noise(1200, 4200, 0.18, slow(11, 0.6)); break;
 	}
 	let sum = 0, mean = 0; for (const v of out) mean += v / n; for (const v of out) sum += (v - mean) ** 2;
 	const to = LOUD[kind] / Math.sqrt(sum / n); for (let i = 0; i < n; i++) out[i] = Math.max(-0.9, Math.min(0.9, (out[i] - mean) * to));

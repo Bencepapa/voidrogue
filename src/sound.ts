@@ -93,6 +93,7 @@ export class Synth {
 			case "enemy": this.hiss(out, t, 0.11, 0.55, "bandpass", 1500 * r, 420, 0.8); this.tone(out, t, 0.09, 0.4, "square", 210 * r, 70); break;
 			case "acid": this.hiss(out, t, 0.4, 0.4, "bandpass", 700 * r, 2600, 2, 0.05); this.tone(out, t, 0.2, 0.25, "sine", 420, 130, 0.01, [60, 23]); break;
 			case "boom": this.hiss(out, t, 1.1, 1, "lowpass", 1800, 60, 0.6); this.tone(out, t, 0.8, 0.9, "sine", 95, 26); break;
+			case "shatter": this.hiss(out, t, 0.35, 0.55, "highpass", 2600 * r, 1500, 0.7); for (let i = 0; i < 7; i++) this.tone(out, t + 0.02 + i * 0.045 * (0.6 + Math.random()), 0.12, 0.09, "sine", (1900 + Math.random() * 2600) * r, 1500); this.hiss(out, t + 0.1, 0.7, 0.4, "lowpass", 900, 250, 0.8); break;
 			case "break": this.hiss(out, t, 0.28, 0.5, "bandpass", 1300 * r, 300, 0.8); for (let i = 0; i < 3; i++) this.tone(out, t + 0.03 + i * 0.05, 0.09, 0.1, "triangle", 900 * r - i * 170, 400); break;
 			case "hit": this.hiss(out, t, 0.08, 0.35, "bandpass", 900 * r, 300, 1.2); break;
 			case "hurt": this.tone(out, t, 0.22, 0.6, "sine", 170 * r, 50); this.hiss(out, t, 0.12, 0.35, "lowpass", 900, 200); break;
@@ -169,7 +170,7 @@ export function turned(g: Game, faces: Map<number, number>): Actor[] {
 	faces.clear(); for (const a of g.level.actors) if (a.kind === "turret") faces.set(a.id, a.dir);
 	return out.sort((a, b) => Math.hypot(a.x - g.p.x, a.y - g.p.y) - Math.hypot(b.x - g.p.x, b.y - g.p.y));
 }
-export const NAMES = ["servo", "step", "splash", "weld", "bang", "klaxon", "gas", "pop", "rain", "echo", "freeze", "switch", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "page", "call", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
+export const NAMES = ["shatter", "servo", "step", "splash", "weld", "bang", "klaxon", "gas", "pop", "rain", "echo", "freeze", "switch", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "page", "call", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
 
 /** What has to be heard over the shots although it is a small sound (measured: these came out faint). */
 const LOUDER: Record<string, number> = { splash: 1.8, weld: 0.8, bang: 0.7, bell: 2.4, voice: 1.4, tannoy: 1.4, hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, page: 1.6, break: 1.8, locked: 1.5, acid: 1.5 };

@@ -432,10 +432,29 @@ function damageCover(g: Game, c: Cover, dmg: number, delay = 0, bullet = false) 
 	if (c.kind === "rack") discharge(g, c, delay);
 	else if (blast) explode(g, c, delay, nameOfCover(c.kind), 2.3, blast.foes, blast.you, blast.fire);
 	else if (c.kind === "tank") {
+		if (hatch(g, c, HATCH)) return;
 		// what was in it is acid enough
 		l.pools = [...(l.pools ?? []), { x: c.x, y: c.y, t: 6 }];
 		say(g, "The tank bursts. What was in it eats into the floor.", "warn"); g.events.push({ type: "boom", at: { x: c.x, y: c.y }, r: 0, delay });
 	} else { say(g, `The ${nameOfCover(c.kind)} falls apart.`, "warn"); g.events.push({ type: "boom", at: { x: c.x, y: c.y }, r: 0, delay }); }
+}
+/** What a specimen tank may hold, by deck. It is not always dead when the glass breaks: once in two times if you break it, and once in twenty when you come past, each time anew (but not in quarantine, and with a pause after each). */
+const KEPT: ActorKind[][] = [["crawler"], ["crawler", "skitter"], ["crawler", "skitter", "spitter"], ["skitter", "spitter", "stalker"]], HATCH = 0.5, STIRS = 0.05, STIRS_REST = 25;
+function hatch(g: Game, c: Cover, odds: number): boolean {
+	const l = g.level; if (withRng(g, r => r.next()) >= odds || !vacant(g, c.x, c.y)) return false;
+	add(g, withRng(g, r => r.pick(KEPT[Math.min(g.deck, KEPT.length - 1)])), { x: c.x, y: c.y }, { x: g.p.x, y: g.p.y });
+	(l.remains ??= []).push({ x: c.x, y: c.y, kind: "glass", dir: withRng(g, r => r.int(8)) as Dir });
+	g.events.push({ type: "boom", at: { x: c.x, y: c.y }, r: 0, delay: 0 }); cue(g, "shatter", c); noise(g, c, 6);
+	if (visible(g, c)) say(g, "The tank bursts. What was in it is not dead!", "bad");
+	return true;
+}
+function stir(g: Game) {
+	const l = g.level, p = g.p; let came = false; const all: Cover[] = [];
+	for (const c of l.cover) if (c.kind === "tank") { const far = steps(p, c); if (far > 3) delete c.near; else if (far <= 2 && !c.near && sees(l, p, c)) { c.near = true; came = true; all.push(c); } }
+	if (!came || !g.deck || g.turn - (l.stirred ?? -STIRS_REST) < STIRS_REST) return;
+	// (one throw for all that you came up to with this step: a row of them is not a sure thing)
+	if (withRng(g, r => r.next()) >= STIRS) return;
+	const c = withRng(g, r => r.pick(all)); l.cover.splice(l.cover.indexOf(c), 1); hatch(g, c, 1); l.stirred = g.turn;
 }
 /** What was in it lies on the floor now. */
 function spill(g: Game, c: Cover) {
@@ -924,7 +943,7 @@ function fire(g: Game, at: Pos): boolean {
 
 function weld(g: Game, d: Door, how: "weld" | "cut") {
 	cue(g, "weld", d); tally(g).welds++;
-	if (how === "weld") { d.weld = WELD; d.since = g.turn; d.open = 0; delete d.held; say(g, "You weld the door shut. It will hold them for a while. Aim the laser at it again to cut it open.", "good"); }
+	if (how === "weld") { d.weld = WELD; d.since = g.turn; d.open = 0; delete d.held; say(g, "You weld the door shut. It will hold them for a while.", "good"); }
 	else { delete d.weld; delete d.since; d.open = 3; say(g, "You cut the seam. The door is free again.", "good"); }
 }
 // ---------------------------------------------------------------- rooms that do something themselves
@@ -1229,7 +1248,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	const mine = l.mines?.find(m => same(m, p));
 	if (mine) { l.mines!.splice(l.mines!.indexOf(mine), 1); for (const id of mine.ids) gain(p, id, 1); say(g, mine.ids.length > 1 ? "You take your grenades up again." : "You take your grenade up again."); cue(g, "pickup", p); }
 	pickUp(g);
-	trap(g);
+	trap(g); stir(g);
 	{ const w = l.works?.find(w => w.gate && same(w.gate, p)); if (w && !w.done && !l.terminal.used && armedWith(p)) { say(g, "The gate finds metal on you, and screams.", "bad"); alarm(g); } }
 	if (l.pod && same(p, l.pod)) { g.over = "won"; say(g, "The lifeboat drops away from the station. Behind your eyes somebody whistles.", "good"); }
 	const lift = liftAt(l, p);

@@ -242,7 +242,7 @@ function hud() {
 	$("goal").hidden = !set.goal; $("goal-text").textContent = goal.text; $("goal").style.color = goal.color ? COLOR_HEX[goal.color] : "#ffc65c";
 	$("cards").innerHTML = (held.length ? `Cards you carry: ${held.map(c => chip(c)).join(" ")} ` : "") + (p.overrides ? `<span class="chip" style="--c:#7fe9ff"><i>&#9636;</i>Override box${p.overrides > 1 ? ` x${p.overrides}` : ""}</span>` : "");
 	const go = $<HTMLButtonElement>("go"); go.hidden = goal.deck === g.deck || !canTravel(goal.deck); go.dataset.deck = String(goal.deck);
-	const bar = (name: string, v: number, max: number, color: string, note = "") => `<div class="bar" style="--v:${Math.min(100, 100 * v / max)}%;--c:${color}">${name} ${v}/${max}${note}<i></i></div>`;
+	const bar = (name: string, v: number, max: number, color: string, note = "") => `<div class="bar" style="--v:${Math.min(100, 100 * v / max)}%;--c:${color}">${name} ${v}${note.includes("<em>") && small.matches ? "" : `/${max}`}${note}<i></i></div>`;
 	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, p.shield > p.maxShield ? "#d6fbff" : "#7fe6ee", p.shield < p.maxShield && p.calm < shieldWait(g) ? ` (${shieldWait(g) - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#4d8dff", mends(g) && p.energy ? " <em>shield</em>" : feeds(g) ? " <em>laser</em>" : "");
 	// No shield left and less than half of your health: the edges of the picture beat red, the worse the stronger.
 	const bad = !g.over && p.shield <= 0 && p.hp < p.maxHp / 2;
@@ -265,6 +265,7 @@ function hud() {
 		if (now && m.text.length <= 430) return `<div class="found">${markNames(m.text)}</div>`;
 		return `<button class="read${way ? " voice" : ""}${now ? " now" : old}" data-page="${page}"><span>${markNames(m.text)}</span><b>Read</b></button>`;
 	}).join("");
+	fitMsgs(g.msgs.filter(m => m.turn >= newest).length);
 	const surge = surgeHelps(g), active = document.activeElement?.id, key = (k: string | number) => small.matches ? "" : `<kbd>${k}</kbd>`, self = !!throwing && !!target && same(target, p), charging = (w: { id: string }) => w.id === "laser" && !!p.calmLaser;
 	// the first row: weapons left, wetware right. The second: grenades left; what to do right. The last place is Wait's, unless something better can be done here (Space and a tap on yourself wait as well)
 	const last = throwing ? `<button id="trap" title="It stays at your feet, sleeps while you are beside it, and goes off under whoever comes next.">${key("T")}Set trap</button>` : aiming ? `<button id="wait">${key("Esc")}Cancel</button>`
@@ -275,6 +276,13 @@ function hud() {
 		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}" ${self ? "disabled" : ""}>${key("F")}<span id="verb">${verb()}</span></button>${last}`;
 	if (active) document.getElementById(active)?.focus();
 	log();
+}
+/** No line is ever cut through: older ones go first, and if all that is new is still too much it stands over the picture. */
+function fitMsgs(fresh: number) {
+	const box = $("msgs"); if (box.classList.contains("page")) return;
+	const top = box.getBoundingClientRect().top, over = () => !!box.firstElementChild && box.firstElementChild.getBoundingClientRect().top < top - 1;
+	while (over() && box.children.length > Math.max(1, fresh)) box.firstElementChild!.remove();
+	box.classList.toggle("page", over());
 }
 /** The deck whose plan is unfolded in the crew log (null: the one you are on), and the card you have asked about. */
 let shown: number | null = null, told2: Color | null = null;

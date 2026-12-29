@@ -1,3 +1,4 @@
+import { litAt } from "../core/lamps.ts";
 import { visible } from "../core/game.ts";
 import { gameClock } from "@engine/game/clock";
 import { ACTOR_TYPES } from "@engine/game/actors";
@@ -27,6 +28,8 @@ for (const [name, height, walkRows, base] of [
 ] as [string, number, number[]?, string?][]) {
 	const lit = !["rewired1", "skitter1", "crawler1"].includes(name);
 	ACTOR_TYPES[name] ??= { ...ACTOR_TYPES[base ?? "zombie1"], ...OWN, ...(walkRows ? { walkRows } : {}), sheet: name, height, glow: lit ? { intensity: name === "spitter1" ? 0.45 : 1.4 } : undefined };
+	// (where no lamp reaches it: a figure takes more of the little light there is than the plates it stands on)
+	if (name === "cleaner1") ACTOR_TYPES[name + "_dark"] ??= { ...ACTOR_TYPES[name] };
 	ACTOR_TYPES[name + "_aim"] ??= { ...ACTOR_TYPES[name], idleRow: 5 };
 }
 // the hero (art/gen/hero), once for each weapon. One step is half of his walk: which half, he changes himself (see `set`)
@@ -43,7 +46,7 @@ export const sheetsOf = (l: Level): string[] => [...HERO.map(w => `hero_${w}1`),
 // (in the air, as long as the leap lasts)
 ACTOR_TYPES.stalker1_leap ??= { ...ACTOR_TYPES.stalker1, walkRows: [4] };
 /** The sheet of a figure, whatever it is doing. */
-const plain = (type: string) => type.startsWith("hero_") ? "hero" : type.replace(/_(aim|leap)$/, "");
+const plain = (type: string) => type.startsWith("hero_") ? "hero" : type.replace(/_(aim|leap|dark)$/, "");
 const FACING = ["N", "E", "E", "E", "S", "W", "W", "W"] as const, MOVE_MS = 150, CLIMB_MS = 340, NEVER = -1e9;
 /** What else shows as an attack. */
 const BLOWS: ReadonlySet<string> = new Set(["bite", "hum", "shriek", "mend", "call"]);
@@ -75,7 +78,7 @@ export class Figures {
 	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean, look?: Look) {
 		const now = gameClock.now(), y = floorAt(this.level as Level, at);
 		let f = this.known.get(id);
-		if (f && f.type !== type && plain(f.type) === plain(type) && f.diedAt === null) f = { ...f, type };
+		if (f && f.type !== type && plain(f.type) === plain(type) && f.diedAt === null) f = { ...f, type, look };
 		if (!f || f.type !== type || f.diedAt !== null || f.hostile !== hostile) this.known.set(id, f = {
 			id, type, cell: { x: at.x, y: at.y }, y, from: { x: at.x, y: at.y }, fromY: y, moveStart: NEVER, moveMs: MOVE_MS, facing: "S", lookAt: at, patrol: [], target: 0, forward: true, waitUntil: 1e12,
 			hp: 1, hostile, lastSeenAt: NEVER, lastSeenCell: null, retreatSteps: 0, advanced: false, volleyLeft: 0, lastAttack: NEVER, stunnedUntil: 0, disarmedUntil: 0, slowedUntil: 0, hitAt: NEVER, diedAt: null, dormant: false, fooled: false, look,
@@ -112,7 +115,8 @@ export class Figures {
 			if (a.down) { const f = this.known.get(a.id); if (!f) { this.set(a.id, sheet[0], a, a.dir, true, lookOf(a, sheet[1])); this.known.set(a.id, { ...this.known.get(a.id)!, diedAt: now - 60000 }); } continue; }
 			alive.add(a.id); if (!visible(g, a)) dark.add(a.id);
 			const was = this.known.get(a.id), leapt = a.kind === "stalker" && was && Math.max(Math.abs(was.cell.x - a.x), Math.abs(was.cell.y - a.y)) > 1;
-			this.set(a.id, leapt ? "stalker1_leap" : a.state === "aim" && `${sheet[0]}_aim` in ACTOR_TYPES ? `${sheet[0]}_aim` : sheet[0], a, a.dir, !a.dormant && a.kind !== "cleaner", a.dormant ? { ...sheet[1], color: "#6d7684" } : a.frozen ? { ...lookOf(a, sheet[1]), color: "#74baff" } : lookOf(a, sheet[1]));
+			const dim = a.kind === "cleaner" && !!g.level.dark && !litAt(g.level, a) && Math.hypot(a.x - g.p.x, a.y - g.p.y) > 1.5;
+			this.set(a.id, dim ? "cleaner1_dark" : leapt ? "stalker1_leap" : a.state === "aim" && `${sheet[0]}_aim` in ACTOR_TYPES ? `${sheet[0]}_aim` : sheet[0], a, a.dir, !a.dormant && a.kind !== "cleaner", dim ? { ...sheet[1], color: "#6a707e" } : a.dormant ? { ...sheet[1], color: "#6d7684" } : a.frozen ? { ...lookOf(a, sheet[1]), color: "#74baff" } : lookOf(a, sheet[1]));
 		}
 		// (robots that were shot, and that somebody may still repair: they lie there when you come back)
 		for (const { a } of g.level.wrecks ?? []) { const sheet = SHEETS[a.kind]; if (sheet && !this.known.has(a.id)) { this.set(a.id, sheet[0], a, a.dir, true, lookOf(a, sheet[1])); this.known.set(a.id, { ...this.known.get(a.id)!, diedAt: now - 60000 }); } }
