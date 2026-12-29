@@ -7,7 +7,7 @@ import type { Settings } from "./settings.ts";
 
 type Samples = Partial<Record<string, AudioBuffer>>;
 /** The recorded effects, and how loud each is played: as loud as the made one it stands for (measured). */
-export const RECORDED: Record<string, number> = { acid: 0.34, aim: 0.16, alarm: 0.15, ally: 0.91, beep: 0.15, bite: 0.15, boom: 1.02, break: 0.34, card: 0.56, console: 0.28, emp: 1.14, enemy: 0.22, hit: 0.08, hum: 0.31, hurt: 0.47, husk: 0.29, insect: 0.5, laser: 0.57, loader: 0.22, locked: 0.39, log: 0.2, mend: 0.73, off: 0.71, pickup: 0.66, pistol: 0.72, robot: 0.24, set: 0.37, shield: 0.41, shielded: 0.33, shotgun: 1.68, shriek: 0.3, strike: 0.15, toss: 0.16, unlock: 1.11, vent: 1.15, page: 0.24, call: 0.69, tannoy: 0.22, voice: 0.49, lift: 0.41, wake: 0.69, smoke: 0.86 };
+export const RECORDED: Record<string, number> = { acid: 0.34, aim: 0.16, alarm: 0.15, ally: 0.91, beep: 0.15, bite: 0.15, boom: 1.02, break: 0.34, card: 0.56, console: 0.28, emp: 1.14, enemy: 0.22, hit: 0.08, hum: 0.31, hurt: 0.47, husk: 0.29, insect: 0.5, laser: 0.57, loader: 0.22, locked: 0.39, log: 0.2, mend: 0.73, off: 0.71, pickup: 0.66, pistol: 0.72, robot: 0.24, set: 0.37, shield: 0.41, shielded: 0.33, shotgun: 1.68, shriek: 0.3, strike: 0.15, toss: 0.16, unlock: 1.11, vent: 1.15, door: 0.39, splash: 0.22, page: 0.24, call: 0.69, tannoy: 0.22, voice: 0.49, lift: 0.41, wake: 0.69, smoke: 0.86 };
 const MUSIC = ["quarantine", "concourse", "hydroponics", "cargo", "laboratories", "reactor", "signal"];
 /** The title and the way out have a piece of their own. */
 const TITLE = -2;
@@ -108,7 +108,7 @@ export class Synth {
 			// (a bang that comes back from a long way off, again and again)
 			case "echo": for (let i = 0; i < 6; i++) { const v = 0.7 * 0.62 ** i; this.hiss(out, t + 0.35 + i * 0.34, 0.3, v, "bandpass", 1100 - i * 120, 300, 0.7); this.tone(out, t + 0.35 + i * 0.34, 0.22, v * 0.7, "triangle", 230 - i * 14, 60); } break;
 			case "freeze": for (let i = 0; i < 9; i++) this.tone(out, t + i * 0.045 + Math.random() * 0.03, 0.12, 0.12, "triangle", 2300 + Math.random() * 2600, 2100); this.hiss(out, t, 0.6, 0.2, "highpass", 5200, 7000, 0.8, 0.05); break;
-			case "door": this.hiss(out, t, 0.45, 0.22, "bandpass", 3200, 900, 0.8, 0.05); this.sample("door", out, t, 0.28, 1.5); this.tone(out, t + 0.36, 0.09, 0.22, "sine", 130, 60); break;
+			case "door": this.hiss(out, t, 0.45, 0.22, "bandpass", 3200, 900, 0.8, 0.05); this.tone(out, t + 0.36, 0.09, 0.22, "sine", 130, 60); break;
 			case "lift": this.hiss(out, t, 0.6, 0.2, "bandpass", 2600, 700, 0.8, 0.06); this.tone(out, t + 0.3, 3, 0.2, "sawtooth", 44, 58, 0.8, [2, 7]); this.hiss(out, t + 0.3, 3, 0.12, "lowpass", 240, 320, 1, 0.9); this.tone(out, t + 3.2, 0.7, 0.1, "sine", 880, 878); break;
 			case "pickup": this.tone(out, t, 0.09, 0.16, "triangle", 620); this.tone(out, t + 0.07, 0.13, 0.16, "triangle", 930); break;
 			case "card": for (const [i, f] of [523, 784, 1047].entries()) this.tone(out, t + i * 0.09, 0.3, 0.14, "triangle", f); break;
@@ -212,7 +212,7 @@ export class Sound {
 		// (what goes in is already as loud as it is heard, so the echo is turned down with the effects)
 		this.wet = c.createGain(); this.wet.connect(this.effects); this.bus = createReverbBus(c, this.wet); this.synth.echo = this.bus.input;
 		const synth = this.synth;
-		for (const name of ["step", "door"] as const) void fetch(`${this.base}${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
+		for (const name of ["step"] as const) void fetch(`${this.base}${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
 		for (const name of Object.keys(RECORDED)) void fetch(`${this.base}fx/${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
 		this.levels(this.set);
 	}

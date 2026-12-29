@@ -40,6 +40,8 @@ let home = false;
 let throwing: GrenadeId | null = null;
 /** a long press asks what something is: the panel stays until the next touch */
 let asking = 0;
+/** the button that was asked about, until the next touch */
+let askedOf = "";
 const SETTINGS = "voidrogue.settings";
 const KNOWN = "voidrogue.known", FOUND = "voidrogue.found", TAUGHT = "voidrogue.taught";
 function kept<T>(key: string, or: T): T { try { return JSON.parse(localStorage.getItem(key) ?? "null") as T ?? or; } catch { return or; } }
@@ -313,6 +315,15 @@ function info() {
 	{ const b = document.getElementById("aim") as HTMLButtonElement | null; if (b) b.disabled = !!throwing && !!target && same(target, g.p); }
 	const at = pointed ?? (aiming ? target : hover), l = g.level, box = $("info");
 	box.hidden = true; document.body.classList.remove("asked");
+	const p = (text: string, cls = "") => `<p class="${cls}">${esc(text)}</p>`;
+	/** what you have found out about it yourself */
+	const told3 = (of: string) => foundOf(g, of).map(t => p(`Discovered: ${t}`, "hit")).join("");
+	if (askedOf) {
+		const w = /^w\d$/.test(askedOf) ? g.p.weapons[Number(askedOf[1])] : undefined, of = askedOf.replace(/^t-/, "") as GrenadeId, ware = askedOf === "aegis" || askedOf === "surge" ? askedOf : undefined;
+		const text = w ? `<b>${esc(label(w))}</b>${p(`${weaponDamage(w)} damage${holds(w) ? `, ${w.ammo} of ${holds(w)} left` : ""}`, "dim")}${p(WEAPONS[w.id].help)}${told3(w.id)}` : ware ? `<b>${WARES[ware].name}</b>${p(WARES[ware].help)}${told3(ware)}`
+			: askedOf === "trap" ? `<b>Trap</b>${p(TRAP_HELP)}${told3("trap")}` : GRENADES[of] ? `<b>${GRENADES[of].name} grenade</b>${p(`${g.p.grenades?.[of] ?? 0} left`, "dim")}${p(GRENADES[of].help)}${told3(of)}` : "";
+		if (text) { box.innerHTML = text; box.hidden = false; document.body.classList.add("asked"); return; }
+	}
 	if (!at || !inside(l, at.x, at.y) || !g.explored[idx(l, at.x, at.y)]) return;
 	const mine = l.mines?.find(m => same(m, at));
 	const who = actorAt(l, at.x, at.y), a = who && visible(g, who) ? who : undefined, c = coverAt(l, at.x, at.y), it = l.items.find(i => same(i, at)), d = doorAt(l, at.x, at.y);
@@ -321,9 +332,6 @@ function info() {
 		box.innerHTML = `<b>${esc(title)}</b>${more ? `<button id="more" aria-expanded="${full}" aria-label="${full ? "Less" : "More"}">${full ? "&#9652;" : "&#9662;"}</button>` : ""}${line}${full ? more : ""}`;
 		box.hidden = false; document.body.classList.add("asked");
 	};
-	const p = (text: string, cls = "") => `<p class="${cls}">${esc(text)}</p>`;
-	/** what you have found out about it yourself */
-	const told3 = (of: string) => foundOf(g, of).map(t => p(`Discovered: ${t}`, "hit")).join("");
 	const tube = g.explored[at.y * l.w + at.x] || visible(g, at) ? pipeAt(l, at) : undefined;
 	const fire = visible(g, at) ? l.pools?.find(q => q.fire && same(q, at)) : undefined;
 	if (craning && !pointed) {
@@ -466,7 +474,7 @@ addEventListener("keydown", e => {
 	e.preventDefault();
 });
 function press(id: string) {
-	halt();
+	halt(); askedOf = "";
 	if (id === "aim") { if (throwing && target && same(target, g.p)) return; if (aiming && target) shoot(target); else startAim(); }
 	else if (id.startsWith("t-")) { const kind = id.slice(2) as GrenadeId; if (throwing === kind) stopAim(); else if (g.p.grenades?.[kind]) takeGrenade(kind); }
 	else if (id === "toss") { if (throwing || carried().length) nextGrenade(); }
@@ -484,7 +492,16 @@ function press(id: string) {
 	}
 	info(); hud();
 }
-$("slots").addEventListener("click", e => { const b = (e.target as HTMLElement).closest("button"); if (b) press(b.id); });
+// (a finger held on a button, or the right mouse button, asks what it is: then the button does nothing else)
+let holding = 0, held = false;
+$("slots").addEventListener("pointerdown", e => {
+	const id = (e.target as HTMLElement).closest("button")?.id ?? ""; clearTimeout(holding); held = false;
+	if (askedOf) { askedOf = ""; info(); }
+	if (e.pointerType === "mouse" ? e.button === 2 : true) holding = window.setTimeout(() => { held = true; askedOf = id; info(); }, e.pointerType === "mouse" ? 0 : 420);
+});
+for (const type of ["pointerup", "pointercancel", "pointerleave"]) $("slots").addEventListener(type, e => { if ((e as PointerEvent).pointerType !== "mouse") clearTimeout(holding); });
+$("slots").addEventListener("contextmenu", e => e.preventDefault());
+$("slots").addEventListener("click", e => { if (held) { held = false; return; } const b = (e.target as HTMLElement).closest("button"); if (b) press(b.id); });
 $("decks").addEventListener("click", e => {
 	const t = e.target as HTMLElement, go = t.closest<HTMLElement>(".goto"), row = t.closest<HTMLElement>("[data-show]");
 	if (go) { shown = null; travel(Number(go.dataset.deck)); }
@@ -597,7 +614,7 @@ const onScreen = (p: Pos) => view3d!.toScreen(p);
 canvas.addEventListener("pointerdown", e => {
 	if (!shows3d()) return;
 	if (filming()) return view3d!.skip();
-	home = false; clearTimeout(asking);
+	home = false; clearTimeout(asking); if (askedOf) { askedOf = ""; info(); }
 	if (pointed) { hover = pointed = null; allOfIt = false; info(); }
 	// (the right button tilts the view, up and down; without a move it asks. The middle one drags it, like the left, but never clicks)
 	if (e.pointerType === "mouse" && e.button === 2 && !pointers.size) { canvas.setPointerCapture(e.pointerId); tilting = { x: e.clientX, y: e.clientY, from: leaning ?? set.tilt, far: false }; return; }

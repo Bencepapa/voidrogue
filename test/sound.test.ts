@@ -50,7 +50,7 @@ test("every event of the rules has a sound that exists", () => {
 test("each deck has its music", () => {
 	const names = /MUSIC = \[([^\]]+)\]/.exec(readFileSync(new URL("src/sound.ts", root), "utf8"))![1].match(/\w+/g)!;
 	assert.equal(names.length, DECKS.length);
-	for (const n of [...names, "step", "door", "title"]) assert.ok(existsSync(new URL(`public/sounds/${n}.mp3`, root)), n);
+	for (const n of [...names, "step", "title"]) assert.ok(existsSync(new URL(`public/sounds/${n}.mp3`, root)), n);
 });
 test("every recorded effect is there", async () => {
 	const { RECORDED } = await server.ssrLoadModule("/src/sound.ts") as typeof import("../src/sound.ts");
