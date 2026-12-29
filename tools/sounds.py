@@ -24,7 +24,8 @@ def hit(): return part(read("enemy_hit"), .55, 1.0)
 # (picked by ear: the bell, the scratching, the duct and the wheels sound better as the game makes them)
 # the second lot (the folder with a 2 behind its name): one sound to a file
 def two(file, a=0, b=99): return part(read("../" + os.path.basename(SRC) + "2/" + file), a, b)
-NEW = {"door": lambda: two("15_pneumatic_door_short", .05), "splash": lambda: two("07_liquid_footstep_long", .04, .42), "pistol": lambda: two("01_pistol_shot", .02, .45), "laser": lambda: two("03_laser_rifle", .02, .8),
+# (the door is a recording from elsewhere, see SOURCES.md: it is not made here)
+NEW = {"splash": lambda: two("07_liquid_footstep_long", .04, .42), "pistol": lambda: two("01_pistol_shot", .02, .45), "laser": lambda: two("03_laser_rifle", .02, .8),
     "shotgun": lambda: mix((two("02_shotgun_slug", .03), 1, 0), (two("06_shotgun_pump", .14, .6), .3, .6)), "page": lambda: two("12_paper_pickup"), "call": lambda: two("11_loudspeaker_murmur", .2, 1.3),
     "tannoy": lambda: two("09_tannoy_transmission", 0, 2.2), "voice": lambda: two("10_claustrophobic_whisper", 0, 2.1), "lift": lambda: two("08_freight_elevator", .55, 3.1), "wake": lambda: two("16_husk_rise", .35, 1.0), "smoke": lambda: two("17_smoke_grenade", .18, .95)}
 MADE = {"hit": hit, **NEW}

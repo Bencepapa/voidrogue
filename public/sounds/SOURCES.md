@@ -17,4 +17,6 @@ recorded there: they are still to be looked up (v0.9.0 went out without them). A
 `fx/` holds the recorded effects: cut from recordings generated for this game (the brief and the cuts are in `art/gen/sfx/INDEX.md`
 of the author's working copy) and brought to size by `tools/sounds.py`.
 
-The second lot (2026-12-28, also generated for this game): pistol, laser, shotgun, page, call, tannoy, voice, lift, wake, smoke, door, splash, and `title.mp3`.
+The second lot (2026-12-28, also generated for this game): pistol, laser, shotgun, page, call, tannoy, voice, lift, wake, smoke, splash, and `title.mp3`.
+
+fx/door.mp3 (2026-12-29): `dragon-studio-heavy-door-unlocking-515258.mp3`, chosen by the author, cut to its first 1.2 seconds. By its name it is from Pixabay, by Dragon Studio; page and licence are still to be written down here.
