@@ -16,7 +16,7 @@ type V = [number, number, number];
 type Kind = CoverKind | ChairKind | RemainsKind | "pipe" | "pipe_end" | "pipe_hole" | "pipe_jet";
 const FUEL = "#e2ae1c";
 /** size, where its middle is, colour; a shine of its own; turned about x, y, z */
-type Add = (shape: "box" | "can" | "cone" | "ball", size: V, at: V, color: string, glow?: boolean, turn?: V) => void;
+type Add = (shape: "box" | "can" | "cone" | "ball" | "ring", size: V, at: V, color: string, glow?: boolean, turn?: V) => void;
 
 const STEEL = "#aeb9c5", DARK = "#2b323b", WHITE = "#dfe6ec", TEAL = "#2c9488";
 /** A number that belongs to the cell, so no two benches are alike and each stays as it is. */
@@ -31,6 +31,16 @@ const LITTER: Partial<Record<Kind, string[]>> = {
 const STANDING: Partial<Record<Kind, 0 | 5>> = { swivel: 5, stool: 5, wheelchair: 5, lantern: 0, barrel: 0 }, VIEW = [4, 3, 2, 1, 0, 1, 2, 3];
 /** These stand with their back to the wall: so far behind the middle of the cell. */
 const BACK: Partial<Record<Kind, number>> = { locker: 0.26, cabinet: 0.31, tank: 0.1 };
+/** A ring that lies flat, as thick as it is high. */
+const RING = new THREE.TorusGeometry(0.42, 0.08, 7, 20).rotateX(Math.PI / 2).scale(1, 6.25, 1);
+const RED = "#c4262c", GREY = "#a9a696", RUBBER = "#33353a", COPPER = "#d8642a";
+/** A hand wheel on its stem: from `at` up or, on its side, toward -z. */
+function wheel(add: Add, [x, y, z]: V, wide: number, long: number, side = false) {
+	const on = (far: number): V => side ? [x, y, z - far] : [x, y + far, z], put = (a: number, b: number): V => [a, b, a], turn: V = side ? [Math.PI / 2, 0, 0] : [0, 0, 0];
+	add("can", put(wide * 0.62, 0.05), on(0.02), GREY, false, turn); add("can", put(wide * 0.2, long), on(long / 2), "#6f6a5e", false, turn);
+	add("ring", put(wide, 0.042), on(long), RED, false, turn); add("can", put(wide * 0.26, 0.055), on(long), RED, false, turn);
+	for (let i = 0; i < 3; i++) { const a = i * 2 * Math.PI / 3 + Math.PI / 6, u = Math.cos(a) * wide * 0.22, v = Math.sin(a) * wide * 0.22; add("box", [wide * 0.42, 0.026, 0.034], side ? [x + u, y + v, z - long] : [x + u, y + long, z - v], RED, false, side ? [0, 0, a] : [0, a, 0]); }
+}
 /** Everything looks toward -z here (`dir` turns it). The floor is at 0, the ceiling at 1. */
 const MODELS: Partial<Record<Kind, (add: Add, r: (k: number) => number) => void>> = {
 	scorch(add, r) { for (let i = 0; i < 4; i++) add("can", [0.4 + 0.4 * r(i), 0.005, 0.3 + 0.4 * r(i + 5)], [(r(i + 10) - 0.5) * 0.3, 0.01 + i * 0.001, (r(i + 15) - 0.5) * 0.3], "#0b0c0e"); },
@@ -38,13 +48,27 @@ const MODELS: Partial<Record<Kind, (add: Add, r: (k: number) => number) => void>
 	pipe_end(add) { add("ball", [0.26, 0.26, 0.26], [0, 0.55, 0.36], FUEL); add("can", [0.24, 0.2, 0.24], [0, 0.55, 0.45], FUEL, false, [Math.PI / 2, 0, 0]); add("can", [0.34, 0.05, 0.34], [0, 0.55, 0.48], DARK, false, [Math.PI / 2, 0, 0]); },
 	pipe_hole(add) { add("can", [0.13, 0.02, 0.13], [0.22, 0.56, 0.24], "#08090b", false, [Math.PI / 2, 0, 0]); for (let i = 0; i < 5; i++) add("cone", [0.05, 0.12, 0.02], [0.22 + 0.08 * Math.cos(i * 1.26), 0.56 + 0.08 * Math.sin(i * 1.26), 0.21], "#7d6020", false, [-0.6, 0, i * 1.26 - Math.PI / 2]); },
 	pipe_jet(add) { for (let i = 0; i < 15; i++) { const t = i / 14, z = 0.2 - 2.1 * t; add("ball", [0.07 + 0.09 * t, 0.06 + 0.05 * t, 0.34], [0.22 * (1 - t), 0.56 + 0.16 * t - 0.7 * t * t, z], "#8f6424", true, [0.9 * t, 0, 0]); } },
+	// (the drum is drawn; it lies on this)
+	fueltank(add) {
+		for (const s of [-1, 1]) {
+			add("box", [0.09, 0.07, 0.5], [s * 0.33, 0.1, 0], GREY); add("box", [0.66, 0.05, 0.04], [0, 0.1, s * 0.225], GREY);
+			for (const t of [-1, 1]) { add("box", [0.08, 0.2, 0.05], [s * 0.33, 0.21, t * 0.225], GREY); add("box", [0.11, 0.065, 0.09], [s * 0.33, 0.032, t * 0.225], RUBBER); }
+		}
+		wheel(add, [0, 0.545, 0.009], 0.27, 0.15);
+	},
+	// (its body is drawn: the wheel in front and the two pipes at the back)
+	generator(add) {
+		wheel(add, [0, 0.462, -0.44], 0.34, 0.09, true);
+		for (const [x, y, s] of [[-0.09, 0.56, 1], [0.09, 0.4, -1]]) { add("box", [0.13, 0.12, 0.08], [x, y, 0.46], "#8d8b85"); add("can", [0.075, 0.09, 0.075], [x, y, 0.53], COPPER, false, [Math.PI / 2, 0, 0]); add("ball", [0.08, 0.08, 0.08], [x, y, 0.57], COPPER); add("can", [0.075, 0.12, 0.075], [x, y + s * 0.06, 0.57], COPPER); add("can", [0.095, 0.03, 0.095], [x, y + s * 0.125, 0.57], COPPER); }
+	},
 	// (in the wall behind it)
 	vent(add) { add("box", [0.72, 0.44, 0.04], [0, 0.34, 0.47], "#93a4b6"); add("box", [0.62, 0.34, 0.02], [0, 0.34, 0.445], "#0b0e12"); for (let i = 0; i < 5; i++) add("box", [0.62, 0.03, 0.03], [0, 0.22 + i * 0.06, 0.435], "#c3cdd8", false, [0.6, 0, 0]); },
 	// (a dent in the middle, the slats bent over each other)
 	vent_shut(add) { add("box", [0.72, 0.44, 0.04], [0, 0.34, 0.47], "#7d8b9b"); add("box", [0.62, 0.34, 0.02], [0, 0.34, 0.445], "#14181d"); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) add("box", [0.35, 0.05, 0.03], [s * 0.15, 0.24 + i * 0.05, 0.435], "#8e99a6", false, [0.3, s * 0.35, s * (i - 2) * 0.16]); add("ball", [0.1, 0.1, 0.02], [0, 0.34, 0.43], "#08090b"); },
 	vent_open(add) {
 		add("box", [0.72, 0.44, 0.04], [0, 0.34, 0.47], "#93a4b6"); add("box", [0.62, 0.34, 0.02], [0, 0.34, 0.445], "#000000");
-		add("box", [0.68, 0.03, 0.4], [0.12, 0.05, -0.05], "#93a4b6", false, [0.12, 0.5, 0.05]); for (let i = 0; i < 4; i++) add("box", [0.56, 0.035, 0.03], [0.12, 0.075, -0.17 + i * 0.08], "#2b323b", false, [0.12, 0.5, 0.05]);
+		const lies = new THREE.Euler(0.12, 0.5, 0.05), turn: V = [0.12, 0.5, 0.05], on = (x: number, y: number, z: number): V => { const v = new THREE.Vector3(x, y, z).applyEuler(lies); return [0.12 + v.x, 0.06 + v.y, -0.05 + v.z]; };
+		add("box", [0.68, 0.03, 0.4], on(0, 0, 0), "#93a4b6", false, turn); add("box", [0.58, 0.004, 0.3], on(0, 0.016, 0), "#10141a", false, turn); for (let i = 0; i < 4; i++) add("box", [0.58, 0.014, 0.035], on(0, 0.02, -0.105 + i * 0.07), "#b4c0cc", false, turn);
 	},
 	// (beds are the engine's; one that has burnt is black on top)
 	bed(add) { add("box", [0.4, 0.05, 0.92], [0, 0.29, 0], "#241f1c"); add("box", [0.46, 0.3, 0.05], [0, 0.2, 0.47], "#38332f"); },
@@ -62,7 +86,7 @@ class Batch {
 
 export class Furniture {
 	readonly root = new THREE.Group();
-	private shapes = { box: new THREE.BoxGeometry(1, 1, 1), can: new THREE.CylinderGeometry(0.5, 0.5, 1, 14), cone: new THREE.ConeGeometry(0.5, 1, 6), ball: new THREE.SphereGeometry(0.5, 10, 7) };
+	private shapes = { box: new THREE.BoxGeometry(1, 1, 1), can: new THREE.CylinderGeometry(0.5, 0.5, 1, 14), cone: new THREE.ConeGeometry(0.5, 1, 6), ball: new THREE.SphereGeometry(0.5, 10, 7), ring: RING };
 	private lit: THREE.MeshStandardMaterial;
 	private shine = new Map<string, THREE.MeshStandardMaterial>();
 	private key = "";

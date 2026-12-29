@@ -36,6 +36,21 @@ const CRATE = { light: 5, relief: 0.5 };
 const LEAN = -0.6;
 const UP = 0.036, MAX_CELLS = 1600;
 const yawOf = (dir: Dir) => Math.atan2(-DIRS[dir][0], -DIRS[dir][1]);
+/** The felt around puffballs, cell by cell, so that it ends at the walls. */
+function threads(l: Level, all: readonly Pos[], room: number): THREE.BufferGeometry {
+	const pos: number[] = [], uv: number[] = [], normal: number[] = [], index: number[] = [];
+	all.forEach((q, n) => {
+		const r = 0.86 + 0.06 * ((q.x * 5 + q.y * 3) % 5), quarter = (q.x * 7 + q.y * 13) % 4, up = 0.047 + 0.0006 * n;
+		for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+			const x = q.x + dx, y = q.y + dy; if (tile(l, x, y) === WALL || l.roomAt[y * l.w + x] !== room) continue;
+			const x0 = Math.max(-r, dx - 0.5), x1 = Math.min(r, dx + 0.5), y0 = Math.max(-r, dy - 0.5), y1 = Math.min(r, dy + 0.5), k = pos.length / 3;
+			for (const [u, v] of [[x0, y1], [x1, y1], [x1, y0], [x0, y0]]) { pos.push(q.x + u, up + floorAt(l, q), q.y + v); normal.push(0, 1, 0); let [a, b] = [u, v]; for (let i = 0; i < quarter; i++) [a, b] = [-b, a]; uv.push(0.5 + a / r / 2, 0.5 + b / r / 2); }
+			index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+		}
+	});
+	const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)); o.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); o.setIndex(index);
+	return o;
+}
 /** The nearest of the eight ways, and which view of a sheet shows it (front, half front, side, half back, back). */
 const facing = (yaw: number) => ((Math.round(-yaw / (Math.PI / 4)) % 8 + 8) % 8) as Dir, VIEW = [4, 3, 2, 1, 0, 1, 2, 3];
 
@@ -107,6 +122,8 @@ export class Things {
 	readonly heat = new Heat();
 	/** smoke in all its layers */
 	set fog(on: boolean) { this.haze.full = on; }
+	/** whether the floor has bumps of its own (else only their shading) */
+	set relief(on: boolean) { this.lines.relief = on; }
 	set blood(on: boolean) { this.blasts.blood = this.furniture.blood = on; }
 	private seenEvents: unknown = null;
 	private red = new WeakMap<number[], Pos[]>();
@@ -219,6 +236,21 @@ export class Things {
 		}
 		return m;
 	}
+	/** What puffballs grow in: pale threads that branch over dark, damp ground. Drawn once, coarse like all else here. */
+	private felt(): THREE.MeshStandardMaterial {
+		let m = this.lit.get("felt") as THREE.MeshStandardMaterial | undefined;
+		if (!m) {
+			const N = 80, c = document.createElement("canvas"), x = c.getContext("2d")!; c.width = c.height = N;
+			let seed = 7; const any = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+			for (let i = 0; i < 90; i++) { const a = any() * 7, r = N * 0.36 * Math.sqrt(any()), s = 3 + 6 * any() * (1 - r / N); x.fillStyle = ["#5d3f49", "#6e4a52", "#4a323c"][i % 3] + (r > N * 0.24 ? "55" : "aa"); x.beginPath(); x.arc(N / 2 + Math.cos(a) * r, N / 2 + Math.sin(a) * r, s, 0, 7); x.fill(); }
+			const grow = (px: number, py: number, a: number, wide: number, left: number) => { while (left-- > 0) { x.fillStyle = wide > 1.2 ? "#b98d8f" : left % 3 ? "#92686f" : "#d3b2a8"; x.fillRect(Math.round(px), Math.round(py), Math.max(1, Math.round(wide)), Math.max(1, Math.round(wide))); px += Math.cos(a); py += Math.sin(a); a += (any() - 0.5) * 0.7; if (any() < 0.09) grow(px, py, a + (any() < 0.5 ? -0.9 : 0.9), wide * 0.6, left * 0.6); } };
+			for (let i = 0; i < 11; i++) grow(N / 2, N / 2, i * 2 * Math.PI / 11 + any() * 0.4, 2, 22 + any() * 13);
+			for (let i = 0; i < 60; i++) { const a = any() * 7, r = N * 0.42 * Math.sqrt(any()); x.fillStyle = i % 4 ? "#a77f80" : "#e4cfae"; x.fillRect(Math.round(N / 2 + Math.cos(a) * r), Math.round(N / 2 + Math.sin(a) * r), 1, 1); }
+			const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.magFilter = THREE.NearestFilter; this.pictures.push(map);
+			this.lit.set("felt", m = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.7, metalness: 0, emissiveMap: map, emissive: "#ffffff", emissiveIntensity: 0.1 })); this.light(m, 0, this.flat);
+		}
+		return m;
+	}
 	private pictures: THREE.Texture[] = [];
 	private views = new Map<string, THREE.PlaneGeometry>();
 	/** One cell of a sheet of 5 by `rows`, hung by its upper edge, or stood on its head; the views that look right are those that look left, turned over. */
@@ -226,7 +258,7 @@ export class Things {
 		const key = `${col},${row},${rows},${turned},${stands}`; let o = this.views.get(key);
 		if (!o) {
 			this.views.set(key, o = new THREE.PlaneGeometry(1, 1)); o.translate(0, stands ? 0.5 : -0.5, 0);
-			const uv = o.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (col + (turned ? 1 - uv.getX(i) : uv.getX(i))) / 5, 1 - (row + (stands ? uv.getY(i) : 1 - uv.getY(i))) / rows);
+			const uv = o.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (col + (turned ? 1 - uv.getX(i) : uv.getX(i))) / 5, 1 - (row + 1 - uv.getY(i)) / rows);
 		}
 		return o;
 	}
@@ -367,7 +399,7 @@ export class Things {
 		this.fumes.sync(g); this.crane.sync(g);
 		this.rain.set((l.works ?? []).filter(w => w.kind === "rain" && w.state === "on").flatMap(w => cellsIn(l, l.rooms[w.room])).filter(c => visible(g, c)));
 		const burning = [...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 }))].concat(l.cover.filter(c => c.lit || c.over).map(c => c.lit ? { x: c.x, y: c.y, up: 0.4 + deep(c), size: 1.25 } : { x: c.x, y: c.y, up: 0.7 + deep(c), size: 0.75 + 0.5 * (1 - Math.min(14, c.over!) / 14) })).filter(q => visible(g, q));
-		this.fire.set(burning); this.heat.set(burning);
+		this.fire.set(burning); this.heat.set(burning.filter(q => Math.hypot(q.x - g.p.x, q.y - g.p.y) < 11));
 		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
 		// over each gate its board: the letter, and what has become of the flight. That part blinks
 		this.boards = [];
@@ -392,6 +424,9 @@ export class Things {
 				this.part(o, this.box, this.paint("#c9382a"), [0.09, 0.22, 0.09], [-0.04, on ? 0.46 : 0.62, -0.4]); this.part(o, this.box, this.paint("#8b939f"), [0.2, 0.05, 0.1], [-0.04, 0.55, -0.42]);
 				this.part(o, this.box, this.glow(w.auto ? "#ff3b2a" : w.state === "idle" ? "#5dff8a" : "#ffb03c"), [0.08, 0.08, 0.05], [0.09, 0.7, -0.41]);
 			}
+			// (they grow in a felt of threads: around each some of it, and between two that are near each other it closes)
+			const grown = [...w.caps ?? [], ...w.torn ?? []].filter(known);
+			if (grown.length) this.at({ x: 0, y: 0 }).add(new THREE.Mesh(threads(l, grown, w.room), this.felt()));
 			// puffballs: ripe, ready to burst when you are near, and what is left of them (art/MORE.md)
 			for (const [all, torn] of [[w.caps ?? [], false], [w.torn ?? [], true]] as const) for (const q of all) if (known(q)) {
 				const r = (q.x * 7 + q.y * 13) % 10, o = new THREE.Mesh(this.view(r % 5, torn ? 2 : Math.max(Math.abs(q.x - g.p.x), Math.abs(q.y - g.p.y)) <= 2 ? 1 : 0, 3, r > 4, true), this.picture("props/puffball1"));

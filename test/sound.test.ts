@@ -13,7 +13,7 @@ const server = await createServer({ root: root.pathname, configFile: false, appT
 after(() => server.close());
 const { ringOf, voicesOf } = await server.ssrLoadModule("/src/ears.ts") as typeof import("../src/ears.ts");
 const { heard, loopOf, sourcesOf, LOUD } = await server.ssrLoadModule("/src/hums.ts") as typeof import("../src/hums.ts");
-const { NAMES, soundOf } = await server.ssrLoadModule("/src/sound.ts") as typeof import("../src/sound.ts");
+const { NAMES, soundOf, turned } = await server.ssrLoadModule("/src/sound.ts") as typeof import("../src/sound.ts");
 
 /** A deck drawn in letters: # wall, + door, digits the rooms; "." belongs to none, as corridors do. */
 function deck(rows: string[], open = false): Level {
@@ -63,14 +63,21 @@ test("steady sounds: loops without a seam, each as loud as it should be", () => 
 		const rms = Math.sqrt(sum / d.length); assert.ok(Math.abs(rms / LOUD[kind] - 1) < 0.1, `${kind} ${rms}`); assert.ok(peak < 0.9, `${kind} ${peak}`); assert.ok(Math.abs(d[0] - d[d.length - 1]) <= step, `${kind} clicks`);
 	}
 });
-test("steady sounds come from what burns, runs and turns: five at most, and none from a sentry that is off", () => {
+test("steady sounds come from what burns, runs and turns: five at most", () => {
 	const kinds = new Set<string>();
 	for (let seed = 1; seed <= 25; seed++) { const g = newGame(seed); for (const l of [g.level, ...g.decks.flatMap(d => d ? [d.level] : [])]) {
 		for (const s of sourcesOf(l)) kinds.add(s.kind);
 		for (const at of l.lifts) { const h = heard({ ...g, level: l, p: { ...g.p, x: at.x, y: at.y } }); assert.ok(h.length <= 5); for (const s of h) { assert.ok(h.filter(o => o.kind === s.kind).length <= 2); assert.ok(s.voices.length <= 2); } }
 	} }
-	for (const k of ["fire", "server", "engine", "bubbles", "servo", "water"]) assert.ok(kinds.has(k), k);
+	for (const k of ["fire", "server", "engine", "bubbles", "water"]) assert.ok(kinds.has(k), k);
 	const g = newGame(1), l = g.level, near = { x: g.p.x + 1, y: g.p.y }; l.cover = []; l.fires = []; l.actors = [{ id: 1, kind: "turret", hp: 9, max: 9, dir: 0, state: "idle", t: 0, goal: null, home: 0, ...near }];
-	assert.equal(heard(g).filter(s => s.kind === "servo").length, 1); l.actors[0].state = "off"; assert.equal(heard(g).length, 0);
+	// a sentry is heard when it turns, and only then
+	const faces = new Map<number, number>(), turret = l.actors[0]; assert.equal(turned(g, faces).length, 0); assert.equal(turned(g, faces).length, 0); turret.dir = 1; assert.equal(turned(g, faces).length, 1); assert.equal(turned(g, faces).length, 0); turret.state = "off"; turret.dir = 2; assert.equal(turned(g, faces).length, 0); assert.equal(heard(g).length, 0);
+	// a small fire from one cell, a big one from three; a tank from one, three in a row from three
+	const from = (n: number, d: number, kind: "fire" | "tank") => { l.actors = []; const at = Array.from({ length: n }, (_, i) => ({ x: g.p.x + d + i, y: g.p.y })); l.fires = kind === "fire" ? at.map(c => ({ ...c, t: 3 })) : []; l.cover = kind === "tank" ? at.map(c => ({ ...c, kind, hp: 9, max: 9 })) : []; return sourcesOf(l).length === n && heard(g).length > 0; };
+	const open = l.tiles; l.tiles = open.map(() => 1);
+	assert.deepEqual([from(1, 1, "fire"), from(1, 2, "fire"), from(2, 2, "fire"), from(2, 3, "fire"), from(5, 3, "fire"), from(5, 4, "fire")], [true, false, true, false, true, false]);
+	assert.deepEqual([from(1, 1, "tank"), from(2, 2, "tank"), from(3, 3, "tank"), from(3, 4, "tank")], [true, false, true, false]);
+	l.tiles = open; l.fires = [];
 	l.cover = [{ ...near, kind: "generator", hp: 9, max: 9, over: 10 }]; const early = heard(g)[0].rate; l.cover[0].over = 2; assert.ok(heard(g)[0].kind === "howl" && heard(g)[0].rate > early);
 });

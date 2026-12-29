@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Level } from "../core/types.ts";
 import type { Post } from "./decals.ts";
-import { floorAt, heights, slants } from "./level.ts";
+import { floorAt, heights, LOW, pillars, slants } from "./level.ts";
 
 /**
  * Pillars let into a wall: the engine builds whole ones, and seen from above the half in the wall stood out into the dark
@@ -68,6 +68,8 @@ export function caps(l: Level, posts: Post[]): THREE.Mesh {
 		shape(up(p.x, p.y) + floorAt(l, p), [x0, z0], [x1, z0], [x1, z1], [x0, z1]);
 	}
 	for (const c of slants(l)) { const s = c.at === "NE" ? 1 : -1, x = c.x + s * 0.5, z = c.y - 0.5; shape(up(c.x, c.y), [x, z], [x - s * SLANT, z], [x, z + SLANT]); }
+	// (the low walls inside a room: to the engine they are raised floor, with a plate on top)
+	for (const c of pillars(l)) shape(LOW + 0.012, [c.x - 0.5, c.y - 0.5], [c.x + 0.5, c.y - 0.5], [c.x + 0.5, c.y + 0.5], [c.x - 0.5, c.y + 0.5]);
 	const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
 	const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: "#000000", side: THREE.DoubleSide })); o.frustumCulled = false; o.raycast = () => {};
 	return o;

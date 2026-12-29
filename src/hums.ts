@@ -2,13 +2,21 @@ import type { Game, Level, Pos } from "./core/types.ts";
 import { voicesOf, type Voice, type Ways } from "./ears.ts";
 
 /** What sounds on without an end, each from its place: fire, machines, water. Made here from noise and simple waves, as loops without a seam. */
-export type Hum = "fire" | "server" | "engine" | "howl" | "bubbles" | "hiss" | "fizz" | "servo" | "water";
+export type Hum = "fire" | "server" | "engine" | "howl" | "bubbles" | "hiss" | "fizz" | "water";
 export interface Source { kind: Hum; at: Pos; /** how fast its loop runs: a generator howls higher the nearer it is to the end */ rate: number }
 /** How loud each is on average, right beside you. */
-export const LOUD: Record<Hum, number> = { fire: 0.06, server: 0.026, engine: 0.04, howl: 0.07, bubbles: 0.034, hiss: 0.045, fizz: 0.022, servo: 0.026, water: 0.034 };
+export const LOUD: Record<Hum, number> = { fire: 0.06, server: 0.026, engine: 0.04, howl: 0.07, bubbles: 0.015, hiss: 0.045, fizz: 0.022, water: 0.034 };
 /** At most so many at once, so many of a kind, and from no farther off. */
 const MOST = 5, ALIKE = 2, EARSHOT = 14, APART = 3, FAINT = 0.05;
 export const SECONDS = 8;
+/** Small things are heard only from close by: [alone, a few of them side by side, many], in cells. */
+const REACH: Partial<Record<Hum, [number, number, number]>> = { fire: [1, 2, 3], bubbles: [1, 1, 3] };
+/** How many of its kind lie side by side with it: enough to know which of the three it is. */
+function together(s: Source, alike: readonly Source[]): number {
+	const all = [s];
+	for (let i = 0; i < all.length && all.length < 5; i++) for (const o of alike) if (!all.includes(o) && Math.max(Math.abs(o.at.x - all[i].at.x), Math.abs(o.at.y - all[i].at.y)) === 1) all.push(o);
+	return all.length;
+}
 
 /** All that makes a steady sound on a deck now. */
 export function sourcesOf(l: Level): Source[] {
@@ -24,13 +32,17 @@ export function sourcesOf(l: Level): Source[] {
 	}
 	for (const p of l.pipes ?? []) if (p.hole && p.t) add(p.lit ? "fire" : "hiss", p.hole);
 	for (const w of l.works ?? []) if (w.state === "on" && (w.kind === "rain" || w.kind === "purge")) { const r = l.rooms[w.room]; add(w.kind === "rain" ? "water" : "hiss", { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }); }
-	// (one that is off, or stunned, does not turn)
-	for (const a of l.actors) if (a.kind === "turret" && a.state !== "off" && !a.stun) add("servo", a);
 	return out;
 }
 /** The few of them that are heard, the loudest first: of a burning floor or a row of servers two, some way apart. */
 export function heard(g: Game, ways: Ways = {}): (Source & { voices: Voice[] })[] {
-	const p = g.p, way = (s: Source) => Math.hypot(s.at.x - p.x, s.at.y - p.y), near = sourcesOf(g.level).filter(s => way(s) <= EARSHOT).sort((a, b) => way(a) - way(b)), some: Source[] = [];
+	const p = g.p, way = (s: Source) => Math.hypot(s.at.x - p.x, s.at.y - p.y), every = sourcesOf(g.level), near = every.filter(s => {
+		const reach = REACH[s.kind], far = Math.max(Math.abs(s.at.x - p.x), Math.abs(s.at.y - p.y));
+		if (!reach) return way(s) <= EARSHOT;
+		if (far > reach[2]) return false;
+		const n = together(s, every.filter(o => o.kind === s.kind));
+		return far <= reach[n > (s.kind === "fire" ? 3 : 2) ? 2 : n > 1 ? 1 : 0];
+	}).sort((a, b) => way(a) - way(b)), some: Source[] = [];
 	for (const s of near) { const same = some.filter(o => o.kind === s.kind); if (same.length < ALIKE + 1 && same.every(o => Math.hypot(o.at.x - s.at.x, o.at.y - s.at.y) >= APART)) some.push(s); }
 	const all = some.map(s => { const voices = voicesOf(g.level, p, s.at, ways); return { ...s, voices, loud: voices.reduce((n, v) => n + v.gain, 0) * LOUD[s.kind] }; }).filter(s => s.voices.some(v => v.gain > FAINT)).sort((a, b) => b.loud - a.loud);
 	const count = new Map<Hum, number>();
@@ -55,11 +67,9 @@ export function loopOf(kind: Hum, rate: number, seconds = SECONDS): Float32Array
 		case "server": wave(120, 0.16); wave(240, 0.13); wave(360, 0.1); wave(480, 0.05); wave(961, 0.03, slow(3, 0.8)); noise(300, 1300, 0.7, slow(2, 0.15)); break;
 		case "engine": for (const [f, v] of [[50, 0.16], [100, 0.24], [150, 0.16], [200, 0.2], [301, 0.18], [400, 0.13], [602, 0.07]]) wave(f, v, slow(50, 0.35)); noise(150, 1300, 0.8, slow(50, 0.6)); break;
 		case "howl": for (const [f, v] of [[210, 0.3], [212, 0.3], [420, 0.3], [633, 0.24], [1270, 0.12]]) wave(f, v, slow(26, 0.5)); noise(400, 2200, 0.5, slow(26, 0.8)); break;
-		case "bubbles": blips(46, 260, 900, 0.09, 0.5); blips(16, 140, 260, 0.16, 0.6); noise(80, 300, 0.12); break;
+		case "bubbles": blips(20, 230, 520, 0.12, 0.4); blips(12, 140, 260, 0.2, 0.6); noise(80, 260, 0.1); break;
 		case "hiss": noise(2200, 9000, 1, slow(7, 0.25)); noise(500, 1500, 0.3); break;
 		case "fizz": noise(3500, 9000, 0.2, slow(5, 0.4)); clicks(420, 2500, 7000, 0.006, 0.9); break;
-		// (it turns a little, waits, and turns back)
-		case "servo": { const turns = (t: number) => { const k = t * 4 % 1; return k < 0.55 ? Math.min(1, k * 14, (0.55 - k) * 14) : 0; }; wave(233, 0.2, turns); wave(466, 0.13, turns); wave(702, 0.09, turns); noise(900, 3000, 0.3, turns); for (let k = 0; k < 4; k++) for (let i = 0; i < rate * 0.02; i++) out[Math.floor(n * (k + 0.55) / 4) + i] += (any() - 0.5) * 0.7 * Math.exp(-i / rate * 300); break; }
 		case "water": noise(400, 2600, 0.6, slow(6, 0.3)); blips(150, 500, 1700, 0.035, 0.22); break;
 	}
 	let sum = 0, mean = 0; for (const v of out) mean += v / n; for (const v of out) sum += (v - mean) ** 2;
@@ -97,6 +107,14 @@ export class Around {
 			q.source.stop(now + 1.6); q.source.onended = () => { for (const w of q.ways) { w.gain.disconnect(); w.pan.disconnect(); w.wet.disconnect(); } };
 		}
 	}
+	/** A recording takes the place of what is made here: its end runs over into its beginning, and it is brought to the same loudness. */
+	record(kind: Hum, b: AudioBuffer) {
+		const edge = Math.round(b.sampleRate * 0.08), over = Math.round(b.sampleRate * 0.6), n = b.length - 2 * edge - over, raw = b.getChannelData(0), out = new Float32Array(n);
+		let sum = 0;
+		for (let i = 0; i < n; i++) { const k = i / over; out[i] = i < over ? raw[edge + i] * Math.sqrt(k) + raw[edge + n + i] * Math.sqrt(1 - k) : raw[edge + i]; sum += out[i] ** 2; }
+		const to = LOUD[kind] / Math.sqrt(sum / n || 1); for (let i = 0; i < n; i++) out[i] *= to;
+		const loop = this.c.createBuffer(1, n, b.sampleRate); loop.copyToChannel(out, 0); this.loops.set(kind, loop);
+	}
 	private start(kind: Hum): Playing {
 		const c = this.c; let loop = this.loops.get(kind);
 		if (!loop) { loop = c.createBuffer(1, Math.round(c.sampleRate * SECONDS), c.sampleRate); loop.copyToChannel(loopOf(kind, c.sampleRate), 0); this.loops.set(kind, loop); }
@@ -108,7 +126,7 @@ export class Around {
 		};
 		const ways: [Way, Way] = [way(), way()];
 		// (two of a kind do not beat in time)
-		source.start(c.currentTime, Math.random() * SECONDS);
+		source.start(c.currentTime, Math.random() * loop.duration);
 		return { source, ways };
 	}
 }

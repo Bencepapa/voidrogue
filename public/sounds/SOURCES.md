@@ -20,3 +20,5 @@ of the author's working copy) and brought to size by `tools/sounds.py`.
 The second lot (2026-12-28, also generated for this game): pistol, laser, shotgun, page, call, tannoy, voice, lift, wake, smoke, splash, and `title.mp3`.
 
 fx/door.mp3 (2026-12-29): `dragon-studio-heavy-door-unlocking-515258.mp3`, chosen by the author, cut to its first 1.2 seconds. By its name it is from Pixabay, by Dragon Studio; page and licence are still to be written down here.
+
+fx/burning.mp3 (2026-12-29): 13 seconds of voidcrew's `sounds/crackling-fire.mp3`, its rumble below 70 Hz taken off. Author and licence are not recorded there.

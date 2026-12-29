@@ -1,5 +1,5 @@
 import { createReverbBus, type ReverbBus } from "@engine/audio/reverbBus";
-import type { ActorKind, Ev, Game, Pos } from "./core/types.ts";
+import type { Actor, ActorKind, Ev, Game, Pos } from "./core/types.ts";
 import { distant, ringOf, voicesOf, type Voice, type Ways } from "./ears.ts";
 import { Around, heard } from "./hums.ts";
 import type { Settings } from "./settings.ts";
@@ -84,6 +84,8 @@ export class Synth {
 		const r = 0.94 + Math.random() * 0.12;
 		{ const [rec, rate] = name === "notice" ? this.voiceOf(kind) : [name, 1]; if (rec in RECORDED && this.sample(rec, out, t, RECORDED[rec], rate * (["card", "log", "hum", "alarm", "shield", "voice", "tannoy", "call", "lift", "bell"].includes(rec) ? 1 : r))) { if (name === "smoke") this.hiss(out, t + 0.08, 1.4, 0.3, "bandpass", 3400, 900, 0.7, 0.08); return; } }
 		switch (name) {
+			// (the motor of a sentry that turns: a short low buzz)
+			case "servo": for (const [f, v] of [[98, 0.1], [196, 0.075], [294, 0.045], [393, 0.02]]) this.tone(out, t, 0.42, v, "sine", f * 0.96, f, 0.07, [24, f * 0.02]); this.hiss(out, t, 0.36, 0.035, "bandpass", 620, 700, 1.5, 0.07); break;
 			case "step": if (!this.sample("step", out, t, 0.5, r)) this.hiss(out, t, 0.07, 0.2, "lowpass", 500, 150); this.tone(out, t, 0.06, 0.05, "sine", 1700 * r, 1500); break; // (a metal floor)
 			case "pistol": this.hiss(out, t, 0.16, 0.7, "bandpass", 2400 * r, 500, 0.7); this.tone(out, t, 0.12, 0.6, "triangle", 320 * r, 60); break;
 			case "shotgun": this.hiss(out, t, 0.42, 1, "lowpass", 4200 * r, 220, 0.5); this.tone(out, t, 0.25, 0.8, "sine", 150, 38); this.hiss(out, t + 0.4, 0.06, 0.18, "bandpass", 2600, 2600, 3); this.hiss(out, t + 0.52, 0.07, 0.2, "bandpass", 1700, 1700, 3); break;
@@ -161,7 +163,13 @@ export class Synth {
 }
 
 /** The names Synth.play knows, for tests. */
-export const NAMES = ["step", "splash", "weld", "bang", "klaxon", "gas", "pop", "rain", "echo", "freeze", "switch", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "page", "call", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
+/** The sentries near you that have turned since the last time; `faces` keeps where each looks. */
+export function turned(g: Game, faces: Map<number, number>): Actor[] {
+	const out = g.level.actors.filter(a => a.kind === "turret" && a.state !== "off" && !a.stun && faces.has(a.id) && faces.get(a.id) !== a.dir && Math.hypot(a.x - g.p.x, a.y - g.p.y) <= 9);
+	faces.clear(); for (const a of g.level.actors) if (a.kind === "turret") faces.set(a.id, a.dir);
+	return out.sort((a, b) => Math.hypot(a.x - g.p.x, a.y - g.p.y) - Math.hypot(b.x - g.p.x, b.y - g.p.y));
+}
+export const NAMES = ["servo", "step", "splash", "weld", "bang", "klaxon", "gas", "pop", "rain", "echo", "freeze", "switch", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "page", "call", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
 
 /** What has to be heard over the shots although it is a small sound (measured: these came out faint). */
 const LOUDER: Record<string, number> = { splash: 1.8, weld: 0.8, bang: 0.7, bell: 2.4, voice: 1.4, tannoy: 1.4, hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, page: 1.6, break: 1.8, locked: 1.5, acid: 1.5 };
@@ -194,6 +202,7 @@ export class Sound {
 	/** fire and machines, and the game they belong to (none on the title) */
 	private around: Around | null = null;
 	private last: Game | null = null;
+	private faces = new Map<number, number>();
 	private base = `${import.meta.env.BASE_URL}sounds/`;
 	constructor(set: Pick<Settings, "sound" | "music" | "echo" | "around">) {
 		this.set = set;
@@ -218,6 +227,7 @@ export class Sound {
 		this.around = new Around(c, c.destination, this.bus.input);
 		const synth = this.synth;
 		for (const name of ["step"] as const) void fetch(`${this.base}${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
+		void fetch(`${this.base}fx/burning.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => this.around?.record("fire", b)).catch(() => { /* the made one does as well */ });
 		for (const name of Object.keys(RECORDED)) void fetch(`${this.base}fx/${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
 		this.levels(this.set);
 	}
@@ -263,6 +273,7 @@ export class Sound {
 		const t = this.c.currentTime + 0.01, count = new Map<string, number>();
 		const wet = g.events.some(e => e.type === "cue" && e.what === "splash" && e.at.x === g.p.x && e.at.y === g.p.y);
 		if (stepped && !wet) this.synth.play("step", this.synth.place(voicesOf(g.level, g.p, g.p, ways), 0.7), t);
+		for (const a of turned(g, this.faces).slice(0, 2)) { const voices = voicesOf(g.level, g.p, a, ways); if (voices.length && this.set.around) this.synth.play("servo", this.synth.place(voices, 0.8 * this.set.around / 6), t + 0.05); }
 		for (const ev of g.events) {
 			const s = soundOf(ev, g.p);
 			if (!s) continue;

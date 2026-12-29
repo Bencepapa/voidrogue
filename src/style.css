@@ -87,7 +87,7 @@ button.live { border-color: #ff4a3c; background: #4a1512; }
 button:disabled { opacity: .45; cursor: default; }
 button small { display: block; color: var(--dim); font-size: 12px; line-height: 1.2; }
 #tools { right: 302px; top: 10px; display: flex; gap: 6px; }
-#tools button { min-width: 44px; } #b-log { display: none; }
+#tools button { min-width: 44px; }  #b-fps { padding: 2px 0; line-height: 1.1; } #b-fps small { font-size: 11px; } #b-log { display: none; }
 dialog { max-width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; background: #111723; color: var(--text); border: 1px solid #38455d; border-radius: 8px; padding: 18px 22px; }
 .touch .by-mouse, body:not(.touch) .by-touch { display: none !important; } .dim { color: var(--dim); }
 #help details { margin-top: 16px; border-top: 1px solid var(--line); } #help summary { padding: 12px 0; min-height: 44px; color: var(--yellow); font-weight: 600; cursor: pointer; } .keys { border-collapse: collapse; } .keys :is(th, td) { padding: 5px 12px 5px 0; vertical-align: top; text-align: left; } .keys th { color: var(--dim); font-weight: 400; white-space: nowrap; }

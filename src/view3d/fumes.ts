@@ -17,7 +17,7 @@ export class Fumes {
 	private make: MakeSmoke;
 	private stop: (() => void) | null = null;
 	private rest: (() => void)[] = [];
-	private jets: { e: Emitter; o: Outlet }[] = [];
+	private jets: { e: Emitter; o: Outlet; gone?: boolean }[] = [];
 	private clouds: Emitter[] = [];
 	/** what blows out of the walls of the rooms that do something themselves, and the gas that hangs in them */
 	private walls: { e: Emitter; w: number; j?: Jet; at?: Pos }[] = [];
@@ -54,10 +54,11 @@ export class Fumes {
 			q.e.paused = !w || n === undefined || (q.j ? w.kind === "wash" && q.j.phase !== n % 2 : !blown(l, w, n).some(c => c.x === q.at!.x && c.y === q.at!.y));
 		}
 		const here = new Set(outlets(l, g.deck).map(o => `${o.x},${o.y}`));
-		for (const j of this.jets) j.e.life = here.has(`${j.o.x},${j.o.y}`) ? j.o.life : 0.01;
+		// (a generator that has blown up smokes no more, nor a grating somebody has torn off or shot shut)
+		for (const j of this.jets) { j.gone = !here.has(`${j.o.x},${j.o.y}`); if (j.gone) j.e.paused = true; else if (!j.o.every) j.e.paused = false; }
 	}
 	/** Some gratings blow in bursts. */
-	frame(now: number) { for (const { e, o } of this.jets) if (o.every) e.paused = (now / 1000 + o.x * 3.7 + o.y * 1.9) % o.every > o.on!; }
+	frame(now: number) { for (const { e, o, gone } of this.jets) if (o.every) e.paused = !!gone || (now / 1000 + o.x * 3.7 + o.y * 1.9) % o.every > o.on!; }
 	private clear() { this.stop?.(); this.stop = null; for (const f of this.rest) f(); this.rest = []; }
 	dispose() { this.clear(); this.level = null; }
 }

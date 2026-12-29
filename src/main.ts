@@ -11,6 +11,7 @@ import { drawMarkers, type Mark } from "./markers.ts";
 import { CREDITS, TRACKS } from "./credits.ts";
 import { addEvents, drawPlan, GLYPH, type Overlay, type View } from "./render.ts";
 import { readSettings, TILTS, type Settings } from "./settings.ts";
+import { Speed } from "./speed.ts";
 import { WAYS } from "./core/marr.ts";
 import { LORE, MARR_LOGS, TRAP_LOGS } from "./core/scenes.ts";
 import { markNames } from "./names.ts";
@@ -562,13 +563,13 @@ function options() {
 	tilt.min = String(TILTS.min); tilt.max = String(TILTS.max); tilt.step = String(TILTS.step); tilt.value = String(set.tilt);
 	(field("sharp") as RadioNodeList).value = String(set.sharp);
 	{ const bad = playing && g.hard === 3; for (const k of ["rings", "outlines"]) (field(k) as HTMLInputElement).disabled = bad; $("settings").classList.toggle("nightmare", bad); }
-	for (const k of ["goal", "details", "rings", "outlines", "glow", "heat", "blood", "fog", "mirror", "full"] as const) (field(k) as HTMLInputElement).checked = set[k];
+	for (const k of ["goal", "details", "rings", "outlines", "glow", "heat", "blood", "fog", "mirror", "relief", "full"] as const) (field(k) as HTMLInputElement).checked = set[k];
 	for (const k of ["sound", "around", "echo", "music", "pace", "fisheye"] as const) (field(k) as HTMLInputElement).value = String(set[k]);
 	numbers(); $("o-menu").hidden = !playing;
 	$<HTMLDialogElement>("settings").showModal(); $("settings").scrollTop = 0;
 }
 form.addEventListener("input", () => {
-	change({ tilt: Number((field("tilt") as HTMLInputElement).value), sharp: Number((field("sharp") as RadioNodeList).value) as Settings["sharp"], fog: (field("fog") as HTMLInputElement).checked, blood: (field("blood") as HTMLInputElement).checked, mirror: (field("mirror") as HTMLInputElement).checked, pace: Number((field("pace") as HTMLInputElement).value), fisheye: Number((field("fisheye") as HTMLInputElement).value), goal: (field("goal") as HTMLInputElement).checked, details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, glow: (field("glow") as HTMLInputElement).checked, heat: (field("heat") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value), echo: Number((field("echo") as HTMLInputElement).value), around: Number((field("around") as HTMLInputElement).value), full: (field("full") as HTMLInputElement).checked });
+	change({ tilt: Number((field("tilt") as HTMLInputElement).value), sharp: Number((field("sharp") as RadioNodeList).value) as Settings["sharp"], fog: (field("fog") as HTMLInputElement).checked, blood: (field("blood") as HTMLInputElement).checked, relief: (field("relief") as HTMLInputElement).checked, mirror: (field("mirror") as HTMLInputElement).checked, pace: Number((field("pace") as HTMLInputElement).value), fisheye: Number((field("fisheye") as HTMLInputElement).value), goal: (field("goal") as HTMLInputElement).checked, details: (field("details") as HTMLInputElement).checked, rings: (field("rings") as HTMLInputElement).checked, outlines: (field("outlines") as HTMLInputElement).checked, glow: (field("glow") as HTMLInputElement).checked, heat: (field("heat") as HTMLInputElement).checked, sound: Number((field("sound") as HTMLInputElement).value), music: Number((field("music") as HTMLInputElement).value), echo: Number((field("echo") as HTMLInputElement).value), around: Number((field("around") as HTMLInputElement).value), full: (field("full") as HTMLInputElement).checked });
 	if (set.full !== !!document.fullscreenElement) fill(set.full);
 	numbers();
 });
@@ -706,6 +707,8 @@ function view(): View {
 	if (lying.matches) { const words = 56; return { zoom, pan, tilt: leaning ?? set.tilt, left: 0, right: $("bottom").offsetWidth, top: 30, bottom: words * 0.6, names: [$("top").offsetHeight, innerHeight - words] }; }
 	return { zoom, pan, tilt: leaning ?? set.tilt, left: 0, right: small.matches ? 0 : 290, top: 50, bottom: $("bottom").offsetHeight * 0.8, names: [$("top").offsetHeight, innerHeight - $("bottom").offsetHeight] };
 }
+// (for a while, until it is known what is slow on which phone: speed.ts)
+const speed = new Speed($("b-fps"), () => ({ version: __VERSION__, game: g, settings: set, zoom, engine: view3d?.stats ?? {} }));
 let dpr = 0, then = 0;
 let view3d: View3D | null = null, loading = false;
 /** The picture stands: until then the page says that it loads. */
@@ -722,6 +725,7 @@ async function load3d() {
 }
 function frame(now: number) {
 	requestAnimationFrame(frame);
+	speed.tick(now);
 	const r = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * r), h = Math.round(innerHeight * r);
 	if (canvas.width !== w || canvas.height !== h || dpr !== r) { canvas.width = w; canvas.height = h; dpr = r; }
 	if (home) { const k = Math.exp(-Math.min(100, now - then) / 110); pan = { x: pan.x * k, y: pan.y * k }; if (Math.hypot(pan.x, pan.y) < 0.5) { pan = { x: 0, y: 0 }; home = false; } }

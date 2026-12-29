@@ -95,7 +95,7 @@ function windowParts(l: Level, deck: number) {
 }
 
 /** Pillars and pieces of wall inside a room, however high its outer walls are: this high. To the engine they are raised floor, so they have a top. */
-const LOW = 0.75;
+export const LOW = 0.75;
 /** How deep the pit is. */
 export const DEEP = 0.75;
 /** How high the floor is under a place on the deck. */

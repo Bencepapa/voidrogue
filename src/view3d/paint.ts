@@ -31,7 +31,7 @@ vEnds = aEnds; vPaint = aPaint; vSheet = transformed;`;
 
 const FRAGMENT_HEAD = `
 uniform sampler2D uFloorDepth, uFloorNormal;
-uniform vec2 uGap;
+uniform vec2 uGap; uniform float uBumps;
 varying vec4 vEnds;
 varying vec4 vPaint;
 varying vec3 vSheet;
@@ -49,7 +49,7 @@ vec2 fpSlide = fpSight.xz / max(0.12, -fpSight.y);
 float fpHigh = 0.0;
 for (int i = 0; i < 3; i++) {
 	fpHigh = texture2D(uFloorDepth, floorUv(fpQ)).r;
-	fpQ = vSheet.xz + fpSlide * (${SHEET.toFixed(4)} - fpHigh * ${DEPTH.toFixed(4)});
+	fpQ = vSheet.xz + fpSlide * (${SHEET.toFixed(4)} - fpHigh * uBumps);
 }
 vec2 fpFloorAt = floorUv(fpQ);
 float fpAround = textureLod(uFloorDepth, fpFloorAt, 4.0).r;
@@ -92,7 +92,8 @@ normal = normalize(mat3(viewMatrix) * vec3(fpBump.x, fpBump.z, -fpBump.y));`;
 
 export class FloorPaint {
 	readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>;
-	private uniforms = { uFloorDepth: { value: null as THREE.Texture | null }, uFloorNormal: { value: null as THREE.Texture | null }, uGap: { value: new THREE.Vector2() } };
+	private uniforms = { uFloorDepth: { value: null as THREE.Texture | null }, uFloorNormal: { value: null as THREE.Texture | null }, uGap: { value: new THREE.Vector2() }, uBumps: { value: 0 } };
+	set relief(on: boolean) { this.uniforms.uBumps.value = on ? DEPTH : 0; }
 	private set = "";
 
 	constructor(light: (m: THREE.Material) => void) {

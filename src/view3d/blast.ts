@@ -103,7 +103,8 @@ export class Heat {
 	private sheets: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
 	private n = 0;
 	private own: Set<THREE.Object3D>;
-	private rest = 0;
+	private group: THREE.Group | null = null;
+	private until = 0;
 	/** switched on in the settings */
 	on = true;
 	constructor() {
@@ -113,7 +114,7 @@ export class Heat {
 				fragmentShader: `
 					uniform float time, strength; varying vec2 vAt;
 					void main() {
-						float soft = (1.0 - smoothstep(0.3, 1.0, abs(vAt.x))) * smoothstep(0.0, 0.15, vAt.y) * (1.0 - smoothstep(0.4, 1.0, vAt.y)), rise = vAt.y * 11.0 - time * 5.0;
+						float soft = (1.0 - smoothstep(0.3, 1.0, abs(vAt.x))) * smoothstep(0.0, 0.15, vAt.y) * (1.0 - smoothstep(0.4, 1.0, vAt.y)), rise = vAt.y * 11.0 - time * 9.0;
 						gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - clamp(soft * (0.7 + 0.3 * sin(rise + vAt.x * 3.0) * sin(rise * 0.57 - vAt.x * 5.0)) * strength, 0.0, 1.0));
 					}` }));
 			// (it leans back, as the view looks down on it)
@@ -123,19 +124,21 @@ export class Heat {
 	}
 	set(all: { x: number; y: number; up: number; size: number }[]) {
 		this.n = Math.min(HOT, all.length);
-		for (let i = 0; i < this.n; i++) { const q = all[i], m = this.sheets[i]; m.position.set(q.x, q.up + 0.15, q.y - 0.1); m.scale.set(1.3 * q.size, 1.5 * q.size, 1); m.material.uniforms.strength.value = Math.min(0.55, 0.42 * q.size); }
+		for (let i = 0; i < this.n; i++) { const q = all[i], m = this.sheets[i]; m.position.set(q.x, q.up + 0.15, q.y - 0.1); m.scale.set(1.3 * q.size, 1.5 * q.size, 1); m.material.uniforms.strength.value = Math.min(0.75, 0.6 * q.size); }
 	}
 	/** `waves`: what else trembles now. */
 	frame(scene: THREE.Scene, now: number, waves: THREE.Object3D[]) {
 		const group = scene.userData.heatHaze as THREE.Group | undefined; if (!group) return;
 		// (the engine empties the group when the deck is built anew, and counts what it puts there itself)
-		const own = (o: THREE.Object3D) => this.own.has(o) || o.userData.on !== undefined, count = (group.userData.count as number | undefined) ?? 0;
-		if (count !== group.userData.withOurs) this.rest = count;
+		// (nothing of the deck's own is in it but one speck, see level.ts. The pass takes a third of the time of a picture: so it runs only
+		// while something is hot, and for a moment on each new deck, that all is made ready for it and nothing stops when the first shot goes off)
+		if (group !== this.group || group.userData.count !== group.userData.withOurs) { this.group = group; this.until = now + 1500; group.userData.fine = 2.6; }
+		const own = (o: THREE.Object3D) => this.own.has(o) || o.userData.on !== undefined;
 		const want = this.on ? [...this.sheets.slice(0, this.n), ...waves] : [];
 		for (const o of group.children.filter(o => own(o) && !want.includes(o))) group.remove(o);
 		for (const o of want) if (o.parent !== group) group.add(o);
 		for (let i = 0; i < this.n; i++) this.sheets[i].material.uniforms.time.value = now / 1000 % 3600;
-		group.userData.count = group.userData.withOurs = this.rest + want.length;
+		group.userData.count = group.userData.withOurs = want.length || +(this.on && now < this.until);
 	}
 	dispose() { for (const m of this.sheets) { m.removeFromParent(); m.material.dispose(); } this.plane.dispose(); }
 }

@@ -17,9 +17,9 @@ F = {
  "counter": (1, [["box", 21, 236, 76, 181, 330, 441, 330, 441]]),
  "seat": (.98, [["box", 22, 236, 125, 142, 344, 412, 366, 422], ["box", 25, 232, 69, 122, 402, 426, 349, 366], ["frame", 22, 236, 141, 188, 347, 424, 349, 422]]),
  "pallet": (.94, [["frame", 21, 235, 163, 203, 283, 487, 283, 487], ["lid", 21, 235, 163, 170, 283, 487, 283, 487], ["box", 21, 235, 53, 165, 297, 473, 306, 464]]),
- "generator": (.92, [["can", 48, 209, 50, 206, 298, 461, 312, 476], ["cardz", 99, 159, 94, 155, 283, 287, 484, 488], ["frame", 104, 152, 80, 155, 459, 491, 281, 313]]),
+ "generator": (.92, [["can", 48, 209, 50, 206, 298, 461, 312, 476]]),
  "tank": (.66, [["can", 53, 205, 21, 236, 310, 462, 310, 462]]),
- "fueltank": (.95, [["drum", 21, 236, 83, 180, 334, 437, 332, 434], ["frame", 34, 223, 145, 209, 324, 446, 324, 446], ["can", 100, 160, 47, 57, 356, 417, 356, 410], ["can", 118, 143, 56, 86, 374, 399, 371, 395]]),
+ "fueltank": (.95, [["drum", 21, 236, 83, 180, 334, 437, 332, 434]]),
  "planter": (1, [["box", 21, 235, 125, 213, 321, 449, 322, 449], ["cardz", 27, 230, 42, 127, 437, 441, 328, 332]]),
  "barrier": (.96, [["box", 21, 236, 67, 162, 358, 408, 352, 389], ["frame", 34, 222, 156, 190, 352, 418, 352, 418]]),
  "console": (.7, [["sides", 21, 236, 50, 207, 324, 446, 324, 446], ["front", 21, 236, 168, 207, 324, 446, 324, 446], ["slope", 21, 236, 50, 170, 325, 421, 349, 446], ["lid", 21, 236, 50, 57, 421, 446, 324, 349]]),
@@ -107,6 +107,9 @@ C, N, E, M = np.zeros((HEIGHT, WIDTH, 4)), np.full((HEIGHT, WIDTH, 3), (128., 12
 for n, (px, py, w, h) in at.items():
     for whole, part in zip((C, N, E, M), cut(pieces[n][0], pieces[n][1], w, h, n.startswith("blood"), ROUND.get(n, ""))):
         whole[py - PAD:py + h + PAD, px - PAD:px + w + PAD] = np.pad(part, ((PAD, PAD), (PAD, PAD), (0, 0)), "edge")
+# (the wheel on top of the fuel tank is a body of its own in the game: furniture.ts)
+px, py = at["fueltank_t"][:2]
+for whole in (C, N): t = whole[py + 14:py + 54, px:]; t[:, 43:80] = np.median(np.concatenate([t[:, 36:43], t[:, 80:87]], 1), 1)[:, None]
 os.makedirs(OUT, exist_ok=True)
 for n, a in (("color", C), ("normal", N), ("glow", E), ("surface", M)):
     im = Image.fromarray(a.clip(0, 255).astype("uint8"))

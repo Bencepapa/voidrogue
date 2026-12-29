@@ -49,7 +49,7 @@ export interface View3D {
 	pace(ms: number): void;
 	update(g: Game, v: View): void;
 	/** what the player has set about the picture */
-	look(s: Pick<Settings, "tilt" | "rings" | "outlines" | "fisheye" | "glow" | "heat" | "sharp" | "fog" | "blood" | "mirror">): void;
+	look(s: Pick<Settings, "tilt" | "rings" | "outlines" | "fisheye" | "glow" | "heat" | "sharp" | "fog" | "blood" | "mirror" | "relief">): void;
 	toCell(g: Game, px: number, py: number): Pos;
 	/** where somebody in a cell is seen */
 	toScreen(p: Pos): Pos;
@@ -88,10 +88,12 @@ const DARK = { roomMaterialReflections: false, headlamp: true, headlampColor: "#
 const settingsFor = ({ dark }: Level, deck: number, eyes: boolean) => dark ? floorOf(deck) === "floor2" ? eyes ? NIGHT_PLATE_EYES : NIGHT_PLATE : eyes ? NIGHT_EYES : NIGHT : floorOf(deck) === "floor2" ? eyes ? DARK_FLOOR_EYES : DARK_FLOOR : eyes ? EYE_SETTINGS : SETTINGS;
 /** The same as the player wants it. (One object for each, or the engine would start over.) */
 const made = new Map<string, Record<string, unknown>>();
-function wanted(l: Level, deck: number, eyes: boolean, outlines: boolean, fisheye: number, glow: boolean, nightmare: boolean, sharp: number, mirror: boolean) {
-	const shine = glow && !!l.dark, black = nightmare && !!l.dark, key = [black, !!l.dark, floorOf(deck), eyes, outlines, fisheye, shine, sharp, mirror].join();
-	return made.get(key) ?? made.set(key, { ...settingsFor(l, deck, eyes), enemyScanner: outlines, fisheye: eyes ? 0 : fisheye * 0.12, ...(sharp < 3 ? { pixelRatioCap: [0.75, 1][sharp - 1] } : {}), ...(mirror ? {} : { roomMaterialReflections: false }), ...(black ? { ambientIntensity: 0.2, headlampColor: "#8fb0ff" } : {}), ...(shine ? { bloom: true, deviceBloom: true, playerBloom: 1, glowStrength: 0.9, glowThreshold: 0.75 } : {}) }).get(key)!;
+function wanted(l: Level, deck: number, eyes: boolean, outlines: boolean, fisheye: number, glow: boolean, nightmare: boolean, sharp: number, mirror: boolean, relief: boolean) {
+	const shine = glow && !!l.dark, black = nightmare && !!l.dark, key = [black, !!l.dark, floorOf(deck), eyes, outlines, fisheye, shine, sharp, mirror, relief].join();
+	return made.get(key) ?? made.set(key, { ...settingsFor(l, deck, eyes), enemyScanner: outlines, fisheye: eyes ? 0 : fisheye * 0.12, ...(sharp < 3 ? { pixelRatioCap: [0.75, 1][sharp - 1] } : {}), ...(mirror ? {} : { roomMaterialReflections: false }), ...(relief ? {} : FLAT), ...(black ? { ambientIntensity: 0.2, headlampColor: "#8fb0ff" } : {}), ...(shine ? { bloom: true, deviceBloom: true, playerBloom: 1, glowStrength: 0.9, glowThreshold: 0.75 } : {}) }).get(key)!;
 }
+/** Walls and floors without bumps of their own, thousands of triangles each: from above their shading alone shows the same. */
+const FLAT = { wallProfile: "flat" as const, displacementScale: 0, normalMaps: 1 };
 const NO_OVERLAY: Overlay = { shot: null, at: null, route: [], aiming: false };
 
 class Guard extends Component<{ failed: () => void; children: ReactNode }> {
@@ -104,7 +106,7 @@ class Guard extends Component<{ failed: () => void; children: ReactNode }> {
 /** `stride`: a step in the film, to be heard. */
 export function mount(stage: HTMLElement, failed: () => void, stride?: () => void): View3D {
 	const root = createRoot(stage), figures = new Figures(), eye = { x: 0, z: 0, set: false }, point = new THREE.Vector3();
-	let tilt = 55, rings = true, outlines = true, fisheye = 0, glow = true, heat = true, sharp = 3, fog = true, mirror = true, blood = true;
+	let tilt = 55, rings = true, outlines = true, fisheye = 0, glow = true, heat = true, sharp = 3, fog = true, mirror = true, blood = true, relief = false;
 	let stats: object = {}, game: Game | null = null, seen: number[] | null = null, onScreen = "", id = "", key = "", map: object = {}, doors: ReadonlySet<string> = new Set(), open: string[] = [], doorKey = "", actors: Figure[] = [], reveal: CellReveal;
 	// what is on screen: a copy, as the rules change the game in place while the film still shows the deck it left
 	let cut: Cut | null = null, last = 0, near = false;
@@ -127,7 +129,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 
 	const external: ExternalView = {
 		attach(scene, light, _picking, smoke) {
-			things = new Things(scene, light, smoke); things.marks = rings; things.shine = glow; things.heat.on = heat; things.fog = fog; things.blood = blood;
+			things = new Things(scene, light, smoke); things.marks = rings; things.shine = glow; things.heat.on = heat; things.fog = fog; things.blood = blood; things.relief = relief;
 			if (game) things.sync(game);
 			return () => { things?.dispose(); things = null; };
 		},
@@ -168,7 +170,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 	};
 	const render = () => root.render(
 		<Guard failed={failed}>
-			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={game!.level.dark && game!.hard === 3 ? GLOW_BLACK : GLOW} settings={wanted(game!.level, game!.deck, near, outlines, fisheye, glow, game!.hard === 3, sharp, mirror)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
+			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={game!.level.dark && game!.hard === 3 ? GLOW_BLACK : GLOW} settings={wanted(game!.level, game!.deck, near, outlines, fisheye, glow, game!.hard === 3, sharp, mirror, relief)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
 		</Guard>,
 	);
 	const project = (x: number, up: number, y: number, w = innerWidth, h = innerHeight): [number, number] => {
@@ -230,10 +232,10 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 		get stats() { return stats; },
 		pace(ms) { figures.pace = ms; },
 		look(s) {
-			rings = s.rings; if (s.heat !== heat) { heat = s.heat; seen = null; } if (things) { things.marks = rings; things.heat.on = heat; things.fog = s.fog; } fog = s.fog;
+			rings = s.rings; if (s.heat !== heat) { heat = s.heat; seen = null; } if (things) { things.marks = rings; things.heat.on = heat; things.fog = s.fog; } if (s.fog !== fog) { fog = s.fog; seen = null; }
 			if (s.blood !== blood) { figures.blood = blood = s.blood; if (things) things.blood = blood; seen = null; }
-			if (s.tilt === tilt && s.outlines === outlines && s.fisheye === fisheye && s.glow === glow && s.sharp === sharp && s.mirror === mirror) return;
-			outlines = s.outlines; fisheye = s.fisheye; glow = s.glow; sharp = s.sharp; mirror = s.mirror; if (things) things.shine = glow;
+			if (s.tilt === tilt && s.outlines === outlines && s.fisheye === fisheye && s.glow === glow && s.sharp === sharp && s.mirror === mirror && s.relief === relief) return;
+			outlines = s.outlines; fisheye = s.fisheye; glow = s.glow; sharp = s.sharp; mirror = s.mirror; relief = s.relief; if (things) { things.shine = glow; things.relief = relief; }
 			tilt = s.tilt;
 			if (game) render();
 		},

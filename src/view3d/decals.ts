@@ -3,7 +3,7 @@ import { PILLARS } from "../core/rooms.ts";
 import { DIRS, FLOOR, WALL, type Level, type Pos } from "../core/types.ts";
 import { cellsIn, grating, jets, roomOf } from "../core/works.ts";
 import { chances } from "./air.ts";
-import { windows } from "./level.ts";
+import { pillars, windows } from "./level.ts";
 import { SIGN_SIZE } from "./signs.ts";
 
 /** What is painted, stuck and scratched on the walls and floors, and the posts along them. Only to look at, and the same for a deck every time. */
@@ -95,7 +95,8 @@ function hangDecals(l: Level, deck: number): object[] {
 function standPosts(l: Level, deck: number): Post[] {
 	const out: Post[] = l.cover.filter(c => c.kind === "pillar").map(c => ({ prop: "post", x: c.x, y: c.y, at: "center" })), much = PILLARS[deck].walls;
 	if (!much) return out;
-	const wall = (x: number, y: number) => tile(l, x, y) === WALL, busy = new Set([...l.doors, ...(l.pipes ?? []).flatMap(q => q.cells), ...(l.broken ?? []), ...l.lifts, ...l.cover, l.terminal, ...(l.gates ?? []).flatMap(q => [-1, 0, 1].map(k => ({ x: q.x + k, y: q.y + 1 }))), ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w)]), ...(l.chairs ?? []), ...(l.remains ?? []).filter(q => q.kind.startsWith("vent"))].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
+	// (not at the low walls inside a room: it would stand up behind them, cut in half)
+	const lows = new Set(pillars(l).map(c => c.y * l.w + c.x)), wall = (x: number, y: number) => tile(l, x, y) === WALL && !lows.has(y * l.w + x), busy = new Set([...l.doors, ...(l.pipes ?? []).flatMap(q => q.cells), ...(l.broken ?? []), ...l.lifts, ...l.cover, l.terminal, ...(l.gates ?? []).flatMap(q => [-1, 0, 1].map(k => ({ x: q.x + k, y: q.y + 1 }))), ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w)]), ...(l.chairs ?? []), ...(l.remains ?? []).filter(q => q.kind.startsWith("vent"))].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
 	// (nothing stands before a sign; the long ones reach over their neighbours)
 	const signs = new Set((decals(l, deck) as { decal: string; x: number; y: number; surface: string }[]).filter(d => d.surface !== "floor").flatMap(d => [-1, 0, 1].map(k => d.surface === "N" ? `N${d.x + k},${d.y}` : `${d.surface}${d.x},${d.y + k}`)));
 	const plain = (x: number, y: number) => tile(l, x, y) === FLOOR && !low(l, x, y) && !busy.has(y * l.w + x) && !glass.has(y * l.w + x);
