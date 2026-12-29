@@ -35,8 +35,11 @@ for (const w of HERO) {
 	ACTOR_TYPES[`hero_${w}`] ??= { ...ACTOR_TYPES.survivor1, ...OWN, walkRows: HALVES[0], sheet: `hero_${w}1`, height: 1.08, glow: { intensity: 1.1 } };
 	ACTOR_TYPES[`hero_${w}_aim`] ??= { ...ACTOR_TYPES[`hero_${w}`], idleRow: 5 };
 }
+// (the same two as they lie, without blood, for those who switch it off: tools/fallen.py)
+const LYING = { rows: 1, cols: 5, idleRow: 0, walkRows: [0], shootRow: 0, hitRow: 0, dieRows: [0], wreckRow: 0, glow: undefined };
+ACTOR_TYPES.hero_fallen ??= { ...ACTOR_TYPES.hero_pistol, ...LYING, sheet: "hero_fallen1" }; ACTOR_TYPES.crew_fallen ??= { ...ACTOR_TYPES.survivor1, ...LYING, sheet: "crew_fallen1" };
 /** The pictures of all who are on a deck, and of the hero: fetched before anybody is seen. */
-export const sheetsOf = (l: Level): string[] => [...HERO.map(w => `hero_${w}1`), ...new Set(l.actors.flatMap(a => SHEETS[a.kind]?.[0] ?? []))];
+export const sheetsOf = (l: Level): string[] => [...HERO.map(w => `hero_${w}1`), "hero_fallen1", "crew_fallen1", ...new Set(l.actors.flatMap(a => SHEETS[a.kind]?.[0] ?? []))];
 // (in the air, as long as the leap lasts)
 ACTOR_TYPES.stalker1_leap ??= { ...ACTOR_TYPES.stalker1, walkRows: [4] };
 /** The sheet of a figure, whatever it is doing. */
@@ -64,6 +67,10 @@ export class Figures {
 	/** what at: he turns to it */
 	mark: Pos | null = null;
 	private half = 0;
+	/** without it the hero does not bleed when he is hit, nor lie in it, and the dead of the crew neither */
+	get blood() { return this.bloody; }
+	set blood(on: boolean) { this.bloody = on; for (const w of HERO) ACTOR_TYPES[`hero_${w}`].hitRow = ACTOR_TYPES[`hero_${w}_aim`].hitRow = on ? OWN.hitRow : OWN.idleRow; for (const id of [...this.known.keys()]) if (id >= BODIES) this.known.delete(id); }
+	private bloody = true;
 
 	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean, look?: Look) {
 		const now = gameClock.now(), y = floorAt(this.level as Level, at);
@@ -96,7 +103,7 @@ export class Figures {
 		const at = (p: Pos) => [...this.known.values()].find(f => f.diedAt === null && f.cell.x === p.x && f.cell.y === p.y);
 		// (who was hit is told by the cell the number floats over, before anybody moves on)
 		if (fresh) for (const e of g.events) if (e.type === "float" && (e.tone === "hit" || e.tone === "hurt")) { const f = at(e.at); if (f) this.known.set(f.id, { ...f, hitAt: now + e.delay }); }
-		this.set(PLAYER, `hero_${g.p.weapons[g.p.hand].id}${this.aiming ? "_aim" : ""}`, g.p, this.aiming && this.mark && !same(this.mark, g.p) ? dirTo(g.p, this.mark) as Dir : g.p.dir, false);
+		this.set(PLAYER, g.over === "dead" && !this.bloody ? "hero_fallen" : `hero_${g.p.weapons[g.p.hand].id}${this.aiming ? "_aim" : ""}`, g.p, this.aiming && this.mark && !same(this.mark, g.p) ? dirTo(g.p, this.mark) as Dir : g.p.dir, false);
 		const alive = new Set([PLAYER]), dark = new Set<number>();
 		for (const a of g.level.actors) {
 			const sheet = SHEETS[a.kind];
@@ -112,7 +119,7 @@ export class Figures {
 		// those who were dead before you came
 		(g.level.remains ?? []).forEach((r, i) => {
 			if ((r.kind !== "body" && r.kind !== "husk") || this.known.has(BODIES + i)) return;
-			if (r.kind === "husk") this.set(BODIES + i, SHEETS.rewired![0], r, r.dir, true, SHEETS.rewired![1]); else this.set(BODIES + i, "survivor1", r, r.dir, false);
+			if (r.kind === "husk") this.set(BODIES + i, SHEETS.rewired![0], r, r.dir, true, SHEETS.rewired![1]); else this.set(BODIES + i, this.bloody ? "survivor1" : "crew_fallen", r, r.dir, false);
 			this.known.set(BODIES + i, { ...this.known.get(BODIES + i)!, diedAt: now - 60000 });
 		});
 		if (fresh) for (const e of g.events) if (e.type === "shot" || (e.type === "cue" && BLOWS.has(e.what))) { const f = at(e.type === "shot" ? e.from : e.at); if (f && (e.type === "shot" || f.id !== PLAYER)) this.known.set(f.id, { ...f, lastAttack: now + (e.type === "shot" ? e.delay : 0) }); }

@@ -107,6 +107,7 @@ export class Things {
 	readonly heat = new Heat();
 	/** smoke in all its layers */
 	set fog(on: boolean) { this.haze.full = on; }
+	set blood(on: boolean) { this.blasts.blood = this.furniture.blood = on; }
 	private seenEvents: unknown = null;
 	private red = new WeakMap<number[], Pos[]>();
 	private rings: THREE.InstancedMesh;

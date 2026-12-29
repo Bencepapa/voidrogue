@@ -81,11 +81,13 @@ export class Furniture {
 		return m;
 	}
 
+	/** dry blood on the floor */
+	blood = true;
 	sync(g: Game) {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
 		const all: { kind: Kind; x: number; y: number; dir?: Dir; worn: boolean; off?: [number, number] }[] = [
 			...l.cover.filter(c => (MODELS[c.kind] || MODEL[c.kind] || c.kind in STANDING) && known(c) && (c.kind !== "bed" && c.kind !== "bunk" || c.burnt)).map(c => ({ kind: c.kind, x: c.x, y: c.y, dir: c.dir, worn: c.hp <= c.max / 2 || !!c.burnt })), ...(l.chairs ?? []).filter(known).map(c => ({ ...c, worn: false })),
-			...(l.remains ?? []).filter(q => q.kind !== "body" && q.kind !== "husk" && known(q)).map(q => ({ ...q, worn: false })),
+			...(l.remains ?? []).filter(q => q.kind !== "body" && q.kind !== "husk" && (this.blood || q.kind !== "blood") && known(q)).map(q => ({ ...q, worn: false })),
 			...(l.pipes ?? []).flatMap(q => q.cells.filter(known).flatMap(c => { const along = (n: number): [number, number] => q.side ? [0, n * 0.5] : [n * 0.5, 0], at = { ...c, dir: ((q.side + 4) % 8) as Dir, worn: false }; return [{ ...at, kind: "pipe" as Kind }, ...(c === q.cells[0] || c === q.cells.at(-1) ? [{ ...at, kind: "pipe_end" as Kind, off: along(c === q.cells[0] ? -1 : 1) }] : []), ...(q.hole && q.hole.x === c.x && q.hole.y === c.y ? [{ ...at, kind: "pipe_hole" as Kind }, ...(q.t && !q.lit ? [{ ...at, kind: "pipe_jet" as Kind }] : [])] : [])]; })),
 		];
 		const plants = l.cover.filter(c => c.kind === "plant" && known(c));

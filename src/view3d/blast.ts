@@ -18,6 +18,8 @@ export class Blasts {
 	private all: One[] = [];
 	private next = 0;
 	private until = 0;
+	/** blood sprays from who falls */
+	blood = true;
 	constructor() {
 		const geometry = new THREE.BufferGeometry(), chance = (i: number) => { const v = Math.sin(i * 27.173) * 43758.5453; return v - Math.floor(v); }, seeds = new Float32Array(MOST * BITS * 4);
 		for (let i = 0; i < MOST * BITS; i++) seeds.set([chance(i + 0.3), chance(i + 0.55), chance(i + 0.9), i % BITS < SPARKS ? 1 : 0], i * 4);
@@ -78,8 +80,9 @@ export class Blasts {
 	}
 	/** `r`: how many cells far it does harm. When: as in frame, in ms */
 	go(at: { x: number; y: number }, up: number, r: number, kind: Bang, when: number) {
+		if (kind === "flesh" && !this.blood) return;
 		const n = this.next++ % MOST, o = this.all[n], small = kind === "small" || kind === "flesh", reach = small ? 0.55 : r + 0.5, wide = 2 * (small ? 0.8 : r + 1.3);
-		for (let i = n * BITS; i < (n + 1) * BITS; i++) { this.at.setXYZ(i, at.x, up + 0.15, at.y); this.how.setXYZ(i, reach, when / 1000 % 3600, ["fire", "emp", "small", "flesh"].indexOf(kind)); }
+		for (let i = n * BITS; i < (n + 1) * BITS; i++) { this.at.setXYZ(i, at.x, up + 0.15, at.y); this.how.setXYZ(i, reach, kind === "flesh" && i % 2 ? -1e6 : when / 1000 % 3600, ["fire", "emp", "small", "flesh"].indexOf(kind)); }
 		this.at.needsUpdate = this.how.needsUpdate = true; this.until = Math.max(this.until, when + LASTS); o.at = when;
 		o.floor.position.set(at.x, up + 0.06, at.y); o.air.position.set(at.x, up + 0.5, at.y); o.floor.scale.set(wide, wide, 1); o.air.scale.set(wide, wide, 1);
 		o.floor.material.uniforms.waves.value = small ? 0 : 1; o.air.userData.on = !small; (o.floor.material.uniforms.tint.value as THREE.Color).set(kind === "emp" ? "#3aa0ff" : kind === "flesh" ? "#000000" : "#ff8a30");

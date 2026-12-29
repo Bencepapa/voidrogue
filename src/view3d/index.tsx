@@ -49,7 +49,7 @@ export interface View3D {
 	pace(ms: number): void;
 	update(g: Game, v: View): void;
 	/** what the player has set about the picture */
-	look(s: Pick<Settings, "tilt" | "rings" | "outlines" | "fisheye" | "glow" | "heat" | "sharp" | "fog" | "mirror">): void;
+	look(s: Pick<Settings, "tilt" | "rings" | "outlines" | "fisheye" | "glow" | "heat" | "sharp" | "fog" | "blood" | "mirror">): void;
 	toCell(g: Game, px: number, py: number): Pos;
 	/** where somebody in a cell is seen */
 	toScreen(p: Pos): Pos;
@@ -104,7 +104,7 @@ class Guard extends Component<{ failed: () => void; children: ReactNode }> {
 /** `stride`: a step in the film, to be heard. */
 export function mount(stage: HTMLElement, failed: () => void, stride?: () => void): View3D {
 	const root = createRoot(stage), figures = new Figures(), eye = { x: 0, z: 0, set: false }, point = new THREE.Vector3();
-	let tilt = 55, rings = true, outlines = true, fisheye = 0, glow = true, heat = true, sharp = 3, fog = true, mirror = true;
+	let tilt = 55, rings = true, outlines = true, fisheye = 0, glow = true, heat = true, sharp = 3, fog = true, mirror = true, blood = true;
 	let stats: object = {}, game: Game | null = null, seen: number[] | null = null, onScreen = "", id = "", key = "", map: object = {}, doors: ReadonlySet<string> = new Set(), open: string[] = [], doorKey = "", actors: Figure[] = [], reveal: CellReveal;
 	// what is on screen: a copy, as the rules change the game in place while the film still shows the deck it left
 	let cut: Cut | null = null, last = 0, near = false;
@@ -127,7 +127,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 
 	const external: ExternalView = {
 		attach(scene, light, _picking, smoke) {
-			things = new Things(scene, light, smoke); things.marks = rings; things.shine = glow; things.heat.on = heat; things.fog = fog;
+			things = new Things(scene, light, smoke); things.marks = rings; things.shine = glow; things.heat.on = heat; things.fog = fog; things.blood = blood;
 			if (game) things.sync(game);
 			return () => { things?.dispose(); things = null; };
 		},
@@ -231,6 +231,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 		pace(ms) { figures.pace = ms; },
 		look(s) {
 			rings = s.rings; if (s.heat !== heat) { heat = s.heat; seen = null; } if (things) { things.marks = rings; things.heat.on = heat; things.fog = s.fog; } fog = s.fog;
+			if (s.blood !== blood) { figures.blood = blood = s.blood; if (things) things.blood = blood; seen = null; }
 			if (s.tilt === tilt && s.outlines === outlines && s.fisheye === fisheye && s.glow === glow && s.sharp === sharp && s.mirror === mirror) return;
 			outlines = s.outlines; fisheye = s.fisheye; glow = s.glow; sharp = s.sharp; mirror = s.mirror; if (things) things.shine = glow;
 			tilt = s.tilt;

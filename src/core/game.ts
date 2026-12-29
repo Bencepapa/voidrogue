@@ -31,8 +31,10 @@ export const holds = (w: Weapon) => WEAPONS[w.id].max + (w.id === "pistol" ? 2 *
 /** How much of a charge a turn brings: by the energy it takes, and at least by the one that would have come back. */
 const gulp = (energy: number) => 1 + Math.max(1, Math.min(LASER_TAKES, energy));
 /** Turns until the next charge. */
-export function laserIn(p: Player): number { let n = 0; for (let left = p.calmLaser, e = p.energy; left > 0; n++, e -= LASER_TAKES) left -= feeds(p) ? gulp(e) : 1; return n; }
-export const feeds = (p: Player) => !p.on && p.weapons.some(w => w.id === "laser" && w.ammo < WEAPONS.laser.max);
+export function laserIn(g: Game): number { const p = g.p; let n = 0; for (let left = p.calmLaser, e = p.energy; left > 0; n++, e -= LASER_TAKES) left -= feeds(g) ? gulp(e) : 1; return n; }
+/** This turn some of the shield comes back, for one energy. It goes before the laser. */
+export const mends = (g: Game) => g.p.shield < g.p.maxShield && g.p.calm + 1 >= shieldWait(g);
+export const feeds = ({ p }: Game) => !p.on && p.weapons.some(w => w.id === "laser" && w.ammo < WEAPONS.laser.max);
 /** Turns without a hit until the shield comes back. */
 export const shieldWait = (g: Game) => SHIELD_WAIT + [0, 0, 2, 3][g.hard ?? 1];
 
@@ -368,7 +370,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	// (nobody thinks of it in time: it does so itself)
 	if (g.p.wares.includes("aegis") && !g.p.on && !g.p.hold && g.p.shield > 0 && g.p.energy >= 4 && threats(g).length) { g.p.on = "aegis"; g.p.auto = true; float(g, g.p, "AEGIS", "shield"); say(g, "Aegis switches itself on.", "good"); }
 	const p = g.p;
-	let shield = 0, hp = 0, held = false, more = false, last: Hit | undefined; const had = { hp: p.hp, shield: p.shield };
+	let shield = 0, hp = 0, held = false, last: Hit | undefined; const had = { hp: p.hp, shield: p.shield };
 	const why = new Set<string>();
 	for (let n = 0; n < shots && g.over === ""; n++) {
 		const h = last = hitOnPlayer(g, from, base, melee), delay = n * 110 + (melee ? 0 : 90);
@@ -379,9 +381,11 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 		if (p.shield > 0) {
 			const loss = p.on === "aegis" ? Math.ceil(h.dmg / 2) : h.dmg, taken = Math.min(p.shield, loss);
 			if (p.on === "aegis") why.add("Aegis -50%");
-			p.shield -= taken; shield += taken; more ||= taken < loss;
+			p.shield -= taken; shield += taken;
 			float(g, p, `-${taken}`, "shield", delay);
 			if (!p.shield) { held = true; float(g, p, "SHIELD DOWN", "hurt", delay + 120); }
+			// (what it cannot hold goes on to you)
+			if (loss > taken) { p.hp -= loss - taken; hp += loss - taken; float(g, p, `-${loss - taken}`, "hurt", delay + 240); }
 		} else {
 			p.hp -= h.dmg; hp += h.dmg;
 			float(g, p, `-${h.dmg}`, "hurt", delay);
@@ -391,7 +395,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	if (last?.cover) float(g, last.cover, "COVER -50%", "block", 0);
 	{ const t = tally(g); t.lost += hp; t.shield += shield; if (hp + shield) t.by[name] = (t.by[name] ?? 0) + hp + shield; }
 	const parts = [shield ? `${shield} shield` : "", hp ? `${hp} health` : ""].filter(Boolean).join(" and ");
-	say(g, `${name} inflicted ${parts ? `${parts} loss` : "no loss"}${shots > 1 ? ` in ${shots} shots` : ""}${why.size ? ` (${[...why].join(", ")})` : ""}.${held ? more ? " Your shield stopped the rest, and is down!" : " Your shield is down!" : ""}`, hp ? "bad" : "warn");
+	say(g, `${name} inflicted ${parts ? `${parts} loss` : "no loss"}${shots > 1 ? ` in ${shots} shots` : ""}${why.size ? ` (${[...why].join(", ")})` : ""}.${held ? " Your shield is down!" : ""}`, hp ? "bad" : "warn");
 	if (p.moved && p.on === "surge" && !melee && hp + shield) discover(g, "surge.move");
 	if (g.over) { g.last = { who: "kind" in from && (from as Actor).kind in ENEMIES && (from as Actor).kind !== "overseer" && nameOf(from as Actor) === name ? an(name) : /^Exploding /.test(name) ? an(name) : name, ...had, dmg: hp + shield }; say(g, `${name} killed you.`, "bad"); }
 	// (shots strike sparks)
@@ -1356,13 +1360,13 @@ function endTurn(g: Game) {
 	const calm = !threats(g).length;
 	if (calm) p.hold = false;
 	if (p.auto && p.on === "aegis" && calm && p.calm > 1) { p.on = null; p.auto = false; say(g, "Aegis switches itself off."); }
-	const fed = feeds(p), energy = p.energy;
+	const due = mends(g), fed = !due && feeds(g), energy = p.energy; let pays = due && energy > 0;
 	if (p.on) {
-		p.energy = Math.max(0, p.energy - WARES[p.on].drain);
+		p.energy = Math.max(0, p.energy - WARES[p.on].drain); pays &&= p.energy > 0;
 		if (p.energy < WARES[p.on].drain) { say(g, `Out of energy: ${WARES[p.on].name} switches off.`, "warn"); p.on = null; }
-	} else p.energy = fed ? Math.max(0, p.energy - LASER_TAKES) : Math.min(p.maxEnergy, p.energy + 1);
-	if (p.calm + 1 === shieldWait(g) && p.shield < p.maxShield) cue(g, "shield", p);
-	if (++p.calm >= shieldWait(g)) p.shield = Math.max(p.shield, Math.min(p.maxShield, p.shield + 4));
+	} else if (!pays) p.energy = fed ? Math.max(0, p.energy - LASER_TAKES) : Math.min(p.maxEnergy, p.energy + 1);
+	if (pays) { if (p.calm + 1 === shieldWait(g)) cue(g, "shield", p); p.energy--; p.shield = Math.min(p.maxShield, p.shield + 4); }
+	p.calm++;
 	// (a turn without a shot puts a round back into the pistol, whichever weapon it was)
 	const gun = p.weapons.find(w => w.id === "pistol"); if (gun && !g.fired) gun.ammo = Math.min(holds(gun), gun.ammo + 1); g.fired = false;
 	const laser = p.weapons.find(w => w.id === "laser");

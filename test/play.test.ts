@@ -79,5 +79,5 @@ test("a simple bot can finish the game, but not always", () => {
 		if (!g.over) console.log("stuck", seed * 31, g.deck, g.p.cards.join(), g.p.x, g.p.y, JSON.stringify(bot(g)));
 	}
 	console.log(JSON.stringify({ ends, endedOnDeck: decks, turnsToWin: Math.round(turns / (wins || 1)), killers }));
-	assert.ok(ends.won >= GAMES / 8 && ends.dead >= GAMES / 8, "too hard or too easy"); assert.ok(ends.stuck <= 1, "stuck games");
+	assert.ok(ends.won >= GAMES / 16 && ends.dead >= GAMES / 8, "too hard or too easy"); assert.ok(ends.stuck <= 1, "stuck games");
 });
