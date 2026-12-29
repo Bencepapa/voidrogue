@@ -1,0 +1,36 @@
+import groovy.json.JsonSlurper
+
+plugins { id "com.android.application" }
+
+def number = new JsonSlurper().parse(file("../../../package.json")).version
+def (major, minor, patch) = number.tokenize(".")*.toInteger()
+
+android {
+	namespace = "com.puligames.voidrogue"
+	compileSdk = 36
+	defaultConfig {
+		applicationId = "com.puligames.voidrogue"
+		minSdk = 26
+		targetSdk = 36
+		versionCode = major * 1000000 + minor * 1000 + patch
+		versionName = number
+	}
+	// The key is no secret: it only lets a new APK from the release page be installed over an old one.
+	// A store needs a key of its own, given in the environment and never committed.
+	signingConfigs {
+		sideload {
+			def own = System.getenv("ANDROID_KEYSTORE")
+			storeFile = file(own ?: "../sideload.keystore")
+			storePassword = own ? System.getenv("ANDROID_KEYSTORE_PASSWORD") : "android"
+			keyAlias = own ? System.getenv("ANDROID_KEY_ALIAS") : "sideload"
+			keyPassword = own ? System.getenv("ANDROID_KEY_PASSWORD") : "android"
+		}
+	}
+	buildTypes {
+		debug { signingConfig = signingConfigs.sideload }
+		release { signingConfig = signingConfigs.sideload; minifyEnabled = false }
+	}
+	// the web build as it is (run `npm run build` in the root first)
+	sourceSets.main.assets.srcDirs = ["../../../dist"]
+	compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+}

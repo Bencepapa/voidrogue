@@ -1,7 +1,7 @@
 # Where the sounds come from
 
 All files here are shortened and re-encoded copies from the voidcrew repository (`public/`). Author and licence are not
-recorded there: look them up before a release outside of this project. All other sounds are made in `src/sound.ts`.
+recorded there: they are still to be looked up (v0.9.0 went out without them). All other sounds are made in `src/sound.ts`.
 
 | File | voidcrew |
 | --- | --- |

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<color name="space">#0B0E14</color>
+	<style name="Game" parent="android:Theme.Material.NoActionBar">
+		<item name="android:windowBackground">@color/space</item>
+		<item name="android:statusBarColor">@android:color/transparent</item>
+		<item name="android:navigationBarColor">@android:color/transparent</item>
+	</style>
+</resources>

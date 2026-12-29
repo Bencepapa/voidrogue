@@ -1,8 +1,8 @@
 # Voidrogue
 
-A turn-based sci-fi roguelike about cover, sentry turrets and finding your way through a station that listens. First 2D prototype.
+A turn-based sci-fi roguelike about cover, sentry turrets and finding your way through a station that listens.
 
-**Play it here: https://bencepapa.github.io/voidrogue/**
+**Play it here: https://bencepapa.github.io/voidrogue/** or take it for Windows and Android from the [releases](https://github.com/Bencepapa/voidrogue/releases).
 
 One station of seven decks, all made when the game starts and joined by lifts that lead both ways. Five coloured locks stand between you and the last lifeboat, each card mostly on another deck than its lock, so the way leads back through known places; an orange card opens vaults on several decks. No card ever lies behind its own lock. Cameras, a console and at least one sentry turret on every deck. Ten kinds of moving enemies, each deck with its own mix (`PACKS` in `text.ts`), swarms and stronger ones among them. Works with keyboard, mouse and touch; the run is saved in the browser after every turn. `?seed=12` starts a fixed station.
 
@@ -17,6 +17,15 @@ npm run dev
 ```
 
 `npm run check` type-checks and runs the tests: 1200 generated stations are walked cell by cell over all decks (every card without its own lock, every lock needed, a way out), and a simple bot plays 16 games (`GAMES=40` for more). `npm run build` writes `dist/`. A push to `main` tests, builds and publishes the page.
+
+## Windows, Android and releases
+
+Both are thin shells round the same `dist/`, with nothing of the game in them.
+
+- `apps/desktop`: Electron (`main.cjs`). `npm run build` in the root, then `npm install` and `npm start` there; `npm run windows` makes the installer and the zip on Windows.
+- `apps/android`: one Java class with a WebView, no libraries. `gradle assembleRelease` there makes the APK (Android SDK, JDK 17 or newer). It is signed with `sideload.keystore`, which is public: good for installing by hand, not for a store. For a store set `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` to a key of your own.
+- The addresses the shells load the game from (`app://voidrogue/`, `appassets.androidplatform.net`) must never change: saved games belong to them.
+- A release: set the version in `package.json`, write `notes/v<version>.md`, push to `main`, then push the tag `v<version>`. `.github/workflows/release.yml` builds everything, starts each program and begins a new game in it (`tools/smoke.mjs`), and only then makes the release.
 
 ## How it is built
 

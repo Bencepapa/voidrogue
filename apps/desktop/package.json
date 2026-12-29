@@ -1,0 +1,26 @@
+{
+  "name": "voidrogue",
+  "productName": "Voidrogue",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Voidrogue, a turn-based sci-fi roguelike",
+  "author": "Puli Games",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "windows": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.puligames.voidrogue",
+    "electronLanguages": ["en-US"],
+    "files": ["main.cjs"],
+    "extraResources": [{ "from": "../../dist", "to": "game" }],
+    "directories": { "output": "out" },
+    "win": { "target": ["nsis", "zip"], "icon": "../../public/icon-512.png", "artifactName": "Voidrogue-${version}-windows.${ext}" },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "artifactName": "Voidrogue-${version}-windows-setup.${ext}" }
+  }
+}

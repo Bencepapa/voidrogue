@@ -56,7 +56,8 @@ const noticed = new Map<number, number>();
 let marks: Mark[] = [];
 const sound = new Sound(set);
 // The whole screen of a phone. A browser gives it only to a tap, so the first one asks for it; whoever leaves it is not asked again until the page is loaded anew.
-const phone = matchMedia("(pointer: coarse)").matches && !!document.documentElement.requestFullscreen;
+// (the Android app has all of it already)
+const phone = matchMedia("(pointer: coarse)").matches && !!document.documentElement.requestFullscreen && !navigator.userAgent.includes("VoidrogueApp");
 function fill(on: boolean) { if (phone) void (on ? document.fullscreenElement ? null : document.documentElement.requestFullscreen({ navigationUI: "hide" }) : document.fullscreenElement && document.exitFullscreen())?.catch(() => { /* then it stays as it is */ }); }
 $("o-full").hidden = !phone;
 /** Played with fingers: then that is what the help tells about. */
@@ -589,6 +590,18 @@ $("t-start").addEventListener("submit", e => {
 $("version").textContent = `v${__VERSION__}`;
 $("t-credit-list").innerHTML = [...CREDITS, { title: "Music", lines: TRACKS.map(t => t.by ? `${t.title}, ${t.by}` : t.title) }].map(c => `<h2>${esc(c.title)}</h2>${c.lines.map(l => `<div>${esc(l)}</div>`).join("")}`).join("");
 $("reload").onclick = () => location.reload();
+/** The back button of the Android app (apps/android): shuts what is open, else opens the settings. False on the title: then the app goes away. */
+(window as unknown as { goBack: () => boolean }).goBack = () => {
+	if (filming()) { view3d!.skip(); return true; }
+	const open = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")], top = open.find(d => d !== title) ?? open[0];
+	if (top?.id === "broken" || (top === title && title.dataset.view === "main")) return false;
+	if (top) { if (top.dispatchEvent(new Event("cancel", { cancelable: true }))) top.close(); }
+	else if (!$("b-back").hidden) $("b-back").click();
+	else if (document.body.classList.contains("log")) { document.body.classList.remove("log"); log(); }
+	else if (aiming) { stopAim(); hud(); }
+	else options();
+	return true;
+};
 
 const pointers = new Map<number, Pos>();
 let start: Pos | null = null, dragged = false, pinch = 0;
