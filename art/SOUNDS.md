@@ -40,7 +40,7 @@ Wanted: `public/sounds/title.mp3`, 1 to 3 minutes, a loop: slow, sad rather than
 
 ## State, 2026-12-29
 
-The second lot is in: pistol, laser, shotgun with its pump, page, call, tannoy, voice, lift, bell, scratch, wake, smoke, rustle, roll and the title music.
+The second lot is in: pistol, laser, shotgun with its pump, page, call, tannoy, voice, lift, wake, smoke and the title music. Bell, scratch, rustle and roll stay as the game makes them: he liked those better.
 **Still missing: `splash` and `door`.** The files `07_liquid_footstep.wav` and `15_pneumatic_door.wav` came out empty (peak 0.00).
 
 ## For Codex

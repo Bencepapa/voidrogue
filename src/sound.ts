@@ -7,7 +7,7 @@ import type { Settings } from "./settings.ts";
 
 type Samples = Partial<Record<string, AudioBuffer>>;
 /** The recorded effects, and how loud each is played: as loud as the made one it stands for (measured). */
-export const RECORDED: Record<string, number> = { acid: 0.34, aim: 0.16, alarm: 0.15, ally: 0.91, beep: 0.15, bite: 0.15, boom: 1.02, break: 0.34, card: 0.56, console: 0.28, emp: 1.14, enemy: 0.22, hit: 0.08, hum: 0.31, hurt: 0.47, husk: 0.29, insect: 0.5, laser: 0.32, loader: 0.22, locked: 0.39, log: 0.2, mend: 0.73, off: 0.71, pickup: 0.66, pistol: 0.72, robot: 0.24, set: 0.37, shield: 0.41, shielded: 0.33, shotgun: 1.68, shriek: 0.3, strike: 0.15, toss: 0.16, unlock: 1.11, vent: 1.15, page: 0.24, call: 0.69, tannoy: 0.22, voice: 0.49, lift: 0.41, bell: 0.64, scratch: 0.27, wake: 0.69, smoke: 0.86, rustle: 0.08, roll: 0.33 };
+export const RECORDED: Record<string, number> = { acid: 0.34, aim: 0.16, alarm: 0.15, ally: 0.91, beep: 0.15, bite: 0.15, boom: 1.02, break: 0.34, card: 0.56, console: 0.28, emp: 1.14, enemy: 0.22, hit: 0.08, hum: 0.31, hurt: 0.47, husk: 0.29, insect: 0.5, laser: 0.57, loader: 0.22, locked: 0.39, log: 0.2, mend: 0.73, off: 0.71, pickup: 0.66, pistol: 0.72, robot: 0.24, set: 0.37, shield: 0.41, shielded: 0.33, shotgun: 1.68, shriek: 0.3, strike: 0.15, toss: 0.16, unlock: 1.11, vent: 1.15, page: 0.24, call: 0.69, tannoy: 0.22, voice: 0.49, lift: 0.41, wake: 0.69, smoke: 0.86 };
 const MUSIC = ["quarantine", "concourse", "hydroponics", "cargo", "laboratories", "reactor", "signal"];
 /** The title and the way out have a piece of their own. */
 const TITLE = -2;

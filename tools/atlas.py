@@ -66,10 +66,10 @@ def cut(sheet, box, w, h, red=False, bulge=""):
         hi, lo = c.max(2), c.min(2); s = (hi - lo) / np.maximum(1, hi); r, gg, b = c[..., 0], c[..., 1], c[..., 2]; k = np.maximum(1, hi - lo)
         hue = np.where(hi == r, ((gg - b) / k) % 6, np.where(hi == gg, (b - r) / k + 2, (r - gg) / k + 4)) * 60
         e = np.maximum(e, (.55 if g else 1) * c * ((s > .28) & (hi > 90) & np.any([(hue >= p) & (hue <= q) for p, q in GLOW[sheet]], 0))[..., None])
-    m = [np.full((h, w), v) for v in (.72, .12)]; gl, mt = load(sheet, "gloss"), load(sheet, "metal")
+    m = [np.full((h, w), v) for v in (.72, .2)]; gl, mt = load(sheet, "gloss"), load(sheet, "metal")
     size = load(sheet, "color").size
     if gl: m[0] = 1 - shrink(np.asarray(gl.convert("L").resize(size))[y0:y1, x0:x1], w, h) / 255 * .85
-    if mt: m[1] = shrink(np.asarray(mt.convert("L").resize(size))[y0:y1, x0:x1], w, h) / 255 * .8
+    if mt: m[1] = shrink(np.asarray(mt.convert("L").resize(size))[y0:y1, x0:x1], w, h) / 255 * .75 + .12
     return np.dstack([c, a * 255]), n, e, np.dstack([np.zeros((h, w)), m[0] * 255, m[1] * 255])
 pieces, models = {}, {}
 for name, (wide, parts) in F.items():

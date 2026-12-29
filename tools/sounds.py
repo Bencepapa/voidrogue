@@ -21,12 +21,12 @@ def mix(*all):
     return out
 # (the first recording of a hit holds two sounds: the second is the one. The first lot of weapons was hiss, all of them come from the second lot now)
 def hit(): return part(read("enemy_hit"), .55, 1.0)
+# (picked by ear: the bell, the scratching, the duct and the wheels sound better as the game makes them)
 # the second lot (the folder with a 2 behind its name): one sound to a file. Two of them came out empty, the wet step and the door
 def two(file, a=0, b=99): return part(read("../" + os.path.basename(SRC) + "2/" + file), a, b)
-NEW = {"pistol": lambda: two("01_pistol_shot", .02, .45), "laser": lambda: mix((two("05_electrical_zap", .035), 1, 0), (dull(two("03_laser_rifle", .03, .3), 5200), .4, 0)),
+NEW = {"pistol": lambda: two("01_pistol_shot", .02, .45), "laser": lambda: two("03_laser_rifle", .02, .8),
     "shotgun": lambda: mix((two("02_shotgun_slug", .03), 1, 0), (two("06_shotgun_pump", .14, .6), .3, .6)), "page": lambda: two("12_paper_pickup"), "call": lambda: two("11_loudspeaker_murmur", .2, 1.3),
-    "tannoy": lambda: two("09_tannoy_transmission", 0, 2.2), "voice": lambda: two("10_claustrophobic_whisper", 0, 2.1), "lift": lambda: two("08_freight_elevator", .55, 3.1), "bell": lambda: two("13_elevator_bell", .06),
-    "scratch": lambda: two("14_claw_scrape", .1, 1.15), "wake": lambda: two("16_husk_rise", .35, 1.0), "smoke": lambda: two("17_smoke_grenade", .18, .95), "rustle": lambda: two("19_duct_drag"), "roll": lambda: two("20_wheelchair_roll", 0, .42)}
+    "tannoy": lambda: two("09_tannoy_transmission", 0, 2.2), "voice": lambda: two("10_claustrophobic_whisper", 0, 2.1), "lift": lambda: two("08_freight_elevator", .55, 3.1), "wake": lambda: two("16_husk_rise", .35, 1.0), "smoke": lambda: two("17_smoke_grenade", .18, .95)}
 MADE = {"hit": hit, **NEW}
 NAMES = {**NAMES, **{n: n for n in NEW}}
 os.makedirs(OUT, exist_ok=True); size = 0

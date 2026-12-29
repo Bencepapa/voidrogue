@@ -24,7 +24,7 @@ import { Spills } from "./spills.ts";
 import { Haze } from "./haze.ts";
 import { FloorPaint, type Stroke } from "./paint.ts";
 import { posts } from "./decals.ts";
-import { Ribs } from "./ribs.ts";
+import { caps, Ribs } from "./ribs.ts";
 import { Crane } from "./crane.ts";
 
 /** What the engine does not have: the marks on the floor, pickups, turrets, cameras, barriers, the console and the lifts. */
@@ -32,6 +32,7 @@ import { Crane } from "./crane.ts";
 export type Light = (material: THREE.Material, normalStrength: number, normalMap: THREE.Texture) => void;
 /** the props of the engine that stand for furniture of the game */
 const OURS = /^(crate1|kitchen1|shelf1|table1|medbed1|crewbed1)\|/;
+const CRATE = { light: 5, relief: 0.5 };
 const LEAN = -0.6;
 const UP = 0.036, MAX_CELLS = 1600;
 const yawOf = (dir: Dir) => Math.atan2(-DIRS[dir][0], -DIRS[dir][1]);
@@ -317,7 +318,7 @@ export class Things {
 	/** After every turn: everything that stands on the deck. */
 	sync(g: Game) {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
-		if (l !== this.level) { this.level = l; this.ribs.set(posts(l, g.deck)); this.shaded = new Set(pillars(l).filter(p => tile(l, p.x, p.y - 1) !== WALL).map(p => idx(l, p.x, p.y - 1))); const deep = l.pit; if (deep) for (let i = 0; i < deep.w; i++) this.shaded.add(idx(l, deep.x + i, deep.y + deep.h - 1)); this.yaws.clear(); for (const cone of this.cones.values()) { this.root.remove(cone.root); cone.dispose(); } this.cones.clear(); }
+		if (l !== this.level) { this.level = l; this.ribs.set(posts(l, g.deck)); this.root.remove(this.caps); this.caps.geometry.dispose(); this.caps = caps(l, posts(l, g.deck)); this.root.add(this.caps); this.shaded = new Set(pillars(l).filter(p => tile(l, p.x, p.y - 1) !== WALL).map(p => idx(l, p.x, p.y - 1))); const deep = l.pit; if (deep) for (let i = 0; i < deep.w; i++) this.shaded.add(idx(l, deep.x + i, deep.y + deep.h - 1)); this.yaws.clear(); for (const cone of this.cones.values()) { this.root.remove(cone.root); cone.dispose(); } this.cones.clear(); }
 		this.built.clear(); this.pulse = []; this.flares = []; this.turning = []; this.guns = [];
 		for (const a of l.actors) if (known(faceOf(a))) { if (a.kind === "turret") this.turret(a, visible(g, a)); else if (a.kind === "egg") this.egg(a, visible(g, a)); else if (a.kind === "camera") this.camera(g, l, a, visible(g, a)); }
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
@@ -449,9 +450,13 @@ export class Things {
 		if (!OURS.test(o.userData.propKey as string) || !this.level) return;
 		const x = Math.round(o.position.x), y = Math.round(o.position.z), there = this.level.cover.some(c => c.x === x && c.y === y);
 		for (const c of o.children) c.visible = there;
+		// (the crate is nearly black, with a deep relief: beside the drawn things it looked like out of another game)
+		if ((o.userData.propKey as string).startsWith("crate1")) o.traverse(q => { const m = (q as THREE.Mesh).material; for (const x of (Array.isArray(m) ? m : m ? [m] : []) as THREE.MeshStandardMaterial[]) if (x.isMeshStandardMaterial) { x.color.setScalar(CRATE.light); x.normalScale.setScalar(CRATE.relief); } });
 	}
 	private under = new WeakSet<THREE.Object3D>();
 	private ribs = new Ribs();
+	/** the black tops of pillars and slanted walls */
+	private caps: THREE.Mesh = new THREE.Mesh();
 	private signsAt = 0;
 	/** The lines on the floor. */
 	private guides(g: Game) {
@@ -533,13 +538,13 @@ export class Things {
 		}
 		for (const [id, cone] of this.cones) {
 			const a = l.actors.find(a => a.id === id), on = !film && !!a && a.state !== "off" && visible(g, a);
-			cone.frame(-(this.yaws.get(id) ?? 0), g.alarm ? "#ff4a30" : g.suspicion ? "#ff9a28" : "#ffd870", on ? (g.suspicion ? 0.55 : 0.5) * ((g.hard ?? 1) > 1 ? 0.28 : 1) : 0, now, Math.max(2, zoom * 0.07) * Math.min(devicePixelRatio || 1, 2));
+			cone.frame(-(this.yaws.get(id) ?? 0), g.alarm ? "#ff4a30" : g.suspicion ? "#ff9a28" : "#ffd870", on ? (g.suspicion ? 0.55 : 0.5) * ((g.hard ?? 1) < 2 ? l.dark ? 0.6 : 1 : l.dark && !g.suspicion ? g.choir ? 0.07 : 0.12 : 0.28) : 0, now, Math.max(2, zoom * 0.07) * Math.min(devicePixelRatio || 1, 2));
 		}
 	}
 
 	dispose() {
 		this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.crane.dispose(); this.water.dispose(); this.rain.dispose();
-		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.acid.dispose(); this.haze.dispose(); this.dust.dispose(); this.blasts.dispose(); this.heat.dispose(); this.ribs.dispose();
+		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.acid.dispose(); this.haze.dispose(); this.dust.dispose(); this.blasts.dispose(); this.heat.dispose(); this.ribs.dispose(); this.caps.geometry.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }
 		for (const m of [this.cells, this.rings, this.through]) { (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }

@@ -12,8 +12,8 @@ function file(name: string): THREE.Texture {
 export function artMaterial(light: Light, more: { color?: string; own?: number; shines?: boolean } = {}): THREE.MeshStandardMaterial {
 	const { color = "#ffffff", own = 0, shines = true } = more;
 	// (`own`: a little light of its own for what must be seen; else only its lamps and screens shine)
-	const m = new THREE.MeshStandardMaterial({ map: file("color"), color, vertexColors: true, roughness: 1, metalness: 1, roughnessMap: file("surface"), metalnessMap: file("surface"), emissive: shines ? color : "#000000", emissiveMap: file(own ? "color" : "glow"), emissiveIntensity: own || 1.1, alphaTest: 0.5, side: THREE.DoubleSide });
-	light(m, 1, file("normal"));
+	const m = new THREE.MeshStandardMaterial({ map: file("color"), color, vertexColors: true, roughness: 0.8, metalness: 1, roughnessMap: file("surface"), metalnessMap: file("surface"), emissive: shines ? color : "#000000", emissiveMap: file(own ? "color" : "glow"), emissiveIntensity: own || 1.1, alphaTest: 0.5, side: THREE.DoubleSide });
+	light(m, 1.7, file("normal"));
 	return m;
 }
 /** Tiles in a pixel of the atlas, for what is no furniture. */
