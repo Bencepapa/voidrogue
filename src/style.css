@@ -52,7 +52,8 @@ h2 { font-size: 14px; margin: 16px 0 6px; color: var(--dim); }
 /* the Overseer: over the loudspeakers, or in your head */
 #msgs .voice { color: #f3dcff; border-color: #b06fe0; background: #2a1238f0; } #msgs .voice small { display: block; margin-bottom: 3px; color: #cf9cf2; } #msgs .voice q { quotes: "\201c" "\201d"; }
 #msgs .voice.head { border-style: dashed; animation: hum 1.4s ease-in-out infinite alternate; } @keyframes hum { to { box-shadow: 0 0 14px 1px #b06fe088; } } @media (prefers-reduced-motion: reduce) { #msgs .voice.head { animation: none; } }
-#logs h3 { margin: 12px 0 4px; font-size: 14px; font-weight: 600; } .log.voice { border-left: 3px solid #b06fe0; padding-left: 8px; }
+#logs h3 { margin: 12px 0 4px; font-size: 14px; font-weight: 600; } .entry { position: relative; } .entry.voice { border-left: 3px solid #b06fe0; padding-left: 8px; } #logs summary { min-height: 40px; padding: 9px 46px 9px 0; }
+.star { position: absolute; top: 0; right: 0; width: 44px; height: 40px; min-height: 0; padding: 0; border: 0; background: none; color: #8b98ad; font-size: 22px; line-height: 1; } .star[aria-pressed=true] { color: var(--yellow); }
 .read span { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .read.now { min-height: max-content; } .read.now span { -webkit-line-clamp: 6; } .read > b { padding: 6px 10px; border-radius: 4px; background: #c7f0ff; color: #0b0e14; text-shadow: none; }
 #info { left: 14px; top: 78px; width: 270px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; pointer-events: none; font-size: 14px; }
 #info b { font-size: 14px; } #more { float: right; min-height: 0; margin: -4px -6px 0 8px; padding: 2px 12px; font-size: 16px; } #info p { margin: 4px 0 0; } #info .hit { color: var(--green); } #info .in { color: var(--red); } #info .dim { color: var(--dim); }

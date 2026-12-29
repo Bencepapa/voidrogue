@@ -186,5 +186,19 @@ export const MEETING = [
 	"I came down from the antenna to shake your hand. I have not shaken a hand in a year. One does not need to, when one has them all.",
 	"So this is what silence looks like. Put the gun down, please. You will not need it, and I would so like to hear you say yes.",
 ];
+/** He has seen you, and wants company. */
+export const ALARM = [
+	"Everybody, please come up. Our guest is here, and I should not like to begin without you.",
+	"You will have to excuse the bell. They would never forgive me if they missed this.",
+	"I am ringing for the others. It is only polite, when somebody has come such a long way.",
+];
+/** And when he sends the lift for more of them. */
+export const BACKUP = [
+	"The lift, please. As many as will fit.",
+	"There is always room for a few more of us.",
+	"I am afraid we have run out of chairs. Do come up all the same.",
+	"Whoever is still downstairs: leave what you are holding, and come.",
+	"You are tired. We are not. There is always somebody in us who has slept.",
+];
 /** Without him the signal is still there. */
 export const AFTER = "For the first time since you woke it is quiet. Then somebody behind your eyes whistles the first half of a tune, and stops, as if it were a question. It is not Marr.";

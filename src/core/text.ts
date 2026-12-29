@@ -14,7 +14,7 @@ export const WEAPONS: Record<WeaponId, { name: string; dmg: number; range: numbe
 	hands: { name: "Bare hands", dmg: 8, range: 1, noise: 1, max: 0, pick: "", help: "Your weapons are in the box." },
 	pistol: { name: "Pistol", dmg: 10, range: 9, noise: 9, max: 8, pick: "One accurate shot. Its rounds come back by themselves.", help: "One accurate shot, nine cells far. Eight rounds, two more with each Mk. One comes back in every turn in which you do not fire." },
 	shotgun: { name: "Shotgun", dmg: 26, range: 5, noise: 13, max: 6, pick: "Hits everything in a cone. Best from close by.", help: "26 damage to everything in a cone, five cells far, much weaker with distance. Six shells. Very loud." },
-	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, pick: "Burns through everything in line, and cover does not help. It charges by itself.", help: "25 damage to everything in line, cover or not. Two charges. It charges from your energy: 9 for each, in 3 turns, and more slowly when that runs out or wetware needs it." },
+	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, pick: "Burns through everything in line, and cover does not help. It charges by itself.", help: "25 damage to everything in line, cover or not. Two charges, two more with each Mk. It charges from your energy: 9 for each, in 3 turns, and more slowly when that runs out or wetware needs it." },
 };
 export const GRENADES: Record<GrenadeId, { name: string; noise: number; pick: string; help: string }> = {
 	frag: { name: "Frag", noise: 13, pick: "A big blast. Keep three cells away.", help: "75 damage in the middle, 20 less with each cell outward, two cells far. Cover halves it. It hurts you as well." },
@@ -45,7 +45,7 @@ export const ENEMIES: Record<ActorKind, Foe> = {
 	queen: { name: "Queen", elite: "Old queen", hp: 75, dmg: 17, shots: 1, reach: "melee", slow: true, help: "Slow and strong. When she sees you, every egg within 5 cells of her begins to hatch. Break the eggs first, or fight her away from them." },
 	egg: { name: "Egg", elite: "Egg", hp: 6, dmg: 0, shots: 0, reach: "none", help: "Harmless, until a queen within 5 cells calls. Then a crawler comes out of it." },
 	cantor: { name: "Jammer", elite: "Heavy jammer", hp: 24, dmg: 0, shots: 0, reach: "none", opens: true, machine: true, help: "A machine with an antenna on its back. While it sees you it jams your implant: your energy drains, your shield does not come back, and the others near know where you are. Shoot it first." },
-	overseer: { name: "Overseer Marr", elite: "Overseer Marr", hp: 120, dmg: 18, shots: 1, reach: "area", opens: true, help: "He marks your cell and the four beside it, and a turn later the signal burns there: step off diagonally. Then he needs a turn to gather himself. Twice he calls for help. The white card is bound to him. When he falls, every husk on the deck falls with him. The sentry in his room could be yours." },
+	overseer: { name: "Overseer Marr", elite: "Overseer Marr", hp: 120, dmg: 24, shots: 1, reach: "area", opens: true, help: "He marks your cell and the four beside it, and a turn later the signal burns there: step off diagonally. Then he gathers himself for a turn, but not on Nightmare. When he sees you he gives the alarm, and he keeps sending the lift for more. Grenades do only half to him. The white card is bound to him. When he falls, every husk on the deck falls with him." },
 	brute: { name: "Loader brute", elite: "Siege loader", hp: 70, dmg: 50, shots: 1, reach: "melee", opens: true, slow: true, machine: true, help: "Charges like a bull: for one turn it shows the line, then it runs up to ten cells and flattens all in its way, its own side too. Step off the line, then shoot while it gathers itself. It never gets out of a pit." },
 	controller: { name: "Controller", elite: "Prime controller", hp: 28, dmg: 0, shots: 0, reach: "none", opens: true, machine: true, help: "Unarmed, but it thinks for the others: robots within 5 cells of it fire without a pause, sentries cool a turn less, and robots in store start up, one a turn. The blue lines show whom it leads. Shoot it first." },
 	robot: { name: "Security robot", elite: "Riot robot", hp: 40, dmg: 9, shots: 2, reach: "shot", opens: true, slow: true, machine: true, help: "Aims, fires twice, then cools for a turn. Slow, and does not look for cover." },
@@ -94,7 +94,8 @@ export const STORY_LOGS: [string, string][][] = [
 	[["Gardener Ilse", "The bees went first. They flew in a perfect ring for an hour, then dropped. Now the loaders walk the rows in the same ring."]],
 	[["Quartermaster Lund", "Crate 4471, Kestrel Base to the laboratories. Forty kilos when it came in, thirty-one when I weighed it again. The seal was whole. There is one person on this station who can put a seal back, and I am not going to write down his name."],
 		["Loader Bram", "The machines do not need us to drive them any more. Mine came back from its shift with somebody's shoe in the grab."]],
-	[["Dr. Halloran", "Batch nine was made so that two animals could share one thought, and the calm one could quiet the wild one. It is not circuitry. It is grown, like a nerve. Under my lens it is still growing, and there is no second animal. I should like to know who it is sharing with."],
+	[["Assistant Edda", "We raised them here, from eggs that the first crew brought up from the planet. They bite, but they are not wicked. Last night all the cages were opened, one after the other, with a key, by somebody who then hung the key back on its hook."],
+		["Dr. Halloran", "Batch nine was made so that two animals could share one thought, and the calm one could quiet the wild one. It is not circuitry. It is grown, like a nerve. Under my lens it is still growing, and there is no second animal. I should like to know who it is sharing with."],
 		["Dr. Halloran", "The host dies and the implant does not. It goes on growing along the nerves, and after some days it finds out what a hand is for. I want to be clear about this, because people have begun to hope. The dead are not coming back. Something is trying them on."]],
 	[["Shift Lead Abara", "Output is up nine percent and nothing we run needs it. All of it goes to the Signal Deck. I pulled the breaker. Somebody very calm came down and put it back."],
 		["Tech Okoro", "It is not a virus. It is a broadcast, and it was here long before we were. Nobody could hear it properly, because nobody had the right sort of ear. Then Kestrel grew one. The sick ones are only the ones who listen."]],
@@ -145,8 +146,16 @@ export const WHEELS: ReadonlySet<ActorKind> = new Set(["brute", "bomb", "mender"
 export const WILD: ReadonlySet<ActorKind> = new Set(["crawler", "skitter", "stalker", "spitter", "queen"]);
 /** They stay where they are, whatever they hear. */
 export const STILL: ReadonlySet<ActorKind> = new Set(["turret", "camera", "egg", "overseer"]);
-/** Whom the Overseer calls when he has lost a third of his health, and another. */
-export const CALLS: ActorKind[][] = [["rewired", "rewired"], ["controller", "robot"]];
+/** Whom the Overseer calls when he has lost a third of his health, and another: by difficulty, the choir last. */
+export const CALLS: [ActorKind[], ActorKind[]][] = [
+	[["rewired", "rewired"], ["controller", "robot"]],
+	[["rewired", "rewired"], ["controller", "robot"]],
+	[many("rewired", 3), ["controller", "robot", "robot"]],
+	[[...many("rewired", 3), "trooper"], ["controller", "robot", "robot", "trooper"]],
+	[[...many("rewired", 4), "trooper"], ["controller", "robot", "robot", "robot", "trooper"]],
+];
+/** What he can take, in times of his health on Normal, by the same. */
+export const MARR = [1, 1, 1, 1.875, 2.5];
 /** Those with wheels wait round the pit, the others in it. */
 export const PIT_PACKS: ActorKind[][] = [["brute", ...many("crawler", 3)], ["robot", "trooper"], ["trooper", "trooper"], ["mender", "robot"]];
 export const PIT_ROOM = "Crane Pit";

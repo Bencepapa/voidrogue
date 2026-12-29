@@ -504,7 +504,6 @@ export const LORE: [who: string, text: string][] = [
 	["Shift Lead Abara", "I asked the reactor for a report and got a poem. It was not bad. I have asked for no more reports."],
 	["Listener Farid", "There is a second voice in the signal. Very faint, and only since the wreck came in. The first one asks something and stops. The second one says: No. It comes from bed four, in quarantine, and the pilot is asleep."],
 	["Overseer Marr", "People ask me if I am not afraid. Of what? I was alone in a room with forty people every day of my life. That is what I was afraid of."],
-	["Assistant Edda", "We raised them here, from eggs that the first crew brought up from the planet. They bite, but they are not wicked. Last night all the cages were opened, one after the other, with a key, by somebody who then hung the key back on its hook."],
 ];
 /** How Marr came to be what he is, in order. Three of them in each station, the earlier ones on the earlier decks. */
 export const MARR_LOGS: [who: string, text: string][] = [

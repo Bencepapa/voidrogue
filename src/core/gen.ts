@@ -1,12 +1,12 @@
 import { hide } from "./loot.ts";
-import { inCone, dirTo, flood, idx, low, path, same, tile } from "./grid.ts";
+import { inCone, dirTo, flood, idx, low, path, same, tile, steps } from "./grid.ts";
 import { BUILD, CHAIR, COVER_HP, inShape, KITS, PILLARS, PLACE, SHAPE_SIZE, type Shape } from "./rooms.ts";
 import { KEY, LAYOUTS } from "./layouts.ts";
 import { HOARD_PLAN, litter, LORE, MARR_LOGS, SCENES, SIGNATURE, TRAP_LOGS, type SceneId, type Stage } from "./scenes.ts";
 import { grating, WORKS } from "./works.ts";
 import { HINTS } from "./secrets.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
-import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, SURGE_LOGS, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, many, PACKS, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
+import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, MARR, SURGE_LOGS, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, many, PACKS, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room, type Works, type WorksKind } from "./types.ts";
 
 export interface Rng { next(): number; int(n: number): number; pick<T>(a: readonly T[]): T; shuffle<T>(a: readonly T[]): T[]; state(): number }
@@ -47,7 +47,7 @@ export function mix(rng: Rng, pack: ActorKind[], deck: number, hard: Hardness): 
 }
 export function makeActor(id: number, kind: ActorKind, at: Pos, dir: Dir, elite = false, hard: Hardness = 1): Actor {
 	// (a crawler always falls to one shot. A camera takes more than one, where it matters)
-	const tough = kind === "camera" ? hard > 1 ? 3 : 1 : hard === 3 && kind !== "crawler" && kind !== "egg" && kind !== "bomb" ? 1.25 : 1, hp = Math.round(ENEMIES[kind].hp * (elite ? ELITE.hp : 1) * tough);
+	const tough = kind === "camera" ? hard > 1 ? 3 : 1 : kind === "overseer" ? MARR[hard] : hard === 3 && kind !== "crawler" && kind !== "egg" && kind !== "bomb" ? 1.25 : 1, hp = Math.round(ENEMIES[kind].hp * (elite ? ELITE.hp : 1) * tough);
 	return { id, kind, x: at.x, y: at.y, hp, max: hp, dir, home: dir, state: "idle", t: 0, goal: null, ...(elite ? { elite: true as const } : {}) };
 }
 
@@ -132,7 +132,7 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	const levels = station.decks.map((d, i) => makeLevel(rng, d, names[i], stocks[i], told[i], i === hoard, special[i]));
 	hide(rng, station, names, levels);
 	for (const d of dark) darken(rng, levels[d]);
-	if (choir) levels.forEach((l, d) => { if (d) infest(rng, l); });
+	if (choir) levels.forEach((l, d) => { if (d) infest(rng, l); for (const a of l.actors) if (a.kind === "overseer") a.hp = a.max = Math.round(ENEMIES.overseer.hp * MARR[4]); });
 	return { station, levels };
 }
 /** In the choir the passages are not safe either: a few loose gratings in their walls, and behind about one in six a crawler or two. */
@@ -374,20 +374,23 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		return a;
 	};
 	// a sentry over every card but the first, and on the deeper decks one more
-	const guarded = new Set<Room>();
+	const guarded = new Set<Room>(), last = g.cards.find(c => c.color === "white"), throne = last && bySlot.get(last.slot);
 	const big = rng.shuffle(lived.filter(r => !keyRooms.includes(r) && r !== deep)).sort((a, b) => Number(isSmall(a)) - Number(isSmall(b)));
 	// (in quarantine it waits behind the lock: the first rooms teach the rest)
 	if (g.deck === 0) big.sort((a, b) => b.zone - a.zone);
-	for (const r of [...(g.deck > 0 && keyRooms.length ? keyRooms : big.slice(0, 1)), ...(deck > 1 && keyRooms.length ? big.slice(0, 1) : [])]) {
+	for (const r of [...(g.deck > 0 && keyRooms.length ? keyRooms : big.slice(0, 1)), ...(deck > 1 && keyRooms.length ? big.slice(0, 1) : []), ...(throne ? [throne] : [])]) {
 		guarded.add(r);
+		// (two of them stand in the Overseer's room, well apart: one covers what the other does not)
+		const twin = l.actors.find(a => a.kind === "turret" && l.roomAt[idx(l, a.x, a.y)] === r.id);
 		// free on all sides, so you can get behind it, and not looking at the door you come in by
-		const at = claim(r, (x, y) => DIRS.every(([dx, dy]) => l.roomAt[idx(l, x + dx, y + dy)] === r.id)), far = flood(l, l.start, () => true);
+		const wide = (x: number, y: number) => DIRS.every(([dx, dy]) => l.roomAt[idx(l, x + dx, y + dy)] === r.id), apart = (n: number) => (x: number, y: number) => steps({ x, y }, twin!) >= n;
+		const at = claim(r, !twin ? wide : [(x: number, y: number) => wide(x, y) && apart(3)(x, y), apart(3), apart(2)].find(t => cells(r, t).length)), far = flood(l, l.start, () => true);
 		const entry = [...Array(r.w * r.h).keys()].map(i => ({ x: r.x + i % r.w, y: r.y + Math.floor(i / r.w) })).filter(c => l.roomAt[idx(l, c.x, c.y)] === r.id && !same(c, at)).sort((a, b) => far[idx(l, a.x, a.y)] - far[idx(l, b.x, b.y)])[0];
 		const off = (d: number) => { const n = Math.abs(d - dirTo(at, entry)); return Math.min(n, 8 - n); }, all = ([0, 1, 2, 3, 4, 5, 6, 7] as Dir[]).filter(d => l.roomAt[idx(l, at.x - DIRS[d][0], at.y - DIRS[d][1])] === r.id);
 		// (in a small room it may stand at a wall: a free back comes before all else)
 		// (and it looks over as much of the room as it can, not at the nearest wall)
 		const view = (d: Dir) => { let n = 0; for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (l.roomAt[idx(l, x, y)] === r.id && !same(at, { x, y }) && inCone(at, d, { x, y }, Math.PI / 4)) n++; return n * (off(d) === 1 ? 0.75 : 1); };
-		const dir = ([all.filter(d => off(d) > 0), all, [0 as Dir]].find(a => a.length)!).map(d => ({ d, n: view(d) + rng.next() })).sort((a, b) => b.n - a.n)[0].d;
+		const dir = ([all.filter(d => off(d) > 0), all, [0 as Dir]].find(a => a.length)!).map(d => ({ d, n: view(d) * (twin?.dir === d ? 0.5 : 1) + rng.next() })).sort((a, b) => b.n - a.n)[0].d;
 		enemy("turret", at, dir);
 		taken.add(idx(l, at.x - DIRS[dir][0], at.y - DIRS[dir][1]));
 	}
@@ -456,7 +459,6 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		let roll = rng.next() * some.reduce((n, [w]) => n + w, 0);
 		settle(r, some.find(([w]) => (roll -= w) < 0)?.[1] ?? []);
 	});
-	const last = g.cards.find(c => c.color === "white"), throne = last && bySlot.get(last.slot);
 	if (throne) enemy("overseer", claim(throne), 4);
 	for (const r of guarded) if (deck > 1 && r !== throne) enemy(g.deck === 5 ? "mender" : "trooper", claim(r), rng.int(8) as Dir);
 
@@ -520,8 +522,9 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		let robots = 4 + Math.min(2, hard);
 		for (const c of cells(r, (x, y) => (x - r.x) % 2 === 1 && (y - r.y) % 2 === 0).sort((a, b) => a.y - b.y)) if (robots && stand("robot", c, 4)) robots--;
 	}
-	if (special.ducts) for (const r of l.rooms) {
-		if (calm.has(r) || l.traps?.some(t => t.room === r.id) || rng.next() > 0.45 + 0.2 * hard) continue;
+	// (at least one of them: a second round takes the first room that has a place for it)
+	if (special.ducts) for (const [sure, r] of [...l.rooms.map(r => [false, r] as const), ...l.rooms.map(r => [true, r] as const)]) {
+		if (calm.has(r) || (sure ? !!l.traps?.length : l.traps?.some(t => t.room === r.id) || rng.next() > 0.45 + 0.2 * hard)) continue;
 		const v = cells(r, (x, y) => tile(l, x, y - 1) === WALL && !l.remains?.some(q => q.x === x && q.y === y) && !l.actors.some(a => a.kind === "camera" && Math.abs(a.x - x) <= 1 && a.y === y - 1))[0];
 		if (!v) continue;
 		taken.add(idx(l, v.x, v.y));

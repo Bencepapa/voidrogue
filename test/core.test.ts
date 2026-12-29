@@ -369,6 +369,13 @@ test("every station has its nest, its stores, a sealed deck and loose ducts; har
 	assert.ok(count[0] < count[1] && count[1] < count[2]); assert.equal(had.seal, N); assert.ok(had.box >= 3 * N); assert.ok(had.queen > N * 0.8 && had.store > N * 0.8 && had.duct > N * 0.8 && had.smoke > N * 0.3 && had.smoke < N);
 });
 
+test("the Overseer is stronger the harder it is, calls more, and has two sentries, well apart", () => {
+	const at = (seed: number, hard: 0 | 1 | 2 | 3, choir = false) => { const { levels } = makeStation(makeRng(seed), hard, undefined, choir), l = levels.find(l => l.actors.some(a => a.kind === "overseer"))!, m = l.actors.find(a => a.kind === "overseer")!, r = l.roomAt[idx(l, m.x, m.y)]; return { m, guns: l.actors.filter(a => a.kind === "turret" && l.roomAt[idx(l, a.x, a.y)] === r), l }; };
+	assert.deepEqual([at(1, 1).m.max, at(1, 2).m.max, at(1, 3).m.max, at(1, 3, true).m.max], [120, 120, 225, 300]);
+	for (let seed = 1; seed <= 40; seed++) { const { guns, l } = at(seed, (seed % 4) as 0); assert.equal(guns.length, 2, `${seed}`); assert.ok(steps(guns[0], guns[1]) >= 3, `${seed}`); for (const t of guns) { const b = { x: t.x - DIRS[t.dir][0], y: t.y - DIRS[t.dir][1] }; assert.ok(tile(l, b.x, b.y) !== WALL && !l.cover.some(c => same(c, b)), `back of ${seed}`); } }
+	const called = ([1, 2, 3] as const).map(hard => { const g = hall(), m = foe(g, "overseer", 13, 5); g.hard = hard; g.p.hp = g.p.maxHp = 9000; m.state = "hunt"; m.hp = 1; m.max = 100; act(g, { type: "wait" }); act(g, { type: "wait" }); return g.level.actors.length - 1; });
+	assert.deepEqual(called, [4, 6, 8]);
+});
 test("the Overseer: his signal misses who steps off, he calls twice, holds the card, and the husks fall with him", () => {
 	const g = hall(), l = g.level, m = foe(g, "overseer", 13, 5); Object.assign(m, { hp: 150, max: 150 }); g.p.hp = g.p.maxHp = 900;
 	l.items.push({ kind: "card", color: "white", x: 5, y: 6 });
@@ -613,6 +620,15 @@ test("a shield passes on what it cannot hold, and takes energy to come back, bef
 	// (with none left it comes at half the pace)
 	const k = hall(); k.p.shield = 0; k.p.calm = 9; k.p.energy = 0; for (let i = 0; i < 4; i++) act(k, { type: "wait" }); assert.equal(k.p.shield, 8); assert.equal(k.p.energy, 0);
 	const m = hall(); m.p.weapons.push({ id: "laser", mk: 1, ammo: 1 }); m.p.shield = 32; m.p.calm = 9; act(m, { type: "wait" }); assert.equal(m.p.energy, 19); act(m, { type: "wait" }); assert.equal(m.p.energy, 16);
+});
+test("a better laser holds four charges, and fills them all", () => {
+	const g = hall(); g.p.weapons.push({ id: "laser", mk: 2, ammo: 0 }); g.p.energy = 0; for (let i = 0; i < 40; i++) act(g, { type: "wait" }); assert.equal(g.p.weapons[1].ammo, 4);
+	const h = hall(); h.p.weapons.push({ id: "laser", mk: 1, ammo: 0 }); for (let i = 0; i < 40; i++) act(h, { type: "wait" }); assert.equal(h.p.weapons[1].ammo, 2);
+});
+test("the Overseer gives the alarm when he sees you, sends the lift again and again, and minds a grenade only half", () => {
+	const run = (hard: 1 | 3) => { const g = hall(), m = foe(g, "overseer", 13, 5); g.hard = hard; g.p.hp = g.p.maxHp = 1e6; m.hp = m.max = 1000; let hits = 0, rings = 0; act(g, { type: "wait" }); assert.ok(g.alarm > 0 && g.level.coming, "at once"); for (let i = 0; i < 100; i++) { const was = m.rang!.n, aims = m.state === "aim"; g.level.actors = [m]; act(g, { type: "wait" }); hits += Number(aims); rings += m.rang!.n - was; } return { hits, rings }; };
+	const a = run(1), b = run(3); assert.equal(a.rings, 2); assert.equal(b.rings, 4); assert.ok(a.hits >= 30 && b.hits >= 45, `${a.hits} ${b.hits}`);
+	const g = hall(), m = foe(g, "overseer", 12, 5); m.hp = m.max = 500; give(g, 1); act(g, { type: "throw", id: "frag", x: 12, y: 5 }); assert.equal(500 - m.hp, 38);
 });
 test("the laser feeds on energy while there is enough, and Aegis minds itself", () => {
 	const g = hall(); g.p.weapons.push({ id: "laser", mk: 1, ammo: 1 }); g.p.energy = 20; let n = 0;

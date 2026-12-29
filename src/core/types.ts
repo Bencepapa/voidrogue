@@ -60,8 +60,8 @@ export interface Actor extends Pos {
 	down?: number; again?: true;
 	/** it only looks dead: it waits until you are beside it, and gets up a little later */
 	feign?: true;
-	/** how often the Overseer has called for help */
-	calls?: number;
+	/** how often the Overseer has called for help in his room; the alarm he gave when he saw you: when he last sent the lift, and how often */
+	calls?: number; rang?: { at: number; n: number };
 	/** where it was before its last step; the door it makes for, to come at you from another side; its goal when it decided that */
 	was?: Pos; via?: Pos; went?: Pos;
 	/** turns it stands still, after an EMP or in the cold; frozen: it was the cold. chill: how long it has been in it */
@@ -115,7 +115,7 @@ export interface Tally { steps: number; shots: Partial<Record<WeaponId, number>>
 export interface Game {
 	seed: number; rng: number; deck: number; turn: number; level: Level;
 	/** the other decks as you left them (null: the one you are on), and when that was (-1: never seen) */
-	decks: ({ level: Level; explored: number[] } | null)[]; left: number[]; p: Player; facts: Fact[]; logs: { title: string; text: string; deck: string; /** not found but heard: the Overseer, and by which way */ way?: "head" | "speaker" | "face"; /** the turn it was found */ at?: number }[];
+	decks: ({ level: Level; explored: number[] } | null)[]; left: number[]; p: Player; facts: Fact[]; logs: { title: string; text: string; deck: string; /** not found but heard: the Overseer, and by which way */ way?: "head" | "speaker" | "face"; /** you have marked it */ star?: true; /** the turn it was found */ at?: number }[];
 	explored: number[]; vis: number[]; alarm: number; suspicion: number; half: boolean; nextId: number;
 	/** you have fired in this turn */ fired?: boolean;
 	/** beyond a nightmare (hard is 3 then): the troopers get up again as well, most decks are dark, and he leaves you no peace */ choir?: true;

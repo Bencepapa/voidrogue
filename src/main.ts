@@ -303,14 +303,18 @@ function log() {
 	const u = unseen(g, open), here = open === g.deck;
 	$("decks").innerHTML = `<div class="station">${boxes.join("")}</div><h2>${esc(DECKS[open])}<small>${u.rooms ? `${u.rooms} room${u.rooms > 1 ? "s" : ""} unseen` : "all open rooms seen"}</small></h2><canvas class="plan" data-plan="${open}"${here ? ' id="mini"' : ""} aria-label="Plan of ${esc(DECKS[open])}"></canvas>${here ? "" : `<button class="goto" data-deck="${open}" ${canTravel(open) ? "" : "disabled"}>${canTravel(open) ? `Go to ${esc(DECKS[open])}` : "No way there now"}</button>`}`;
 	for (const c of $("decks").querySelectorAll<HTMLCanvasElement>("canvas")) drawPlan(c, g, Number(c.dataset.plan), told2);
-	$("logs").innerHTML = pagesOf(g.logs.length - 1);
+	$("logs").innerHTML = pagesOf(g.logs.length - 1, true);
 }
+/** The star beside a page: empty, or full once you have marked it. */
+const starOf = (i: number) => `<button class="star" data-star="${i}" aria-pressed="${!!g.logs[i].star}" aria-label="Mark this page">${g.logs[i].star ? "&#9733;" : "&#9734;"}</button>`;
 /** All pages found, in their order; `open`: the one that is unfolded. */
-function pagesOf(open = -1) {
+function pagesOf(open = -1, stars = false) {
 	// what the station's own story is told by comes in its order, then what the Overseer said, then all the rest, the last first
-	const page = ({ e, i }: { e: Game["logs"][number]; i: number }) => `<details class="log${e.way ? " voice" : ""}" data-page="${i}"${i === open ? " open" : ""}><summary>${markNames(e.title)}, ${markNames(e.deck)}</summary><p>${markNames(e.text)}</p></details>`;
+	const page = ({ e, i }: { e: Game["logs"][number]; i: number }) => `<div class="entry${e.way ? " voice" : ""}"><details class="log" data-page="${i}"${i === open ? " open" : ""}><summary>${markNames(e.title)}, ${markNames(e.deck)}</summary><p>${markNames(e.text)}</p></details>${stars ? starOf(i) : ""}</div>`;
 	const told = g.logs.map((e, i) => ({ e, i, at: STORY.indexOf(e.text) })), part = (title: string, all: typeof told) => all.length ? `<h3>${title}</h3>${all.map(page).join("")}` : "";
-	return g.logs.length ? part(`The story, ${told.filter(q => q.at >= 0).length} of ${STORY.length}`, told.filter(q => q.at >= 0).sort((a, b) => a.at - b.at)) + part("What Marr said to you", told.filter(q => q.e.way)) + part("Other pages", told.filter(q => q.at < 0 && !q.e.way).reverse()) : `<p style="color:var(--dim)">None yet. Look for the pale glowing pages.</p>`;
+	// (what you have marked stands on top as well as you open the log: not while you tap, so nothing moves under your finger)
+	const marked = told.filter(q => stars && q.e.star), rest = told.filter(q => !marked.includes(q));
+	return g.logs.length ? part("Marked by you", marked) + part(`The story, ${told.filter(q => q.at >= 0).length} of ${STORY.length}`, rest.filter(q => q.at >= 0).sort((a, b) => a.at - b.at)) + part("What Marr said to you", rest.filter(q => q.e.way)) + part("Other pages", rest.filter(q => q.at < 0 && !q.e.way).reverse()) : `<p style="color:var(--dim)">None yet. Look for the pale glowing pages.</p>`;
 }
 const SIDES8 = (at: Pos) => DIRS.map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy }));
 const lies = (q: { kind: string }) => set.blood || q.kind !== "blood";
@@ -353,7 +357,7 @@ function info() {
 		const calm = ({ mender: "Looks for something to mend", cleaner: "Mops the floor and minds nobody", controller: "Leads the robots near it", cantor: "Jams your implant as long as it sees you" } as Partial<Record<Actor["kind"], string>>)[a.kind];
 		// (what it does to you if you stand still, and if you move: that is still yours to choose)
 		const hitIf = (moved: boolean) => { const was = g.p.moved; g.p.moved = moved; const h = hitOnPlayer(g, a, Math.round(damageOf(a) * (a.kind === "brute" && a.state === "aim" ? RAM : 1)), def.reach !== "shot"); g.p.moved = was; return h; };
-		const hit = def.dmg && !a.ally ? hitIf(false) : null, less = hit && def.reach !== "area" && a.kind !== "brute" && a.kind !== "stalker" ? hitIf(true).dmg : 0, state = { idle: a.kind === "cleaner" ? calm! : "Has not noticed you", hunt: calm ?? "Hunting you", aim: a.kind === "overseer" ? "The signal burns on the marked cells next turn" : a.kind === "bomb" ? "BEEPING: blows up next turn" : a.kind === "brute" ? "REVVING UP: charges down the marked line next turn" : a.mark ? "AIMING at the marked cell" : "AIMING: shoots next turn", move: "Changing place", cool: a.kind === "overseer" ? "Gathering himself" : a.kind === "brute" ? "Gathering itself" : `Cooling, ${a.t} more turn${a.t === 1 ? "" : "s"}: cannot shoot or turn`, off: a.kind === "camera" ? "Dead. It sees nothing" : a.dormant ? "In store. Strike it from beside: it stays off" : a.kind !== "turret" ? "Switched off" : g.p.overrides ? "Switched off. Walk into it: the override box makes it yours" : "Switched off" }[a.state], leader = leaderOf(g, a);
+		const hit = def.dmg && !a.ally ? hitIf(false) : null, less = hit && def.reach !== "area" && a.kind !== "brute" && a.kind !== "stalker" ? hitIf(true).dmg : 0, state = { idle: a.kind === "cleaner" ? calm! : "Has not noticed you", hunt: calm ?? "Hunting you", aim: a.kind === "overseer" ? "The signal burns on the marked cells next turn" : a.kind === "bomb" ? "BEEPING: blows up next turn" : a.kind === "brute" ? "REVVING UP: charges down the marked line next turn" : a.mark ? "AIMING at the marked cell" : "AIMING: shoots next turn", move: "Changing place", cool: a.kind === "overseer" ? "Gathering himself" : a.kind === "brute" ? "Gathering itself" : `Cooling, ${a.t} more turn${a.t === 1 ? "" : "s"}: cannot shoot or turn`, off: a.kind === "camera" ? "Dead. It sees nothing" : a.dormant ? "In store. Strike it from beside: it stays off" : a.kind !== "turret" ? "Switched off" : g.p.overrides && !l.actors.some(o => o.kind === "overseer") ? "Switched off. Walk into it: the override box makes it yours" : "Switched off" }[a.state], leader = leaderOf(g, a);
 		const yours = a.ally ? "" : mine && s.ok ? `<p class="hit">You hit ${mine.dmg}${mine.why.length ? ` (${esc(mine.why.join(", "))})` : ""}</p>` : s.blocked ? p(`${nameOf(s.blocked)} is in the way`, "dim") : s.why ? p(s.why, "dim") : "", its = hit ? p(`It hits ${shots}${hit.dmg}${hit.why.length ? ` (${hit.why.join(", ")})` : ""}${less && less < hit.dmg ? `, ${shots}${less} if you move` : ""}`, "in") : "";
 		show(`${a.ally ? "Your sentry" : nameOf(a)}, ${a.hp}/${a.max}`, p(a.stun ? `Stopped for ${a.stun} more turn${a.stun === 1 ? "" : "s"}` : a.ally ? "Fires at your enemies" : a.kind === "egg" ? a.state === "aim" ? `Hatches in ${a.t}` : "Quiet, as long as no queen calls" : state + (leader ? ". Led by the controller" : ""), "dim") + yours + its,
 			p(def.help));
@@ -529,6 +533,11 @@ $("msgs").addEventListener("click", e => {
 	if (page === undefined) return;
 	halt(); document.body.classList.add("log"); log();
 	for (const d of $("logs").querySelectorAll("details")) { d.open = d.dataset.page === page; if (d.open) d.scrollIntoView({ block: "start" }); }
+});
+$("logs").addEventListener("click", e => {
+	const b = (e.target as HTMLElement).closest<HTMLElement>("[data-star]"); if (!b) return;
+	const i = Number(b.dataset.star), page = g.logs[i]; if (page.star) delete page.star; else page.star = true;
+	b.outerHTML = starOf(i); $("logs").querySelector<HTMLElement>(`[data-star="${i}"]`)?.focus(); save();
 });
 $("b-log").onclick = () => { shown = null; document.body.classList.toggle("log"); log(); };
 $("b-in").onclick = () => setZoom(zoom * 1.2); $("b-out").onclick = () => setZoom(zoom / 1.2);
