@@ -27,6 +27,7 @@ import { posts } from "./decals.ts";
 import { caps, Ribs } from "./ribs.ts";
 import { Disco } from "./disco.ts";
 import { Screens } from "./screens.ts";
+import { Tiles } from "./tiles.ts";
 import { Crane } from "./crane.ts";
 
 /** What the engine does not have: the marks on the floor, pickups, turrets, cameras, barriers, the console and the lifts. */
@@ -144,6 +145,7 @@ export class Things {
 	private pad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
 	private scene: THREE.Scene;
+	private tiles: Tiles;
 	private light: Light;
 
 	constructor(scene: THREE.Scene, light: Light, smoke: MakeSmoke) {
@@ -168,7 +170,21 @@ export class Things {
 		this.root.add(this.built, this.crane.root);
 		// (marks and lights are for the player, not for what the walls mirror)
 		this.root.userData.excludeFromReflectionCapture = true;
-		this.root.add(this.fire.points, this.water.points, this.rain.lines, this.dust.points, this.blasts.group); scene.add(this.root);
+		this.root.add(this.fire.points, this.water.points, this.rain.lines, this.dust.points, this.blasts.group); scene.add(this.root); this.tiles = new Tiles(scene);
+		this.root.add(this.kit());
+	}
+	/**
+	 * One of each kind of material, never seen. The engine has the programs of all that is in the scene made while the deck loads; what is
+	 * first met in a room behind a door had to have its own made then, and the picture stood still for it.
+	 */
+	private kit(): THREE.Group {
+		const o = new THREE.Group(), map = this.flat, basic = { fog: false, toneMapped: false }, own = (m: THREE.Material) => { this.kinds.set("kit" + this.kinds.size, m); return m; }, lit = (more: THREE.MeshStandardMaterialParameters, n: number) => { const m = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: "#ffffff", ...more }); this.light(m, n, this.flat); return own(m); };
+		const all = [this.paint("#c3cdd8"), this.bright("#c3cdd8"), this.glow("#ffffff"), this.drawn("#ffffff", 0.3), this.picture("actors/camera1"), ...this.furniture.stock(), this.heat.sample,
+			lit({}, 1), lit({ transparent: true, depthWrite: false }, 0), own(new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false })), own(new THREE.MeshBasicMaterial({ map, ...basic }))];
+		for (const m of all) o.add(new THREE.Mesh(this.pad, m));
+		for (const more of [{ depthWrite: false, ...basic }, { colorWrite: false, alphaTest: 0.5, fog: false }]) o.add(new THREE.Sprite(own(new THREE.SpriteMaterial({ map, ...more })) as THREE.SpriteMaterial));
+		o.visible = false; o.traverse(q => { q.raycast = () => {}; });
+		return o;
 	}
 
 	/** A plain painted metal the deck's lamps shine on. */
@@ -405,7 +421,7 @@ export class Things {
 		this.fumes.sync(g); this.crane.sync(g);
 		this.rain.set((l.works ?? []).filter(w => w.kind === "rain" && w.state === "on").flatMap(w => cellsIn(l, l.rooms[w.room])).filter(c => visible(g, c)));
 		const burning = [...(l.pools ?? []).filter(q => q.fire).map(q => ({ ...q, up: 0.05 + deep(q), size: 0.95 })), ...(l.fires ?? []).map(q => ({ ...q, up: 0.05 + deep(q), size: 1.2 }))].concat(l.cover.filter(c => c.lit || c.over).map(c => c.lit ? { x: c.x, y: c.y, up: 0.4 + deep(c), size: 1.25 } : { x: c.x, y: c.y, up: 0.7 + deep(c), size: 0.75 + 0.5 * (1 - Math.min(14, c.over!) / 14) })).filter(q => visible(g, q));
-		this.fire.set(burning); this.heat.set(burning.filter(q => Math.hypot(q.x - g.p.x, q.y - g.p.y) < 11));
+		this.fire.set(burning); const from = (q: Pos) => Math.hypot(q.x - g.p.x, q.y - g.p.y); this.heat.set([...burning].sort((a, b) => from(a) - from(b)));
 		for (const d of l.doors) if (d.sealed && known(d)) for (const up of [0.3, 0.6]) this.part(this.at(d), this.box, this.glow("#ff3b2a"), tile(l, d.x - 1, d.y) === WALL && tile(l, d.x + 1, d.y) === WALL ? [0.94, 0.07, 0.22] : [0.22, 0.07, 0.94], [0, up, 0]);
 		// over each gate its board: the letter, and what has become of the flight. That part blinks
 		this.boards = [];
@@ -586,7 +602,7 @@ export class Things {
 	}
 
 	dispose() {
-		this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.crane.dispose(); this.water.dispose(); this.rain.dispose();
+		this.tiles.dispose(); this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.crane.dispose(); this.water.dispose(); this.rain.dispose();
 		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.acid.dispose(); this.haze.dispose(); this.screens.dispose(); this.disco.dispose(); this.dust.dispose(); this.blasts.dispose(); this.heat.dispose(); this.ribs.dispose(); this.caps.geometry.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }

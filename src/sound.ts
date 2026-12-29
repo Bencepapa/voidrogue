@@ -227,7 +227,7 @@ export class Sound {
 		this.around = new Around(c, c.destination, this.bus.input);
 		const synth = this.synth;
 		for (const name of ["step"] as const) void fetch(`${this.base}${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
-		void fetch(`${this.base}fx/burning.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => this.around?.record("fire", b)).catch(() => { /* the made one does as well */ });
+		void fetch(`${this.base}fx/burning.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => this.around?.record("fire", b)).catch(() => this.around?.make("fire"));
 		for (const name of Object.keys(RECORDED)) void fetch(`${this.base}fx/${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
 		this.levels(this.set);
 	}

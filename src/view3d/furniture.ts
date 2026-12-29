@@ -179,6 +179,8 @@ export class Furniture {
 		this.green = new THREE.MeshStandardMaterial({ map, vertexColors: true, emissiveMap: map, emissive: "#ffffff", emissiveIntensity: 0.12, roughness: 0.8, alphaTest: 0.5, side: THREE.DoubleSide }); this.light(this.green, 1, normal);
 		return this.green;
 	}
+	/** One of each material it may ever need. */
+	stock(): THREE.Material[] { return [this.lit, this.art ??= artMaterial(this.light), this.leaves(), this.glow("#ffffff")]; }
 	private clear() { for (const o of this.root.children) (o as THREE.Mesh).geometry.dispose(); this.root.clear(); }
 	dispose() { this.clear(); this.lit.dispose(); this.art?.dispose(); this.green?.map?.dispose(); this.green?.dispose(); for (const m of this.shine.values()) m.dispose(); for (const s of Object.values(this.shapes)) s.dispose(); }
 }

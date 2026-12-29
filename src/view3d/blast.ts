@@ -96,15 +96,15 @@ export class Blasts {
 	dispose() { this.points.geometry.dispose(); this.material.dispose(); this.plane.dispose(); for (const o of this.all) { o.air.removeFromParent(); o.floor.material.dispose(); o.air.material.dispose(); } }
 }
 
-const HOT = 24;
+const HOT = 40;
 /** The air over what burns trembles. The engine has a pass that bends the picture where its group of sheets marks it (heatHaze.ts there): these sheets hang in the same group, beside those of the deck itself. */
 export class Heat {
 	private plane = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
 	private sheets: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
 	private n = 0;
 	private own: Set<THREE.Object3D>;
-	private group: THREE.Group | null = null;
-	private until = 0;
+	/** what marks the hot air, for the first drawing */
+	get sample(): THREE.Material { return this.sheets[0].material; }
 	/** switched on in the settings */
 	on = true;
 	constructor() {
@@ -118,7 +118,7 @@ export class Heat {
 						gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - clamp(soft * (0.7 + 0.3 * sin(rise + vAt.x * 3.0) * sin(rise * 0.57 - vAt.x * 5.0)) * strength, 0.0, 1.0));
 					}` }));
 			// (it leans back, as the view looks down on it)
-			m.rotation.x = -0.6; m.frustumCulled = false; m.raycast = () => {}; m.renderOrder = 1000; this.sheets.push(m);
+			m.rotation.x = -0.6; m.raycast = () => {}; m.renderOrder = 1000; this.sheets.push(m);
 		}
 		this.own = new Set(this.sheets);
 	}
@@ -130,15 +130,15 @@ export class Heat {
 	frame(scene: THREE.Scene, now: number, waves: THREE.Object3D[]) {
 		const group = scene.userData.heatHaze as THREE.Group | undefined; if (!group) return;
 		// (the engine empties the group when the deck is built anew, and counts what it puts there itself)
-		// (nothing of the deck's own is in it but one speck, see level.ts. The pass takes a third of the time of a picture: so it runs only
-		// while something is hot, and for a moment on each new deck, that all is made ready for it and nothing stops when the first shot goes off)
-		if (group !== this.group || group.userData.count !== group.userData.withOurs) { this.group = group; this.until = now + 1500; group.userData.fine = 2.6; }
+		// (nothing of the deck's own is in it but one speck, see level.ts. That one keeps the pass running where nothing burns: with it and without it
+		// each material needs another program, and to make them all when the first fire comes near stops the picture for a third of a second)
+		group.userData.fine = 2.6;
 		const own = (o: THREE.Object3D) => this.own.has(o) || o.userData.on !== undefined;
 		const want = this.on ? [...this.sheets.slice(0, this.n), ...waves] : [];
 		for (const o of group.children.filter(o => own(o) && !want.includes(o))) group.remove(o);
 		for (const o of want) if (o.parent !== group) group.add(o);
 		for (let i = 0; i < this.n; i++) this.sheets[i].material.uniforms.time.value = now / 1000 % 3600;
-		group.userData.count = group.userData.withOurs = want.length || +(this.on && now < this.until);
+		group.userData.count = group.userData.withOurs = want.length + +this.on;
 	}
 	dispose() { for (const m of this.sheets) { m.removeFromParent(); m.material.dispose(); } this.plane.dispose(); }
 }
