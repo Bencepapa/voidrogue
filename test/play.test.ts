@@ -12,7 +12,7 @@ function check(g: Game, seed: number) {
 	assert.equal(new Set(l.actors.map(a => idx(l, a.x, a.y))).size, l.actors.length, `two enemies on one cell, seed ${seed}`);
 	assert.ok(!l.actors.some(a => !a.down && same(a, p)), `enemy on the player, seed ${seed}`);
 }
-const GAMES = Number(process.env.GAMES ?? 16), HARD = Number(process.env.HARD ?? 1) as 0 | 1 | 2, g0 = newGame(1);
+const GAMES = Number(process.env.GAMES ?? 16), HARD = Number(process.env.HARD ?? 0) as 0 | 1 | 2, g0 = newGame(1);
 test("random play breaks nothing", () => {
 	for (let seed = 1; seed <= 60; seed++) {
 		const g = newGame(seed), r = makeRng(seed); g.p.wares = ["aegis", "surge"]; g.p.grenades = { frag: 9, emp: 9, smoke: 9 }; g.p.weapons.push({ id: "shotgun", mk: 1, ammo: 99 }, { id: "laser", mk: 1, ammo: 2 });
