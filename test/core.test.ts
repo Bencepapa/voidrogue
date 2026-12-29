@@ -613,8 +613,8 @@ test("the pistol runs dry, Surge or not, and a turn without a shot puts a round 
 	gun.mk = 3; for (let i = 0; i < 12; i++) act(g, { type: "wait" }); assert.equal(gun.ammo, 12);
 	g.p.wares = ["surge"]; g.p.energy = 20; act(g, { type: "ware", id: "surge" }); for (let i = 0; i < 4; i++) act(g, { type: i % 2 ? "wait" : "fire", ...at } as Action); assert.equal(gun.ammo, 10, "a turn with one shot in it brings nothing back");
 });
-test("a shield passes on what it cannot hold from Hard on, and takes energy to come back, before the laser does", () => {
-	for (const hard of [0, 1] as const) { const g = hall(), b = hunting(foe(g, "brute", g.p.x + 1, g.p.y)); g.hard = hard; b.t = 2; g.p.hp = 50; g.p.shield = 4; act(g, { type: "wait" }); assert.equal(g.p.shield, 0); assert.equal(g.p.hp, 50); assert.match(g.msgs.at(-1)!.text, /4 shield loss\. Your shield stopped the rest/); }
+test("a shield passes on what it cannot hold on every difficulty, and takes energy to come back, before the laser does", () => {
+	for (const hard of [0, 1, 2, 3] as const) { const g = hall(), b = hunting(foe(g, "brute", g.p.x + 1, g.p.y)); g.hard = hard; b.t = 2; g.p.hp = 60; g.p.shield = 4; act(g, { type: "wait" }); assert.equal(g.p.shield, 0); assert.equal(g.p.hp, 14); }
 	const g = hall(), b = hunting(foe(g, "brute", g.p.x + 1, g.p.y)); b.t = 2; g.hard = 2; g.p.hp = 50; g.p.shield = 4; act(g, { type: "wait" });
 	assert.equal(g.p.shield, 0); assert.equal(g.p.hp, 4); assert.match(g.msgs.at(-1)!.text, /inflicted 4 shield and 46 health loss\. Your shield is down!$/);
 	const h = hall(); h.p.shield = 0; h.p.calm = 9; h.p.energy = 20; for (let i = 0; i < 9; i++) act(h, { type: "wait" }); assert.equal(h.p.shield, 36); assert.equal(h.p.energy, 11); act(h, { type: "wait" }); assert.equal(h.p.energy, 12);
