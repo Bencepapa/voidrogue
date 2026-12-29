@@ -17,11 +17,11 @@ let made = -1, all: Level[] = [];
 /** deck seed % 7 of a station (each is made once) */
 const deckOf = (seed: number) => { const n = Math.floor(seed / 7); if (n !== made) { made = n; all = makeStation(makeRng(n + 1)).levels; } return all[seed % 7]; };
 
-test("every floor cell has a lamp in sight", () => {
+test("every floor cell has a lamp in sight, but where the party was", () => {
 	for (let seed = 1; seed <= 140; seed++) {
 		const l = deckOf(seed), all = lamps(l);
 		for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++)
-			if (tile(l, x, y) !== WALL && tile(l, x, y) !== DOOR) assert.ok(all.some(o => sees(l, o, { x, y })), `dark at ${x},${y}, seed ${seed}`);
+			if (tile(l, x, y) !== WALL && tile(l, x, y) !== DOOR && (l.disco === undefined || l.roomAt[y * l.w + x] !== l.disco)) assert.ok(all.some(o => sees(l, o, { x, y })), `dark at ${x},${y}, seed ${seed}`);
 	}
 });
 

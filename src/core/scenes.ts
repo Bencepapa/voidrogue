@@ -69,6 +69,14 @@ const near = (s: Stage, at: Pos, n = 2) => s.spot(p => steps(p, at) <= n, at);
 /** In a ring round the middle, as far as there is floor: up to `n` places. */
 const ring = (s: Stage, mid: Pos, r: number, n: number) => { const out: Pos[] = []; for (const [dx, dy] of s.rng.shuffle([...DIRS])) { if (out.length >= n) break; const want = { x: mid.x + dx * r, y: mid.y + dy * r }, at = s.spot(p => same(p, want)); if (at) out.push(at); } return out; };
 
+/** What lies in the kitchen where the ball still turns: two of these. */
+export const PARTY_ROOMS = ["Canteen", "Staff Mess", "Tea House", "Crew Lounge"], PARTY_LOGS: [who: string, text: string][] = [
+	["Cook Anton", "COMPANY SATURDAY in {room}! Doors at eight, shoes off at nine. The mirror ball came up from the hold in a crate marked \"navigation\". If a shuttle misses the station tonight, we know why."],
+	["Loader Bram", "Dance contest, final result: first place, the serving robot. It has one move and it believes in it. I came third. There were two of us."],
+	["Nurse Ivo", "Sunday, nine in the morning. Eleven twisted ankles, one swallowed whistle, and a man who says the bass bit him. I gave him water. I gave all of them water."],
+	["Clerk Rosalind", "From Personnel: Saturday fever is not an illness, and nobody gets Monday off for it. PS: whoever is dancing with my left shoe, I can see you."],
+	["Barber Nils", "We turned the music off at two. The floor went on by itself, the same beat, up through the plates. We thought that was the best joke of the night. So we danced to it."],
+];
 export const SCENES: Record<SceneId, Scene> = {
 	ward: {
 		rooms: ["Ward B", "Ward A", "Isolation", "Theatre 2"], size: 26,

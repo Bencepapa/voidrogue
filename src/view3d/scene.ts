@@ -10,7 +10,7 @@ import { Cone } from "./cone.ts";
 import { Blasts, Heat } from "./blast.ts";
 import { Dust, Fire } from "./fire.ts";
 import { Fumes, type MakeSmoke } from "./fumes.ts";
-import { glints, redLamps } from "./air.ts";
+import { glints, redLamps, mood } from "./air.ts";
 import { floorAt, floorOf, glassOf, guide, openingOf, pillars, starOf, windows, wreck, type Window } from "./level.ts";
 import { getStarfield } from "@engine/render/space";
 import { gameClock } from "@engine/game/clock";
@@ -25,6 +25,8 @@ import { Haze } from "./haze.ts";
 import { FloorPaint, type Stroke } from "./paint.ts";
 import { posts } from "./decals.ts";
 import { caps, Ribs } from "./ribs.ts";
+import { Disco } from "./disco.ts";
+import { Screens } from "./screens.ts";
 import { Crane } from "./crane.ts";
 
 /** What the engine does not have: the marks on the floor, pickups, turrets, cameras, barriers, the console and the lifts. */
@@ -120,6 +122,8 @@ export class Things {
 	private blasts = new Blasts();
 	/** the air over fires trembles */
 	readonly heat = new Heat();
+	private screens = new Screens();
+	private disco = new Disco();
 	/** smoke in all its layers */
 	set fog(on: boolean) { this.haze.full = on; }
 	/** whether the floor has bumps of its own (else only their shading) */
@@ -158,7 +162,7 @@ export class Things {
 		this.lines = new FloorPaint(m => light(m, 0, this.flat));
 		this.root.add(this.lines.mesh);
 		this.furniture = new Furniture(light, this.flat);
-		this.root.add(this.furniture.root, this.puddles.root, this.spills.root, this.acid.root, this.haze.root);
+		this.root.add(this.furniture.root, this.puddles.root, this.spills.root, this.acid.root, this.haze.root, this.screens.root, this.disco.root);
 		this.rings = mark(new THREE.RingGeometry(0.36, 0.45, 28).rotateX(-Math.PI / 2), 64, {});
 		this.through = mark(this.rings.geometry, 64, { depthFunc: THREE.GreaterDepth, opacity: 0.75 });
 		this.root.add(this.built, this.crane.root);
@@ -274,18 +278,20 @@ export class Things {
 		if (!this.cones.has(a.id)) { const cone = new Cone(l, a, hold.position.clone()); this.cones.set(a.id, cone); this.root.add(cone.root); }
 	}
 	/** The sky outside a window. It is infinitely far off: it stays where it is while the camera moves, and each pane shows its part of it. Its colour is that of the light that falls in. */
-	private sky(deck: number, now: boolean) {
-		const key = `sky${deck}${now}`, was = this.kinds.get(key);
+	private sky(deck: number, now: boolean, bright: boolean) {
+		const key = `sky${deck}${now}${bright}`, was = this.kinds.get(key);
 		if (was) return was;
 		const m = new THREE.MeshBasicMaterial({ fog: false, toneMapped: false, color: starOf(deck) });
 		m.onBeforeCompile = shader => {
-			shader.uniforms.stars = { value: getStarfield() }; shader.uniforms.lit = { value: now ? 1 : 0.3 };
+			shader.uniforms.stars = { value: getStarfield() }; shader.uniforms.lit = { value: now ? 1 : 0.3 }; shader.uniforms.day = { value: bright ? 1 : 0 };
 			shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSeen;").replace("#include <project_vertex>", "#include <project_vertex>\nvSeen = (modelMatrix * vec4(position, 1.0)).xyz;");
-			shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vSeen; uniform samplerCube stars; uniform float lit;").replace("#include <map_fragment>", `
+			shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vSeen; uniform samplerCube stars; uniform float lit, day;").replace("#include <map_fragment>", `
 				vec3 d = normalize(vSeen - cameraPosition);
 				// (two slow waves over the sky, so that no two windows look alike)
 				float haze = 0.5 + 0.3 * sin(d.x * 13.0 + d.z * 9.0) + 0.2 * sin(d.x * 29.0 - d.y * 23.0 + 2.0);
 				vec3 far = mix(vec3(0.004, 0.007, 0.02), diffuseColor.rgb * diffuseColor.rgb, 0.03 + 0.3 * haze * haze);
+				// (where light falls in as a shaft, there is a sun out there: the whole sky is full of its light)
+				far += diffuseColor.rgb * day * (0.34 + 0.4 * haze);
 				diffuseColor.rgb = (far + textureCube(stars, d).rgb * 1.3) * lit;`);
 		};
 		m.customProgramCacheKey = () => "sky";
@@ -293,7 +299,7 @@ export class Things {
 		return m;
 	}
 	private outside(pane: Window, deck: number, now: boolean) {
-		const { cells, side } = pane, [dx, dy] = DIRS[side], [, low, high] = glassOf(deck), m = this.sky(deck, now);
+		const { cells, side } = pane, [dx, dy] = DIRS[side], [, low, high] = glassOf(deck), m = this.sky(deck, now, mood(this.level!, deck).shafts);
 		for (const [i, q] of cells.entries()) {
 			// (in the opening of the wall panel, behind its frame. `off`: how far its middle lies to the right, as seen from inside)
 			const [from, to] = openingOf(deck, pane, i), off = (from + to) / 2;
@@ -358,7 +364,7 @@ export class Things {
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
 		for (const o of this.props) if (o.parent) this.gone(o); else this.props.delete(o);
-		this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g); this.acid.sync(g); this.haze.sync(g);
+		this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g); this.acid.sync(g); this.haze.sync(g); this.screens.sync(g); this.disco.sync(g);
 		if (g.events !== this.seenEvents) { this.seenEvents = g.events; this.salvos.clear(); for (const e of g.events) if (e.type === "cue" && e.what === "bang") this.struck.set(idx(l, e.at.x, e.at.y), gameClock.now()); for (const e of g.events) if (e.type === "shot" && (e.by === "enemy" || e.by === "ally")) { const a = l.actors.find(a => a.kind === "turret" && same(a, e.from)); if (a) this.salvos.set(a.id, [...this.salvos.get(a.id) ?? [], performance.now() + e.delay]); } for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.hard, l.dark ? 0.55 : 0.9, performance.now() + e.delay); for (const e of g.events) if (e.type === "boom" && e.hue !== "smoke" && visible(g, e.at)) this.blasts.go(e.at, floorAt(l, e.at), e.r, e.hue === "flesh" ? "flesh" : e.hue ? "emp" : e.r ? "fire" : "small", performance.now() + e.delay); }
 		for (const c of this.red.get(l.tiles) ?? this.red.set(l.tiles, redLamps(l)).get(l.tiles)!) if (known(c)) { const o = this.at(c); this.part(o, this.box, this.bright("#2b323b"), [0.3, 0.12, 0.05], [0, 0.84, -0.47]); this.part(o, this.box, visible(g, c) ? this.glow("#ff3826") : this.bright("#5a1812"), [0.22, 0.07, 0.06], [0, 0.84, -0.44]); }
 		for (const w of this.panes.get(l.tiles) ?? this.panes.set(l.tiles, windows(l)).get(l.tiles)!) if (w.cells.some(known)) this.outside(w, g.deck, w.cells.some(c => visible(g, c)));
@@ -518,7 +524,7 @@ export class Things {
 		this.cells.visible = this.rings.visible = this.through.visible = !film; this.puddles.frame(now); this.spills.frame(now);
 		// (a lamp that is out for a moment does not dazzle either: the engine's own count, so both go together)
 		for (const { s, effect, seed } of this.flares) { const k = Math.min(1.15, lightLevel(effect, seed, gameClock.now() / 1000)); s.visible = k > 0.12; s.scale.set(4.2 * k, 0.8 * Math.sqrt(k), 1); }
-		 this.acid.frame(now); this.haze.frame(now);
+		 this.acid.frame(now); this.haze.frame(now); this.disco.frame(now);
 		const l = g.level, m = new THREE.Matrix4(), color = new THREE.Color();
 		let n = 0;
 		const cell = (p: Pos, hex: string, strength: number, size = 0.96) => {
@@ -581,7 +587,7 @@ export class Things {
 
 	dispose() {
 		this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.crane.dispose(); this.water.dispose(); this.rain.dispose();
-		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.acid.dispose(); this.haze.dispose(); this.dust.dispose(); this.blasts.dispose(); this.heat.dispose(); this.ribs.dispose(); this.caps.geometry.dispose();
+		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.acid.dispose(); this.haze.dispose(); this.screens.dispose(); this.disco.dispose(); this.dust.dispose(); this.blasts.dispose(); this.heat.dispose(); this.ribs.dispose(); this.caps.geometry.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }
 		for (const m of [this.cells, this.rings, this.through]) { (m.material as THREE.Material).dispose(); m.geometry.dispose(); m.dispose(); }

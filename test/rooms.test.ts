@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { makeRng, makeStation } from "../src/core/gen.ts";
 import { idx, tile } from "../src/core/grid.ts";
 import { BUILD, inShape, KITS, SHAPE_SIZE, type Shape } from "../src/core/rooms.ts";
-import { LORE, SCENES, SIGNATURE, TRAP_LOGS } from "../src/core/scenes.ts";
+import { LORE, PARTY_LOGS, PARTY_ROOMS, SCENES, SIGNATURE, TRAP_LOGS } from "../src/core/scenes.ts";
 import { markNames } from "../src/names.ts";
 import { ROOMS } from "../src/core/text.ts";
 import { DIRS, WALL } from "../src/core/types.ts";
@@ -83,4 +83,13 @@ test("no two stations tell the same: every story comes up, some of them seldom",
 	assert.ok(old < now * 0.6, `${old} of ${now}`);
 	for (const q of [...LORE, ...TRAP_LOGS, ...Object.values(SCENES).flatMap(q => q.logs)]) { assert.ok(q[0].length + q[1].length < 312, q[1]); assert.match(markNames(q[0]), /class="name"/, q[0]); }
 	for (const t of TRAP_LOGS) assert.doesNotMatch(t[1], /trap/i);
+});
+test("now and then a kitchen had a party: a ball, two notes, bottles, and coloured lamps for the plain ones", () => {
+	let rooms = 0, parties = 0;
+	for (let seed = 1; seed <= 120; seed++) {
+		const { levels } = makeStation(makeRng(seed * 7));
+		for (const l of levels) { rooms += l.rooms.filter(r => PARTY_ROOMS.includes(r.name)).length; if (l.disco === undefined) continue; parties++; assert.ok(!l.dark && PARTY_ROOMS.includes(l.rooms[l.disco].name)); assert.equal(l.items.filter(i => i.kind === "log" && PARTY_LOGS.some(([who, text]) => i.title === who && i.text === text.replaceAll("{room}", l.rooms[l.disco!].name))).length, 2); }
+	}
+	assert.ok(parties > 0 && parties < rooms * 0.1, `${parties} of ${rooms}`); console.log(`${parties} parties in ${rooms} kitchens of 120 stations`);
+	for (const q of PARTY_LOGS) assert.ok(q[0].length + q[1].length < 312, q[1]);
 });

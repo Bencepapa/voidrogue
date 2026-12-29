@@ -13,13 +13,13 @@ import { DIRS, DOOR, WALL, type Cover, type Dir, type Game, type Level, type Pos
 
 const MED = { ceiling: "medceil1", door: "meddoor1", doorFrame: "meddoorframe1", sky: "starfield" }, CREW = { ceiling: "medceil1", door: "crewdoor1", doorFrame: "crewdoorframe1", sky: "starfield" };
 const LOOKS: { light: string; star: string; window: string; strip: boolean; textures: { wall?: string; floor?: string; ceiling?: string; door?: string; doorFrame?: string; sky: string } }[] = [
-	/* Quarantine */ { light: "#d6e4ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "medwall1", floor: "medfloor1", ...MED } },
-	/* Concourse */ { light: "#fff0d6", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "crewwall1", floor: "floor2", ...CREW } },
-	/* Hydroponics */ { light: "#ccffc4", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "hydrowall1", floor: "hydrofloor1", ...CREW } },
-	/* Cargo Hold */ { light: "#ffd9b0", star: "#c4bcff", window: "window1", strip: true, textures: { wall: "wall5", floor: "floor2", sky: "starfield" } },
-	/* Laboratories */ { light: "#dcd8ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "labwall1", floor: "labfloor1", ...MED } },
-	/* Reactor */ { light: "#ffb88a", star: "#c4bcff", window: "window1", strip: true, textures: { sky: "starfield" } },
-	/* Signal Deck */ { light: "#b8ccff", star: "#c4bcff", window: "window1", strip: true, textures: { wall: "bridgewall3", floor: "floor1", sky: "starfield" } },
+	/* Quarantine: a hospital's white */ { light: "#f3f7ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "medwall1", floor: "medfloor1", ...MED } },
+	/* Concourse: a warm white */ { light: "#fff0d6", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "crewwall1", floor: "floor2", ...CREW } },
+	/* Hydroponics: warm, nearly yellow */ { light: "#ffe7a6", star: "#ffe2a8", window: "crewwindow1", strip: false, textures: { wall: "hydrowall1", floor: "hydrofloor1", ...CREW } },
+	/* Cargo Hold: sodium lamps */ { light: "#ffcf98", star: "#c4bcff", window: "window1", strip: true, textures: { wall: "wall5", floor: "floor2", sky: "starfield" } },
+	/* Laboratories: a cold white */ { light: "#cfe2ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "labwall1", floor: "labfloor1", ...MED } },
+	/* Reactor: embers */ { light: "#ffb88a", star: "#c4bcff", window: "window1", strip: true, textures: { sky: "starfield" } },
+	/* Signal Deck: screens at night */ { light: "#b8ccff", star: "#c4bcff", window: "window1", strip: true, textures: { wall: "bridgewall3", floor: "floor1", sky: "starfield" } },
 ];
 const LIGHT_STEP = 4;
 /** (the engine's shape of a door type) */
@@ -69,7 +69,8 @@ export function lamps(now: Level): Pos[] {
 		const c = { x, y }, t = tile(l, x, y);
 		if (t !== WALL && t !== DOOR && !out.some(o => Math.hypot(o.x - x, o.y - y) <= LIGHT_STEP && sees(l, o, c))) out.push(c);
 	}
-	return out;
+	// (the kitchen with the ball has its own: air.ts)
+	return now.disco === undefined ? out : out.filter(p => l.roomAt[p.y * l.w + p.x] !== now.disco);
 }
 
 

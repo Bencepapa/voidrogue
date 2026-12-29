@@ -1,3 +1,4 @@
+import { Color } from "three";
 import { chances, redLamps, windows, type Window } from "../core/lamps.ts";
 export { chances, redLamps };
 import { isCold } from "../core/works.ts";
@@ -52,13 +53,16 @@ const BEAM = "#dfeaff";
 export interface Puddle extends Pos { size: number; seed: number }
 /** Where water stands: not on the painted lines, and best where a lamp shows in it, which is a cell nearer to you than the lamp. */
 export function puddles(l: Level, deck: number): Puddle[] {
-	const next = chances(l), lines = new Set(l.stripes.flatMap(s => s.path)), lights = deckLights(l, deck), out: Puddle[] = [], all: Pos[] = [];
+	const next = chances(l), lines = new Set(l.stripes.flatMap(s => s.path)), lights = deckLights(l, deck), out: Puddle[] = [], all: Pos[] = [], spilt: Pos[] = [];
 	const dry = new Set([...l.cover, ...l.items, ...(l.remains ?? []), l.terminal, ...(l.chairs ?? [])].map(q => q.y * l.w + q.x)), floor = (x: number, y: number) => tile(l, x, y) === FLOOR && !low(l, x, y) && !dry.has(y * l.w + x);
 	for (const q of lights) for (const dx of [-1, 0, 1]) { const c = { x: q.x + dx, y: q.y + 1 }; if (floor(c.x, c.y) && [[-1, 0], [1, 0], [0, 1]].every(([a, b]) => floor(c.x + a, c.y + b)) && !lines.has(c.y * l.w + c.x)) all.push(c); }
-	for (let tries = 0; all.length && out.length < PUDDLES[deck] && tries < 30; tries++) { const c = all[Math.floor(next() * all.length)]; if (!out.some(q => Math.hypot(q.x - c.x, q.y - c.y) < 4)) out.push({ ...c, size: 1.5 + next() * 0.9, seed: next() * 6 }); }
+	if (l.disco !== undefined) for (const c of all) if (l.roomAt[c.y * l.w + c.x] === l.disco) spilt.push(c);
+	for (let k = 0; k < 2 && spilt.length; k++) { const c = spilt[Math.floor(next() * spilt.length)]; if (!out.some(q => Math.hypot(q.x - c.x, q.y - c.y) < 2)) out.push({ ...c, size: 1.1 + next() * 0.6, seed: next() * 6 }); }
+	for (let tries = 0; all.length && out.length < PUDDLES[deck] + (l.disco === undefined ? 0 : 1) && tries < 30; tries++) { const c = all[Math.floor(next() * all.length)]; if (!out.some(q => Math.hypot(q.x - c.x, q.y - c.y) < 4)) out.push({ ...c, size: 1.5 + next() * 0.9, seed: next() * 6 }); }
 	return out;
 }
 
+const at0 = (r: { x: number; y: number; w: number; h: number }): Pos => ({ x: r.x + (r.w - 1) / 2, y: r.y + (r.h - 1) / 2 });
 /** What lies over the floor (haze.ts draws it): thick smoke all over the deck, or the mist of some rooms. How thick in each cell, 0 to 1. */
 export function haze(l: Level, deck: number): { color: string; at: Float32Array; /** the cells of the cold rooms: their mist is bluish white */ cold: Uint8Array } | null {
 	const cold = Uint8Array.from(l.tiles, (_, i) => +isCold(l, { x: i % l.w, y: Math.floor(i / l.w) }));
@@ -105,6 +109,14 @@ export function air(l: Level, deck: number): { smokes: object[]; lights: object[
 	// (the flames are scene.ts's: the engine's are made to be seen from the side)
 	// what burns on the floor, and the smoke it makes
 	for (const c of l.fires ?? []) lights.push({ x: c.x, y: c.y, pos: [0, 0.5, 0], color: "#ff7a2a", intensity: 1, range: 3.2, effect: "flicker" });
+	// (small coloured lamps round the walls of the kitchen where the ball turns: disco.ts has the rest)
+	const party = l.disco === undefined ? undefined : l.rooms[l.disco];
+	if (party) {
+		const cells = l.tiles.flatMap((t, i) => t !== WALL && l.roomAt[i] === party.id ? [{ x: i % l.w, y: Math.floor(i / l.w) }] : []), put: Pos[] = [];
+		for (const c of cells.sort((a, b) => Math.hypot(b.x - at0(party).x, b.y - at0(party).y) - Math.hypot(a.x - at0(party).x, a.y - at0(party).y))) if (put.length < 7 && put.every(q => Math.hypot(q.x - c.x, q.y - c.y) >= 2.6)) put.push(c);
+		const middle = at0(party); put.sort((a, b) => Math.atan2(a.y - middle.y, a.x - middle.x) - Math.atan2(b.y - middle.y, b.x - middle.x));
+		put.forEach((c, i) => lights.push({ ...c, pos: [0, 0.6, 0], color: `#${new Color().setHSL(i / put.length, 1, 0.55).getHexString()}`, intensity: 0.8, range: 2.6 }));
+	}
 	if (!l.dark) return { smokes, lights };
 	redLamps(l).forEach((c, i) => lights.push({ ...c, pos: OFF_WALL, color: RED, intensity: 1.5, range: 4, ...(i % 4 === 1 ? { effect: "pulse" } : {}) }));
 	for (const q of l.remains ?? []) {

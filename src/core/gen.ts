@@ -2,7 +2,7 @@ import { hide } from "./loot.ts";
 import { inCone, dirTo, flood, idx, low, path, same, tile, steps } from "./grid.ts";
 import { BUILD, CHAIR, COVER_HP, inShape, KITS, PILLARS, PLACE, SHAPE_SIZE, type Shape } from "./rooms.ts";
 import { KEY, LAYOUTS } from "./layouts.ts";
-import { HOARD_PLAN, litter, LORE, MARR_LOGS, SCENES, SIGNATURE, TRAP_LOGS, type SceneId, type Stage } from "./scenes.ts";
+import { HOARD_PLAN, litter, LORE, MARR_LOGS, PARTY_LOGS, PARTY_ROOMS, SCENES, SIGNATURE, TRAP_LOGS, type SceneId, type Stage } from "./scenes.ts";
 import { grating, WORKS } from "./works.ts";
 import { HINTS } from "./secrets.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
@@ -132,8 +132,25 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	const levels = station.decks.map((d, i) => makeLevel(rng, d, names[i], stocks[i], told[i], i === hoard, special[i]));
 	hide(rng, station, names, levels);
 	for (const d of dark) darken(rng, levels[d]);
+	party(levels);
 	if (choir) levels.forEach((l, d) => { if (d) infest(rng, l); for (const a of l.actors) if (a.kind === "overseer") a.hp = a.max = Math.round(ENEMIES.overseer.hp * MARR[4]); });
 	return { station, levels };
+}
+/** One kitchen in twenty had a party, and nobody has turned the ball off: bottles, puddles (air.ts), and what they wrote about it. By numbers of the deck's own, so that nothing else of the station changes. */
+const PARTY = 0.05;
+export function party(levels: Level[], odds = PARTY) {
+	for (const l of levels) if (!l.dark && !l.smoke) for (const r of l.rooms) {
+		if (!PARTY_ROOMS.includes(r.name) || l.works?.some(w => w.room === r.id)) continue;
+		const rng = makeRng(l.tiles.reduce((n, t, i) => (n * 31 + t * (i + 7)) >>> 0, r.id + l.start.x * 977));
+		if (rng.next() >= odds) continue;
+		const busy = new Set([...l.cover, ...l.items, ...l.actors, ...(l.chairs ?? []), ...(l.remains ?? []), ...(l.traps ?? []), ...l.lifts, l.terminal, l.start, ...(l.pipes ?? []).flatMap(q => q.cells)].map(q => idx(l, q.x, q.y)));
+		const free = rng.shuffle(l.tiles.flatMap((t, i) => t === FLOOR && l.roomAt[i] === r.id && !busy.has(i) && !l.doors.some(d => Math.abs(d.x - i % l.w) + Math.abs(d.y - Math.floor(i / l.w)) < 2) ? [{ x: i % l.w, y: Math.floor(i / l.w) }] : []));
+		if (free.length < 12) continue;
+		l.disco = r.id;
+		for (const [title, text] of rng.shuffle(PARTY_LOGS).slice(0, 2)) l.items.push({ ...free.pop()!, kind: "log", title, text: text.replaceAll("{room}", r.name), clue: null });
+		for (let i = 0; i < 7 && free.length > 3; i++) (l.remains ??= []).push({ ...free.pop()!, kind: i < 6 ? "bottle" : "papers", dir: rng.int(8) as Dir });
+		return;
+	}
 }
 /** In the choir the passages are not safe either: a few loose gratings in their walls, and behind about one in six a crawler or two. */
 const LOOSE = 4, LIVES = 0.17;

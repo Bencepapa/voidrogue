@@ -2,10 +2,10 @@ import type { Game, Level, Pos } from "./core/types.ts";
 import { voicesOf, type Voice, type Ways } from "./ears.ts";
 
 /** What sounds on without an end, each from its place: fire, machines, water. Made here from noise and simple waves, as loops without a seam. */
-export type Hum = "fire" | "server" | "engine" | "howl" | "bubbles" | "hiss" | "fizz" | "water";
+export type Hum = "fire" | "server" | "engine" | "howl" | "bubbles" | "hiss" | "fizz" | "water" | "beat";
 export interface Source { kind: Hum; at: Pos; /** how fast its loop runs: a generator howls higher the nearer it is to the end */ rate: number }
 /** How loud each is on average, right beside you. */
-export const LOUD: Record<Hum, number> = { fire: 0.06, server: 0.026, engine: 0.04, howl: 0.07, bubbles: 0.015, hiss: 0.045, fizz: 0.022, water: 0.034 };
+export const LOUD: Record<Hum, number> = { fire: 0.06, server: 0.026, engine: 0.04, howl: 0.07, bubbles: 0.015, hiss: 0.045, fizz: 0.022, water: 0.034, beat: 0.045 };
 /** At most so many at once, so many of a kind, and from no farther off. */
 const MOST = 5, ALIKE = 2, EARSHOT = 14, APART = 3, FAINT = 0.05;
 export const SECONDS = 8;
@@ -32,6 +32,7 @@ export function sourcesOf(l: Level): Source[] {
 	}
 	for (const p of l.pipes ?? []) if (p.hole && p.t) add(p.lit ? "fire" : "hiss", p.hole);
 	for (const w of l.works ?? []) if (w.state === "on" && (w.kind === "rain" || w.kind === "purge")) { const r = l.rooms[w.room]; add(w.kind === "rain" ? "water" : "hiss", { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }); }
+	if (l.disco !== undefined) { const r = l.rooms[l.disco]; add("beat", { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }); }
 	return out;
 }
 /** The few of them that are heard, the loudest first: of a burning floor or a row of servers two, some way apart. */
@@ -70,6 +71,18 @@ export function loopOf(kind: Hum, rate: number, seconds = SECONDS): Float32Array
 		case "bubbles": blips(20, 230, 520, 0.12, 0.4); blips(12, 140, 260, 0.2, 0.6); noise(80, 260, 0.1); break;
 		case "hiss": noise(2200, 9000, 1, slow(7, 0.25)); noise(500, 1500, 0.3); break;
 		case "fizz": noise(3500, 9000, 0.2, slow(5, 0.4)); clicks(420, 2500, 7000, 0.006, 0.9); break;
+		// (four beats to a second pair: a drum, a cymbal between, and a bass that jumps its octaves)
+		case "beat": {
+			const put = (at: number, long: number, f: (t: number) => number) => { const from = Math.round(at * rate), len = Math.floor(long * rate); for (let i = 0; i < len; i++) out[(from + i) % n] += f(i / rate); }, step = seconds / 16, notes = [110, 110, 130.8, 98];
+			for (let b = 0; b < 16; b++) {
+				let x = 0; put(b * step, 0.22, t => Math.sin(2 * Math.PI * (52 * t + 9 * (1 - Math.exp(-t * 26)))) * Math.exp(-t * 16) * 0.9);
+				put((b + 0.5) * step, 0.09, t => { const v = any() * 2 - 1, w = v - x; x = v; return w * Math.exp(-t * 45) * 0.16; });
+				if (b % 2) put(b * step, 0.12, t => (any() - 0.5) * Math.exp(-t * 30) * 0.5);
+				for (let k = 0; k < 2; k++) { const f = notes[b >> 2] * (k + 1); put((b + k / 2) * step, step * 0.42, t => (Math.sin(2 * Math.PI * f * t) + 0.4 * Math.sin(4 * Math.PI * f * t) + 0.25 * Math.sin(6 * Math.PI * f * t)) * Math.min(1, t * 200) * Math.exp(-t * 7) * 0.32); }
+				if (b % 4 === 2) for (const m of [2, 2.378, 2.997]) put((b + 0.5) * step, 0.2, t => Math.sin(2 * Math.PI * notes[b >> 2] * m * t) * Math.exp(-t * 14) * 0.13);
+			}
+			break;
+		}
 		case "water": noise(400, 2600, 0.6, slow(6, 0.3)); blips(150, 500, 1700, 0.035, 0.22); break;
 	}
 	let sum = 0, mean = 0; for (const v of out) mean += v / n; for (const v of out) sum += (v - mean) ** 2;
