@@ -25,7 +25,7 @@ Both are thin shells round the same `dist/`, with nothing of the game in them.
 - `apps/desktop`: Electron (`main.cjs`). `npm run build` in the root, then `npm install` and `npm start` there; `npm run windows` makes the installer and the zip on Windows.
 - `apps/android`: one Java class with a WebView, no libraries. `gradle assembleRelease` there makes the APK (Android SDK, JDK 17 or newer). It is signed with `sideload.keystore`, which is public: good for installing by hand, not for a store. For a store set `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` to a key of your own.
 - The addresses the shells load the game from (`app://voidrogue/`, `appassets.androidplatform.net`) must never change: saved games belong to them.
-- A release: set the version in `package.json`, write `notes/v<version>.md`, push to `main`, then push the tag `v<version>`. `.github/workflows/release.yml` builds everything, starts each program and begins a new game in it (`tools/smoke.mjs`), and only then makes the release.
+- A release: set the version in `package.json`, write `notes/v<version>.md`, push to `main`, then push the tag `v<version>` or make a release with that new tag on GitHub. `.github/workflows/release.yml` builds everything, starts each program and begins a new game in it (`tools/smoke.mjs`), and only then makes the release.
 
 ## How it is built
 

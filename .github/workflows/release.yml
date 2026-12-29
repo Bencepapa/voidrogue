@@ -104,6 +104,8 @@ jobs:
         with: { name: android, path: files }
       - run: |
           (cd files && sha256sum * | tee /tmp/SHA256SUMS.txt) && mv /tmp/SHA256SUMS.txt files/
-          gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "Voidrogue ${GITHUB_REF_NAME#v}" --notes-file "notes/$GITHUB_REF_NAME.md"
+          # (a release made on the page of the repository brings its tag, and only lacks the files)
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" files/* --clobber
+          else gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "Voidrogue ${GITHUB_REF_NAME#v}" --notes-file "notes/$GITHUB_REF_NAME.md"; fi
         env:
           GH_TOKEN: ${{ github.token }}
