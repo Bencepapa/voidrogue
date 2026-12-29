@@ -717,7 +717,7 @@ function frame(now: number) {
 	$("b-home").hidden = home || Math.hypot(pan.x, pan.y) < zoom / 2;
 	const v = view(), at = aiming ? target : hover, foe = at && inside(g.level, at.x, at.y) && visible(g, at) && standing(at);
 	const o: Overlay = { at, aiming, route, shot: craning && target ? hoist(g, target) : throwing && target ? toss(g, throwing, target) : at && !walking.length && (aiming || (foe && !foe.ally)) ? aim(g, at) : null };
-	if (view3d) { view3d.update(g, v); document.body.classList.toggle("film", filming()); }
+	if (view3d) { view3d.update(g, v); document.body.classList.toggle("film", filming()); document.body.classList.toggle("drawn", shows3d()); }
 	if (shows3d()) { view3d!.draw(ctx, r, g, o, now); return arrows(r, now); }
 	ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#05070b"; ctx.fillRect(0, 0, w, h);
 	ctx.fillStyle = `rgb(255 154 60 / ${0.55 + 0.35 * Math.sin(now / 420)})`; ctx.font = `600 ${17 * r}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("Loading the deck", w / 2, h / 2);

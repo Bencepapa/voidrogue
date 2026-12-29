@@ -30,7 +30,9 @@ await ask(() => { document.getElementById("t-new").click(); document.getElementB
 await until(() => !!document.querySelector("#intro[open]"));
 await ask(() => { document.getElementById("intro").close(); });
 // the 3D picture comes in its own time, slowly where there is no graphics card
-await until(() => !!document.querySelector("#stage canvas") && !document.getElementById("stage").hidden);
+const since = Date.now();
+await until(() => document.body.classList.contains("drawn"), 600);
+console.log("the deck is drawn after", Math.round((Date.now() - since) / 1000), "s");
 await wait(Number(process.env.WAIT ?? 20_000));
 const found = await ask(async () => {
 	const part = await fetch("sounds/title.mp3", { headers: { Range: "bytes=100-199" } }), a = new Audio("sounds/title.mp3");
