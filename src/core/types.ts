@@ -22,10 +22,10 @@ export type WorksKind = "wash" | "burner" | "purge" | "spores" | "rain" | "echo"
 export interface Works { kind: WorksKind; room: number; state: "idle" | "warn" | "on" | "rest"; t: number; /** the burner's timer is stuck */ auto?: true; /** the wash has had you */ done?: true; /** its switches: cells of the upper wall */ levers: Pos[]; now?: number; /** puffballs that have not burst yet, and those that have */ caps?: Pos[]; torn?: Pos[]; /** the room where the echo comes out */ other?: number; /** the gate: its cell, the box beside it, and what you have left in there */ gate?: Pos; box?: Pos; kept?: { weapons: Weapon[]; grenades: Partial<Record<GrenadeId, number>> }; /** the crane: where it lets go, and where the container lies */ mark?: Pos; load?: Pos }
 export type ChairKind = "swivel" | "stool";
 /** What lies about and is in nobody's way. */
-export type RemainsKind = "body" | "husk" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "lantern" | "torch";
+export type RemainsKind = "body" | "husk" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "vent_shut" | "lantern" | "torch";
 export interface Remains extends Pos { kind: RemainsKind; dir: Dir }
 /** Something waits behind the gratings of a room until you come near a place. heard: you have been in the room */
-export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true; /** turns more in which others may come out of it (hard) */ more?: number; /** one loose grating: you never know (n may be 0) */ duct?: true; /** no nest behind it: nobody comes after the first */ few?: true }
+export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true; /** turns more in which others may come out of it (hard) */ more?: number; /** one loose grating: you never know (n may be 0) */ duct?: true; /** you are beside it now; the turn when something last went through it; the turn when a shot bent its grating shut */ near?: true; last?: number; shut?: number; /** no nest behind it: nobody comes after the first */ few?: true }
 
 /** hands: what is left when you have put everything else away */
 export type WeaponId = "hands" | "pistol" | "shotgun" | "laser";
@@ -79,6 +79,7 @@ export interface Level {
 	/** the lamps are out */ dark?: true; /** smoke: nobody sees far */ smoke?: true; /** its doors shut you in with what is alien */ seal?: true; /** floor that burns, for good */ fires?: Pos[]; pit?: Pit; /** hatched floor: where the fuel is kept */ pads?: { x: number; y: number; w: number; h: number }[]; /** generators that overloaded here */ surges?: number; /** the turn a fuel tank blew up last */ blown?: number;
 	/** doors a brute tore out: where, and which way the pieces flew */
 	/** from Hard on: robots that were shot, and how many turns a repair drone has worked on each */ wrecks?: { a: Actor; t: number; /** it has begun: the turns count from the next one on */ begun?: true }[];
+	/** how often something came out of a grating you had already passed */ lurks?: number;
 	broken?: (Pos & { dir: Dir })[]; alarms?: number; /** they are in the lift: turns until it opens, who, and where they will look for you */ coming?: { t: number; who: ActorKind[]; goal: Pos }; /** turns until the next ones come up in a lift (hard) */ visit?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number; /** burning, not acid */ fire?: true })[]; /** fuel on the floor, until something sets fire to it */ spills?: Pos[]; pipes?: Pipe[];
 	/** smoke of a grenade, cell by cell */ clouds?: (Pos & { t: number })[]; mines?: Mine[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];

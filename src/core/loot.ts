@@ -19,7 +19,7 @@ export const DRAWER_LOGS: [who: string, text: string][] = [
 	["Clerk Imre", "To the person who eats my lunch: I know that it is you. There are only two of us left."],
 	["Welder Sanna", "I found a photograph behind the drawer, of a beach. On the back somebody has written: You promised. I have put it back where it was."],
 	["Cook Bram", "The recipe says six eggs. I went to look for eggs. I will never again go to look for eggs."],
-	["Technician Roe", "If the pipe behind this wall hums, kick it. If it goes on humming, leave the room. If you begin to hum as well, I am sorry."],
+	["Technician Roe", "If something scratches behind a grating, do not go and look. Put a shot into it from the far end of the room. If nobody comes out, it is bent shut, and you may sleep beside it. If it still scratches after that, it is you, and I am sorry."],
 	["Guard Pell", "I have counted the shots that I have left, and I have counted the steps to the lift. There are more steps."],
 	["Student Kata", "My first day. They gave me a badge, a desk, and a form to sign that says I was never here."],
 ];

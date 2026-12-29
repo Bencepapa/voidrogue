@@ -638,6 +638,16 @@ test("fewer warnings the harder it is: spitters and stalkers from Hard on, all b
 	for (const choir of [false, true]) { const { g } = at("camera", 10, 3, choir); wait(g); assert.equal(g.alarm > 0, choir, `camera ${choir}`); }
 	const { g, a } = at("robot", 10, 3, true); wait(g); assert.equal(a.state, "aim"); assert.equal(g.p.hp, 900);
 });
+test("a shot at a grating brings out who lives there, or bends it shut; one you have passed may still burst", () => {
+	const duct = (n: number, hard: 1 | 3 = 1) => { const g = hall(), l = g.level, v = { x: 12, y: 1 }; g.hard = hard; g.p.hp = g.p.maxHp = 1e6; l.remains = [{ ...v, kind: "vent", dir: 4 }]; l.traps = [{ ...v, room: l.roomAt[idx(l, 12, 1)], vents: [v], kind: "crawler", n, duct: true }]; look(g); return g; };
+	const g = duct(2); assert.ok(aim(g, { x: 12, y: 0 }).grate, "the wall it is in will do"); act(g, { type: "fire", x: 12, y: 0 });
+	assert.equal(g.level.actors.length, 2); assert.equal(g.level.remains![0].kind, "vent_open"); assert.ok(g.level.actors.every(a => steps(a, g.p) > 1)); assert.equal(aim(g, { x: 12, y: 1 }).grate, undefined);
+	const h = duct(0); act(h, { type: "fire", x: 12, y: 1 }); assert.equal(h.level.actors.length, 0); assert.equal(h.level.remains![0].kind, "vent_shut");
+	const pass = (g: Game) => { let out = 0; for (let i = 0; i < 400; i++) { g.p.x = 5; g.p.y = 5; act(g, { type: "move", dx: 1, dy: 0 }); g.turn += 45; g.p.x = 11; g.p.y = 3; act(g, { type: "move", dx: 0, dy: -1 }); out += Number(g.level.actors.length > 0); g.level.actors = []; for (const r of g.level.remains!) if (r.kind === "vent_open") r.kind = "vent"; } return out; };
+	assert.equal(pass(h), 0, "bent: never"); assert.equal(pass(duct(0)), 2, "twice on a deck at most"); assert.equal(pass(duct(0, 3)), 2);
+	// a frag beside it does the same
+	const f = duct(1); give(f, 1); f.p.x = 7; f.p.y = 3; look(f); act(f, { type: "throw", id: "frag", x: 12, y: 2 }); assert.notEqual(f.level.remains![0].kind, "vent");
+});
 test("the laser feeds on energy while there is enough, and Aegis minds itself", () => {
 	const g = hall(); g.p.weapons.push({ id: "laser", mk: 1, ammo: 1 }); g.p.energy = 20; let n = 0;
 	while (g.p.weapons[1].ammo < 2) { act(g, { type: "wait" }); n++; }

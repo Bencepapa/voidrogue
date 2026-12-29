@@ -511,6 +511,11 @@ export function pipeAt(l: Level, q: Pos): { pipe: Pipe; at: Pos } | undefined {
 	for (const pipe of l.pipes ?? []) { const [dx, dy] = DIRS[pipe.side], at = pipe.cells.find(c => same(c, q) || (c.x + dx === q.x && c.y + dy === q.y)); if (at) return { pipe, at }; }
 	return undefined;
 }
+/** A loose grating that is still shut, by the cell before it or the wall it is in. */
+export function grateAt(l: Level, q: Pos): { trap: Trap; at: Pos } | undefined {
+	for (const trap of l.traps ?? []) { const at = trap.vents.find(v => (same(v, q) || (v.x === q.x && v.y - 1 === q.y && tile(l, q.x, q.y) === WALL)) && l.remains?.some(r => r.kind === "vent" && same(r, v))); if (at) return { trap, at }; }
+	return undefined;
+}
 /** How far it sprays: straight away from the wall. */
 export function spray(l: Level, pipe: Pipe, at: Pos): Pos[] {
 	const [dx, dy] = DIRS[pipe.side], out: Pos[] = [];
@@ -646,6 +651,7 @@ function burst(g: Game, at: Pos, ids: GrenadeId[], delay: number) {
 		if (frags > 1) discover(g, "frag.adds");
 		if (l.pipes?.some(q => !q.hole && q.cells.some(near))) discover(g, "frag.pipe"); if (l.doors.some(d => d.weld && near(d))) discover(g, "frag.door");
 		burstPipes(g, near, delay + 100); blastDoors(g, at, near, 30 * frags, delay + 100);
+		for (const t of l.traps ?? []) { const v = t.vents.find(v => near(v) && grateAt(l, v)); if (v) knock(g, t, v); }
 	}
 	if (count("emp")) {
 		g.events.push({ type: "boom", at, r: 3, delay, hue: "emp" }); noise(g, at, GRENADES.emp.noise);
@@ -795,7 +801,7 @@ function noise(g: Game, at: Pos, r: number) {
 
 // ---------------------------------------------------------------- the player's shots
 
-export interface Shot { ok: boolean; why: string; cells: Pos[]; hits: { a: Actor; dmg: number; why: string[]; cover: Cover | undefined; /** instead of a number */ note?: string }[]; covers: { c: Cover; dmg: number }[]; /** locks an EMP burns out */ opens?: number; /** traps it sets off */ mines?: Mine[]; /** fuel it sets fire to */ fuel?: Pos[]; /** where fuel will run */ wet?: Pos[]; /** a pipe it makes a hole in */ pipe?: { pipe: Pipe; at: Pos }; /** what it does to you */ self?: string; /** the laser at a door */ weld?: "weld" | "cut"; /** a switch of a burner */ lever?: Pos; /** between mirrors: all the corners of its way, and what it does to you if it comes back */ path?: [number, number][]; back?: number; /** puffballs it bursts */ caps?: Pos[]; /** who stops the shot, though you aim at somebody behind him */ blocked?: Actor; /** a welded door it hits, and how hard */ door?: { d: Door; dmg: number } }
+export interface Shot { ok: boolean; why: string; cells: Pos[]; hits: { a: Actor; dmg: number; why: string[]; cover: Cover | undefined; /** instead of a number */ note?: string }[]; covers: { c: Cover; dmg: number }[]; /** locks an EMP burns out */ opens?: number; /** traps it sets off */ mines?: Mine[]; /** fuel it sets fire to */ fuel?: Pos[]; /** where fuel will run */ wet?: Pos[]; /** a pipe it makes a hole in */ pipe?: { pipe: Pipe; at: Pos }; /** a loose grating it strikes */ grate?: { trap: Trap; at: Pos }; /** what it does to you */ self?: string; /** the laser at a door */ weld?: "weld" | "cut"; /** a switch of a burner */ lever?: Pos; /** between mirrors: all the corners of its way, and what it does to you if it comes back */ path?: [number, number][]; back?: number; /** puffballs it bursts */ caps?: Pos[]; /** who stops the shot, though you aim at somebody behind him */ blocked?: Actor; /** a welded door it hits, and how hard */ door?: { d: Door; dmg: number } }
 /** What a shot at this cell would do. Firing uses the same answer, so the preview never lies. */
 export function aim(g: Game, at: Pos): Shot {
 	const l = g.level, w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], base = weaponDamage(w), out: Shot = { ok: false, why: "", cells: [], hits: [], covers: [] }, tube = pipeAt(l, at);
@@ -803,6 +809,7 @@ export function aim(g: Game, at: Pos): Shot {
 	const who = (x: number, y: number) => { const a = actorAt(l, x, y); return a?.kind === "camera" && !visible(g, a) ? undefined : a; };
 	// (the pipe hangs over the cell before it)
 	if (tube) at = tube.at;
+	const grate = grateAt(l, at); if (grate) at = grate.at;
 	if (same(at, g.p)) return { ...out, why: "" };
 	if (!visible(g, at)) return { ...out, why: "Out of sight" };
 	if (def.max && !w.ammo) return { ...out, why: w.id === "laser" ? "Laser recharging" : w.id === "pistol" ? "The pistol is empty" : "No shells" };
@@ -869,6 +876,7 @@ export function aim(g: Game, at: Pos): Shot {
 	const caps = (l.works ?? []).flatMap(o => o.caps ?? []).filter(q => w.id === "pistol" || w.id === "hands" ? same(q, at) : out.cells.some(c => same(c, q)));
 	if (caps.length) out.caps = caps;
 	const plain = w.id !== "laser", holed = out.covers.filter(o => o.c.kind === "fueltank" && !o.c.leak);
+	if (grate && !who(at.x, at.y) && !coverAt(l, at.x, at.y) && (w.id === "laser" ? steps(g.p, at) <= def.range : !bodies(l, g.p, at).length)) out.grate = grate;
 	if (tube && !tube.pipe.hole && !who(at.x, at.y)) { out.pipe = tube; out.wet = spray(l, tube.pipe, at); }
 	if (plain && holed.length) out.wet = [...(out.wet ?? []), ...holed.flatMap(o => flow(l, o.c))];
 	if (l.spills?.length) {
@@ -880,9 +888,9 @@ export function aim(g: Game, at: Pos): Shot {
 }
 function fire(g: Game, at: Pos): boolean {
 	const s = aim(g, at), w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], l0 = g.level;
-	at = pipeAt(l0, at)?.at ?? at;
+	at = pipeAt(l0, at)?.at ?? grateAt(l0, at)?.at ?? at;
 	if (!s.ok) { if (s.why) say(g, s.why + ".", "warn"); return false; }
-	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe && !s.weld && !s.door && !s.lever && !s.caps) { const c = coverAt(l0, at.x, at.y); say(g, c?.fixed ? `The ${nameOfCover(c.kind)} takes no harm.` : "Nothing there to shoot."); return false; }
+	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe && !s.weld && !s.door && !s.lever && !s.caps && !s.grate) { const c = coverAt(l0, at.x, at.y); say(g, c?.fixed ? `The ${nameOfCover(c.kind)} takes no harm.` : "Nothing there to shoot."); return false; }
 	if (def.max) { w.ammo--; g.fired = true; }
 	{ const t = tally(g).shots; t[w.id] = (t[w.id] ?? 0) + 1; }
 	if (w.id === "laser" && !g.p.calmLaser) g.p.calmLaser = LASER_TURNS;
@@ -900,6 +908,7 @@ function fire(g: Game, at: Pos): boolean {
 	if (w.id === "laser") { if (s.weld) discover(g, "laser.weld"); if ((s.path?.length ?? 0) > 2) discover(g, "laser.mirror"); if (s.covers.some(c => c.c.kind === "fueltank" && !l0.cover.includes(c.c))) discover(g, "laser.tank"); }
 	if (s.mines?.length) discover(g, "trap.shot");
 	if (s.lever) pull(g, s.lever);
+	if (s.grate) knock(g, s.grate.trap, s.grate.at);
 	for (const q of s.caps ?? []) pop(g, q);
 	if (s.back) hurtPlayer(g, g.p, "Your own laser", s.back, 1, true);
 	if (s.weld) weld(g, doorAt(l0, at.x, at.y)!, s.weld);
@@ -1250,16 +1259,45 @@ function pour(g: Game) {
 		if (out) { cue(g, "scratch", t.vents[0]); if (t.vents.some(v => visible(g, v))) say(g, out > 1 ? "Two more squeeze out of the open duct!" : "Another one squeezes out of the open duct!", "bad"); }
 	}
 }
+const openDuct = (l: Level, t: Trap) => { for (const r of l.remains ?? []) if (r.kind === "vent" && t.vents.some(v => same(v, r))) r.kind = "vent_open"; };
+/** A shot or a blast at a loose grating: who lives behind it comes out now, while you are far away. If nobody does, it is bent, and shut for good (in the choir only for a while). */
+function knock(g: Game, t: Trap, v: Pos) {
+	const l = g.level;
+	cue(g, "bang", v);
+	if (t.n && !t.sprung) {
+		t.sprung = true; openDuct(l, t);
+		for (let i = 0; i < t.n; i++) emerge(g, t, t.vents[i % t.vents.length], true);
+		if ((g.hard ?? 1) > 1 && !t.few) t.more = 10;
+		say(g, "That woke what lives in the duct. It comes out!", "bad"); cue(g, "vent", v);
+		return;
+	}
+	t.sprung = true; t.shut = g.turn;
+	for (const r of l.remains ?? []) if (r.kind === "vent" && same(r, v)) r.kind = "vent_shut";
+	say(g, g.choir ? "It rings hollow. The grating is bent shut, for now." : "It rings hollow. The grating is bent shut: nothing gets out of it any more.", "good");
+}
+/** Whenever you come past a grating that nobody has bent shut, there may be somebody in it this time. */
+const LURKS = [0.03, 0.05, 0.08, 0.12, 0.12], LURKS_MOST = 2, LURKS_REST = 40, BENT = 100;
+function lurk(g: Game, t: Trap) {
+	const l = g.level, p = g.p, far = steps(p, t), came = far <= 2 && !t.near && l.roomAt[idx(l, p.x, p.y)] === t.room;
+	if (t.shut !== undefined && g.choir && g.turn - t.shut >= BENT && far > 4) { delete t.shut; for (const r of l.remains ?? []) if (r.kind === "vent_shut" && t.vents.some(v => same(v, r))) r.kind = "vent"; }
+	if (far <= 2) t.near = true; else if (far > 3) delete t.near;
+	if (!came || !t.sprung || !grateAt(l, t.vents[0]) || g.turn - (t.last ?? 0) < LURKS_REST || (l.lurks ?? 0) >= LURKS_MOST) return;
+	if (withRng(g, r => r.next()) >= LURKS[tierOf(g)]) return;
+	l.lurks = (l.lurks ?? 0) + 1; openDuct(l, t);
+	const n = 1 + withRng(g, r => r.int([1, 1, 2, 3, 3][tierOf(g)])); for (let i = 0; i < n; i++) emerge(g, t, t.vents[0], false);
+	say(g, "The grating bursts out of the wall. This time there was somebody in it!", "bad"); cue(g, "vent", t.vents[0]);
+}
 /** Gratings: first you hear them, then you see what it was. */
 function trap(g: Game) {
 	const l = g.level, p = g.p;
 	for (const t of l.traps ?? []) {
+		if (t.duct) lurk(g, t);
 		if (t.sprung || l.roomAt[idx(l, p.x, p.y)] !== t.room) continue;
 		if (!t.heard && !t.duct) { t.heard = true; say(g, "Something scratches behind the gratings.", "warn"); cue(g, "scratch", t.vents[0]); }
 		if (steps(p, t) > 2) continue;
 		t.sprung = true;
-		if (!t.n) { say(g, "Something scratches along the duct, and moves on."); cue(g, "rustle", t); continue; }
-		for (const r of l.remains ?? []) if (r.kind === "vent" && t.vents.some(v => same(v, r))) r.kind = "vent_open";
+		if (!t.n) { t.last = g.turn; say(g, "Something scratches along the duct, and moves on."); cue(g, "rustle", t); continue; }
+		openDuct(l, t);
 		for (let i = 0; i < t.n; i++) emerge(g, t, t.vents[i % t.vents.length], false);
 		if ((g.hard ?? 1) > 1 && !t.few) t.more = 10;
 		// (they land, and see you: that takes them this turn)
