@@ -11,7 +11,7 @@ import { Blasts, Heat } from "./blast.ts";
 import { Dust, Fire } from "./fire.ts";
 import { Fumes, type MakeSmoke } from "./fumes.ts";
 import { glints, redLamps } from "./air.ts";
-import { floorAt, floorOf, glassOf, guide, pillars, starOf, windows, wreck, type Window } from "./level.ts";
+import { floorAt, floorOf, glassOf, guide, openingOf, pillars, starOf, windows, wreck, type Window } from "./level.ts";
 import { getStarfield } from "@engine/render/space";
 import { gameClock } from "@engine/game/clock";
 import { lightLevel } from "@engine/game/lightEffects";
@@ -260,12 +260,13 @@ export class Things {
 		this.kinds.set(key, m);
 		return m;
 	}
-	private outside({ cells, side }: Window, deck: number, now: boolean) {
-		const [dx, dy] = DIRS[side], [w, low, high] = glassOf(deck), m = this.sky(deck, now);
-		for (const q of cells) {
-			// (in the opening of the wall panel, behind its frame)
+	private outside(pane: Window, deck: number, now: boolean) {
+		const { cells, side } = pane, [dx, dy] = DIRS[side], [, low, high] = glassOf(deck), m = this.sky(deck, now);
+		for (const [i, q] of cells.entries()) {
+			// (in the opening of the wall panel, behind its frame. `off`: how far its middle lies to the right, as seen from inside)
+			const [from, to] = openingOf(deck, pane, i), off = (from + to) / 2;
 			const o = new THREE.Mesh(this.sheet, m);
-			o.scale.set(w, high - low, 1); o.position.set(q.x + dx * 0.497, (low + high) / 2, q.y + dy * 0.497); o.rotation.y = side === 0 ? 0 : side === 2 ? -Math.PI / 2 : Math.PI / 2;
+			o.scale.set(to - from, high - low, 1); o.position.set(q.x + dx * 0.497 - dy * off, (low + high) / 2, q.y + dy * 0.497 + dx * off); o.rotation.y = side === 0 ? 0 : side === 2 ? -Math.PI / 2 : Math.PI / 2;
 			this.built.add(o);
 		}
 	}

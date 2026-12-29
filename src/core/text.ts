@@ -55,6 +55,14 @@ export const ENEMIES: Record<ActorKind, Foe> = {
 	turret: { name: "Sentry turret", elite: "Sentry turret", hp: 60, dmg: 12, shots: 3, reach: "shot", help: "Sees only what is in its red cone. Aims for a turn, turning after you, and fires three shots. Then it cools for two turns and cannot turn: go around it. Strike it from behind and it is off for good. Front armour halves shots, the back takes double." },
 	camera: { name: "Camera", elite: "Camera", hp: 5, dmg: 0, shots: 0, reach: "none", help: "Sweeps the floor. Two turns in its light raise the alarm and bring a patrol. From Hard on it takes more than one shot, and somebody comes to look when its picture goes dead: the console switches all of them off quietly." },
 };
+/** What is different about them from a difficulty on (2 hard, 4 the choir), in place of the help above. */
+export const FIERCER: Partial<Record<ActorKind, [from: number, help: string]>> = {
+	spitter: [2, "Spits as soon as it sees you, then keeps its distance for two turns. Cover does not help. Step out of the acid, and catch it before it spits again."],
+	stalker: [2, "Crouches for one turn, then leaps at you, over cover too. One step aside is not enough: shoot it, shut a door, or be two steps away."],
+	trooper: [4, "A crew member the implant kept walking. Shoots as soon as it sees you. Uses cover and opens doors."],
+	turret: [4, "Sees only what is in its red cone, and fires three shots at once. Then it cools for two turns and cannot turn: go around it. Strike it from behind and it is off for good. Front armour halves shots, the back takes double."],
+	camera: [4, "Sweeps the floor, and raises the alarm as soon as its light falls on you. It takes more than one shot, and somebody comes to look when its picture goes dead: the console switches all of them off quietly."],
+};
 export const many = (kind: ActorKind, n: number): ActorKind[] => new Array(n).fill(kind);
 /** Who lives on each deck: how often, and in what company. The first is what the deck is known for: there is always one. */
 export const PACKS: [number, ActorKind[]][][] = [

@@ -630,6 +630,14 @@ test("the Overseer gives the alarm when he sees you, sends the lift again and ag
 	const a = run(1), b = run(3); assert.equal(a.rings, 2); assert.equal(b.rings, 4); assert.ok(a.hits >= 30 && b.hits >= 45, `${a.hits} ${b.hits}`);
 	const g = hall(), m = foe(g, "overseer", 12, 5); m.hp = m.max = 500; give(g, 1); act(g, { type: "throw", id: "frag", x: 12, y: 5 }); assert.equal(500 - m.hp, 38);
 });
+test("fewer warnings the harder it is: spitters and stalkers from Hard on, all but the walking machines in the choir", () => {
+	const at = (kind: Actor["kind"], x: number, hard: 1 | 2 | 3, choir = false) => { const g = hall(), a = foe(g, kind, x, 5); a.state = kind === "turret" || kind === "camera" ? "idle" : "hunt"; a.hp = a.max = 900; g.hard = hard; if (choir) g.choir = true; g.p.hp = g.p.maxHp = 900; g.p.shield = g.p.maxShield = 0; return { g, a }; }, wait = (g: Game) => act(g, { type: "wait" });
+	for (const [hard, hurt] of [[1, false], [2, true], [3, true]] as const) { const { g, a } = at("spitter", 9, hard); wait(g); assert.equal(g.p.hp < 900, hurt, `spitter ${hard}`); assert.equal(a.state === "aim", !hurt); if (hurt) { const hp = g.p.hp; act(g, { type: "move", dx: 0, dy: 1 }); assert.equal(g.p.hp, hp, "it rests"); } }
+	for (const [hard, hurt] of [[1, false], [2, true]] as const) { const { g, a } = at("stalker", 9, hard); wait(g); assert.equal(a.state, "aim"); assert.equal(danger(g).length, hurt ? 0 : 1); act(g, { type: "move", dx: 0, dy: 1 }); assert.equal(g.p.hp < 900, hurt, `stalker ${hard}`); assert.equal(steps(a, g.p) <= 1, true); }
+	for (const kind of ["trooper", "turret"] as const) for (const choir of [false, true]) { const { g } = at(kind, 10, 3, choir); wait(g); assert.equal(g.p.hp < 900, choir, `${kind} ${choir}`); }
+	for (const choir of [false, true]) { const { g } = at("camera", 10, 3, choir); wait(g); assert.equal(g.alarm > 0, choir, `camera ${choir}`); }
+	const { g, a } = at("robot", 10, 3, true); wait(g); assert.equal(a.state, "aim"); assert.equal(g.p.hp, 900);
+});
 test("the laser feeds on energy while there is enough, and Aegis minds itself", () => {
 	const g = hall(); g.p.weapons.push({ id: "laser", mk: 1, ammo: 1 }); g.p.energy = 20; let n = 0;
 	while (g.p.weapons[1].ammo < 2) { act(g, { type: "wait" }); n++; }

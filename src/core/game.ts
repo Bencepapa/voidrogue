@@ -318,6 +318,10 @@ export const damageOf = (a: Actor) => Math.round(ENEMIES[a.kind].dmg * (a.elite 
 const called = (a: Actor) => a.elite ? nameOf(a) : nameOf(a).toLowerCase();
 /** The open back of a turret that is on: from here one strike ends it. */
 export const backOf = (a: Actor): Pos => ({ x: a.x - DIRS[a.dir][0], y: a.y - DIRS[a.dir][1] });
+/** 0 calm, 1 normal, 2 hard, 3 nightmare, 4 the choir. */
+export const tierOf = (g: Game) => g.choir ? 4 : g.hard ?? 1;
+/** From Hard on a spitter spits at once and a stalker leaps after you, and nothing marks it; in the choir only machines that walk still take aim. */
+const HARDER = 2, ATONCE = 4;
 /** Cells that hurt you if you are on them when the others have moved: marked by a spitter or a stalker, around a charge that beeps, acid. */
 export function danger(g: Game): { x: number; y: number; acid: boolean; fire?: boolean }[] {
 	const l = g.level, out: ReturnType<typeof danger> = (l.pools ?? []).filter(q => visible(g, q)).map(q => ({ x: q.x, y: q.y, acid: !q.fire, fire: !!q.fire }));
@@ -325,7 +329,7 @@ export function danger(g: Game): { x: number; y: number; acid: boolean; fire?: b
 	for (const a of threats(g)) if (a.state === "aim") {
 		if (a.kind === "overseer" && a.mark) out.push(...signal(l, a.mark).map(q => ({ ...q, acid: false })));
 		else if (a.kind === "brute" && a.mark) out.push(...rush(l, a, a.mark).map(q => ({ x: q.x, y: q.y, acid: false })));
-		else if (a.mark) out.push({ x: a.mark.x, y: a.mark.y, acid: false });
+		else if (a.mark && !(a.kind === "stalker" && tierOf(g) >= HARDER)) out.push({ x: a.mark.x, y: a.mark.y, acid: false });
 		else if (a.kind === "bomb") for (const [dx, dy] of [[0, 0], ...DIRS]) if (tile(l, a.x + dx, a.y + dy) !== WALL) out.push({ x: a.x + dx, y: a.y + dy, acid: false });
 	}
 	for (const q of worksNext(l)) if (g.explored[idx(l, q.x, q.y)]) out.push({ ...q, acid: false });
@@ -1380,7 +1384,7 @@ const cameraSees = (g: Game, a: Actor) => Math.hypot(a.x - g.p.x, a.y - g.p.y) <
 function camera(g: Game, a: Actor) {
 	if (a.state === "off") return;
 	if (cameraSees(g, a)) {
-		if (++g.suspicion === 1) { float(g, a, "?", "info"); say(g, "A camera has you in its light. Move!", "warn"); }
+		if (++g.suspicion === 1 && tierOf(g) < ATONCE) { float(g, a, "?", "info"); say(g, "A camera has you in its light. Move!", "warn"); }
 		else if (!g.alarm) alarm(g);
 		else g.alarm = Math.max(g.alarm, 15);
 		return; // it stays on you
@@ -1409,8 +1413,17 @@ function turret(g: Game, a: Actor) {
 	const near = Math.hypot(a.x - g.p.x, a.y - g.p.y) <= rangeOf(g.level, a) + 0.5 && sees(g.level, a, g.p), { name, dmg } = ENEMIES.turret;
 	// (while it aims it turns after you: one step to the side is not enough)
 	if (a.state === "aim" && near && g.hard !== 0) turn(a, dirTo(a, g.p));
-	const spots = near && inCone(a, a.dir, g.p, TURRET_ARC), aims = () => { a.state = "aim"; a.goal = { x: g.p.x, y: g.p.y }; float(g, a, "AIMING", "info"); cue(g, "aim", a); };
-	if (a.state === "aim") {
+	const spots = near && inCone(a, a.dir, g.p, TURRET_ARC), aims = () => { if (tierOf(g) >= ATONCE) return fires(true); a.state = "aim"; a.goal = { x: g.p.x, y: g.p.y }; float(g, a, "AIMING", "info"); cue(g, "aim", a); };
+	if (a.state === "aim") fires(spots);
+	else if (a.state === "cool") { if (--a.t <= 0) { if (spots && (g.hard ?? 1) > 1) aims(); else { a.state = "idle"; a.t = 4; } } }
+	else if (spots) aims();
+	else if (a.goal && a.t-- > 0) turn(a, dirTo(a, a.goal)); // where it last knew you
+	else {
+		// (it does not look at a wall: where there is nothing to see that way, it stays on the middle)
+		const l = g.level, to = (a.home + [-1, 0, 1, 0][Math.floor((g.turn + a.id) / 3) % 4] + 8) % 8, [dx, dy] = DIRS[to];
+		a.goal = null; a.t = 0; turn(a, opaque(l, a.x + dx, a.y + dy) || opaque(l, a.x + 2 * dx, a.y + 2 * dy) ? a.home : to);
+	}
+	function fires(spots: boolean) {
 		a.state = "cool"; a.t = TURRET_COOLS + Number(g.hard === 0) - (leaderOf(g, a) ? 1 : 0);
 		const at = spots ? g.p : a.goal!;
 		for (let n = 0; n < 3; n++) g.events.push({ type: "shot", from: { x: a.x, y: a.y }, to: { x: at.x, y: at.y }, by: "enemy", delay: n * 110 });
@@ -1419,13 +1432,6 @@ function turret(g: Game, a: Actor) {
 			say(g, "The sentry turret fires at where you were.", "good");
 			for (const c of line(a, at).slice(1, -1).map(c => coverAt(g.level, c.x, c.y)).filter(c => !!c).slice(-1)) damageCover(g, c, coverCost(dmg) * 3, 90);
 		}
-	} else if (a.state === "cool") { if (--a.t <= 0) { if (spots && (g.hard ?? 1) > 1) aims(); else { a.state = "idle"; a.t = 4; } } }
-	else if (spots) aims();
-	else if (a.goal && a.t-- > 0) turn(a, dirTo(a, a.goal)); // where it last knew you
-	else {
-		// (it does not look at a wall: where there is nothing to see that way, it stays on the middle)
-		const l = g.level, to = (a.home + [-1, 0, 1, 0][Math.floor((g.turn + a.id) / 3) % 4] + 8) % 8, [dx, dy] = DIRS[to];
-		a.goal = null; a.t = 0; turn(a, opaque(l, a.x + dx, a.y + dy) || opaque(l, a.x + 2 * dx, a.y + 2 * dy) ? a.home : to);
 	}
 }
 /** A sentry that was turned: fires at whatever is nearest and against you, all round. */
@@ -1616,17 +1622,14 @@ function walker(g: Game, a: Actor) {
 		return;
 	}
 	if (a.kind === "trooper") {
+		const fires = () => { g.events.push({ type: "shot", from: { x: a.x, y: a.y }, to: { x: p.x, y: p.y }, by: "enemy", delay: 0 }); hurtPlayer(g, a, nameOf(a), damageOf(a)); a.state = "move"; };
 		if (a.state === "aim") {
-			if (seesYou) {
-				g.events.push({ type: "shot", from: { x: a.x, y: a.y }, to: { x: p.x, y: p.y }, by: "enemy", delay: 0 });
-				hurtPlayer(g, a, nameOf(a), damageOf(a));
-				a.state = "move";
-				return;
-			}
+			if (seesYou) return fires();
 			a.state = "hunt";
 		} else if (seesYou && dist <= TROOPER_RANGE && (a.state === "hunt" || g.turn % 2 === 0)) {
 			if (aside(g, a)) return;
-			a.state = "aim"; a.dir = dirTo(a, p) as Dir;
+			a.dir = dirTo(a, p) as Dir;
+			if (tierOf(g) >= ATONCE) fires(); else a.state = "aim";
 			return;
 		}
 		if (a.state === "move") {
@@ -1846,9 +1849,10 @@ const RINGS = { every: [24, 18, 14, 12, 10], most: [1, 2, 3, 4, 6] };
 /** Marks your cell; a turn later acid lands there and stays. Returns whether its turn is over. */
 function spitter(g: Game, a: Actor, seesYou: boolean, dist: number): boolean {
 	const l = g.level, p = g.p;
-	if (a.state === "aim" && a.mark) {
-		const at = a.mark;
-		a.state = "hunt"; a.t = 1; delete a.mark;
+	const quick = tierOf(g) >= HARDER;
+	if ((a.state === "aim" && a.mark) || (quick && !a.t && seesYou && dist <= SPIT_RANGE)) {
+		const at = quick && seesYou ? { x: p.x, y: p.y } : a.mark!;
+		a.state = "hunt"; a.t = quick ? 2 : 1; a.dir = dirTo(a, at) as Dir; delete a.mark;
 		g.events.push({ type: "shot", from: { x: a.x, y: a.y }, to: at, by: "acid", delay: 0 });
 		if (same(at, p)) hurtPlayer(g, a, nameOf(a), damageOf(a), 1, true); else say(g, `The ${called(a)} misses. Acid spreads on the floor.`, "good");
 		l.pools = [...(l.pools ?? []).filter(q => !same(q, at)), { ...at, t: 5 }];
@@ -1863,7 +1867,8 @@ function spitter(g: Game, a: Actor, seesYou: boolean, dist: number): boolean {
 function stalker(g: Game, a: Actor, seesYou: boolean, dist: number): boolean {
 	const l = g.level, p = g.p;
 	if (a.state === "aim" && a.mark) {
-		const at = a.mark, hit = same(at, p), way = line(a, at).slice(1), land = (hit ? way.slice(0, -1) : way).reverse().find(c => free(g, c.x, c.y) && tile(l, c.x, c.y) === FLOOR);
+		// (from Hard on one step aside is not enough: it turns after you in its leap)
+		const at = tierOf(g) >= HARDER && seesYou && steps(a.mark, p) <= 1 ? { x: p.x, y: p.y } : a.mark, hit = same(at, p), way = line(a, at).slice(1), land = (hit ? way.slice(0, -1) : way).reverse().find(c => free(g, c.x, c.y) && tile(l, c.x, c.y) === FLOOR);
 		a.state = "hunt"; a.t = 2; delete a.mark;
 		if (land) { a.x = land.x; a.y = land.y; }
 		if (hit && steps(a, p) === 1) hurtPlayer(g, a, nameOf(a), damageOf(a), 1, true); else say(g, `The ${called(a)} leaps past you.`, "good");

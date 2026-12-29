@@ -76,13 +76,20 @@ export function lamps(now: Level): Pos[] {
 // (its texture: see index.tsx)
 const mirrors = (l: Level) => (l.works ?? []).filter(w => w.kind === "mirror").flatMap(w => cellsIn(l, l.rooms[w.room]).flatMap(c => ([0, 2, 6] as const).filter(s => tile(l, c.x + DIRS[s][0], c.y + DIRS[s][1]) === WALL).map(s => ({ ...c, face: FACE[s], level: 0, texture: "mirror1" }))));
 const FACE = { 0: "N", 2: "E", 6: "W" } as const;
+/** Which piece of a window hangs over its nth cell. (Left and right as seen from inside) */
+function pieceOf(deck: number, { cells, side }: Window, i: number): "" | "_left" | "_mid" | "_right" {
+	const k = side === 6 ? cells.length - 1 - i : i;
+	return !LOOKS[deck].strip || cells.length === 1 ? "" : k === 0 ? "_left" : k === cells.length - 1 ? "_right" : "_mid";
+}
+/** From where to where that piece is open, from its left edge at -0.5 to its right at 0.5 (measured in the pictures): beyond that the sky would lie on the wall. */
+export function openingOf(deck: number, w: Window, i: number): [number, number] {
+	return LOOKS[deck].strip ? { "": [-0.31, 0.31], _left: [-0.28, 0.45], _mid: [-0.45, 0.45], _right: [-0.45, 0.285] }[pieceOf(deck, w, i)] as [number, number] : [-0.355, 0.355];
+}
 function windowParts(l: Level, deck: number) {
 	const look = LOOKS[deck], all = windows(l);
 	return {
-		faceTextures: [...mirrors(l), ...(l.gates ?? []).filter(q => q.state !== "BOARDING").map(q => ({ x: q.x, y: q.y + 1, face: "N", level: 0, texture: look.textures.door?.replace("door", "liftdoor") ?? "liftdoor1" })), ...all.flatMap(({ cells, side }) => cells.map((c, i) => {
-			// (left and right as seen from inside)
-			const k = side === 6 ? cells.length - 1 - i : i, part = !look.strip || cells.length === 1 ? "" : k === 0 ? "_left" : k === cells.length - 1 ? "_right" : "_mid";
-			return { ...c, face: FACE[side], level: 0, texture: look.window + part };
+		faceTextures: [...mirrors(l), ...(l.gates ?? []).filter(q => q.state !== "BOARDING").map(q => ({ x: q.x, y: q.y + 1, face: "N", level: 0, texture: look.textures.door?.replace("door", "liftdoor") ?? "liftdoor1" })), ...all.flatMap(w => w.cells.map((c, i) => {
+			return { ...c, face: FACE[w.side], level: 0, texture: look.window + pieceOf(deck, w, i) };
 		}))],
 	};
 }
