@@ -97,12 +97,11 @@ public class MainActivity extends Activity {
 				headers.put("Accept-Ranges", "bytes");
 				String range = null;
 				for (Map.Entry<String, String> h : request.getRequestHeaders().entrySet()) if (h.getKey().equalsIgnoreCase("Range")) range = h.getValue();
-				// Music is asked for in parts, and could not start again from its beginning without them. The WebView itself takes
-				// the part out of the stream: it only has to be told that there are parts.
+				// Music is asked for from some place on, and could not start again from its beginning without that. The WebView itself
+				// skips what comes before in the stream (but always reads on to its end): it only has to be told that this works.
 				if (range == null || !range.matches("bytes=\\d+-\\d*")) return new WebResourceResponse(type, text, 200, "OK", headers, in);
-				String[] ends = range.substring(6).split("-");
-				long size = in.available(), from = Long.parseLong(ends[0]), to = ends.length > 1 ? Math.min(Long.parseLong(ends[1]), size - 1) : size - 1;
-				headers.put("Content-Range", "bytes " + from + "-" + to + "/" + size);
+				long size = in.available(), from = Long.parseLong(range.substring(6, range.indexOf('-')));
+				headers.put("Content-Range", "bytes " + from + "-" + (size - 1) + "/" + size);
 				return new WebResourceResponse(type, text, 206, "Partial Content", headers, in);
 			} catch (IOException e) {
 				return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", headers, new ByteArrayInputStream(new byte[0]));

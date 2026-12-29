@@ -2,6 +2,7 @@
 # Both builds of the APK in a running emulator (see .github/workflows/release.yml).
 set -ex
 app=com.puligames.voidrogue
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb install files/*.apk
 adb shell am start -W -n $app/.MainActivity
 sleep 45

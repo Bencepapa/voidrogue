@@ -41,6 +41,6 @@ const found = await ask(async () => {
 console.log(JSON.stringify(found, null, 1));
 if (picture) try { fs.writeFileSync(picture, Buffer.from((await Promise.race([send("Page.captureScreenshot", { format: "png" }), wait(60_000).then(() => { throw new Error("too slow"); })])).data, "base64")); } catch (e) { console.log("no picture:", String(e)); }
 console.log("errors", bad);
-if (!found.saved || found.broken || found.part[0] !== 206 || found.part[1] !== 100 || !(found.length > 1) || !found.seeks || bad.length) { console.log("FAILED"); process.exit(1); }
+if (!found.saved || found.broken || found.part[0] !== 206 || found.part[1] < 100 || !(found.length > 1) || !found.seeks || bad.length) { console.log("FAILED"); process.exit(1); }
 console.log("OK");
 process.exit(0);
