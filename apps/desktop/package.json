@@ -21,6 +21,6 @@
     "extraResources": [{ "from": "../../dist", "to": "game" }],
     "directories": { "output": "out" },
     "win": { "target": ["nsis", "zip"], "icon": "../../public/icon-512.png", "artifactName": "Voidrogue-${version}-windows.${ext}" },
-    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "artifactName": "Voidrogue-${version}-windows-setup.${ext}" }
+    "nsis": { "differentialPackage": false, "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "artifactName": "Voidrogue-${version}-windows-setup.${ext}" }
   }
 }

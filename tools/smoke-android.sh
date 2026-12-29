@@ -13,9 +13,14 @@ adb logcat -c
 adb shell am start -W -n $app/.MainActivity
 sleep 10
 adb forward tcp:9444 "localabstract:webview_devtools_remote_$(adb shell pidof $app | tr -d '\r')"
-(cd try && node smoke.mjs 9444 android-page.png) || { adb logcat -d | grep -i "chromium\|voidrogue\|AndroidRuntime" | tail -60; exit 1; }
+node tools/smoke.mjs 9444 try/android-page.png || { adb logcat -d | grep -i "chromium\|voidrogue\|AndroidRuntime" | grep -v SafeAreaInset | tail -60; exit 1; }
 adb exec-out screencap -p > try/android-game.png
-# the back button opens the settings and does not leave
+# the back button ends the opening film, then opens the settings, and does not leave
 adb shell input keyevent BACK
-sleep 3
+sleep 15
+adb exec-out screencap -p > try/android-deck.png
+adb shell input keyevent BACK
+sleep 5
+node tools/smoke.mjs 9444 '' 'document.getElementById("settings").open'
+adb exec-out screencap -p > try/android-settings.png
 adb shell dumpsys activity activities | grep -m1 "ResumedActivity.*$app"

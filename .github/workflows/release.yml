@@ -40,9 +40,9 @@ jobs:
       - name: Start it and begin a new game
         timeout-minutes: 12
         run: |
-          mkdir try && cd try && npm init -y > /dev/null && npm i playwright-core@1 && cp ../tools/smoke.mjs .
-          ../apps/desktop/out/win-unpacked/Voidrogue.exe --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --remote-debugging-port=9333 > game.log 2>&1 &
-          node smoke.mjs 9333 windows.png || { cat game.log; exit 1; }
+          mkdir try
+          apps/desktop/out/win-unpacked/Voidrogue.exe --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --remote-debugging-port=9333 > try/game.log 2>&1 &
+          node tools/smoke.mjs 9333 try/windows.png || { cat try/game.log; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-picture, path: try/windows.png, retention-days: 5 }
@@ -67,9 +67,8 @@ jobs:
       - run: |
           mkdir files try
           cp apps/android/app/build/outputs/apk/release/app-release.apk "files/Voidrogue-$(node -p "require('./package.json').version")-android.apk"
-          cp apps/android/app/build/outputs/apk/debug/app-debug.apk tools/smoke.mjs try/
-          cd try && npm init -y > /dev/null && npm i playwright-core@1
-          B=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1); "$B/apksigner" verify --print-certs ../files/*.apk; "$B/aapt" dump badging ../files/*.apk | head -4
+          cp apps/android/app/build/outputs/apk/debug/app-debug.apk try/
+          B=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1); "$B/apksigner" verify --print-certs files/*.apk; "$B/aapt" dump badging files/*.apk | head -4
       - uses: actions/upload-artifact@v4
         with: { name: android, path: files, retention-days: 5 }
       - name: Let the emulator use the hardware
