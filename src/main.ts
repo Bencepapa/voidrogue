@@ -403,10 +403,12 @@ function info() {
 	else if (same(at, l.terminal)) show("Camera console", p(l.terminal.used ? "Dead. The cameras are off." : "Walk into it to switch off every camera on this deck."));
 }
 const CHOIR = "voidrogue.choir", choirOpen = () => kept(CHOIR, false), openChoir = () => { try { localStorage.setItem(CHOIR, "true"); } catch { /* then it is won again */ } };
-if (new URLSearchParams(location.search).get("unlock") === "choir") openChoir();
+/** So many games lost on Normal, and not one won on any difficulty: then there is an easier one. */
+const CALM = "voidrogue.calm", PATIENCE = 10, calmOpen = () => kept(CALM, false), openCalm = () => { try { localStorage.setItem(CALM, "true"); } catch { /* then it takes as many again */ } };
+{ const unlock = new URLSearchParams(location.search).get("unlock"); if (unlock === "choir") openChoir(); if (unlock === "calm") openCalm(); }
 const EVER = "voidrogue.ever";
 /** All games on this device: how many, and how many times you got out, by difficulty. */
-interface Ever { games: number; out: number; best: Record<string, number>; kills: number }
+interface Ever { games: number; out: number; best: Record<string, number>; kills: number; /** how many on each difficulty */ on?: Record<string, number> }
 let outro: import("./outro.ts").Outro | null = null, tolder = "";
 const pageOf = (id: string) => { $("end").dataset.page = id; $("end").querySelector(".card")!.scrollTop = 0; };
 const clock = (s: number) => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min` : `${Math.max(1, Math.round(s / 60))} min`, level = () => g.choir ? "Choir" : HARD[g.hard ?? 1];
@@ -416,24 +418,27 @@ function end() {
 	const t = tally(g), id = `${g.seed}/${g.turn}`; $("end-new").hidden = true;
 	$("end-title").textContent = won ? "You got out" : "You died";
 	$("end-text").textContent = won ? "The lifeboat falls away from the station. Behind your eyes somebody whistles the first half of a tune, and waits. You are the only one left who knows the rest." : epitaph(g);
-	if (won && !trial && g.hard === 3 && !choirOpen()) { openChoir(); $("end-text").textContent += " Somewhere behind you the others take it up."; $("end-new").hidden = false; }
+	if (won && !trial && g.hard === 3 && !choirOpen()) { openChoir(); $("end-which").textContent = "Choir"; $("end-text").textContent += " Somewhere behind you the others take it up."; $("end-new").hidden = false; }
 	const ever = kept<Ever>(EVER, { games: 0, out: 0, best: {}, kills: 0 });
 	if (tolder !== id) {
+		// (those from before they were counted one by one: taken for Normal)
+		ever.on ??= { Normal: ever.games }; ever.on[level()] = (ever.on[level()] ?? 0) + 1;
 		tolder = id; ever.games++; ever.kills += g.kills;
 		if (won) { ever.out++; const was = ever.best[level()]; if (!was || g.turn < was) ever.best[level()] = g.turn; }
+		if (!trial && !ever.out && ever.on.Normal >= PATIENCE && !calmOpen()) { openCalm(); $("end-which").textContent = "Calm"; $("end-new").hidden = false; }
 		if (!trial) try { localStorage.setItem(EVER, JSON.stringify(ever)); } catch { /* private window */ }
 	}
 	const tiles = [[g.turn, "turns"], [clock(t.time), "at the game"], [g.kills, g.kills === 1 ? "kill" : "kills"], [`${g.left.filter((n, d) => n >= 0 || d === g.deck).length}/${DECKS.length}`, "decks"]];
 	$("end-few").innerHTML = tiles.map(([n, what]) => `<div><b>${n}</b>${what}</div>`).join("");
-	$("end-ever").textContent = `${level()}. ${ever.games === 1 ? "Your first game" : `Game ${ever.games}, ${ever.out ? `out ${ever.out} time${ever.out > 1 ? "s" : ""}` : "not out yet"}`}${ever.best[level()] ? `, best on ${level()} in ${ever.best[level()]} turns` : ""}.`;
+	$("end-ever").textContent = `Difficulty: ${level()}. Station ${g.seed}. ${ever.games === 1 ? "Your first game" : `Game ${ever.games}, ${ever.out ? `out ${ever.out} time${ever.out > 1 ? "s" : ""}` : "not out yet"}`}${ever.best[level()] ? `, best on ${level()} in ${ever.best[level()]} turns` : ""}.`;
 	$("end-logs-n").textContent = `${g.logs.filter(e => !e.way).length} found`; $("end-logs").innerHTML = pagesOf(); $("end-look").hidden = won;
 	// the long list
 	const line = (name: string, v: string | number) => `<tr><th>${esc(name)}</th><td>${v}</td></tr>`, table = (title: string, rows: string[]) => rows.length ? `<h2>${title}</h2><table>${rows.join("")}</table>` : "", many = (o: Record<string, number | undefined>, f: (k: string) => string) => Object.entries(o).sort((a, b) => b[1]! - a[1]!).map(([k, n]) => line(f(k), n!));
 	const rooms = DECKS.map((_, d) => d === g.deck || g.left[d] >= 0 ? levelOf(g, d).rooms.length - unseen(g, d).rooms : 0).reduce((a, b) => a + b, 0);
-	$("end-stats").innerHTML = table("The way", [line("Turns", g.turn), line("Time at the game", clock(t.time)), line("Steps", t.steps), line("Rooms seen", rooms), ...DECKS.flatMap((n, d) => t.decks[d] ? [line(`Turns on ${n}`, t.decks[d])] : [])])
+	$("end-stats").innerHTML = table("The way", [line("Difficulty", level()), line("Station", g.seed), line("Turns", g.turn), line("Time at the game", clock(t.time)), line("Steps", t.steps), line("Rooms seen", rooms), ...DECKS.flatMap((n, d) => t.decks[d] ? [line(`Turns on ${n}`, t.decks[d])] : [])])
 		+ table("What you did", [line("Damage dealt", t.dealt), ...many(t.shots, k => k === "hands" ? "Blows struck" : `${WEAPONS[k as "pistol"].name} fired`), line("Grenades thrown and set", t.thrown), line("Doors welded and cut", t.welds), line("Generators saved", g.saved ?? 0), line("Things picked up", t.picked), line("Logs found", g.logs.filter(e => !e.way).length), line("Cards found", g.facts.filter(f => f.have || f.opened).length)])
 		+ table("Who fell", many(t.fell, k => ENEMIES[k as Actor["kind"]].name)) + table("What it cost", [line("Health lost", t.lost), line("Taken by your shield", t.shield), line("Alarms", t.alarms), ...many(t.by, k => k).slice(0, 8)])
-		+ table("All your games", [line("Games", ever.games), line("Got out", ever.out), line("Kills", ever.kills), ...Object.entries(ever.best).map(([k, n]) => line(`Fewest turns on ${k}`, n))]);
+		+ table("All your games", [line("Games", ever.games), line("Got out", ever.out), ...many(ever.on ?? {}, k => `On ${k}`), line("Kills", ever.kills), ...Object.entries(ever.best).map(([k, n]) => line(`Fewest turns on ${k}`, n))]);
 	pageOf("sum"); dlg.classList.toggle("won", won); dlg.classList.remove("told", "named"); dlg.showModal();
 	if (!won) return;
 	sound.theme();
@@ -600,8 +605,8 @@ function menu() {
 	const on = !g.over && (playing || !!saved), at = `${g.level.name}, turn ${g.turn}, ${g.choir ? "Choir" : HARD[g.hard ?? 1]}`;
 	$("t-go").hidden = $("t-ends").hidden = !on; $("t-where").textContent = at; $("t-ends").textContent = `This ends your saved game (${at}).`;
 	// (what comes after a nightmare is only told to who has got out of one)
-	$("t-choir").hidden = !choirOpen();
-	(($<HTMLFormElement>("t-start")).elements.namedItem("hard") as RadioNodeList).value = String(set.hard === 4 && !choirOpen() ? 3 : set.hard);
+	$("t-choir").hidden = !choirOpen(); $("t-calm").hidden = !calmOpen();
+	(($<HTMLFormElement>("t-start")).elements.namedItem("hard") as RadioNodeList).value = String(set.hard === 4 && !choirOpen() ? 3 : set.hard === 0 && !calmOpen() ? 1 : set.hard);
 	if (!title.open) title.showModal();
 	turnTo("main"); sky.run(); sound.theme();
 }

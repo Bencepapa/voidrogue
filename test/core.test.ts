@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
-import { reflected, WORKS } from "../src/core/works.ts";
+import { jets, reflected, WORKS } from "../src/core/works.ts";
 import { trialGame } from "../src/core/trial.ts";
 import { foundOf, HINTS, knows, SECRETS } from "../src/core/secrets.ts";
 import { DRAWER_LOGS, HOLDS, STASH_LOGS } from "../src/core/loot.ts";
 import { markNames } from "../src/names.ts";
-import { ENEMIES, PACKS } from "../src/core/text.ts";
+import { ENEMIES, PACKS, SINCE } from "../src/core/text.ts";
 import { coverAt, doorAt, flood, idx, line, low, path, same, sees, steps, tile } from "../src/core/grid.ts";
 import { litAt } from "../src/core/lamps.ts";
 import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Game, type Level, type Pos } from "../src/core/types.ts";
@@ -396,6 +396,13 @@ test("every station has its nest, its stores, a sealed deck and loose ducts; har
 	assert.ok(count[0] < count[1] && count[1] < count[2]); assert.equal(had.seal, N); assert.ok(had.box >= 3 * N); assert.ok(had.queen > N * 0.8 && had.store > N * 0.8 && had.duct > N * 0.8 && had.smoke > N * 0.3 && had.smoke < N);
 });
 
+test("each deck brings only a few that you have not met: nobody comes before his deck, but for a nightmare", () => {
+	for (const hard of [0, 1, 2] as const) for (let seed = 1; seed <= 30; seed++) makeStation(makeRng(seed * 7), hard).levels.forEach((l, d) => {
+		for (const a of l.actors) assert.ok((SINCE[a.kind] ?? 0) <= d || a.feign, `${a.kind} on deck ${d + 1}, seed ${seed * 7}, ${hard}`);
+		for (const t of l.traps ?? []) assert.ok((SINCE[t.kind] ?? 0) <= d, `${t.kind} in a trap on deck ${d + 1}`);
+	});
+	for (const [d, packs] of PACKS.entries()) for (const [, who] of packs) for (const k of who) assert.ok((SINCE[k] ?? 0) <= d, `${k} in the packs of deck ${d + 1}`);
+});
 test("the Overseer is stronger the harder it is, calls more, and has two sentries, well apart", () => {
 	const at = (seed: number, hard: 0 | 1 | 2 | 3, choir = false) => { const { levels } = makeStation(makeRng(seed), hard, undefined, choir), l = levels.find(l => l.actors.some(a => a.kind === "overseer"))!, m = l.actors.find(a => a.kind === "overseer")!, r = l.roomAt[idx(l, m.x, m.y)]; return { m, guns: l.actors.filter(a => a.kind === "turret" && l.roomAt[idx(l, a.x, a.y)] === r), l }; };
 	assert.deepEqual([at(1, 1).m.max, at(1, 2).m.max, at(1, 3).m.max, at(1, 3, true).m.max], [120, 120, 225, 300]);
@@ -880,13 +887,13 @@ function workshop(kind: keyof typeof WORKS) {
 	return { g, l, w, d: l.doors[0] };
 }
 const wait = (g: Game, n = 1) => { for (let i = 0; i < n; i++) act(g, { type: "wait" }); };
-test("the wash shuts the doors two steps in, blows every other row in turn, and lets you go for good", () => {
+test("the wash shuts the doors two steps in, does no harm to anybody, and lets you go for good", () => {
 	const { g, w, d } = workshop("wash"); wait(g); assert.equal(w.state, "idle");
 	act(g, { type: "move", dx: -1, dy: 0 }); assert.equal(w.state, "on"); assert.ok(d.sealed);
-	const first = danger(g).map(q => `${q.x},${q.y}`); assert.ok(first.length > 20 && first.length < 50);
-	wait(g); const second = danger(g).map(q => `${q.x},${q.y}`); assert.ok(second.length && second.filter(q => !first.includes(q)).length > 10);
-	wait(g, 2); assert.ok(!d.sealed && w.done); wait(g, 3); assert.equal(w.state, "idle");
-	assert.ok(g.p.hp + g.p.shield >= 900 + 36 - 15);
+	const a = foe(g, "crawler", 5, 4); a.stun = 99; const was = [g.p.hp + g.p.shield, a.hp]; assert.equal(danger(g).length, 0);
+	const out = jets(g.level, w); assert.ok(out.length >= 5 && new Set(out.map(j => j.side)).size === 2);
+	wait(g, 3); assert.ok(!d.sealed && w.done); wait(g, 3); assert.equal(w.state, "idle");
+	assert.deepEqual([g.p.hp + g.p.shield, a.hp], was);
 });
 test("the burner: a switch stops a stuck timer, then gives one flame, which is announced", () => {
 	const { g, l, w } = workshop("burner"); w.auto = true; w.t = 1; const a = foe(g, "rewired", 5, 4); a.stun = 99; a.hp = a.max = 200;

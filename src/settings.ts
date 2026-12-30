@@ -24,8 +24,8 @@ export interface Settings {
 	heat: boolean;
 	/** on a phone: the whole screen, from the first tap on */
 	full: boolean;
-	/** of the next new game: 1 normal, 2 hard, 3 nightmare, 4 the choir (once a nightmare is won) */
-	hard: 1 | 2 | 3 | 4;
+	/** of the next new game: 0 calm (once ten games are lost and none won), 1 normal, 2 hard, 3 nightmare, 4 the choir (once a nightmare is won) */
+	hard: 0 | 1 | 2 | 3 | 4;
 	/** how loud, 0 (off) to 10 */
 	sound: number; music: number;
 	/** how much rooms and corridors ring, 0 (not at all) to 10 */
@@ -44,7 +44,7 @@ export function readSettings(raw: string | null, phone = false): Settings {
 	const loud = (v: unknown, or: number) => typeof v === "number" && v >= 0 && v <= 10 ? v : or;
 	return {
 		tilt: typeof was.tilt === "number" && was.tilt >= TILTS.min && was.tilt <= TILTS.max ? was.tilt : DEFAULTS.tilt,
-		goal: was.goal !== false, details: was.details === true, rings: was.rings !== false, outlines: was.outlines !== false, pace: one(was.pace, [1, 2, 3, 4, 5], DEFAULTS.pace), fisheye: loud(was.fisheye, DEFAULTS.fisheye), glow: was.glow !== false, heat: was.heat !== false, sharp: one(was.sharp, [1, 2, 3], DEFAULTS.sharp), fog: phone && was.rev !== 1 ? false : was.fog !== false, blood: was.blood !== false, rev: 1, mirror: was.mirror !== false, relief: was.relief === true, hard: one(was.hard, [1, 2, 3, 4], DEFAULTS.hard),
+		goal: was.goal !== false, details: was.details === true, rings: was.rings !== false, outlines: was.outlines !== false, pace: one(was.pace, [1, 2, 3, 4, 5], DEFAULTS.pace), fisheye: loud(was.fisheye, DEFAULTS.fisheye), glow: was.glow !== false, heat: was.heat !== false, sharp: one(was.sharp, [1, 2, 3], DEFAULTS.sharp), fog: phone && was.rev !== 1 ? false : was.fog !== false, blood: was.blood !== false, rev: 1, mirror: was.mirror !== false, relief: was.relief === true, hard: one(was.hard, [0, 1, 2, 3, 4], DEFAULTS.hard),
 		full: was.full !== false, sound: loud(was.sound, DEFAULTS.sound), music: loud(was.music, DEFAULTS.music), echo: loud(was.echo, DEFAULTS.echo), around: loud(was.around, DEFAULTS.around),
 	};
 }

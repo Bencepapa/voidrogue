@@ -7,7 +7,7 @@ import { grating, WORKS } from "./works.ts";
 import { HINTS } from "./secrets.ts";
 import { wetOf } from "./water.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
-import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, MARR, SURGE_LOGS, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, many, PACKS, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
+import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, MARR, SURGE_LOGS, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, many, PACKS, SINCE, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room, type Works, type WorksKind } from "./types.ts";
 
 export interface Rng { next(): number; int(n: number): number; pick<T>(a: readonly T[]): T; shuffle<T>(a: readonly T[]): T[]; state(): number }
@@ -38,7 +38,7 @@ export function mix(rng: Rng, pack: ActorKind[], deck: number, hard: Hardness): 
 	if (swarm > 2) pack = [...many("crawler", swarm + [-1, 0, 2 + rng.int(2), 3 + rng.int(4)][hard]), ...pack.filter(k => k !== "crawler")];
 	if (hard < 2) return pack;
 	// loaders: more than one, and never without somebody who keeps you busy
-	if (pack.includes("brute")) return [...many("brute", hard === 3 ? 1 + rng.int(3) : 1 + Number(rng.next() < 0.35)), ...rng.pick<ActorKind[]>([many("crawler", 5 + rng.int(hard === 3 ? 6 : 3)), ["trooper", "trooper", ...(hard === 3 ? ["trooper" as const] : [])], ["robot", "mender", ...(hard === 3 ? ["robot" as const] : [])]])];
+	if (pack.includes("brute")) return [...many("brute", hard === 3 ? 1 + rng.int(3) : 1 + Number(rng.next() < 0.35)), ...rng.pick<ActorKind[]>([many("crawler", 5 + rng.int(hard === 3 ? 6 : 3)), ["trooper", "trooper", ...(hard === 3 ? ["trooper" as const] : [])], ["robot", deck < SINCE.mender! ? "robot" : "mender", ...(hard === 3 ? ["robot" as const] : [])]])];
 	const more: ActorKind[] = [], has = (kinds: ActorKind[]) => pack.some(k => kinds.includes(k)), odds = hard === 3 ? 0.75 : 0.5;
 	const bites = has(["crawler", "skitter", "stalker", "rewired", "brute"]), shoots = has(["trooper", "robot", "spitter"]);
 	if (bites && !shoots && rng.next() < odds) for (let n = hard === 3 && rng.next() < 0.5 ? 2 : 1; n > 0; n--) more.push(rng.pick(deck > 2 ? ["trooper", "robot", "spitter"] : deck === 2 ? ["trooper", "spitter"] : ["trooper"]));
@@ -88,7 +88,7 @@ function traits(rng: Rng, n: number, dark: number[], hard: Hardness): Traits[] {
 		if (d.length) { const at = rng.pick(d); out[at][what] = true; taken.add(at); }
 	};
 	// (the labs lock their doors more often than others)
-	give("seal", [4, 4, 2, 1]); give("nest", [2, 4, 1]); give("store", [3, 5, 6]); give("ducts", [1, 2, 5, 6]);
+	give("seal", [4, 4, 2, 1]); give("nest", [2, 2, 4]); give("store", [3, 5, 6]); give("ducts", [1, 2, 5, 6]);
 	// (smoke goes with anything but the dark)
 	taken.clear(); for (const d of dark) taken.add(d);
 	if (hard > 1 || (hard === 1 && rng.next() < 0.6)) give("smoke", [1, 2, 3, 5, 6]);
@@ -120,7 +120,7 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 		// (a deck that locks its doors on what is alien needs no room that does the same)
 		const deck = rng.pick(WORKS[kind].decks), d = station.decks[deck];
 		if (rng.next() >= WORKS[kind].odds || (kind === "purge" && special[deck].seal)) continue;
-		const some = d.slots.filter(s => !d.special.includes(s) && !d.cards.some(c => c.slot === s) && names[deck][d.slots.indexOf(s)] !== PIT_ROOM && !special[deck].works?.has(s)), full = (special[deck].works?.size ?? 0) > (special[deck].nest ? -1 : special[deck].store ? 0 : 1), ways = (s: number) => Math.min(2, d.edges.filter(e => e.a === s || e.b === s).length);
+		const some = d.slots.filter(s => !d.special.includes(s) && !d.cards.some(c => c.slot === s) && names[deck][d.slots.indexOf(s)] !== PIT_ROOM && !special[deck].works?.has(s)), full = (special[deck].works?.size ?? 0) > (special[deck].nest && rng.next() < 0.85 ? -1 : special[deck].nest || special[deck].store ? 0 : 1), ways = (s: number) => Math.min(2, d.edges.filter(e => e.a === s || e.b === s).length);
 		if (some.length < 5 || full) continue;
 		// (you are washed on the way to somewhere, best of all)
 		const slot = kind === "wash" ? rng.shuffle(some).sort((a, b) => ways(b) - ways(a))[0] : rng.pick(some);
@@ -450,7 +450,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	if (hoard && g.vault !== null) staged.set(bySlot.get(g.vault)!, ["hoard", 0]);
 	let homes = rng.shuffle(lived.filter(r => r !== deep && !guarded.has(r) && !staged.has(r))).sort((a, b) => (g.deck ? 0 : b.zone - a.zone) || Number(isSmall(a)) - Number(isSmall(b)));
 	// a nest, or robots in store: rooms with floor enough, and never the last one that shows what the deck is known for
-	const roomy = homes.slice(1).filter(r => sizes[r.id] >= 34).sort((a, b) => sizes[b.id] - sizes[a.id]), nest = special.nest ? roomy[0] : undefined, stores = special.store ? roomy.slice(0, 1 + Math.min(2, hard)) : [];
+	const roomy = homes.slice(1).filter(r => sizes[r.id] >= 34).sort((a, b) => sizes[b.id] - sizes[a.id]), nest = special.nest ? roomy[0] ?? homes.slice(1).filter(r => sizes[r.id] >= 24).sort((a, b) => sizes[b.id] - sizes[a.id])[0] : undefined, stores = special.store ? roomy.slice(0, 1 + Math.min(2, hard)) : [];
 	homes = homes.filter(r => r !== nest && !stores.includes(r));
 	const packs = PACKS[g.deck];
 	let elites = 0;

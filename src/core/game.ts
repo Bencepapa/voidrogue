@@ -1098,9 +1098,9 @@ function works(g: Game) {
 		} else if (w.kind === "wash") {
 			if (w.state === "idle" && !w.done && near && roomDoors(l, w.room).every(d => steps(d, p) > 1)) {
 				w.state = "on"; w.t = 0; bolt(g, w.room, true); cue(g, "klaxon", mid);
-				say(g, "A calm voice: \"Please stand still. You will be clean in a moment.\" The doors lock. Step out of the marked rows.", "warn");
+				say(g, "A calm voice: \"Please stand still. You will be clean in a moment.\" The doors lock.", "info");
 			} else if (w.state === "on") {
-				bolt(g, w.room, true); w.now = w.t; cue(g, "gas", mid); douse(g, blown(l, w, w.t), "The wash", 5, 14, 6);
+				bolt(g, w.room, true); w.now = w.t; cue(g, "gas", mid);
 				if (++w.t >= BURSTS) { w.state = "idle"; w.done = true; bolt(g, w.room, false); if (near) say(g, "\"Thank you. You are clean.\" The doors unlock.", "good"); }
 			}
 		} else {

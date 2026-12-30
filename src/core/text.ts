@@ -64,12 +64,14 @@ export const FIERCER: Partial<Record<ActorKind, [from: number, help: string]>> =
 	camera: [4, "Sweeps the floor, and raises the alarm as soon as its light falls on you. It takes more than one shot, and somebody comes to look when its picture goes dead: the console switches all of them off quietly."],
 };
 export const many = (kind: ActorKind, n: number): ActorKind[] => new Array(n).fill(kind);
+/** The first deck (counted from 0) that each of them is met on, so that a deck has only a few that you do not know yet. In a nightmare one from farther down may stray up. */
+export const SINCE: Partial<Record<ActorKind, number>> = { trooper: 0, skitter: 0, crawler: 1, rewired: 1, cleaner: 1, spitter: 2, queen: 2, egg: 2, bomb: 3, robot: 3, brute: 3, stalker: 4, mender: 4, controller: 5, cantor: 6, overseer: 6 };
 /** Who lives on each deck: how often, and in what company. The first is what the deck is known for: there is always one. */
 export const PACKS: [number, ActorKind[]][][] = [
-	/* Quarantine */ [[3, ["trooper"]], [3, ["skitter"]], [1.5, ["skitter", "skitter"]], [2, many("crawler", 3)], [1.5, ["rewired"]], [3, []]],
-	/* Concourse */ [[2, many("crawler", 4)], [2, ["trooper"]], [2, ["skitter", "skitter"]], [1.5, ["robot"]], [1, ["bomb", "bomb"]], [1, ["rewired", "rewired"]], [1.5, []]],
+	/* Quarantine */ [[3, ["trooper"]], [3, ["skitter"]], [2, ["skitter", "skitter"]], [1.5, ["trooper", "skitter"]], [3, []]],
+	/* Concourse */ [[2, many("crawler", 4)], [2, ["trooper"]], [1.5, ["skitter", "skitter"]], [1.5, ["trooper", "skitter"]], [2, ["rewired", "rewired"]], [1.5, []]],
 	/* Hydroponics */ [[2.5, ["spitter"]], [3, many("crawler", 5)], [1.5, ["spitter", ...many("crawler", 3)]], [1.5, ["skitter", "skitter"]], [1, ["trooper"]], [1, []]],
-	/* Cargo Hold */ [[2, many("bomb", 3)], [2.5, ["brute"]], [1.5, ["robot", "robot"]], [1.5, ["trooper", "trooper"]], [1, many("crawler", 4)], [1, ["controller", "robot", "robot"]], [1, []]],
+	/* Cargo Hold */ [[2, many("bomb", 3)], [2.5, ["brute"]], [1.5, ["robot", "robot"]], [1.5, ["trooper", "trooper"]], [1, many("crawler", 4)], [1, ["robot", "bomb", "bomb"]], [1, []]],
 	/* Laboratories */ [[2.5, ["stalker"]], [2, many("crawler", 5)], [1.5, many("skitter", 3)], [1, ["spitter"]], [1.5, ["trooper", "trooper"]], [1.5, ["rewired", "rewired"]], [1, []]],
 	/* Reactor */ [[3, ["robot", "mender"]], [2, ["robot", "robot"]], [1.5, ["brute", "mender"]], [1.5, many("bomb", 3)], [2, ["controller", "robot", "robot"]], [1, many("crawler", 4)], [1, []]],
 	/* Signal Deck */ [[3, ["trooper", "cantor", "trooper"]], [1.5, many("trooper", 3)], [1.5, ["controller", "robot", "robot"]], [2, ["cantor", "rewired", "rewired"]], [1, ["stalker"]], [1.5, many("crawler", 5)], [1, ["brute"]], [1, []]],
@@ -101,7 +103,7 @@ export const STORY_LOGS: [string, string][][] = [
 		["Clerk Rosalind", "First you hear it. You can hear it for weeks and still be yourself. Then it calls, and you say goodbye to everyone and go, and you are not even sad. After that only the habits are left. They queue. They sit down to eat. Let them, and they let you. They come only for those who fight, and for those who do not hum."]],
 	[["Gardener Ilse", "The bees went first. They flew in a perfect ring for an hour, then dropped. Now the loaders walk the rows in the same ring."]],
 	[["Quartermaster Lund", "Crate 4471, Kestrel Base to the laboratories. Forty kilos when it came in, thirty-one when I weighed it again. The seal was whole. There is one person on this station who can put a seal back, and I am not going to write down his name."],
-		["Loader Bram", "The machines do not need us to drive them any more. Mine came back from its shift with somebody's shoe in the grab."]],
+		["Dockhand Bram", "The machines do not need us to drive them any more. Mine came back from its shift with somebody's shoe in the grab."]],
 	[["Assistant Edda", "We raised them here, from eggs that the first crew brought up from the planet. They bite, but they are not wicked. Last night all the cages were opened, one after the other, with a key, by somebody who then hung the key back on its hook."],
 		["Dr. Halloran", "Batch nine was made so that two animals could share one thought, and the calm one could quiet the wild one. It is not circuitry. It is grown, like a nerve. Under my lens it is still growing, and there is no second animal. I should like to know who it is sharing with."],
 		["Dr. Halloran", "The host dies and the implant does not. It goes on growing along the nerves, and after some days it finds out what a hand is for. I want to be clear about this, because people have begun to hope. The dead are not coming back. Something is trying them on."]],
@@ -123,7 +125,7 @@ export const REMAINS_TEXT: Record<RemainsKind, [name: string, text: string]> = {
 export const HEEDLESS: ReadonlySet<ActorKind> = new Set(["crawler", "skitter", "rewired", "robot", "brute", "bomb", "cantor"]);
 /** Left near fuel on the floor, on some of the decks that have any. */
 export const FUEL_LOGS = [
-	["Loader Bram", "A drum tipped over in {room} and now there is fuel all over the floor. I put up a sign. A robot walked through the sign. Please nobody shoot at anything in there, and please nobody shoot the robots in there either. They spark when they go."],
+	["Dockhand Bram", "A drum tipped over in {room} and now there is fuel all over the floor. I put up a sign. A robot walked through the sign. Please nobody shoot at anything in there, and please nobody shoot the robots in there either. They spark when they go."],
 	["Shift Lead Abara", "To whoever welds near {room}: the floor is wet, and it is not water. One spark, and the whole of it burns for as long as it takes to say a prayer. A short one. Then you can walk through again."],
 	["Guard Ferreira", "Six of them came at us through {room}. Ruiz waited until they all had wet feet and fired one shot at the floor. One shot. I have stopped counting bullets. I count puddles."],
 	["Porter Anselm", "Fuel on the floor in {room} again. The husks walk straight through it, burning or not. The clever ones wait at the edge until it is out. I have learned to tell them apart that way."],
@@ -165,7 +167,7 @@ export const CALLS: [ActorKind[], ActorKind[]][] = [
 /** What he can take, in times of his health on Normal, by the same. */
 export const MARR = [1, 1, 1, 1.875, 2.5];
 /** Those with wheels wait round the pit, the others in it. */
-export const PIT_PACKS: ActorKind[][] = [["brute", ...many("crawler", 3)], ["robot", "trooper"], ["trooper", "trooper"], ["mender", "robot"]];
+export const PIT_PACKS: ActorKind[][] = [["brute", ...many("crawler", 3)], ["robot", "trooper"], ["trooper", "trooper"], ["robot", "robot"]];
 export const PIT_ROOM = "Crane Pit";
 export const PIT_LOG = ["Rigger Tove", "The crane let go at four and took the floor of the pit down with it. There are two ladders. What fell with it is still good. If a loader is after you, go down. It will come after you over the edge, and then you climb out, and it cannot. We have two of them down there now."] as const;
 /** The people who left boxes for the sentries, and what is told about the rule of a deck. */
