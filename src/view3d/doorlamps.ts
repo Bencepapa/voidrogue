@@ -7,7 +7,7 @@ import { floorAt, floorOf, REMEMBERED } from "./level.ts";
 /** A door that opens to you, and one the deck has shut. (A locked one has the colour of its card: so this is neither the green nor the blue of one.) */
 const FREE = "#2fe6cf", SHUT = "#ff4632";
 /** How far the light falls, how far before the door its middle is, how high the lamp hangs, and how far out from the leaf. */
-const REACH = 1.15, BEFORE = 0.5, HIGH = 0.84, OUT = 0.13;
+const REACH = 0.58, BEFORE = 0.25, HIGH = 0.84, OUT = 0.13;
 
 /**
  * Where the lamps of the deck are out, each door keeps a small one of its own over both its sides, and a little of it falls on
@@ -28,11 +28,11 @@ export class DoorLamps {
 				void main() { vec2 out1 = vec2(aAt.w > 1.5 ? 0.0 : aAt.w, aAt.w > 1.5 ? aAt.w - 3.0 : 0.0), side = vec2(-out1.y, out1.x); vFrom = vec2(position.x * ${REACH}, max(0.0, ${BEFORE} + position.z * ${REACH}));
 					vWorld = aAt.xz + side * vFrom.x + out1 * vFrom.y; vColor = aColor; vUp = -1.0; vEnds = aEnds; float up = 0.0; if (position.y > 0.5) { vUp = position.y - 1.0; up = vUp * ${HIGH}; vFrom = vec2(position.x * 0.4, 0.0); vWorld = aAt.xz + side * vFrom.x + out1 * ${OUT - 0.01}; } gl_Position = projectionMatrix * viewMatrix * vec4(vWorld.x, aAt.y + up, vWorld.y, 1.0); }`,
 			fragmentShader: `uniform sampler2D uFloor; varying vec4 vEnds; varying vec2 vFrom, vWorld; varying vec3 vColor; varying float vUp;
-				void main() { if (vUp > -0.5) { float far = length(vec2(vFrom.x * 1.6, 1.0 - vUp)); gl_FragColor = vec4(vColor * 0.1 * vEnds.w * pow(max(0.0, 1.0 - far), 1.5), 1.0); return; }
+				void main() { if (vUp > -0.5) { float far = length(vec2(vFrom.x * 1.6, 1.0 - vUp)); gl_FragColor = vec4(vColor * 0.05 * vEnds.w * pow(max(0.0, 1.0 - far), 1.5), 1.0); return; }
 					// (on the floor only: not beyond the walls beside it)
 					if (vFrom.y > vEnds.z || vFrom.x < (vFrom.y < 0.5 ? -0.5 : vEnds.x) || vFrom.x > (vFrom.y < 0.5 ? 0.5 : vEnds.y)) discard;
 					float k = max(0.0, 1.0 - length(vFrom - vec2(0.0, ${BEFORE})) / ${REACH}); vec3 c = texture2D(uFloor, vec2(vWorld.x + 0.5, 0.5 - vWorld.y)).rgb;
-					gl_FragColor = vec4(vColor * (c * 1.9 + 0.018) * k * k * (3.0 - 2.0 * k), 1.0); }` }));
+					gl_FragColor = vec4(vColor * (c * 0.95 + 0.009) * k * k * (3.0 - 2.0 * k), 1.0); }` }));
 		this.light.renderOrder = -1; this.light.frustumCulled = this.lamps.frustumCulled = false; this.light.raycast = this.lamps.raycast = () => {};
 		this.group.add(this.light);
 	}
