@@ -34,9 +34,9 @@ export class Sheet {
 		for (let i = 2; i < corners.length; i++) this.index.push(base, base + i - 1, base + i);
 	}
 	/** One picture that stands there and leans back to face the viewer, who looks down on it. Its foot is where it stands. */
-	stand(m: THREE.Matrix4, name: string, turned = false, tone = 1, size = 1) {
-		const [, , w, h] = AT[name], k = STANDS[name.replace(/\d+$/, "")] * size, x = w * k / 2, up = h * k * 0.83, back = h * k * 0.5, z = 0.12 * size;
-		this.quad(m, [[-x, 0, z], [x, 0, z], [x, up, z - back], [-x, up, z - back]], [0, 0.6, 0.8], name, turned ? [1, 0, 0, 1] : [0, 1, 0, 1], tone);
+	stand(m: THREE.Matrix4, name: string, turned = false, tone = 1, size = 1, upright = false) {
+		const [, , w, h] = AT[name], k = STANDS[name.replace(/\d+$/, "")] * size, x = w * k / 2, up = h * k * (upright ? 0.97 : 0.83), back = upright ? 0 : h * k * 0.5, z = upright ? 0 : 0.12 * size;
+		this.quad(m, [[-x, 0, z], [x, 0, z], [x, up, z - back], [-x, up, z - back]], upright ? [0, 0.3, 0.95] : [0, 0.6, 0.8], name, turned ? [1, 0, 0, 1] : [0, 1, 0, 1], tone);
 	}
 	lie(m: THREE.Matrix4, name: string, up = 0.012, tone = 1, size = LIES[name]) { const [, , w, h] = AT[name], x = size / 2 * w / Math.max(w, h), z = size / 2 * h / Math.max(w, h); this.quad(m, [[-x, up, z], [x, up, z], [x, up, -z], [-x, up, -z]], [0, 1, 0], name, [0, 1, 0, 1], tone); }
 	/** A piece of furniture: its front is toward +z. */
@@ -88,10 +88,15 @@ export class Sheet {
 		return o;
 	}
 }
+/** Somebody who looks from the floor and not from above: pictures stand upright and turn to him, and he sees the side of a thing that is his. */
+export interface Eye { x: number; y: number }
+export const turnTo = (eye: Eye | null, x: number, y: number) => eye ? Math.atan2(eye.x - x, eye.y - y) : 0;
+/** Which way it looks as he sees it. (From above the viewer stands in the south: 4 looks at him.) */
+export const seenFrom = (eye: Eye | null, x: number, y: number, dir: number) => eye ? (((dir - Math.round(Math.atan2(eye.x - x, y - eye.y) / (Math.PI / 4)) + 4) % 8) + 8) % 8 : dir;
 /** One picture that stands by itself, for what moves or changes. */
 const single = new Map<string, THREE.BufferGeometry>();
-export function standing(name: string, turned = false): THREE.BufferGeometry {
-	const key = name + turned; let o = single.get(key);
-	if (!o) { const s = new Sheet(); s.stand(new THREE.Matrix4(), name, turned); single.set(key, o = s.geometry()); }
+export function standing(name: string, turned = false, upright = false): THREE.BufferGeometry {
+	const key = name + turned + upright; let o = single.get(key);
+	if (!o) { const s = new Sheet(); s.stand(new THREE.Matrix4(), name, turned, 1, 1, upright); single.set(key, o = s.geometry()); }
 	return o;
 }

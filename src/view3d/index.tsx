@@ -18,6 +18,7 @@ import type { Game, Level, Pos } from "../core/types.ts";
 import type { Overlay, View } from "../render.ts";
 import type { Settings } from "../settings.ts";
 import { Figures, PLAYER, sheetsOf, type Figure } from "./actors.ts";
+import { mood } from "./air.ts";
 import { Cut, Gaze } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
 import { DEEP, doorTypes, floorAt, floorOf, openDoors, revealOf, toMapFile } from "./level.ts";
@@ -176,7 +177,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 	};
 	const render = () => root.render(
 		<Guard failed={failed}>
-			<GameViewport map={map} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={game!.level.dark && game!.hard === 3 ? GLOW_BLACK : GLOW} settings={wanted(game!.level, game!.deck, near, outlines, fisheye, glow, game!.hard === 3, sharp, mirror, relief)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
+			<GameViewport map={map} shipAccent={mood(game!.level, game!.deck).hue} pos={{ x: game!.p.x, y: game!.p.y }} dir="N" elevation={0} openDoors={doors} actors={near ? actors.filter(a => a.id !== PLAYER) : actors} externalView={external} cellReveal={reveal} noLoot spriteLean={near ? 0 : LEAN * tilt * RAD} actorShadow={SHADOW} actorGlow={game!.level.dark && game!.hard === 3 ? GLOW_BLACK : GLOW} settings={wanted(game!.level, game!.deck, near, outlines, fisheye, glow, game!.hard === 3, sharp, mirror, relief)} onReady={ready => { onScreen = ready; }} onStats={s => { stats = s; }} />
 		</Guard>,
 	);
 	const project = (x: number, up: number, y: number, w = innerWidth, h = innerHeight): [number, number] => {
@@ -264,6 +265,8 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 			const close = !!cut && cut.height < 0.65;
 			const moved = !!cut && !!game && swing();
 			if (close !== near || moved) { near = close; if (game) render(); }
+			// (down here nothing may lean back toward a view from above. On foot out of the lift: from where he is going)
+			if (game) things?.look(game, near && cut ? cut.way?.to ?? { x: game.p.x, y: game.p.y } : null);
 			if (cut) {
 				if (game!.seed !== g.seed) cut = null; // a new game
 				else if (cut.phase === "leave") {

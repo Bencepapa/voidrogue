@@ -2,7 +2,7 @@ import { cellsIn } from "../core/works.ts";
 import { windows, type Window } from "../core/lamps.ts";
 export { windows, type Window };
 import { decals, posts } from "./decals.ts";
-import { screenLights, air, mood } from "./air.ts";
+import { screenLights, air, PAINTED } from "./air.ts";
 import { doorAt, low as sunken, sees, tile } from "../core/grid.ts";
 import { doorTypeId, doorTypeOf, liftTypeId } from "./doors.ts";
 import { HALLS } from "../core/rooms.ts";
@@ -137,11 +137,11 @@ export function slants(l: Level): { x: number; y: number; at: string }[] {
 
 export function toMapFile(l: Level, deck: number, heat = false) {
 	const high = heights(l), low = new Map(inner(l).map(p => { const by = DIRS.map(([dx, dy]) => high[l.roomAt[(p.y + dy) * l.w + p.x + dx]]).find(h => h); return [p.y * l.w + p.x, by ?? 1]; }));
-	const up = (x: number, y: number) => low.get(y * l.w + x) ?? high[l.roomAt[y * l.w + x]] ?? 1, more = air(l, deck), { hue } = mood(l, deck);
+	const up = (x: number, y: number) => low.get(y * l.w + x) ?? high[l.roomAt[y * l.w + x]] ?? 1, more = air(l, deck), painted = PAINTED[deck];
 	const wall = (x: number, y: number) => tile(l, x, y) === WALL && !low.has(y * l.w + x), broken = l.broken ?? [];
 	const door = (x: number, y: number) => !!doorAt(l, x, y) || broken.some(b => b.x === x && b.y === y);
 	return {
-		name: l.name, deck, textures: { ...LOOKS[deck].textures, skyGradient: DARK }, lightColor: LOOKS[deck].light, ...(hue === null ? {} : { accent: { hue } }),
+		name: l.name, deck, textures: { ...LOOKS[deck].textures, skyGradient: DARK }, lightColor: LOOKS[deck].light, accent: { hue: painted, range: 34 }, // (what is painted so; the view says to what it is turned, see shipAccent there)
 		start: { x: l.start.x, y: l.start.y, facing: "S" },
 		layout: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => wall(x, y) ? "W" : door(x, y) ? "D" : ".").join("")),
 		layers: { floor: { legend: { a: 0, b: LOW, c: -DEEP }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => low.has(y * l.w + x) ? "b" : sunken(l, x, y) ? "c" : "a").join("")) },

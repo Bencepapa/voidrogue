@@ -14,10 +14,12 @@ export const screenLights = (l: Level) => l.cover.filter(c => c.kind === "desk" 
 
 /** What hangs in the air of a deck and lies wet on its floor, and the lights of the dark one. Only to look at: no rule knows of it. The same for a deck every time. */
 
-export interface Mood { /** light falls in through the windows as shafts */ shafts: boolean; /** 0 to 1: how the dust in them drifts in clouds */ swirl: number; dust: number; /** the colour of the painted stripes on walls and doors, in degrees; null: as painted */ hue: number | null }
+export interface Mood { /** light falls in through the windows as shafts */ shafts: boolean; /** 0 to 1: how the dust in them drifts in clouds */ swirl: number; dust: number; /** the colour of the painted stripes on walls and doors, in degrees; null: as painted (see PAINTED) */ hue: number | null }
+/** In what colour the stripes on the walls and doors of each deck are painted, in degrees; and the others that a station may have instead: yellow, green, blue, violet, red. */
+export const PAINTED = [148, 206, 206, 358, 148, 358, 218], LIVERIES = [48, 130, 212, 280, 358];
 /** Drawn for each deck of each station anew. */
 export function mood(l: Level, deck: number): Mood {
-	const next = chances(l), hues = [[null, 190, 150], [null, 28, 200], [null, 95, 160], [null, 30, 190, 275], [218, 160, 285], [null, 25, 45], [218, 275, 330]][deck];
+	const next = chances(l), hues = [null, ...LIVERIES.filter(h => Math.abs(((h - PAINTED[deck] + 540) % 360) - 180) > 40)];
 	return { shafts: next() < 0.7 || !!l.dark, swirl: Math.round(next() * 10) / 10, dust: 0.2 + Math.round(next() * 12) / 10, hue: hues[Math.floor(next() * hues.length)] };
 }
 

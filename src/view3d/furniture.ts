@@ -5,7 +5,7 @@ import { DIRS } from "../core/types.ts";
 import { pillars } from "./level.ts";
 import type { Light } from "./scene.ts";
 import { floorAt } from "./level.ts";
-import { artMaterial, Sheet } from "./art.ts";
+import { artMaterial, Sheet, seenFrom, turnTo, type Eye } from "./art.ts";
 import { MODEL } from "./atlas.ts";
 
 /**
@@ -132,6 +132,8 @@ export class Furniture {
 		return m;
 	}
 
+	/** where somebody looks from on the floor; null: from above */
+	eye: Eye | null = null;
 	/** dry blood on the floor */
 	blood = true;
 	sync(g: Game) {
@@ -143,7 +145,7 @@ export class Furniture {
 			...(l.pipes ?? []).flatMap(q => q.cells.filter(known).flatMap(c => { const along = (n: number): [number, number] => q.side ? [0, n * 0.5] : [n * 0.5, 0], at = { ...c, dir: ((q.side + 4) % 8) as Dir, worn: false }; return [{ ...at, kind: "pipe" as Kind }, ...(q.cells.indexOf(c) % 3 === 1 && !(q.hole && q.hole.x === c.x && q.hole.y === c.y) ? [{ ...at, kind: "pipe_band" as Kind }] : []), ...(c === q.cells[0] || c === q.cells.at(-1) ? [{ ...at, kind: "pipe_end" as Kind, off: along(c === q.cells[0] ? -1 : 1) }] : []), ...(q.hole && q.hole.x === c.x && q.hole.y === c.y ? [{ ...at, kind: "pipe_hole" as Kind }] : [])]; })),
 		];
 		const plants = l.cover.filter(c => c.kind === "plant" && known(c));
-		const key = `${g.deck}|` + plants.map(c => `${c.x},${c.y}${c.burnt ? "w" : ""}`).join(";") + "|" + all.map(c => `${c.kind}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}`).join(";");
+		const eye = this.eye, key = `${g.deck}|${eye ? `${eye.x},${eye.y}` : ""}|` + plants.map(c => `${c.x},${c.y}${c.burnt ? "w" : ""}`).join(";") + "|" + all.map(c => `${c.kind}${c.x},${c.y},${c.dir}${c.worn ? "w" : ""}`).join(";");
 		if (key === this.key) return;
 		this.key = key;
 		this.clear();
@@ -154,13 +156,13 @@ export class Furniture {
 			m.makeRotationFromEuler(e.set(c.worn ? 0.05 : 0, Math.atan2(-dir[0], -dir[1]) + (c.worn ? 0.12 : 0), c.worn ? 0.06 : 0)).setPosition(c.x + (c.off?.[0] ?? 0), 0.02 + floorAt(l, c), c.y + (c.off?.[1] ?? 0));
 			const tone = c.worn ? 0.55 : 1, litter = LITTER[c.kind], views = STANDING[c.kind];
 			if (litter) { turned.makeRotationY(chance(c.x, c.y, 2) * 2 * Math.PI).setPosition(c.x, floorAt(l, c), c.y); art.lie(turned, litter[Math.floor(chance(c.x, c.y, 1) * litter.length)], c.kind === "blood" ? 0.012 : 0.02 + 0.004 * chance(c.x, c.y, 3)); }
-			if (views !== undefined) { turned.makeTranslation(c.x + (c.off?.[0] ?? 0), 0.02 + floorAt(l, c), c.y + (c.off?.[1] ?? 0)); art.stand(turned, c.kind + (views ? VIEW[c.dir ?? 4] : ""), !!views && (c.dir ?? 4) > 4, tone); }
+			if (views !== undefined) { const seen = seenFrom(eye, c.x, c.y, c.dir ?? 4); turned.makeRotationY(turnTo(eye, c.x, c.y)).setPosition(c.x + (c.off?.[0] ?? 0), 0.02 + floorAt(l, c), c.y + (c.off?.[1] ?? 0)); art.stand(turned, c.kind + (views ? VIEW[seen] : ""), !!views && seen > 4, tone, 1, !!eye); }
 			// (three of the drums, tied together)
-			if (c.kind === "barrels") for (const [x, z] of [[0, -0.2], [-0.21, 0.08], [0.21, 0.08]]) art.stand(turned.makeTranslation(c.x + x, 0.02 + floorAt(l, c), c.y + z), "barrel", x > 0, tone * (x ? 1 : 0.8), 0.82);
+			if (c.kind === "barrels") for (const [x, z] of [[0, -0.2], [-0.21, 0.08], [0.21, 0.08]]) art.stand(turned.makeRotationY(turnTo(eye, c.x + x, c.y + z)).setPosition(c.x + x, 0.02 + floorAt(l, c), c.y + z), "barrel", x > 0, tone * (x || eye ? 1 : 0.8), 0.82, !!eye);
 			if (MODEL[c.kind]) {
 				// (drawn with its front toward +z)
 				turned.makeRotationY(Math.PI).setPosition(0, 0, BACK[c.kind] ?? 0).premultiply(m); art.model(turned, c.kind, tone);
-				if (c.kind === "planter") for (const x of [-0.3, 0, 0.3]) { v.set(x, 0.38, 0.02).applyMatrix4(turned); art.stand(part.makeTranslation(v.x, v.y, v.z), "seedlings", chance(c.x, c.y, x * 10) < 0.5, tone, 0.85 + 0.3 * chance(c.x, c.y, 7 + x * 10)); }
+				if (c.kind === "planter") for (const x of [-0.3, 0, 0.3]) { v.set(x, 0.38, 0.02).applyMatrix4(turned); art.stand(part.makeRotationY(turnTo(eye, v.x, v.z)).setPosition(v.x, v.y, v.z), "seedlings", chance(c.x, c.y, x * 10) < 0.5, tone, 0.85 + 0.3 * chance(c.x, c.y, 7 + x * 10), !!eye); }
 			}
 			MODELS[c.kind]?.((shape, size, at, hex, glow, turn) => {
 				const name = glow ? hex : "", b = batches.get(name) ?? batches.set(name, new Batch()).get(name)!, s = this.shapes[shape], base = b.pos.length / 3;
@@ -181,7 +183,7 @@ export class Furniture {
 			const pos: number[] = [], normal: number[] = [], uv: number[] = [], tone: number[] = [], index: number[] = [];
 			for (const c of plants) {
 				const flip = chance(c.x, c.y, 1) < 0.5 ? -1 : 1, size = 0.85 + 0.2 * chance(c.x, c.y, 2), base = pos.length / 3, y = 0.03 + floorAt(l, c), k = c.burnt ? 0.2 : 1;
-				for (const [s, h] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { pos.push(c.x + 0.25 * size * s, y + h * 0.82 * size, c.y + 0.16 - h * 0.44 * size); normal.push(0, 0.6, 0.8); uv.push((s * flip + 1) / 2, h); tone.push(k, k, k); }
+				for (const [s, h] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { if (eye) { const a = turnTo(eye, c.x, c.y); pos.push(c.x + 0.25 * size * s * Math.cos(a), y + h * 0.93 * size, c.y - 0.25 * size * s * Math.sin(a)); normal.push(Math.sin(a), 0.3, Math.cos(a)); } else { pos.push(c.x + 0.25 * size * s, y + h * 0.82 * size, c.y + 0.16 - h * 0.44 * size); normal.push(0, 0.6, 0.8); } uv.push((s * flip + 1) / 2, h); tone.push(k, k, k); }
 				index.push(base, base + 1, base + 2, base, base + 2, base + 3);
 			}
 			const o = new THREE.BufferGeometry();

@@ -16,7 +16,7 @@ import { getStarfield } from "@engine/render/space";
 import { gameClock } from "@engine/game/clock";
 import { lightLevel } from "@engine/game/lightEffects";
 import { Furniture } from "./furniture.ts";
-import { artMaterial, Sheet, standing } from "./art.ts";
+import { artMaterial, Sheet, standing, seenFrom, turnTo, type Eye } from "./art.ts";
 import { Rain, Water } from "./water.ts";
 import { whenDrawn } from "../sheet.ts";
 import { Puddles } from "./puddles.ts";
@@ -224,11 +224,16 @@ export class Things {
 	/** Turns on the spot from where it stood last. */
 	private turn(id: number, dir: Dir, show: (dir: Dir) => void) { const o = new THREE.Object3D(); o.rotation.y = this.yaws.get(id) ?? yawOf(dir); o.userData.id = id; this.turning.push({ o, yaw: yawOf(dir), show }); this.yaws.set(id, o.rotation.y); show(facing(o.rotation.y)); }
 
+	/** where somebody looks from on the floor (the film at a lift, or a look through the hero's eyes); null: from above */
+	private eye: Eye | null = null;
+	/** All the pictures that lean back toward the view from above stand up and turn to him, or lean back again. */
+	look(g: Game, eye: Eye | null) { if (this.eye?.x === eye?.x && this.eye?.y === eye?.y) return; this.eye = this.furniture.eye = eye; if (g.level === this.level) this.sync(g); }
 	/** Idle, aiming, cooling down or dead: a row of its sheet each. */
 	private turret(a: Actor, now: boolean) {
 		const base = this.at(a, 0.02), row = a.state === "off" ? 3 : !now ? 0 : a.state === "aim" ? 1 : a.state === "cool" ? 2 : 0, o = new THREE.Mesh<THREE.BufferGeometry>(undefined, this.drawn(a.ally ? "#9fd4ff" : "#ffffff", row === 3 ? 0.12 : 0.4));
 		o.renderOrder = 6; base.add(o);
-		this.turn(a.id, a.dir, dir => { o.geometry = standing(`turret${row}${VIEW[dir]}`, dir > 0 && dir < 4); });
+		o.rotation.y = turnTo(this.eye, a.x, a.y);
+		this.turn(a.id, a.dir, dir => { const seen = seenFrom(this.eye, a.x, a.y, dir); o.geometry = standing(`turret${row}${VIEW[seen]}`, seen > 0 && seen < 4, !!this.eye); });
 		if (row === 3) return;
 		// what leaves the barrels
 		const [dx, dy] = DIRS[a.dir], flash = this.part(base, this.ball, this.glow("#ffe2a0"), [0.2, 0.2, 0.2], [dx * 0.4, 0.5, dy * 0.4 + 0.05]); flash.renderOrder = 7; flash.visible = false;
@@ -291,10 +296,10 @@ export class Things {
 		// green: it sweeps; amber: it has seen something; red: alarm; the last row is one that was shot
 		const row = a.state === "off" ? 3 : !now ? 0 : g.alarm ? 2 : g.suspicion ? 1 : 0;
 		const o = new THREE.Mesh<THREE.BufferGeometry>(undefined, this.picture("actors/camera1"));
-		this.turn(a.id, a.dir, dir => { o.geometry = this.view(VIEW[dir], row, 4, dir > 0 && dir < 4); });
+		this.turn(a.id, a.dir, dir => { const seen = seenFrom(this.eye, hold.position.x, hold.position.z, dir); o.geometry = this.view(VIEW[seen], row, 4, seen > 0 && seen < 4); });
 		// (it hangs from the edge of the ceiling, and leans back so that you see its face from above)
 		// (and over the glare where its light begins)
-		o.renderOrder = 6; o.scale.setScalar(0.64); o.position.set(0, 0.2, -0.12); o.rotation.x = LEAN; hold.add(o);
+		o.renderOrder = 6; o.scale.setScalar(0.64); o.position.set(0, 0.2, this.eye ? 0 : -0.12); if (this.eye) o.rotation.y = turnTo(this.eye, hold.position.x, hold.position.z); else o.rotation.x = LEAN; hold.add(o);
 		if (!this.cones.has(a.id)) { const cone = new Cone(l, a, hold.position.clone()); this.cones.set(a.id, cone); this.root.add(cone.root); }
 	}
 	/** The sky outside a window. It is infinitely far off: it stays where it is while the camera moves, and each pane shows its part of it. Its colour is that of the light that falls in. */
@@ -340,7 +345,7 @@ export class Things {
 	/** One that hatches glows. */
 	private egg(a: Actor, now: boolean) {
 		const m = a.state === "aim" && now ? this.drawn("#ff8fae", 0.9) : now ? this.drawn("#ffffff", 0.3) : this.drawn("#8c8c8c", 0.2);
-		this.at(a, 0.02).add(new THREE.Mesh(standing("egg", a.id % 2 > 0), m));
+		const o = new THREE.Mesh(standing("egg", a.id % 2 > 0, !!this.eye), m); o.rotation.y = turnTo(this.eye, a.x, a.y); this.at(a, 0.02).add(o);
 	}
 	/** What is left of a door. */
 	private debris(l: Level, b: Pos & { dir: Dir }, i: number) {
@@ -458,7 +463,7 @@ export class Things {
 			// puffballs: ripe, ready to burst when you are near, and what is left of them (art/MORE.md)
 			for (const [all, torn] of [[w.caps ?? [], false], [w.torn ?? [], true]] as const) for (const q of all) if (known(q)) {
 				const r = (q.x * 7 + q.y * 13) % 10, o = new THREE.Mesh(this.view(r % 5, torn ? 2 : Math.max(Math.abs(q.x - g.p.x), Math.abs(q.y - g.p.y)) <= 2 ? 1 : 0, 3, r > 4, true), this.picture("props/puffball1"));
-				o.scale.setScalar(1.02 + 0.03 * (r % 4)); o.rotation.x = LEAN; o.renderOrder = 6; this.at({ x: q.x, y: q.y + 0.24 }, 0.02).add(o);
+				o.scale.setScalar(1.02 + 0.03 * (r % 4)); if (this.eye) o.rotation.y = turnTo(this.eye, q.x, q.y); else o.rotation.x = LEAN; o.renderOrder = 6; this.at({ x: q.x, y: q.y + (this.eye ? 0 : 0.24) }, 0.02).add(o);
 			}
 			// the gate: two posts and a bar with a row of lamps, red as long as it looks for metal
 			if (w.gate && known(w.gate)) {

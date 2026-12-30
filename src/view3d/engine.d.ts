@@ -11,7 +11,7 @@ declare module "@engine/components/GameViewport" {
 	export interface CellReveal { width: number; height: number; levels: Uint8Array }
 	export const DEFAULT_SETTINGS: Record<string, unknown>;
 	export const GameViewport: ComponentType<{
-		map: object; pos: { x: number; y: number }; dir: "N" | "E" | "S" | "W"; elevation: number; openDoors: ReadonlySet<string>;
+		map: object; shipAccent?: number | null; pos: { x: number; y: number }; dir: "N" | "E" | "S" | "W"; elevation: number; openDoors: ReadonlySet<string>;
 		actors: readonly object[]; externalView: ExternalView; cellReveal: CellReveal; noLoot: boolean; spriteLean: number; actorShadow: { opacity: number; size: number }; actorGlow: { alive: number; fallen: number }; settings: Record<string, unknown>; onReady: (mapId: string) => void; onStats?: (stats: object) => void;
 	}>;
 }
