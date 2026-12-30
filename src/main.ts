@@ -659,9 +659,23 @@ function settle(ms: number) {
 }
 const cellAt = (e: PointerEvent | MouseEvent) => shows3d() ? view3d!.toCell(g, e.clientX, e.clientY) : { x: -1, y: -1 };
 const onScreen = (p: Pos) => view3d!.toScreen(p);
+/** Three quick taps on the panel that tells of something, and you see it through the hero's eyes. (Nobody is told: it is for those who try things.) */
+const HIGH: Partial<Record<Actor["kind"], [middle: number, high: number]>> = { crawler: [0.18, 0.45], skitter: [0.25, 0.6], bomb: [0.22, 0.5], egg: [0.25, 0.6], cleaner: [0.25, 0.6], mender: [0.35, 0.6], camera: [0.82, 0.4], queen: [0.5, 1.1], brute: [0.5, 1.05] };
+let taps: number[] = [];
+function onPanel(e: PointerEvent) {
+	const box = $("info"), at = pointed ?? target, b = box.getBoundingClientRect();
+	if (box.hidden || !at || e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) return false;
+	const now = performance.now(); taps = [...taps.filter(t => now - t < 900), now];
+	if (taps.length > 2 && !g.over && !same(at, g.p) && visible(g, at)) {
+		const who = standing(at), [up, size] = who ? HIGH[who.kind] ?? [0.42, 0.95] : tile(g.level, at.x, at.y) === WALL ? [0.55, 0.9] : coverAt(g.level, at.x, at.y) ? [0.35, 0.9] : [0.1, 0.6];
+		taps = []; halt(); view3d!.gaze(g, at, box.querySelector("b")?.textContent?.replace(/, \d+\/\d+$/, "") ?? "", up, size);
+	}
+	return true;
+}
 canvas.addEventListener("pointerdown", e => {
 	if (!shows3d()) return;
 	if (filming()) return view3d!.skip();
+	if ((pointed || aiming) && onPanel(e)) return;
 	home = false; clearTimeout(asking); if (askedOf) { askedOf = ""; info(); }
 	if (pointed) { hover = pointed = null; allOfIt = false; info(); }
 	// (the right button tilts the view, up and down; without a move it asks. The middle one drags it, like the left, but never clicks)

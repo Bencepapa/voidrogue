@@ -80,3 +80,23 @@ export class Cut {
 	/** How dark it is, 0 to 1. */
 	get dark() { return this.phase === "leave" ? smooth((this.t - DOWN - HOLD_DOWN) / DARKEN) : this.phase === "load" ? 1 : 1 - smooth(this.t / LIGHTEN); }
 }
+
+/** Through the hero's eyes at one thing, for as long as you like: the camera comes down, stays, and goes up again when you tap. No turn passes. */
+const SINK = 1.25, CLIMB = 1;
+export class Gaze extends Cut {
+	/** how the head is raised, and how wide the eyes open to have all of it in the picture, in degrees */
+	readonly pitch: number;
+	readonly tight: number;
+	readonly name: string;
+	private back = -1;
+	constructor(yaw: number, pitch: number, tight: number, name: string) { super("arrive", yaw, true); this.pitch = pitch; this.tight = tight; this.name = name; }
+	override step(dt: number) { this.t += Math.min(0.1, Math.max(0, dt)); if (this.back >= 0 && this.t >= this.back + CLIMB) this.done = true; }
+	override skip() { if (this.back < 0) this.back = Math.max(this.t, SINK); if (this.t < SINK) this.t = SINK; }
+	override get height() { return this.back >= 0 ? smooth((this.t - this.back) / CLIMB) : 1 - smooth(this.t / SINK); }
+	/** 0 when the eyes have just opened, 1 when they have settled on it: then slowly on, as one stares */
+	get stare() { return smooth2((this.t - SINK * 0.7) / 1.4) + 0.12 * smooth2((this.t - 3) / 9); }
+	override get dark() { return 0; }
+	override get roof() { return 0; }
+	override get shut() { return false; }
+	override get look() { return 0; }
+}

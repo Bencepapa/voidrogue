@@ -18,7 +18,7 @@ import type { Game, Level, Pos } from "../core/types.ts";
 import type { Overlay, View } from "../render.ts";
 import type { Settings } from "../settings.ts";
 import { Figures, PLAYER, sheetsOf, type Figure } from "./actors.ts";
-import { Cut } from "./cut.ts";
+import { Cut, Gaze } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
 import { DEEP, doorTypes, floorAt, floorOf, openDoors, revealOf, toMapFile } from "./level.ts";
 import { Things } from "./scene.ts";
@@ -45,6 +45,8 @@ export interface View3D {
 	/** the film at a lift is on: no input, a key or a tap skips it */
 	readonly playing: boolean;
 	skip(): void;
+	/** a look at a cell through the hero's eyes, until a tap: `up` is how high its middle is, `size` how high it is */
+	gaze(g: Game, at: Pos, name: string, up: number, size: number): void;
 	/** how long the next steps take, in ms */
 	pace(ms: number): void;
 	update(g: Game, v: View): void;
@@ -75,6 +77,8 @@ const SHADOW = { opacity: 0.4, size: 0.75 };
 const GLOW = { alive: 0.9, fallen: 1.5 };
 const GLOW_BLACK = { alive: 0.45, fallen: 0.5 };
 const FOV = 30;
+/** Where his eyes are when he looks at something: over a crate that he stands behind. */
+const EYES = 0.76;
 const SETTINGS = {
 	...DEFAULT_SETTINGS, fisheye: 0, bobEnabled: false, viewDistance: 120, viewDistanceCap: 120, fogStart: 110, wallBacking: false, brightness: 2.6, ambientIntensity: 1.8, enemyScanner: true, decalsEnabled: true, playerSunBeams: false, sunBeams: false, roomMaterialReflections: true,
 };
@@ -154,11 +158,13 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 			if (cut && document.querySelector("dialog[open]") === null) { const n = cut.stride; cut.step(dt); if (cut.stride > n) stride?.(); }
 			if (cut && (up = cut.height) < 1) {
 				over.at.copy(cam.position); over.look.copy(cam.quaternion);
-				eyes.at.set(eye.x, 0.62 + cut.bob, eye.z); eyes.look.setFromEuler(turn.set(-0.06, -cut.yaw - cut.look, 0));
+				const gaze = cut instanceof Gaze ? cut : null;
+				eyes.at.set(eye.x, gaze ? EYES + floorAt(game!.level, game!.p) : 0.62 + cut.bob, eye.z); eyes.look.setFromEuler(turn.set(gaze ? gaze.pitch : -0.06, -cut.yaw - cut.look, 0));
 				// (most of the way is far off, where it hardly shows: so slower and slower toward the eyes)
 				cam.position.lerpVectors(eyes.at, over.at, up ** 3);
 				cam.quaternion.slerpQuaternions(eyes.look, over.look, Math.min(1, up * 1.25));
-				cam.fov = THREE.MathUtils.lerp(w < h ? 82 : 66, FOV, up);
+				const wide = w < h ? 82 : 66;
+				cam.fov = THREE.MathUtils.lerp(gaze ? THREE.MathUtils.lerp(wide, gaze.tight, gaze.stare) : wide, FOV, up);
 			}
 			// (the lens shows the middle larger: so the camera takes in more, and what the panels leave free is nearer its middle)
 			const more = 1 + cameraLens(cam);
@@ -217,6 +223,10 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 		c.clearRect(0, 0, w, h);
 		c.fillStyle = "#000"; c.fillRect(0, 0, w, bar); c.fillRect(0, h - bar, w, bar);
 		const inLift = !!game && !cut!.way && !!doorAt(game.level, game.p.x, game.p.y + 1)?.lift;
+		if (cut instanceof Gaze) {
+			c.globalAlpha = 1 - cut.height; c.textAlign = "center"; c.textBaseline = "middle"; c.font = `650 ${Math.round(bar * 0.36)}px system-ui, sans-serif`; c.fillStyle = "#e8edf4"; c.fillText(cut.name, w / 2, h - bar / 2); c.globalAlpha = 1;
+			return;
+		}
 		c.globalAlpha = Math.max(cut!.dark, inLift ? cut!.roof : 0); c.fillRect(0, 0, w, h);
 		c.globalAlpha = cut!.dark;
 		c.textAlign = "center"; c.textBaseline = "middle"; c.font = `650 ${size}px system-ui, sans-serif`; c.fillStyle = "#ffc65c";
@@ -229,6 +239,12 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 		ready: g => isReady(g) || (!!cut && !cut.alone && !!camera),
 		get playing() { return !!cut && !!camera && (!cut.alone || onScreen === id); },
 		skip() { cut?.skip(); },
+		gaze(g, at, name, up, size) {
+			if (cut || !game || !isReady(g)) return;
+			const dx = at.x - g.p.x, dy = at.y - g.p.y, d = Math.max(0.6, Math.hypot(dx, dy)), rise = up + floorAt(g.level, at) - floorAt(g.level, g.p) - EYES;
+			// (it fills a good third of the height; on a narrow screen a little less, or its sides would be cut off)
+			cut = new Gaze(yawTo(dx, dy), Math.atan2(rise, d), Math.max(16, Math.min(64, 2 * Math.atan(size / (innerWidth < innerHeight ? 0.3 : 0.42) / 2 / d) / RAD)), name);
+		},
 		get stats() { return stats; },
 		pace(ms) { figures.pace = ms; },
 		look(s) {
