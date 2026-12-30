@@ -7,6 +7,7 @@ import { trialGame } from "../src/core/trial.ts";
 import { foundOf, HINTS, knows, SECRETS } from "../src/core/secrets.ts";
 import { DRAWER_LOGS, HOLDS, STASH_LOGS } from "../src/core/loot.ts";
 import { markNames } from "../src/names.ts";
+import { keysOf } from "../src/core/pages.ts";
 import { ENEMIES, PACKS, SINCE } from "../src/core/text.ts";
 import { coverAt, doorAt, flood, idx, line, low, path, same, sees, steps, tile } from "../src/core/grid.ts";
 import { litAt } from "../src/core/lamps.ts";
@@ -1058,6 +1059,20 @@ test("secrets: nothing tells you, until it has happened; then it stays with you"
 	for (const t of Object.values(SECRETS)) assert.ok(t.length < 110, t);
 	let some = 0; for (let seed = 1; seed <= 80; seed++) some += makeStation(makeRng(seed * 7)).levels.flatMap(l => l.items).filter(i => i.kind === "log" && HINTS.some(q => q[1] === i.text)).length;
 	assert.ok(some > 10 && some < 45, `${some} hints in 80 stations`);
+});
+test("pages he knows come up less often, hints take the place of some; cards, hiding places and special rooms are always told", () => {
+	const pages = (levels: Level[]) => levels.flatMap(l => l.items).flatMap(i => i.kind === "log" ? [i] : []), N = 12, n = { first: 0, later: 0, hints: 0, hinted: 0 };
+	const known = new Set([...keysOf(Array.from({ length: 12 }, (_, k) => pages(makeStation(makeRng(k + 900)).levels)).flat().map(i => i.text)).filter(k => !k.startsWith("hint")), "found:emp.locks"]);
+	for (let seed = 1; seed <= N; seed++) {
+		const one = pages(makeStation(makeRng(seed * 11)).levels), l2 = makeStation(makeRng(seed * 11), 1, known).levels, two = pages(l2);
+		n.first += keysOf(one.map(i => i.text)).length; n.later += keysOf(two.map(i => i.text)).length;
+		const hints = (all: typeof one) => all.filter(i => HINTS.some(q => q[1] === i.text)); n.hints += hints(one).length; n.hinted += hints(two).length;
+		assert.ok(new Set(two.map(i => i.text)).size === two.length, "nothing twice"); assert.equal(two.filter(i => i.clue).length, one.filter(i => i.clue).length);
+		for (const l of l2) for (const w of l.works ?? []) assert.ok(pages([l]).some(i => i.title === WORKS[w.kind].log[0] && i.text.includes(l.rooms[w.room].name)), w.kind);
+	}
+	console.log(JSON.stringify(n)); assert.ok(n.later < n.first * 0.75, "fewer of the old ones"); assert.ok(n.hinted > n.hints && n.hinted <= N * 2.5);
+	for (const q of HINTS) { assert.ok(q[0].length + q[1].length < 312, q[1]); assert.match(markNames(q[0]), /class="name"/, q[0]); } assert.equal(new Set(HINTS.map(q => q[1])).size, HINTS.length);
+	assert.deepEqual(keysOf([HINTS[2][1], "Somebody else wrote this."]), ["hint2"]);
 });
 test("a sentry turns after you while it aims, and rests less the harder the game", () => {
 	// turns from one burst to the next: calm, normal, hard

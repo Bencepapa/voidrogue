@@ -94,8 +94,17 @@ export const CLUE_LOGS: [string, string][] = [
 	["Surveyor Pike", "I hid the {c} card in {card}. They all walk past {door} now, very slowly, and try the handle."],
 ];
 /** For the two locks that matter most, and for the vaults. */
-export const WHITE_LOG: [string, string] = ["Steward Sorensen", "One lifeboat left, on the Concourse, behind the white lock at {door}. The Overseer keeps the white card in {card}. I have seen the boat from the promenade every day. It is the only thing up here that does not hum."];
-export const ORANGE_LOG: [string, string] = ["Armourer Tull", "All the vaults on this station take the same orange card. Very practical, they said. It is in {card}, if the loaders have not eaten it. The nearest vault is {door}."];
+export const WHITE_LOGS: [string, string][] = [
+	["Steward Sorensen", "One lifeboat left, on the Concourse, behind the white lock at {door}. The Overseer keeps the white card in {card}. I have seen the boat from the promenade every day. It is the only thing up here that does not hum."],
+	["Clerk Rosalind", "The last boat is still in its cradle on the Concourse, and the white lock at {door} is all that keeps it there. There is one white card. The Overseer wears it round his neck like a medal, in {card}, and he takes no visitors."],
+	["Rigger Tove", "I looked through the hatch. The boat has fuel, air and one seat. The way in is {door}, and it wants the white card. That is up in {card}, with him. I had the tools in my hand. I went back down again."],
+];
+export const ORANGE_LOGS: [string, string][] = [
+	["Armourer Tull", "All the vaults on this station take the same orange card. Very practical, they said. It is in {card}, if the loaders have not eaten it. The nearest vault is {door}."],
+	["Quartermaster Lund", "Orange card, signed out to {card}, never signed back in. Whoever finds it can walk into any vault on the station, and there is one behind {door}. I should like to be told. I should also like a pension."],
+	["Welder Sanna", "They want me to cut the vault at {door} open. It would take me a week. Somebody only has to fetch the orange card out of {card}, and then it takes a second. I have pointed this out. I start on Monday."],
+	["Guard Lomax", "Ruiz had an orange card in his pocket when we carried him to {card}. Nobody thought of it until we stood before the vault at {door}, with nothing left to shoot with. Nobody wanted to go back."],
+];
 export const STORY_LOGS: [string, string][][] = [
 	[["Dr. Halloran", "Batch nine came up from Kestrel Base in crate 4471. It is meant for the animals in the laboratories, and for nobody else. Nineteen crew have been fitted with it this week. The Overseer signed for that in person. All of them are volunteers. All of them are smiling."],
 		["Nurse Ivo", "Bed four, the pilot from the wreck. Breathing, not waking. The Overseer brought the implant down himself, and held the pilot's hand while it went in. All the others hummed within the hour. Bed four is quiet. Every pilot has an old flight implant under the collarbone, a plain machine that makes a shield. That one we left in. I have pushed it away from the others, so that they do not notice."]],

@@ -1,6 +1,6 @@
 import { HOLDS } from "./core/loot.ts";
 import { RAM, grateAt, mends, tierOf, epitaph, entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, holds, laserIn, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
-import { foundOf, HINTS, knows } from "./core/secrets.ts";
+import { foundOf, knows } from "./core/secrets.ts";
 import { BEAT, CRUSH, grating } from "./core/works.ts";
 import { COLOR_HEX } from "./core/gen.ts";
 import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
@@ -13,7 +13,7 @@ import { addEvents, drawPlan, GLYPH, type Overlay, type View } from "./render.ts
 import { readSettings, TILTS, type Settings } from "./settings.ts";
 import { Speed } from "./speed.ts";
 import { WAYS } from "./core/marr.ts";
-import { LORE, MARR_LOGS, TRAP_LOGS } from "./core/scenes.ts";
+import { keysOf } from "./core/pages.ts";
 import { markNames } from "./names.ts";
 import { iconStyle } from "./sheet.ts";
 import { Sound } from "./sound.ts";
@@ -458,12 +458,12 @@ $("end").addEventListener("cancel", e => { e.preventDefault(); $("end").classLis
 /** The deck where you died, with the lights on: all of it, and everybody. */
 $("end-look").onclick = () => { const l = g.level; g.vis = l.tiles.map(() => 1); g.explored = l.tiles.map(() => 1); document.body.classList.add("after"); $("b-back").hidden = false; $<HTMLDialogElement>("end").close("look"); pointed = null; hud(); info(); };
 $("b-back").onclick = () => { document.body.classList.remove("after"); $("b-back").hidden = true; end(); };
-/** The stories of the decks he has seen: the next stations tell them less often. */
+/** The stories of the decks he has seen, and the pages he has read: the next stations tell them less often. */
 function remember() {
 	const met = [...g.decks.map((d, i) => g.left[i] >= 0 || i === g.deck ? d?.level ?? g.level : null)].flatMap(l => l?.tales ?? []);
-	for (const [all, key] of [[LORE, "lore"], [TRAP_LOGS, "trap"], [MARR_LOGS, "marr"], [HINTS, "hint"]] as const) all.forEach((q, i) => { if (g.logs.some(e => e.text === q[1])) met.push(key + i); });
+	met.push(...keysOf(g.logs.map(e => e.text)));
 	met.push(...g.marr?.lines ?? []);
-	if (!trial) try { localStorage.setItem(KNOWN, JSON.stringify([...new Set([...kept<string[]>(KNOWN, []).filter(t => !met.includes(t)), ...met])].slice(-200))); } catch { /* it only matters for variety */ }
+	if (!trial) try { localStorage.setItem(KNOWN, JSON.stringify([...new Set([...kept<string[]>(KNOWN, []).filter(t => !met.includes(t)), ...met])].slice(-500))); } catch { /* it only matters for variety */ }
 }
 function restart() { remember(); halt(); noticed.clear(); stopAim(); hover = null; pan = { x: 0, y: 0 }; g = fresh(); sound.turnDone(g, false); addEvents(g.events, performance.now()); hud(); save(); }
 

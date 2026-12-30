@@ -7,7 +7,8 @@ import { grating, WORKS } from "./works.ts";
 import { HINTS } from "./secrets.ts";
 import { wetOf } from "./water.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
-import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, MARR, SURGE_LOGS, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, many, PACKS, SINCE, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
+import { fresher, refresh } from "./pages.ts";
+import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, MARR, SURGE_LOGS, NEST_LOG, OVERRIDE_LOG, many, PACKS, SINCE, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, ORANGE_LOGS, WHITE_LOGS } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room, type Works, type WorksKind } from "./types.ts";
 
 export interface Rng { next(): number; int(n: number): number; pick<T>(a: readonly T[]): T; shuffle<T>(a: readonly T[]): T[]; state(): number }
@@ -134,6 +135,7 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	hide(rng, station, names, levels);
 	for (const d of dark) darken(rng, levels[d]);
 	party(levels);
+	if (known.size) refresh(rng, levels, known);
 	if (choir) levels.forEach((l, d) => { if (d) infest(rng, l); for (const a of l.actors) if (a.kind === "overseer") a.hp = a.max = Math.round(ENEMIES.overseer.hp * MARR[4]); });
 	levels.forEach((l, d) => { const wet = wetOf(l, d); if (wet.length) l.wet = wet; });
 	return { station, levels };
@@ -185,14 +187,14 @@ function darken(rng: Rng, l: Level) {
 function stock(rng: Rng, st: Station, room: (deck: number, slot: number) => string, hard: Hardness, known: ReadonlySet<string>): Stock[][] {
 	const out: Stock[][] = st.decks.map(() => []), put = (deck: number, slot: number, item: Record<string, unknown>) => { out[deck].push({ slot, item }); };
 	const plain = st.decks.map(d => d.slots.filter(s => !d.special.includes(s) || (s === d.root && d.deck > 0)));
-	const colors: Color[] = [...CHAIN, "orange"], logs = rng.shuffle(CLUE_LOGS), card = new Map<Color, Place>(), doors = new Map<Color, Place[]>();
+	const colors: Color[] = [...CHAIN, "orange"], logs = fresher(rng, CLUE_LOGS, "clue", known), card = new Map<Color, Place>(), doors = new Map<Color, Place[]>();
 	for (const d of st.decks) {
 		for (const c of d.cards) { put(d.deck, c.slot, { kind: "card", color: c.color }); card.set(c.color, { room: room(d.deck, c.slot), deck: d.deck }); }
 		for (const e of d.edges) if (e.lock) doors.set(e.lock, [...doors.get(e.lock) ?? [], { room: room(d.deck, e.a), deck: d.deck }]);
 	}
 	const at = (p: Place) => `${p.room}, ${DECKS[p.deck]}`;
 	colors.forEach((color, i) => {
-		const door = doors.get(color)![0], where = card.get(color)!, [title, text] = color === "white" ? WHITE_LOG : color === "orange" ? ORANGE_LOG : logs[i];
+		const door = doors.get(color)![0], where = card.get(color)!, [title, text] = color === "white" ? fresher(rng, WHITE_LOGS, "white", known)[0] : color === "orange" ? fresher(rng, ORANGE_LOGS, "orange", known)[0] : logs[i];
 		// hints lie where you can be before you need them, best on the deck of the lock
 		const all = st.before[color].filter(p => p.deck > 0 || color === "red"), here = all.filter(p => p.deck === door.deck), p = rng.pick(here.length && rng.next() < 0.7 ? here : all.length ? all : st.before[color]);
 		put(p.deck, p.slot, { kind: "log", title, clue: { color, card: where, door }, text: text.replaceAll("{c}", color).replaceAll("{card}", at(where)).replaceAll("{door}", at(door)) });
@@ -200,7 +202,7 @@ function stock(rng: Rng, st: Station, room: (deck: number, slot: number) => stri
 	for (const d of st.decks) for (const [title, text] of STORY_LOGS[d.deck]) put(d.deck, rng.pick(plain[d.deck]), { kind: "log", title, text, clue: null });
 
 	// what does not hang on a place, on any deck; and perhaps a word about what to do with a grenade
-	const words = (all: [string, string][], key: string, n: number) => { for (const i of [...rng.shuffle([...all.keys()])].sort((a, b) => Number(known.has(key + a)) - Number(known.has(key + b))).slice(0, n)) { const d = rng.pick(st.decks); put(d.deck, rng.pick(plain[d.deck]), { kind: "log", title: all[i][0], text: all[i][1], clue: null }); } };
+	const words = (all: readonly (readonly [string, string, ...string[]])[], key: string, n: number) => { for (const i of [...rng.shuffle([...all.keys()])].sort((a, b) => Number(known.has(key + a)) - Number(known.has(key + b))).slice(0, n)) { const d = rng.pick(st.decks); put(d.deck, rng.pick(plain[d.deck]), { kind: "log", title: all[i][0], text: all[i][1], clue: null }); } };
 	words(LORE, "lore", 3);
 	{ const met = (i: number) => Number(known.has("marr" + i)), some = rng.shuffle([...MARR_LOGS.keys()]).sort((a, b) => met(a) - met(b)).slice(0, 3).sort(), where = rng.shuffle(st.decks.filter(d => d.deck > 0)).slice(0, 3).sort((a, b) => a.deck - b.deck);
 		some.forEach((i, n) => put(where[n].deck, rng.pick(plain[where[n].deck]), { kind: "log", title: MARR_LOGS[i][0], text: MARR_LOGS[i][1], clue: null })); }

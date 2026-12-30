@@ -37,13 +37,27 @@ export function discover(g: Game, id: Secret) {
 	(g.found ??= []).push(id); g.msgs.push({ turn: g.turn, text: `Discovered: ${SECRETS[id]}`, tone: "good" });
 }
 /** Pages that point at one of them, without saying it outright. Hardly one in three stations has one. */
-export const HINTS: [who: string, text: string][] = [
-	["Quartermaster Lund", "Last night all the lights went out for a second, and when they came back the vault stood open. Nobody had touched the lock. Okoro says that it only stays shut as long as it has power. He asked me not to write that down."],
-	["Nurse Edda", "One of the rewired lay in the corridor, and the light at its neck was still on. Then somebody set off one of those blue grenades two rooms away, and the light went out. I sat beside it until morning. It did not get up."],
-	["Rigger Tove", "The welding set is gone, so we shut the pantry door with the cutting laser instead. It held for nine days, with four of them beating on it. They were nine good days."],
-	["Guard Ruiz", "When somebody comes at you with a shotgun, do not get behind a desk. I did. After the second shot there was no desk."],
-	["Porter Anselm", "They come out of the duct one after the other, and always through the same hole. So I stopped waiting beside it with a pipe. I set fire to the floor in front of it, and went to bed."],
-	["Night watch Pell", "On Tuesday a steam pipe burst right in front of the camera. Eleven people walked past it, and the alarm stayed quiet. I counted them again on their way back."],
-	["Porter Anselm", "There was a puddle in front of the boiler, and then the oil beside it caught fire. For half a minute I could not see my own hands. The camera could not see them either, and they had two crates of peaches in them."],
-	["Guard Lomax", "The better pistols are not better because they are louder. I shot at the man in front, and the man behind him sat down as well. If you can wait until they stand in line, wait."],
+export const HINTS: [who: string, text: string, /** the secret, if it is one of those above */ of: Secret | ""][] = [
+	["Quartermaster Lund", "Last night all the lights went out for a second, and when they came back the vault stood open. Nobody had touched the lock. Okoro says that it only stays shut as long as it has power. He asked me not to write that down.", "emp.locks"],
+	["Nurse Edda", "One of the rewired lay in the corridor, and the light at its neck was still on. Then somebody set off one of those blue grenades two rooms away, and the light went out. I sat beside it until morning. It did not get up.", "emp.down"],
+	["Rigger Tove", "The welding set is gone, so we shut the pantry door with the cutting laser instead. It held for nine days, with four of them beating on it. They were nine good days.", "laser.weld"],
+	["Guard Ruiz", "When somebody comes at you with a shotgun, do not get behind a desk. I did. After the second shot there was no desk.", "shotgun.cover"],
+	["Porter Anselm", "They come out of the duct one after the other, and always through the same hole. So I stopped waiting beside it with a pipe. I set fire to the floor in front of it, and went to bed.", "napalm.vent"],
+	["Night watch Pell", "On Tuesday a steam pipe burst right in front of the camera. Eleven people walked past it, and the alarm stayed quiet. I counted them again on their way back.", "smoke.eyes"],
+	["Porter Anselm", "There was a puddle in front of the boiler, and then the oil beside it caught fire. For half a minute I could not see my own hands. The camera could not see them either, and they had two crates of peaches in them.", ""],
+	["Guard Lomax", "The better pistols are not better because they are louder. I shot at the man in front, and the man behind him sat down as well. If you can wait until they stand in line, wait.", "pistol.through"],
+	["Welder Sanna", "I tried the cutting laser on the shiny wall, to see how clean it cuts. It does not cut it at all. I have half an eyebrow left, and a new respect for polish.", "laser.mirror"],
+	["Stoker Reyes", "A bullet makes a hole in a fuel tank, and you can stand there and watch it run out. Then somebody tried it with a laser. We do not have that tank any more, or that wall.", "laser.tank"],
+	["Guard Ferreira", "It stood so close that I could smell it. So I did not aim, I just fired the shotgun. It sat down two steps away and looked surprised. That second is the reason why I can write this. The big ones do not sit down.", "shotgun.push"],
+	["Sapper Idris", "One grenade scratches a loader. Two at two different times scratch it twice. Three on the same spot at the same moment, and I was asked to find a new word for what was left.", "frag.adds"],
+	["Rigger Tove", "We welded the door at both ends of the corridor and felt very safe. Then Ruiz dropped a grenade. The door at his end was open again. So we know now what a weld is worth.", "frag.door"],
+	["Night watch Pell", "Somebody let off a blue grenade in the corridor, for the robots. The robots stopped. So did the colleagues, all of them, in the middle of a step, for about two breaths. I have been thinking about those two breaths ever since.", "emp.husks"],
+	["Guard Lomax", "The gate at the checkpoint finds every pistol. Last night there was a blue flash next to it, and since then it has not found anything. I let people through and say beep.", "emp.gate"],
+	["Cleaner Odile", "I know now how to sweep up a grenade that lies there and waits. You stand at the far end of the room, and you shoot at it. It is not what I was trained for, but the floor is clean.", "trap.shot"],
+	["Sapper Idris", "Never leave two of them in one room, if you want to keep one for later. When the first goes, it takes the others with it, whether anybody is standing there or not.", "trap.chain"],
+	["Technician Roe", "Tests with the Surge wetware, day three. Standing still, the subject gets hit like anybody else. Walking, he takes about half. He asks if he may sit down now. I have written: no.", "surge.move"],
+	["Stoker Reyes", "One thing about the boxes. When a sentry changes sides, it is so proud of it that it tells the whole deck. Put the box in, and then be somewhere else, behind it if you can.", "override.siren"],
+	["Assistant Edda", "The tanks in the store are for dead specimens. That is what it says on the list. I tapped on the glass of number eleven, and number eleven tapped back. I have changed the list.", ""],
+	["Orderly Vance", "The one in the corridor had been dead since noon. At two he was back on his feet and holding the door open for me. I said thank you. It is hard to get out of the habit.", ""],
+	["Stoker Reyes", "A sentry has a cable at the back of its neck, and no eyes there. Walk round it, slowly, and pull. It is the only thing on this station that goes quietly.", ""],
 ];
