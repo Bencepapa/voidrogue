@@ -146,7 +146,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 				const k = eye.set ? 1 - Math.exp(-dt * 9) : 1;
 				const at = cut ? cut.at ?? game.p : figures.place(PLAYER, game.p);
 				eye.x += (at.x - eye.x) * k; eye.z += (at.y - eye.z) * k; eye.set = true;
-				things?.frame(game, overlay, performance.now(), view.zoom, !!cut, (id, p) => figures.place(id, p));
+				things?.frame(game, overlay, performance.now(), view.zoom, !!cut, (id, p) => figures.place(id, p), doors);
 			}
 			// as far off as makes a cell `zoom` pixels wide in the middle; a drag moves the floor with the finger
 			const w = innerWidth, h = innerHeight, far = h / (2 * view.zoom * Math.tan(FOV * Math.PI / 360));
