@@ -11,7 +11,7 @@ ZOOM = {"skitter": (1.9, 1.9), "stalker": (1.62, 1.3), "spitter": (1.25, 1.25), 
 # what the engine has a sheet of its own for under that name
 CALLED = {"robot": "guard"}
 # the dark ones are lifted: on a phone, on a dark floor, they were not to be seen
-LIFT = {"skitter": .62, "stalker": .78, "trooper": .78, "overseer": .8, "rewired": .9}
+LIFT = {"skitter": .62, "stalker": .78, "trooper": .78, "overseer": .8, "overseer_husk": .8, "rewired": .9, "husk_suit": .88}
 # what floats has air under it, in parts of a cell
 FLOATS = {"controller": .07}
 SRC, CELL = (sys.argv[1] if len(sys.argv) > 1 else "art/gen/actors"), 128
