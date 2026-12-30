@@ -622,7 +622,7 @@ function blaze(g: Game) {
 // ---------------------------------------------------------------- grenades
 
 export const THROW = 7, SHIELD_EXTRA = 18;
-const FRAG = [75, 55, 35], STUN = 6, STAGGER = 2, SMOKES = 8, HUSKS: ReadonlySet<ActorKind> = new Set(["trooper", "rewired", "overseer"]);
+const STING = 2, FRAG = [75, 55, 35], STUN = 6, STAGGER = 2, SMOKES = 8, HUSKS: ReadonlySet<ActorKind> = new Set(["trooper", "rewired", "overseer"]);
 const around = (l: Level, at: Pos, r: number): Pos[] => { const out: Pos[] = []; for (let y = at.y - r; y <= at.y + r; y++) for (let x = at.x - r; x <= at.x + r; x++) if (tile(l, x, y) !== WALL) out.push({ x, y }); return out; };
 /** The cells a grenade reaches. */
 const reach = (l: Level, id: GrenadeId, at: Pos) => id === "emp" ? around(l, at, 3) : around(l, at, id === "frag" ? 2 : 1).filter(c => Math.hypot(c.x - at.x, c.y - at.y) <= 2.3 && clear(l, at, c));
@@ -1101,6 +1101,8 @@ function works(g: Game) {
 				say(g, "A calm voice: \"Please stand still. You will be clean in a moment.\" The doors lock.", "info");
 			} else if (w.state === "on") {
 				bolt(g, w.room, true); w.now = w.t; cue(g, "gas", mid);
+				// (it only stings: nobody dies of it but what is alien)
+				douse(g, blown(l, w, 1), "The wash", p.hp + p.shield > STING ? STING : 0, 25, STING);
 				if (++w.t >= BURSTS) { w.state = "idle"; w.done = true; bolt(g, w.room, false); if (near) say(g, "\"Thank you. You are clean.\" The doors unlock.", "good"); }
 			}
 		} else {

@@ -4,7 +4,7 @@ import { DIRS, FLOOR, WALL, type Dir, type Door, type Level, type Pos, type Room
 /**
  * Rooms that do something themselves. A station has some of them, or none.
  *
- * wash: you come in, the doors shut, and for a moment what kills the germs blows across the room out of the two longer walls. It does nobody any harm. Then you may go.
+ * wash: you come in, the doors shut, and what cleans you blows across the room out of the two longer walls. It only stings you, and kills what is alien. Then you may go.
  * burner: a grating in the middle that flames come out of, every third turn or when somebody pulls a switch.
  * spores: puffballs that burst when somebody comes beside them, or when they are shot. Nobody sees through the spores.
  * rain: a switch turns on the sprinklers: out go fires, away go fuel and acid, and nobody outside hears a shot.
@@ -15,7 +15,7 @@ import { DIRS, FLOOR, WALL, type Dir, type Door, type Level, type Pos, type Room
  * purge: smells what is not human, asks the staff to leave, shuts the doors and lets gas in.
  */
 export const WORKS: Record<WorksKind, { name: string; decks: number[]; odds: number; sizes: readonly (readonly [w: number, h: number])[]; log: readonly [string, string] }> = {
-	wash: { name: "Wash Lock", decks: [4], odds: 0.6, sizes: [[7, 5], [7, 5], [5, 3]], log: ["Tech Sorel", "Nobody walks through {room} dry. The doors shut behind you and the yellow stuff comes out of the walls. It is for the germs. It does nothing to us, and I am sorry to say nothing to what crawls in the ducts. You stand there, you smell of lemons, and the doors open again."] },
+	wash: { name: "Wash Lock", decks: [4], odds: 0.6, sizes: [[7, 5], [7, 5], [5, 3]], log: ["Tech Sorel", "Nobody walks through {room} dry. The doors shut behind you and the yellow stuff comes out of the walls. On us it only stings. What crawls in the ducts it burns to the bone."] },
 	burner: { name: "Waste Disposal", decks: [2, 3, 5], odds: 0.6, sizes: [[9, 8], [9, 7], [8, 7]], log: ["Stoker Reyes", "The burner in {room} takes all that lies on the grating, and it does not ask what it is. When the timer sticks it fires every third turn, all night. Pull one of the two switches on the wall and it stops. Pull one again and you get one good flame. If your hands are full, a bullet does for a switch as well."] },
 	purge: { name: "Containment", decks: [4], odds: 1, sizes: [[3, 5], [5, 3], [3, 6]], log: ["Dr. Halloran", "Two of the tubes in {room} are broken, and the glass lies on the outside. The room knows it. When it smells one of them it asks the staff to leave, counts to three, locks the doors and lets the gas in. It asks once. It does not look whether you have gone."] },
 	spores: { name: "Spore House", decks: [2], odds: 0.6, sizes: [[8, 6], [9, 7], [9, 6]], log: ["Gardener Ilse", "Do not run in {room}. The white ones burst when you come beside them, and then you do not see your own hand. Neither do they. Yesterday I stood in the middle of it, quite still, and three of them walked past me, one on each side and one so near that I smelled him."] },

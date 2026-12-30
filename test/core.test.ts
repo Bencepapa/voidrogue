@@ -887,13 +887,14 @@ function workshop(kind: keyof typeof WORKS) {
 	return { g, l, w, d: l.doors[0] };
 }
 const wait = (g: Game, n = 1) => { for (let i = 0; i < n; i++) act(g, { type: "wait" }); };
-test("the wash shuts the doors two steps in, does no harm to anybody, and lets you go for good", () => {
+test("the wash shuts the doors two steps in, only stings you, kills what is alien, and lets you go for good", () => {
 	const { g, w, d } = workshop("wash"); wait(g); assert.equal(w.state, "idle");
 	act(g, { type: "move", dx: -1, dy: 0 }); assert.equal(w.state, "on"); assert.ok(d.sealed);
-	const a = foe(g, "crawler", 5, 4); a.stun = 99; const was = [g.p.hp + g.p.shield, a.hp]; assert.equal(danger(g).length, 0);
+	const a = foe(g, "crawler", 5, 4); a.stun = 99; const was = g.p.hp + g.p.shield; assert.equal(danger(g).length, 0);
 	const out = jets(g.level, w); assert.ok(out.length >= 5 && new Set(out.map(j => j.side)).size === 2);
 	wait(g, 3); assert.ok(!d.sealed && w.done); wait(g, 3); assert.equal(w.state, "idle");
-	assert.deepEqual([g.p.hp + g.p.shield, a.hp], was);
+	assert.ok(!g.level.actors.includes(a)); const cost = was - g.p.hp - g.p.shield; assert.ok(cost > 0 && cost <= 6, `${cost}`);
+	const { g: h } = workshop("wash"); wait(h); h.p.hp = 1; h.p.shield = 0; act(h, { type: "move", dx: -1, dy: 0 }); wait(h, 4); assert.equal(h.over, "");
 });
 test("the burner: a switch stops a stuck timer, then gives one flame, which is announced", () => {
 	const { g, l, w } = workshop("burner"); w.auto = true; w.t = 1; const a = foe(g, "rewired", 5, 4); a.stun = 99; a.hp = a.max = 200;
