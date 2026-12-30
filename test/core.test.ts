@@ -1155,3 +1155,15 @@ test("the console burns out all cameras and sentries of the deck but yours; an o
 	for (let i = 0; i < 14; i++) act(g, { type: "wait" }); assert.equal(l.smoulder!.length, 0);
 	Object.assign(p, { x: 11, y: 3, overrides: 1 }); act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(gun.ally); assert.equal(p.overrides, 0);
 });
+
+test("who clears a hangar by hand may see the Overseer come to its panel; who comes up finds nobody", () => {
+	const start = () => { const g = trialGame("hangar"), l = g.level; l.actors = []; g.kills = 8; Object.assign(g.p, { x: 9, y: 8 }); look(g); let n = 0; while (!l.actors.length && n++ < 80) act(g, { type: "wait" }); assert.ok(l.actors[0]?.visit, "he comes"); return { g, l, w: l.works![0] }; };
+	const { g, l, w } = start();
+	for (let i = 0; i < 12 && w.his !== "on"; i++) act(g, { type: "wait" });
+	assert.equal(w.his, "on"); assert.equal(w.state, "warn"); assert.ok(l.doors.find(d => d.y === 13)!.sealed); assert.ok(visible(g, l.actors[0])); assert.ok(!aim(g, l.actors[0]).ok);
+	// (behind the crate at 9,7 you hold on)
+	for (let i = 0; i < 9; i++) act(g, { type: "wait" });
+	assert.equal(g.over, ""); assert.equal(w.his as string, "done"); assert.deepEqual([g.p.x, g.p.y], [9, 8]); assert.equal(l.actors.length, 0); assert.ok(g.logs.some(q => q.way === "head"));
+	for (let i = 0; i < 40; i++) act(g, { type: "wait" }); assert.equal(l.actors.length, 0, "once");
+	const b = start(); Object.assign(b.g.p, { x: 3, y: 14 }); look(b.g); act(b.g, { type: "wait" }); assert.equal(b.l.actors.length, 0); assert.equal(b.w.state, "idle");
+});

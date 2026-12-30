@@ -17,3 +17,23 @@ Both exactly like `overseer1` and `trooper1` (see ENEMIES.md): the same rows, ce
 
 - **overseer_husk1**: Overseer Marr after his death, moved by his implant. The same man, coat and crown of antennae as `overseer1`. The head is tipped far to his right shoulder and stays there in every cell, the mouth hangs open a little, the eyes are empty, both arms hang loose. The implant at the side of his neck glows bright violet, brighter than in any other husk. A dark stain on the shirt. He walks slowly and drags one foot. No row of him aiming: instead he reaches out with one hand.
 - **husk_suit1**: a husk in a worn orange and white space suit, the visor cracked, behind it a dim violet light. Thick boots with a ring of blue light at the soles: magnets. A cutting torch in the right hand. It walks heavily and never lifts both feet.
+
+### Flat panels
+
+Flat paintings seen straight on, no perspective, no shadow on the ground, pixel art in the style of the fuse box and the transformer (`art/gen/utility`): dark steel, worn edges, yellow and black hatching, light from above left. The panel fills the picture to its edges. What lies outside its outline: pure magenta #FF00FF. No depth or normal maps, no glow maps: those are made by script. No words that have to be read.
+
+- **bay_panel.png**, 512x256, 2 by 1 cells of 256: the top of the desk under the glass, from which a hangar is opened. Left: a dark screen with a plain drawing of a hangar and its shutter, below it three small round lamps in a row, all off. Right: one big square push button in a yellow and black frame, with a guard bar over it. Second cell: the front of the same desk, with a vent, two cable glands and a hatched foot.
+- **bay_panel_dead.png**, the same two cells, burnt out: cracked screen, soot.
+- **bay_shutter.png**, 512x512, has to repeat from left to right: the roller shutter of a hangar, broad ribs of grey steel, scratches, a hatched bar along the foot.
+- **bay_frame.png**, 256x256, has to repeat from top to bottom: the post beside the shutter, with a rail and a red lamp that is off.
+
+For the ships. They are built of simple bodies (boxes, wedges, cylinders); each picture is one side of one body, without a background, 256 px to a metre and a half:
+
+- **wreck_side.png**, 1024x256: left side of the hull of a small courier ship, nose to the left. White and orange paint, scorched and torn, a long gash in the middle through which ribs and cables show, no name on it but a stencilled "K-06".
+- **wreck_top.png**, 1024x512: the same hull from above, nose to the left. A cockpit window, smashed, a hatch that has been cut open, one row of holes burnt by a laser, all in a line.
+- **wreck_wing.png**, 512x256: a stub wing from above, broken off at the end.
+- **wreck_engine.png**, 256x256: the round nozzle of its engine from behind, cold.
+- **marr_side.png**, 1024x256, **marr_top.png**, 1024x512, **marr_engine.png**, 256x256: the Overseer's own ship, nose to the left. Narrow and old-fashioned, very clean, dark violet and silver, one small round window, a tall thin antenna mast folded along its back.
+- **clamp.png**, 256x256: a clamp that holds a ship to the floor, from the side, steel and hatched.
+
+The liners need nothing: they have the hull of the ship in the ending (`public/space/boat.png`).

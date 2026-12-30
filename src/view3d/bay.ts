@@ -71,11 +71,16 @@ export class BayDoor {
 		this.root.visible = here || visible(g, at) || !!g.explored[at.y * l.w + at.x]; this.blows = w.state === "on" && (here || visible(g, at)) ? (w.t >= OPEN - 3 ? 1 : 0.45) : 0;
 		if (g.events !== this.seen) {
 			this.seen = g.events; const low = -deepOf(l);
-			for (const e of g.events) if (e.type === "gone") {
+			for (const e of g.events) if (e.type === "gone" && e.delay >= 0) {
 				const o = this.parts.picture(e) ?? this.scrap(), from = new THREE.Vector3(e.at.x, low + 0.1, e.at.y), i = this.fliers.length;
 				this.flying.add(o); o.visible = false; this.fliers.push({ o, from, to: new THREE.Vector3(e.to.x + 0.2 * Math.sin(i * 2.1), low + 0.7 + 0.5 * Math.abs(Math.sin(i * 1.3)), this.far + 0.12), at: performance.now() + 60 * (i % 7), spin: (i % 2 ? 1 : -1) * (1.2 + (i % 3) * 0.7), size: o.scale.x });
 			}
 		}
+	}
+	/** What had fallen before goes the same way. */
+	sweep(all: { sheet: string; at: Pos }[], of: (sheet: string) => THREE.Object3D) {
+		if (!this.work) return; const m = this.work.mouth!, low = -this.deep;
+		all.forEach((q, i) => { const o = of(q.sheet); o.visible = false; this.flying.add(o); this.fliers.push({ o, from: new THREE.Vector3(q.at.x, low + 0.05, q.at.y), to: new THREE.Vector3(m.x + (m.w - 1) * (0.2 + 0.6 * Math.abs(Math.sin(i * 1.9 + q.at.x))), low + 0.4 + 0.7 * Math.abs(Math.sin(i * 1.1)), this.far + 0.12), at: performance.now() + 90 * (i % 6), spin: (i % 2 ? 1 : -1) * (1 + (i % 3) * 0.6), size: 1 }); });
 	}
 	private scrap() { const o = new THREE.Mesh(this.box, this.parts.paint("#7b8490")); o.scale.setScalar(0.2); return o; }
 	frame(now: number) {

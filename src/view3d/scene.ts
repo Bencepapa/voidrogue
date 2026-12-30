@@ -189,11 +189,7 @@ export class Things {
 		this.root.userData.excludeFromReflectionCapture = true;
 		this.bay = new BayDoor({
 			paint: c => this.paint(c), glow: c => this.glow(c), lit: m => this.light(m, 0, this.flat),
-			picture: e => {
-				const kind = e.id === 0 ? "hero_hands1" : e.id && sheetFor(e.of as Actor["kind"]); if (!kind) return null;
-				// (thrown back, as when he is hit)
-				const o = new THREE.Mesh(this.view(0, 7, 10, false), this.picture("actors/" + kind)), hold = new THREE.Group(); o.position.y = 0.5; o.rotation.x = this.eye ? 0 : LEAN * 0.6; hold.add(o); return hold;
-			},
+			picture: e => { const kind = e.id === 0 ? "hero_hands1" : e.id && sheetFor(e.of as Actor["kind"]); return kind ? this.thrown(kind) : null; },
 		});
 		this.root.add(this.bay.root, this.doorLamps.group, this.shades.mesh, this.fire.points, this.water.points, this.spray.points, this.rain.lines, this.dust.points, this.blasts.group); scene.add(this.root); this.tiles = new Tiles(scene); this.hits = new Struck(scene, 0);
 		this.root.add(this.kit());
@@ -344,6 +340,9 @@ export class Things {
 		this.kinds.set(key, m);
 		return m;
 	}
+	/** Somebody in the air: thrown back, as when he is hit, or as he lay. */
+	private thrown(sheet: string, row = 7) { const o = new THREE.Mesh(this.view(0, row, 10, false), this.picture("actors/" + sheet)), hold = new THREE.Group(); o.position.y = 0.5; o.rotation.x = this.eye ? 0 : LEAN * 0.6; hold.add(o); return hold; }
+	sweep(all: { sheet: string; at: Pos }[]) { this.bay.sweep(all, sheet => this.thrown(sheet, 9)); }
 	/** The panes between a hangar and the room above it: hardly there, but for a frame and what glints on them. */
 	private glass(g: Game) {
 		const l = g.level; if (!l.glass?.length) return; const known = (q: Pos) => !!g.explored[idx(l, q.x, q.y)];

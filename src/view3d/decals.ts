@@ -46,7 +46,10 @@ function free(l: Level): { floor: Pos[]; wall: Record<Side, Pos[]> } {
 }
 /** Gratings that breathe out smoke: how many in the floor and in the walls of each deck. */
 const GRATES = [[2, 1], [2, 1], [2, 2], [3, 2], [3, 2], [6, 5], [2, 1]];
-export const grates = once(growGrates), decals = once(hangDecals), posts = once(standPosts);
+export const grates = once(growGrates), decals = once(hangDecals), posts = once((l: Level, deck: number) => standPosts(l, deck).filter(p => {
+	// (their tops are black, as what lies behind a wall is: not in a hangar, whose walls stand out against that, nor where one looks over the wall)
+	const room = l.roomAt[p.y * l.w + p.x]; return !l.works?.some(w => w.mouth && w.room === room) && !l.glass?.some(q => Math.abs(q.y - p.y) <= 1);
+}));
 function growGrates(l: Level, deck: number): Grate[] {
 	const next = chances(l), { floor, wall } = free(l), out: Grate[] = [], lines = new Set(l.stripes.flatMap(s => s.path));
 	for (let i = 0; i < 5; i++) next();

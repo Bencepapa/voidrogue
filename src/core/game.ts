@@ -3,10 +3,10 @@ import { BIG, BLASTS, BURNS, HARD, nameOfCover, SMOKY } from "./rooms.ts";
 import { makeActor, mix, makeRng, makeStation, type Rng } from "./gen.ts";
 import { CHAIN } from "./station.ts";
 import { litAt } from "./lamps.ts";
-import { AFTER, ALARM, BACKUP, DEEDS, HUMS, MARR, MEETING, ORDERS, WORDS, type Deed, type Way } from "./marr.ts";
+import { GLASS, HELD, AFTER, ALARM, BACKUP, DEEDS, HUMS, MARR, MEETING, ORDERS, WORDS, type Deed, type Way } from "./marr.ts";
 import { discover, knows } from "./secrets.ts";
 import { AIRLESS, airless, DRIFT, HEAVY, LOOSE, OPEN, pull as pullOut, REFILLS, sill, WARNS } from "./bay.ts";
-import { BEAT, blown, BURSTS, CRUSH, dropZone, LIES, WINDS, doorsOf as roomDoors, coldRooms, GASSED, grating, isCold, LEAVE, reflected, REST, roomOf, worksIn, worksNext } from "./works.ts";
+import { cellsIn, BEAT, blown, BURSTS, CRUSH, dropZone, LIES, WINDS, doorsOf as roomDoors, coldRooms, GASSED, grating, isCold, LEAVE, reflected, REST, roomOf, worksIn, worksNext } from "./works.ts";
 import { boils } from "./water.ts";
 import { bodies, actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, overlooks, paned, path, ray, same, sees, steps, tile } from "./grid.ts";
 import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, FLANKERS, POUNDS, STILL, WARES, WEAPONS, WELD, WELD_RANGE, WHEELS, WILD } from "./text.ts";
@@ -1138,13 +1138,35 @@ function douse(g: Game, cells: Pos[], what: string, you: number, wild: number, f
 	for (const a of [...l.actors]) if (l.actors.includes(a) && !a.down && in_(a) && a.kind !== "camera" && !ENEMIES[a.kind].machine && a.kind !== "turret" && a.kind !== "mender") hurtActor(g, a, WILD.has(a.kind) || a.kind === "egg" ? wild : flesh, 60);
 	if (in_(g.p) && g.over === "") hurtPlayer(g, g.p, what, you, 1, true);
 }
+/** You have cleared a hangar with your own hands, and take your time in there: then he may come to its panel himself. Only where there is something to hold on to. */
+const COMES = 0.2;
+function stalks(g: Game, w: Works) {
+	const l = g.level, p = g.p, panel = w.levers[0], at = { x: panel.x, y: panel.y + 1 }, room = l.roomAt[idx(l, at.x, at.y)];
+	if (w.his || l.roomAt[idx(l, p.x, p.y)] !== w.room || g.alarm || g.kills < 5 || l.actors.some(a => a.kind === "overseer" || (a.kind !== "brute" && !a.down && a.state !== "off" && !a.ally && l.roomAt[idx(l, a.x, a.y)] === w.room))) return;
+	const from = roomDoors(l, room).find(d => !roomDoors(l, w.room).includes(d) && !d.lock && !actorAt(l, d.x, d.y) && !visible(g, d)) ?? roomDoors(l, room).find(d => !roomDoors(l, w.room).includes(d) && !d.lock && !actorAt(l, d.x, d.y));
+	if (!from || actorAt(l, at.x, at.y) || coverAt(l, at.x, at.y) || !path(l, from, at, (x, y) => !coverAt(l, x, y)).length) return;
+	if (!cellsIn(l, l.rooms[w.room]).some(c => !coverAt(l, c.x, c.y) && pullOut(l, w, c, () => false) === null) || withRng(g, r => r.next()) >= COMES) return;
+	const a = makeActor(g.nextId++, "overseer", from, 0, false, g.hard); a.visit = { from: { x: from.x, y: from.y } }; from.open = 3; l.actors.push(a); w.his = "done"; cue(g, "door", from);
+}
+/** His way to the panel and back, two cells a turn. Whoever comes up to him finds nobody. */
+function visit(g: Game, a: Actor) {
+	const l = g.level, p = g.p, w = l.works!.find(w => w.mouth)!, panel = w.levers[0], at = { x: panel.x, y: panel.y + 1 }, goal = a.visit!.back ? a.visit!.from : at, leave = () => { l.actors.splice(l.actors.indexOf(a), 1); g.events.push({ type: "gone", at: { x: a.x, y: a.y }, to: { x: a.x, y: a.y }, id: a.id, of: "bottle", delay: -1 }); };
+	if (l.roomAt[idx(l, p.x, p.y)] !== w.room && w.his !== "on") { leave(); say(g, "Somebody was here just now. Farther off in the passage he whistles.", "warn"); return; }
+	const way = path(l, a, goal, (x, y) => !coverAt(l, x, y) && !actorAt(l, x, y)); if (!way.length && !same(a, goal)) { leave(); return; }
+	const was = visible(g, a); for (const q of way.slice(0, 2)) { a.dir = dirTo(a, q) as Dir; a.x = q.x; a.y = q.y; const d = doorAt(l, q.x, q.y); if (d) d.open = 3; }
+	if (!was && !a.visit!.back && l.glass) say(g, "Somebody walks along behind the glass.", "warn");
+	if (!same(a, goal)) return;
+	if (a.visit!.back) { leave(); return; }
+	a.dir = 0; a.visit!.back = true; w.his = "on"; w.state = "warn"; w.t = WARNS + 1; cue(g, "switch", panel); bolt(g, w.room, true); speak(g, "speaker", lineOf(g, "glass", GLASS));
+}
 /** The hangar's turn: it warns, opens, empties the room, and shuts again. */
 function bay(g: Game, w: Works) {
 	const l = g.level, p = g.p, mid = sill(w)[w.mouth!.w >> 1], seen = visible(g, mid) || airless(l, w, p), inside_ = airless(l, w, p);
-	if (w.state === "idle") return;
+	if (w.state === "idle") { stalks(g, w); return; }
 	if (w.state === "rest") { if (--w.t <= 0) { w.state = "idle"; bolt(g, w.room, false); if (seen) say(g, "The air is back in the hangar. The doors unlock.", "good"); } return; }
 	if (w.state === "warn") {
-		if (--w.t > 0) { cue(g, "klaxon", mid); if (g.explored[idx(l, mid.x, mid.y)]) float(g, mid, `OPENS IN ${w.t}`, "info"); if (inside_) say(g, `The door to space opens in ${w.t}. Get out, or stand behind something heavy!`, "bad"); return; }
+		if (w.his === "on") bolt(g, w.room, true);
+		if (--w.t > 0) { cue(g, "klaxon", mid); if (g.explored[idx(l, mid.x, mid.y)]) float(g, mid, `OPENS IN ${w.t}`, "info"); if (inside_) say(g, `The door to space opens in ${w.t}. ${w.his === "on" ? "He has locked the inner door: stand behind something heavy!" : "Get out, or stand behind something heavy!"}`, "bad"); return; }
 		w.state = "on"; w.t = OPEN; cue(g, "gas", mid); if (seen) say(g, inside_ ? "The door opens, and the air goes out, and you with it!" : "The door opens, and the air goes out.", inside_ ? "bad" : "warn");
 	}
 	bolt(g, w.room, true); w.now = OPEN - w.t; cue(g, "gas", mid);
@@ -1180,7 +1202,7 @@ function bay(g: Game, w: Works) {
 		}
 		if (p.energy > 0) { p.energy = Math.max(0, p.energy - AIRLESS.energy); say(g, "Your flight implant holds a breath of air round you. It costs energy.", "warn"); } else hurtPlayer(g, p, "The vacuum", AIRLESS.you, 1, true);
 	}
-	if (--w.t <= 0) { w.state = "rest"; w.t = REFILLS; cue(g, "bang", mid); if (seen) say(g, "The door shuts. The air comes back slowly."); }
+	if (--w.t <= 0) { w.state = "rest"; w.t = REFILLS; cue(g, "bang", mid); if (seen) say(g, "The door shuts. The air comes back slowly."); if (w.his === "on") { w.his = "done"; if (here(p)) speak(g, "head", lineOf(g, "held", HELD)); } }
 }
 function works(g: Game) {
 	const l = g.level, p = g.p, here = l.roomAt[idx(l, p.x, p.y)];
@@ -1545,6 +1567,7 @@ function endTurn(g: Game) {
 	if (l.mines?.length) for (const a of [...l.actors]) if (l.actors.includes(a) && g.over === "") tread(g, a);
 	const cold = new Set(coldRooms(l).map(r => r.id));
 	for (const a of [...l.actors]) if (l.actors.includes(a) && g.over === "") {
+		if (a.visit) { visit(g, a); continue; }
 		if (a.stun) { if (!--a.stun) delete a.frozen; continue; }
 		if (a.reels) { delete a.reels; delete a.mark; if (a.state === "aim") a.state = "hunt"; continue; }
 		if (cold.size && a.kind !== "camera" && a.kind !== "turret" && a.kind !== "egg") {

@@ -19,7 +19,7 @@ export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; /
 export interface Pipe { cells: Pos[]; side: 0 | 2 | 6; /** where it was hit, and the turns it still runs */ hole?: Pos; t?: number; /** what comes out burns */ lit?: true }
 export type WorksKind = "wash" | "burner" | "purge" | "spores" | "rain" | "echo" | "mirror" | "gate" | "crane" | "bay";
 /** A room that does something itself (see works.ts). t: the turns until it goes on, or how often it has blown. now: the burst that was on just now */
-export interface Works { kind: WorksKind; room: number; state: "idle" | "warn" | "on" | "rest"; t: number; /** the burner's timer is stuck */ auto?: true; /** the wash has had you */ done?: true; /** its switches: cells of the upper wall */ levers: Pos[]; now?: number; /** who stands in the gate */ through?: number; /** puffballs that have not burst yet, and those that have */ caps?: Pos[]; torn?: Pos[]; /** the room where the echo comes out */ other?: number; /** the gate: its cell, the box beside it, and what you have left in there */ gate?: Pos; box?: Pos; kept?: { weapons: Weapon[]; grenades: Partial<Record<GrenadeId, number>> }; /** the crane: where it lets go, and where the container lies */ mark?: Pos; load?: Pos; /** a hangar: the cells of its upper wall that open to space (bay.ts) */ mouth?: Pos & { w: number } }
+export interface Works { kind: WorksKind; room: number; state: "idle" | "warn" | "on" | "rest"; t: number; /** the burner's timer is stuck */ auto?: true; /** the wash has had you */ done?: true; /** its switches: cells of the upper wall */ levers: Pos[]; now?: number; /** who stands in the gate */ through?: number; /** puffballs that have not burst yet, and those that have */ caps?: Pos[]; torn?: Pos[]; /** the room where the echo comes out */ other?: number; /** the gate: its cell, the box beside it, and what you have left in there */ gate?: Pos; box?: Pos; kept?: { weapons: Weapon[]; grenades: Partial<Record<GrenadeId, number>> }; /** the crane: where it lets go, and where the container lies */ mark?: Pos; load?: Pos; /** a hangar: the cells of its upper wall that open to space (bay.ts) */ mouth?: Pos & { w: number }; /** the Overseer has been at its panel; "on": it was he who opened it this time */ his?: "on" | "done" }
 export type ChairKind = "swivel" | "stool";
 /** What lies about and is in nobody's way. */
 export type RemainsKind = "body" | "husk" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "vent_shut" | "lantern" | "torch";
@@ -54,6 +54,8 @@ export interface Actor extends Pos {
 	trance?: true;
 	/** a sentry that works for you */
 	ally?: true;
+	/** the Overseer behind the glass of a hangar: he only comes to its panel, and goes. back: he has been there; from: the door he came by */
+	visit?: { from: Pos; back?: true };
 	/** a robot in store: off until something starts it */
 	dormant?: true;
 	/** a rewired husk that fell: turns until its implant starts it again; it does so once (and a robot is put together again only once) */
@@ -109,7 +111,7 @@ export type Ev =
 	| { type: "boom"; at: Pos; r: number; delay: number; /** what is not fire: two of the grenades, the Overseer's signal, and somebody of flesh who falls */ hue?: "emp" | "smoke" | "signal" | "flesh" }
 	/** what a hit knocks off cover (or a door). of: what it is; heavy: a lot of it */
 	| { type: "dust"; at: Pos; from: Pos; hard: boolean; of?: CoverKind; heavy?: true; delay: number }
-	/** goes out into space */
+	/** goes out into space; delay below 0: is only gone */
 	| { type: "gone"; at: Pos; to: Pos; id?: number; of?: ActorKind | CoverKind | ChairKind | RemainsKind; delay: number }
 	| { type: "alarm" } | { type: "deck" }
 	/** only to be heard */

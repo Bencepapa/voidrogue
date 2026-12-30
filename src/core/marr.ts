@@ -131,7 +131,7 @@ export const WORDS: { id: string; way: Way; when?: (g: Game) => boolean; lines: 
 	{ id: "hold", way: "speaker", when: g => g.deck === 3, lines: [
 		"To all loaders: the small one with the gun is not freight. Please set it down gently.",
 		"Crate 4471 was opened in good faith. I should like that to be on record. I put the seal back very neatly.",
-		"Mind the pit, please. We have lost four in it. They are not unhappy down there, but they cannot find the ladder.",
+		"Mind the pit, please. We have lost four loaders in it. They are not unhappy down there, but nobody ever taught them about ladders.",
 	] },
 	{ id: "edda", way: "head", when: g => g.deck === 4, lines: [
 		"Edda was afraid of the dark, so I had her read to the animals. She was with them to the very end. So were they.",
@@ -199,6 +199,17 @@ export const BACKUP = [
 	"I am afraid we have run out of chairs. Do come up all the same.",
 	"Whoever is still downstairs: leave what you are holding, and come.",
 	"You are tired. We are not. There is always somebody in us who has slept.",
+];
+/** Behind the glass, his hand on the panel of the hangar you are in. */
+export const GLASS = [
+	"I had hoped that we would come to an understanding. But you have taken too many of my friends from me, one after the other, and you never once asked for a name.",
+	"I was quite sure that you would come round. Now there are so many gaps in the choir that I can hear the wind in them. Let us open a window.",
+	"They only wanted to stand near you. You could have let them. Please believe me that I take no pleasure in this. I shall look the other way.",
+];
+/** And when you are still there afterwards. */
+export const HELD = [
+	"You held on. I held on too, once. For two years, to a chair.",
+	"Still there? I do not know whom I am more sorry for. Mind the cold, please.",
 ];
 /** Without him the signal is still there. */
 export const AFTER = "For the first time since you woke it is quiet. Then somebody behind your eyes whistles the first half of a tune, and stops, as if it were a question. It is not Marr.";

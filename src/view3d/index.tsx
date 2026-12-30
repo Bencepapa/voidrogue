@@ -208,7 +208,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 		open = openDoors(g.level); swing(); backlight();
 		actors = figures.sync(game);
 		reveal = revealOf(g);
-		things?.sync(game);
+		things?.sync(game); if (figures.swept.length) things?.sweep(figures.swept);
 		render();
 	};
 	/** The hero steps into the lift; the camera turns to look back into the room. */
