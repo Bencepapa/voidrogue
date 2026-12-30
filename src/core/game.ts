@@ -1,5 +1,5 @@
 import { around as roundabout, HOLDS } from "./loot.ts";
-import { BLASTS, BURNS, HARD, nameOfCover, SMOKY } from "./rooms.ts";
+import { BIG, BLASTS, BURNS, HARD, nameOfCover, SMOKY } from "./rooms.ts";
 import { makeActor, mix, makeRng, makeStation, type Rng } from "./gen.ts";
 import { CHAIN } from "./station.ts";
 import { litAt } from "./lamps.ts";
@@ -380,7 +380,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	for (let n = 0; n < shots && g.over === ""; n++) {
 		const h = last = hitOnPlayer(g, from, base, melee), delay = n * 110 + (melee ? 0 : 90);
 		h.why.forEach(w => why.add(w));
-		if (h.cover) { g.events.push({ type: "dust", at: { x: h.cover.x, y: h.cover.y }, from: { x: from.x, y: from.y }, hard: HARD.has(h.cover.kind), delay }); damageCover(g, h.cover, coverCost(base), delay, true); }
+		if (h.cover) { chips(g, h.cover, from, delay); damageCover(g, h.cover, coverCost(base), delay, true); }
 		if (h.body) { say(g, `The shot goes through the ${called(h.body)}.`, "good"); hurtActor(g, h.body, coverCost(base), delay); }
 		p.calm = 0;
 		if (p.shield > 0) {
@@ -413,6 +413,8 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	}
 }
 
+/** What a hit knocks off a piece of cover: most from the big ones, and from any when it is a shotgun. */
+function chips(g: Game, c: Cover, from: Pos, delay: number, shotgun = false) { g.events.push({ type: "dust", at: { x: c.x, y: c.y }, from: { x: from.x, y: from.y }, hard: HARD.has(c.kind), of: c.kind, ...(shotgun || BIG.has(c.kind) ? { heavy: true as const } : {}), delay }); }
 function damageCover(g: Game, c: Cover, dmg: number, delay = 0, bullet = false) {
 	const l = g.level;
 	if (!l.cover.includes(c)) return;
@@ -989,11 +991,11 @@ function fire(g: Game, at: Pos): boolean {
 	else g.events.push({ type: "shot", from: { x: g.p.x, y: g.p.y }, to: w.id === "laser" ? s.hits.some(h => h.a.kind === "camera" && same(h.a, at)) ? { x: at.x, y: at.y } : ray(l0, g.p, at, def.range).at(-1)! : w.id === "pistol" && s.hits.length ? { x: s.hits.at(-1)!.a.x, y: s.hits.at(-1)!.a.y } : { x: at.x, y: at.y }, ...(s.path ? { path: s.path } : {}), by: w.id, delay: 0 });
 	for (const h of s.hits) {
 		say(g, `You hit the ${called(h.a)}: ${h.dmg}${h.why.length ? " (" + h.why.join(", ") + ")" : ""}`, "good");
-		if (h.cover) { g.events.push({ type: "dust", at: { x: h.cover.x, y: h.cover.y }, from: { x: g.p.x, y: g.p.y }, hard: HARD.has(h.cover.kind), delay: 90 }); float(g, h.cover, "COVER -50%", "block", 60); }
+		if (h.cover) { chips(g, h.cover, g.p, 90, w.id === "shotgun"); float(g, h.cover, "COVER -50%", "block", 60); }
 		hurtActor(g, h.a, h.dmg, 90);
 	}
 	if (w.id === "shotgun") for (const { a } of s.hits) shove(g, a);
-	for (const c of s.covers) damageCover(g, c.c, c.dmg, 90, w.id !== "laser");
+	for (const c of s.covers) { if (!s.hits.some(h => h.cover === c.c)) chips(g, c.c, g.p, 90, w.id === "shotgun"); damageCover(g, c.c, c.dmg, 90, w.id !== "laser"); }
 	if (w.id === "pistol" && s.hits.length > 1) discover(g, "pistol.through");
 	if (w.id === "shotgun" && s.covers.some(c => !l0.cover.includes(c.c))) discover(g, "shotgun.cover");
 	if (w.id === "laser") { if (s.weld) discover(g, "laser.weld"); if ((s.path?.length ?? 0) > 2) discover(g, "laser.mirror"); if (s.covers.some(c => c.c.kind === "fueltank" && !l0.cover.includes(c.c))) discover(g, "laser.tank"); }
@@ -1085,7 +1087,7 @@ function send(g: Game, at: Pos): boolean {
 function drop(g: Game, w: Works) {
 	const l = g.level, p = g.p, at = { ...w.mark! }, cells = dropZone(l, w), in_ = (q: Pos) => cells.some(c => same(c, q)), n = g.kills;
 	w.now = 1; cue(g, "bang", at); noise(g, at, 12);
-	g.events.push({ type: "boom", at, r: 0, delay: 330 }); for (const [dx, dy] of DIRS) g.events.push({ type: "dust", at: { x: at.x + dx * 0.5, y: at.y + dy * 0.5 }, from: at, hard: true, delay: 330 });
+	g.events.push({ type: "boom", at, r: 0, delay: 330 }); for (const [dx, dy] of DIRS) g.events.push({ type: "dust", at: { x: at.x + dx * 0.5, y: at.y + dy * 0.5 }, from: at, hard: true, heavy: true, delay: 330 });
 	const under = coverAt(l, at.x, at.y); if (under) damageCover(g, under, 999, 340);
 	for (const m of [...l.mines ?? []]) if (in_(m)) blow(g, m, 360);
 	for (const a of [...l.actors]) if (a.kind !== "camera" && in_(a) && l.actors.includes(a)) {
@@ -1181,7 +1183,7 @@ function pound(g: Game, d: Door, dmg: number, from: Pos, delay = 0) {
 	if (!d.weld || !l.doors.includes(d)) return;
 	d.weld -= dmg;
 	// (you hear it from anywhere near, and see it on every door you know)
-	cue(g, "bang", d); g.events.push({ type: "dust", at: { x: d.x, y: d.y }, from: { x: from.x, y: from.y }, hard: true, delay });
+	cue(g, "bang", d); g.events.push({ type: "dust", at: { x: d.x, y: d.y }, from: { x: from.x, y: from.y }, hard: true, heavy: true, delay });
 	if (d.weld > 0) { if (g.explored[idx(l, d.x, d.y)]) g.events.push({ type: "float", at: { x: d.x, y: d.y }, text: `DOOR ${d.weld}/${WELD}`, tone: "block", delay, hold: 1500 }); return; }
 	unhinge(l, d, dirTo(from, d) as Dir); g.events.push({ type: "boom", at: { x: d.x, y: d.y }, r: 0, delay });
 	if (g.explored[idx(l, d.x, d.y)]) say(g, "The welded door gives way.", "bad");

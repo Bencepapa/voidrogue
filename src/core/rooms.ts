@@ -72,6 +72,8 @@ export const BURNS: ReadonlySet<CoverKind> = new Set(["crate", "pallet", "bed", 
 export const SMOKY: ReadonlySet<CoverKind> = new Set(["bench", "rack"]);
 /** Metal and stone: a hit on it strikes grey dust and sparks, on the rest splinters. */
 export const HARD: ReadonlySet<CoverKind> = new Set(["pillar", "sentry", "container", "barrier", "barrel", "barrels", "transformer", "fueltank", "locker", "cabinet", "generator", "rack", "kitchen", "fountain", "tank", "shelf"]);
+/** Big pieces: a hit throws up more dust. */
+export const BIG: ReadonlySet<CoverKind> = new Set(["container", "pallet", "pillar", "generator", "barrier", "counter", "kitchen", "fountain", "fueltank", "transformer", "bunk"]);
 export const nameOfCover = (kind: CoverKind) => COVER_NAME[kind] ?? kind;
 /** Who sits where. */
 export const CHAIR: Partial<Record<FurnitureKind, ChairKind>> = { desk: "swivel", counter: "swivel", table: "stool", bench: "stool" };

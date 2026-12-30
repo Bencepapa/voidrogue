@@ -106,8 +106,8 @@ export type Ev =
 	| { type: "float"; at: Pos; text: string; tone: "hurt" | "shield" | "block" | "hit" | "info"; delay: number; /** ms it stays, if longer than usual */ hold?: number }
 	| { type: "toss"; id: GrenadeId; from: Pos; to: Pos; delay: number }
 	| { type: "boom"; at: Pos; r: number; delay: number; /** what is not fire: two of the grenades, the Overseer's signal, and somebody of flesh who falls */ hue?: "emp" | "smoke" | "signal" | "flesh" }
-	/** a hit that cover took half of */
-	| { type: "dust"; at: Pos; from: Pos; hard: boolean; delay: number }
+	/** what a hit knocks off cover (or a door). of: what it is; heavy: a lot of it */
+	| { type: "dust"; at: Pos; from: Pos; hard: boolean; of?: CoverKind; heavy?: true; delay: number }
 	| { type: "alarm" } | { type: "deck" }
 	/** only to be heard */
 	| { type: "cue"; what: Cue; at: Pos; kind?: ActorKind };

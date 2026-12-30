@@ -456,8 +456,8 @@ $("end").addEventListener("click", e => {
 });
 // (Escape would close it and leave you in front of a dead picture)
 $("end").addEventListener("cancel", e => { e.preventDefault(); $("end").classList.add("told"); outro?.end(); });
-/** The deck where you died, with the lights on: all of it, and everybody. */
-$("end-look").onclick = () => { const l = g.level; g.vis = l.tiles.map(() => 1); g.explored = l.tiles.map(() => 1); document.body.classList.add("after"); $("b-back").hidden = false; $<HTMLDialogElement>("end").close("look"); pointed = null; hud(); info(); };
+/** The deck where you died: as much of it as you have seen, all of it in full light. Nothing can be done there any more. */
+$("end-look").onclick = () => { stopAim(); hover = null; g.vis = [...g.explored]; document.body.classList.add("after"); $("b-back").hidden = false; $<HTMLDialogElement>("end").close("look"); pointed = null; hud(); info(); };
 $("b-back").onclick = () => { document.body.classList.remove("after"); $("b-back").hidden = true; end(); };
 /** The stories of the decks he has seen, and the pages he has read: the next stations tell them less often. */
 function remember() {
@@ -505,6 +505,7 @@ addEventListener("keydown", e => {
 });
 function press(id: string) {
 	halt(); askedOf = "";
+	if (g.over) return;
 	if (id === "aim") { if (throwing && target && same(target, g.p)) return; if (aiming && target) shoot(target); else startAim(); }
 	else if (id.startsWith("t-")) { const kind = id.slice(2) as GrenadeId; if (throwing === kind) stopAim(); else if (g.p.grenades?.[kind]) takeGrenade(kind); }
 	else if (id === "toss") { if (throwing || carried().length) nextGrenade(); }
@@ -706,6 +707,7 @@ canvas.addEventListener("pointerup", e => {
 	// (a tap on an arrow brings that foe and you into the picture)
 	const mark = marks.find(m => Math.hypot(m.at.x - e.clientX, m.at.y - e.clientY) < 26), whom = mark && g.level.actors.find(a => a.id === mark.id);
 	if (whom) { const v = view(), s = onScreen(whom), me = onScreen(g.p), cx = (v.left + innerWidth - v.right) / 2, cy = (v.top + innerHeight - v.bottom) / 2; pan = { x: pan.x + cx - (s.x + me.x) / 2, y: pan.y + cy - (s.y + me.y) / 2 }; return; }
+	if (g.over) return;
 	const at = cellAt(e), l = g.level, foe = inside(l, at.x, at.y) && visible(g, at) ? standing(at) : undefined;
 	document.body.classList.remove("log");
 	if (walking.length) return halt();
@@ -750,7 +752,7 @@ function frame(now: number) {
 	view3d?.show(!title.open);
 	if (title.open || $("end").classList.contains("won") && $<HTMLDialogElement>("end").open) return;
 	$("b-home").hidden = home || Math.hypot(pan.x, pan.y) < zoom / 2;
-	const v = view(), at = aiming ? target : hover, foe = at && inside(g.level, at.x, at.y) && visible(g, at) && standing(at);
+	const v = view(), at = g.over ? null : aiming ? target : hover, foe = at && inside(g.level, at.x, at.y) && visible(g, at) && standing(at);
 	const o: Overlay = { at, aiming, route, shot: craning && target ? hoist(g, target) : throwing && target ? toss(g, throwing, target) : at && !walking.length && (aiming || (foe && !foe.ally)) ? aim(g, at) : null };
 	if (view3d) { view3d.update(g, v); document.body.classList.toggle("film", filming()); document.body.classList.toggle("drawn", shows3d()); }
 	if (shows3d()) { view3d!.draw(ctx, r, g, o, now); return arrows(r, now); }
