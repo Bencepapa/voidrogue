@@ -3,13 +3,14 @@ import { test } from "node:test";
 import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
 import { reflected, WORKS } from "../src/core/works.ts";
+import { trialGame } from "../src/core/trial.ts";
 import { foundOf, HINTS, knows, SECRETS } from "../src/core/secrets.ts";
 import { DRAWER_LOGS, HOLDS, STASH_LOGS } from "../src/core/loot.ts";
 import { markNames } from "../src/names.ts";
 import { ENEMIES, PACKS } from "../src/core/text.ts";
 import { coverAt, doorAt, flood, idx, line, low, path, same, sees, steps, tile } from "../src/core/grid.ts";
 import { litAt } from "../src/core/lamps.ts";
-import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type Color, type Game, type Level, type Pos } from "../src/core/types.ts";
+import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Game, type Level, type Pos } from "../src/core/types.ts";
 
 test("sight and cover lines are the same both ways", () => {
 	const r = makeRng(5);
@@ -198,6 +199,16 @@ test("a wheelchair rolls ahead of you, bolted furniture takes no harm, a tank le
 	// and once in about twenty times it bursts when you come near, each time anew, but never in quarantine
 	const comes = (deck: number) => { let n = 0; for (let seed = 1; seed <= 400; seed++) { const h = again(); h.deck = deck; h.rng = seed * 104729; h.level.cover = [{ x: 8, y: 5, kind: "tank", hp: 12, max: 12 }]; look(h); act(h, { type: "move", dx: 1, dy: 0 }); n += h.level.actors.length; } return n; };
 	const n = comes(2); assert.ok(n >= 8 && n <= 36, `${n} of 400`); assert.equal(comes(0), 0);
+});
+test("the shotgun throws back who stands beside you, and he loses his turn; not the big ones, and not from farther off", () => {
+	const shot = (kind: ActorKind, far: number) => { const g = hall(); g.p.weapons = [{ id: "shotgun", mk: 1, ammo: 9 }]; g.p.hand = 0; const a = foe(g, kind, g.p.x + far, g.p.y); a.hp = a.max = 200; a.state = "hunt"; a.goal = { x: g.p.x, y: g.p.y }; look(g); const hp = g.p.hp + g.p.shield, at = a.x; act(g, { type: "fire", x: a.x, y: a.y }); return { by: a.x - at, lost: hp - g.p.hp - g.p.shield, g }; };
+	for (const kind of ["stalker", "trooper", "robot"] as const) { const s = shot(kind, 1); assert.equal(s.by, 1, kind); assert.equal(s.lost, 0, kind); assert.ok(knows(s.g, "shotgun.push")); }
+	assert.ok(shot("brute", 1).by <= 0); assert.ok(shot("stalker", 2).by <= 0);
+});
+test("the test deck has every special room, no lock, and all of it is on the map", () => {
+	const g = trialGame(), l = g.level; assert.deepEqual(new Set(l.works!.map(w => w.kind)), new Set(Object.keys(WORKS)));
+	assert.ok(l.disco !== undefined && l.rooms.some(r => r.name === "Cold Store") && l.cover.some(c => c.kind === "tank") && l.traps?.length); assert.ok(!l.doors.some(d => d.lock) && g.explored.every(Boolean));
+	for (let i = 0; i < 5; i++) act(g, { type: "wait" });
 });
 test("a puddle beside a fire boils away, and nobody sees through its steam for a while; the shotgun holds twelve", () => {
 	const g = hall(); g.level.wet = [{ x: 8, y: 5, size: 1.5, seed: 1 }, { x: 14, y: 5, size: 2, seed: 1 }]; look(g);

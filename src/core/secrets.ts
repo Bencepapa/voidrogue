@@ -7,6 +7,7 @@ import type { Game } from "./types.ts";
 export const SECRETS = {
 	"pistol.through": "It goes on through whoever it hits: Mk II through one, Mk III through two, each time for half.",
 	"shotgun.cover": "It does double damage to cover.",
+	"shotgun.push": "It throws whoever stands beside you back a step, and he loses his turn. Not the big ones.",
 	"laser.weld": "Aimed at a door within four cells, it welds it shut, or cuts it open again.",
 	"laser.tank": "It blows up fuel tanks instead of making a hole in them.",
 	"laser.mirror": "Polished walls throw it back.",

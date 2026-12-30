@@ -44,7 +44,7 @@ export type Find =
 
 export type ActorKind = "crawler" | "skitter" | "stalker" | "spitter" | "trooper" | "rewired" | "queen" | "egg" | "cantor" | "controller" | "overseer" | "brute" | "robot" | "bomb" | "mender" | "cleaner" | "turret" | "camera";
 export interface Actor extends Pos {
-	id: number; kind: ActorKind; hp: number; max: number; dir: Dir;
+	id: number; kind: ActorKind; hp: number; max: number; dir: Dir; /** was thrown back, and does nothing this turn */ reels?: true;
 	/** idle: unaware · hunt: knows where you were · aim: shoots next turn · move: takes a new position · cool: overheated · off */
 	state: "idle" | "hunt" | "aim" | "move" | "cool" | "off";
 	t: number; goal: Pos | null; home: Dir;

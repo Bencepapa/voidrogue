@@ -18,6 +18,7 @@ import { markNames } from "./names.ts";
 import { iconStyle } from "./sheet.ts";
 import { Sound } from "./sound.ts";
 import { Title } from "./title.ts";
+import { trialGame } from "./core/trial.ts";
 import type { View3D } from "./view3d/index.tsx";
 
 declare const __VERSION__: string;
@@ -31,8 +32,10 @@ const esc = (s: string) => s.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
 function load(): Game | null { try { const g = JSON.parse(localStorage.getItem(SAVE) ?? "null") as Game | null; if (g && g.fired === undefined) for (const w of g.p.weapons) if (w.id === "pistol") w.ammo = holds(w); return g && !g.over ? { ...g, events: [], found: [...new Set([...g.found ?? [], ...kept<string[]>("voidrogue.found", [])])] } : null; } catch { return null; } }
 /** A game is on: until then the title shows, and nothing is stored. */
 let playing = false;
-function save() { if (!playing) return; try { if (g.over) localStorage.removeItem(SAVE); else localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* private window: play on without a save */ } }
-const asked = Number(new URLSearchParams(location.search).get("seed")), known = () => new Set([...kept<string[]>(KNOWN, []), ...kept<string[]>(FOUND, []).map(id => "found:" + id)]), fresh = () => newGame(Math.floor(Math.random() * 1e9) + 1, Math.min(3, set.hard) as Hardness, known(), set.hard === 4);
+/** `?test`: a deck to try everything on. It touches nothing that is stored of real games. */
+const trial = new URLSearchParams(location.search).has("test");
+function save() { if (!playing || trial) return; try { if (g.over) localStorage.removeItem(SAVE); else localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* private window: play on without a save */ } }
+const asked = Number(new URLSearchParams(location.search).get("seed")), known = () => new Set([...kept<string[]>(KNOWN, []), ...kept<string[]>(FOUND, []).map(id => "found:" + id)]), fresh = () => trial ? trialGame() : newGame(Math.floor(Math.random() * 1e9) + 1, Math.min(3, set.hard) as Hardness, known(), set.hard === 4);
 
 let zoom = small.matches ? 30 : 40, pan: Pos = { x: 0, y: 0 }, hover: Pos | null = null, aiming = false, target: Pos | null = null, route: Pos[] = [], walking: Pos[] = [], timer = 0;
 /** the camera is on its way back to the hero */
@@ -47,7 +50,7 @@ const SETTINGS = "voidrogue.settings";
 const KNOWN = "voidrogue.known", FOUND = "voidrogue.found", TAUGHT = "voidrogue.taught";
 function kept<T>(key: string, or: T): T { try { return JSON.parse(localStorage.getItem(key) ?? "null") as T ?? or; } catch { return or; } }
 let set: Settings = (() => { const phone = matchMedia("(pointer: coarse)").matches; try { return readSettings(localStorage.getItem(SETTINGS), phone); } catch { return readSettings(null, phone); } })();
-const saved = asked ? null : load();
+const saved = asked || trial ? null : load();
 let g = asked ? newGame(asked, Math.min(3, set.hard) as Hardness, undefined, set.hard === 4) : saved ?? fresh();
 let pointed: Pos | null = null;
 /** asked with the right button: all of it, until the next click */
@@ -81,7 +84,7 @@ function step(a: Action): boolean {
 	if (g.over) return false;
 	const film = shows3d(), secrets = g.found?.length ?? 0, used = act(g, a);
 	// (what you have come upon you know for good)
-	if ((g.found?.length ?? 0) > secrets) try { localStorage.setItem(FOUND, JSON.stringify([...new Set([...kept<string[]>(FOUND, []), ...g.found!])])); } catch { /* private window */ }
+	if (!trial && (g.found?.length ?? 0) > secrets) try { localStorage.setItem(FOUND, JSON.stringify([...new Set([...kept<string[]>(FOUND, []), ...g.found!])])); } catch { /* private window */ }
 	// (a new deck: sometimes the film shows you walking out of the lift, and then that is where you are)
 	if (g.deck !== deck && g.left[g.deck] < 0 && film && entrance(g) && !matchMedia("(prefers-reduced-motion: reduce)").matches) stepOut(g);
 	// (a break of more than a minute is none of the game's time)
@@ -413,12 +416,12 @@ function end() {
 	const t = tally(g), id = `${g.seed}/${g.turn}`; $("end-new").hidden = true;
 	$("end-title").textContent = won ? "You got out" : "You died";
 	$("end-text").textContent = won ? "The lifeboat falls away from the station. Behind your eyes somebody whistles the first half of a tune, and waits. You are the only one left who knows the rest." : epitaph(g);
-	if (won && g.hard === 3 && !choirOpen()) { openChoir(); $("end-text").textContent += " Somewhere behind you the others take it up."; $("end-new").hidden = false; }
+	if (won && !trial && g.hard === 3 && !choirOpen()) { openChoir(); $("end-text").textContent += " Somewhere behind you the others take it up."; $("end-new").hidden = false; }
 	const ever = kept<Ever>(EVER, { games: 0, out: 0, best: {}, kills: 0 });
 	if (tolder !== id) {
 		tolder = id; ever.games++; ever.kills += g.kills;
 		if (won) { ever.out++; const was = ever.best[level()]; if (!was || g.turn < was) ever.best[level()] = g.turn; }
-		try { localStorage.setItem(EVER, JSON.stringify(ever)); } catch { /* private window */ }
+		if (!trial) try { localStorage.setItem(EVER, JSON.stringify(ever)); } catch { /* private window */ }
 	}
 	const tiles = [[g.turn, "turns"], [clock(t.time), "at the game"], [g.kills, g.kills === 1 ? "kill" : "kills"], [`${g.left.filter((n, d) => n >= 0 || d === g.deck).length}/${DECKS.length}`, "decks"]];
 	$("end-few").innerHTML = tiles.map(([n, what]) => `<div><b>${n}</b>${what}</div>`).join("");
@@ -455,7 +458,7 @@ function remember() {
 	const met = [...g.decks.map((d, i) => g.left[i] >= 0 || i === g.deck ? d?.level ?? g.level : null)].flatMap(l => l?.tales ?? []);
 	for (const [all, key] of [[LORE, "lore"], [TRAP_LOGS, "trap"], [MARR_LOGS, "marr"], [HINTS, "hint"]] as const) all.forEach((q, i) => { if (g.logs.some(e => e.text === q[1])) met.push(key + i); });
 	met.push(...g.marr?.lines ?? []);
-	try { localStorage.setItem(KNOWN, JSON.stringify([...new Set([...kept<string[]>(KNOWN, []).filter(t => !met.includes(t)), ...met])].slice(-200))); } catch { /* it only matters for variety */ }
+	if (!trial) try { localStorage.setItem(KNOWN, JSON.stringify([...new Set([...kept<string[]>(KNOWN, []).filter(t => !met.includes(t)), ...met])].slice(-200))); } catch { /* it only matters for variety */ }
 }
 function restart() { remember(); halt(); noticed.clear(); stopAim(); hover = null; pan = { x: 0, y: 0 }; g = fresh(); sound.turnDone(g, false); addEvents(g.events, performance.now()); hud(); save(); }
 
@@ -757,7 +760,7 @@ function arrows(r: number, now: number) {
 }
 hud(); requestAnimationFrame(frame);
 // (a seed in the address goes right into that game: for tests)
-if (asked) play(); else { menu(); void parts().catch(() => { /* it is asked for again, and then it tells */ }); }
+if (asked || trial) play(); else { menu(); void parts().catch(() => { /* it is asked for again, and then it tells */ }); }
 small.addEventListener("change", hud); lying.addEventListener("change", hud);
 // for tests and tinkering in the console
 Object.assign(window, { voidrogue: { get game() { return g; }, step, goTo, travel, view, startAim, get view3d() { return shows3d() ? view3d : null; }, nextGrenade } });

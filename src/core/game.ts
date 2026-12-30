@@ -68,7 +68,7 @@ export const levelOf = (g: Game, deck: number): Level => g.decks[deck]?.level ??
 export const liftAt = (l: Level, at: Pos): Lift | undefined => l.lifts.find(x => same(x, at));
 
 /** Everything stays on the deck you leave as it is, but not for ever. */
-function enterDeck(g: Game, deck: number) {
+export function enterDeck(g: Game, deck: number) {
 	const next = g.decks[deck]!, from = g.deck, first = g.left[deck] < 0, away = g.turn - g.left[deck];
 	if (g.level) { g.decks[from] = { level: g.level, explored: g.explored }; g.left[from] = g.turn; }
 	g.decks[deck] = null; g.deck = deck; g.level = next.level; g.explored = next.explored;
@@ -917,6 +917,15 @@ export function aim(g: Game, at: Pos): Shot {
 	}
 	return { ...out, ok: true };
 }
+/** Too big for it, or fixed where they are. */
+const FIRM: ReadonlySet<ActorKind> = new Set(["brute", "queen", "overseer", "egg", "turret", "camera"]);
+/** The shotgun throws whoever stands right beside you back a step, and he needs his next turn to find his feet. */
+function shove(g: Game, a: Actor) {
+	const l = g.level, p = g.p; if (!l.actors.includes(a) || a.hp <= 0 || a.down || a.dormant || a.ally || a.state === "off" || FIRM.has(a.kind) || steps(p, a) !== 1) return;
+	const dx = Math.sign(a.x - p.x), dy = Math.sign(a.y - p.y), way = [[dx, dy], ...(dx && dy ? [[dx, 0], [0, dy]] : [])].map(([x, y]) => ({ x: a.x + x, y: a.y + y })).find(c => vacant(g, c.x, c.y) && tile(l, c.x, c.y) === FLOOR && clear(l, a, c));
+	if (!way) return;
+	a.x = way.x; a.y = way.y; a.reels = true; discover(g, "shotgun.push"); tread(g, a);
+}
 function fire(g: Game, at: Pos): boolean {
 	const s = aim(g, at), w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], l0 = g.level;
 	at = pipeAt(l0, at)?.at ?? grateAt(l0, at)?.at ?? at;
@@ -933,6 +942,7 @@ function fire(g: Game, at: Pos): boolean {
 		if (h.cover) { g.events.push({ type: "dust", at: { x: h.cover.x, y: h.cover.y }, from: { x: g.p.x, y: g.p.y }, hard: HARD.has(h.cover.kind), delay: 90 }); float(g, h.cover, "COVER -50%", "block", 60); }
 		hurtActor(g, h.a, h.dmg, 90);
 	}
+	if (w.id === "shotgun") for (const { a } of s.hits) shove(g, a);
 	for (const c of s.covers) damageCover(g, c.c, c.dmg, 90, w.id !== "laser");
 	if (w.id === "pistol" && s.hits.length > 1) discover(g, "pistol.through");
 	if (w.id === "shotgun" && s.covers.some(c => !l0.cover.includes(c.c))) discover(g, "shotgun.cover");
@@ -1406,6 +1416,7 @@ function endTurn(g: Game) {
 	const cold = new Set(coldRooms(l).map(r => r.id));
 	for (const a of [...l.actors]) if (l.actors.includes(a) && g.over === "") {
 		if (a.stun) { if (!--a.stun) delete a.frozen; continue; }
+		if (a.reels) { delete a.reels; delete a.mark; if (a.state === "aim") a.state = "hunt"; continue; }
 		if (cold.size && a.kind !== "camera" && a.kind !== "turret" && a.kind !== "egg") {
 			const machine = !!ENEMIES[a.kind].machine || a.kind === "mender";
 			if (!cold.has(l.roomAt[idx(l, a.x, a.y)])) { if (a.chill) a.chill = 0; }
