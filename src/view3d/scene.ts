@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { armed, backOf, CAMERA_ARC, danger, faceOf, rangeOf, TURRET_ARC, visible } from "../core/game.ts";
+import { armed, CAMERA_ARC, danger, faceOf, rangeOf, TURRET_ARC, visible } from "../core/game.ts";
 import { COLOR_HEX } from "../core/gen.ts";
 import { idx, inCone, inside, low, opaque, same, sees, tile } from "../core/grid.ts";
 import { DIRS, WALL, type Actor, type Cover, type Dir, type Game, type Item, type Level, type Pos } from "../core/types.ts";
@@ -634,7 +634,6 @@ export class Things {
 		// (what two of them reach is marked once, or it would shine so bright that nothing is seen under it)
 		const marked = new Set<number>();
 		for (const q of danger(g)) if (!q.fire && !q.acid && !marked.has(idx(l, q.x, q.y))) { marked.add(idx(l, q.x, q.y)); cell(q, "#ff3c28", 0.6 + 0.05 * Math.sin(now / 160)); }
-		for (const a of l.actors) if (a.kind === "turret" && a.state !== "off" && !a.ally && visible(g, a)) cell(backOf(a), "#4dffa0", a.state === "cool" ? 0.75 : 0.5);
 		for (const d of l.doors) if (d.lock && g.explored[idx(l, d.x, d.y)]) cell(d, COLOR_HEX[d.lock], 0.75);
 		for (const q of o.route) cell(q, "#ffffff", 0.7, 0.3);
 		for (const m of l.mines ?? []) for (let y = m.y - 1; y <= m.y + 1; y++) for (let x = m.x - 1; x <= m.x + 1; x++) if (tile(l, x, y) !== WALL && g.explored[idx(l, x, y)]) cell({ x, y }, armed(g, m) ? "#ffc65c" : "#8d9ab0", 0.22);

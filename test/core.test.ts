@@ -1167,3 +1167,9 @@ test("who clears a hangar by hand may see the Overseer come to its panel; who co
 	for (let i = 0; i < 40; i++) act(g, { type: "wait" }); assert.equal(l.actors.length, 0, "once");
 	const b = start(); Object.assign(b.g.p, { x: 3, y: 14 }); look(b.g); act(b.g, { type: "wait" }); assert.equal(b.l.actors.length, 0); assert.equal(b.w.state, "idle");
 });
+
+test("that a sentry has a cable at its back and a robot in store a cell stands nowhere, until you have pulled it", () => {
+	for (const id of ["turret", "robot"]) assert.doesNotMatch(ENEMIES[id as "turret"].help, /strike|pull|cable/i);
+	const g = hall(), gun = makeActor(50, "turret", { x: 6, y: 5 }, 2), bot = makeActor(51, "robot", { x: 5, y: 6 }, 4); bot.dormant = true; g.level.actors = [gun, bot]; look(g);
+	act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(gun.state, "off"); assert.ok(knows(g, "turret.back")); act(g, { type: "move", dx: 0, dy: 1 }); assert.ok(knows(g, "robot.cell")); assert.equal(foundOf(g, "robot").length, 1);
+});

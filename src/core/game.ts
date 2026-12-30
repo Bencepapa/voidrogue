@@ -318,7 +318,7 @@ const inTheDark = (g: Game, a: Actor) => !!g.level.dark && !a.ally && a.state !=
 export const nameOf = (a: Actor) => a.elite ? ENEMIES[a.kind].elite : ENEMIES[a.kind].name;
 export const damageOf = (a: Actor) => Math.round(ENEMIES[a.kind].dmg * (a.elite ? ELITE.dmg : 1));
 const called = (a: Actor) => a.elite ? nameOf(a) : nameOf(a).toLowerCase();
-/** The open back of a turret that is on: from here one strike ends it. */
+/** The open back of a sentry: from here one strike ends it. Nothing marks it, you have to find out (secrets.ts). */
 export const backOf = (a: Actor): Pos => ({ x: a.x - DIRS[a.dir][0], y: a.y - DIRS[a.dir][1] });
 /** 0 calm, 1 normal, 2 hard, 3 nightmare, 4 the choir. */
 export const tierOf = (g: Game) => g.choir ? 4 : g.hard ?? 1;
@@ -1343,12 +1343,12 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		}
 		if (foe.dormant) {
 			l.actors.splice(l.actors.indexOf(foe), 1); cue(g, "off", foe); float(g, foe, "OFF", "info");
-			say(g, "You pull the robot's cell. This one stays off.", "good");
+			say(g, "You pull the robot's cell. This one stays off.", "good"); discover(g, "robot.cell");
 			return "used";
 		}
 		if (foe.kind === "turret" && foe.state !== "off" && behind(foe, p)) {
 			foe.state = "off"; foe.goal = null; g.kills++; fell(g, foe.kind); float(g, foe, "OFF", "info"); cue(g, "off", foe);
-			const his = l.actors.some(a => a.kind === "overseer"); say(g, p.overrides && !his ? "You tear the cable out of the sentry's back. It is off. Once more, and your override box makes it yours." : `You tear the cable out of the sentry's back. It is ${p.overrides ? "off" : "dead"}.`, "good");
+			const his = l.actors.some(a => a.kind === "overseer"); say(g, p.overrides && !his ? "You tear the cable out of the sentry's back. It is off. Once more, and your override box makes it yours." : `You tear the cable out of the sentry's back. It is ${p.overrides ? "off" : "dead"}.`, "good"); discover(g, "turret.back");
 			return "used";
 		}
 		const dmg = foe.kind === "turret" ? hitOnActor(g, foe, 8).dmg : 8;

@@ -263,7 +263,7 @@ export class Sound {
 		this.turn();
 	}
 	/** The music of the title and of the ending, until a deck has its own again. */
-	theme() { this.deck = TITLE; this.last = null; this.breathe(); this.turn(); }
+	theme() { this.slow(false); this.deck = TITLE; this.last = null; this.breathe(); this.turn(); }
 	/** The steady sounds, as they are heard from where the hero stands now. */
 	private breathe(ways: Ways = {}) { const g = this.last; this.around?.set(g && !g.over && this.set.around ? heard(g, ways) : []); }
 	/** Each deck has its music; from one to the next they cross. Turned off, nothing is loaded. */
@@ -274,12 +274,18 @@ export class Sound {
 		if (now?.el.dataset.name === name) { if (now.el.paused) void now.el.play().catch(() => { /* the next touch tries again */ }); return; }
 		if (now) { now.gain.gain.setTargetAtTime(0, c.currentTime, 0.9); setTimeout(() => { now.el.pause(); now.el.removeAttribute("src"); now.el.load(); now.gain.disconnect(); }, 5000); }
 		const el = new Audio(`${this.base}${name}.mp3`), gain = c.createGain();
-		el.loop = true; el.dataset.name = name;
+		el.loop = true; el.dataset.name = name; el.preservesPitch = false; el.defaultPlaybackRate = el.playbackRate = this.rate;
 		gain.gain.value = 0; gain.gain.setTargetAtTime(1, c.currentTime + 0.4, 1.2);
 		c.createMediaElementSource(el).connect(gain).connect(this.music);
 		this.track = { el, gain };
 		void el.play().catch(() => { /* the next touch tries again */ });
 	}
+	/** With Surge on the music runs slower and lower, as a tape does; the sounds of the deck do not. */
+	slow(on: boolean) {
+		const to = on ? 0.72 : 1; if (this.goal === to) return; this.goal = to; clearInterval(this.gliding);
+		this.gliding = window.setInterval(() => { this.rate += Math.sign(to - this.rate) * Math.min(0.02, Math.abs(to - this.rate)); if (this.track) this.track.el.playbackRate = this.rate; if (this.rate === to) clearInterval(this.gliding); }, 40);
+	}
+	private rate = 1; private goal = 1; private gliding = 0;
 	/** After every turn, and for a new game: what happened, and whether the hero took a step. */
 	/** One step, in the film at a lift. */
 	stride(g: Game) { if (this.c && this.synth && this.set.sound && this.c.state === "running") this.synth.play("step", this.synth.place(voicesOf(g.level, g.p, g.p, {}), 0.7), this.c.currentTime + 0.01); }

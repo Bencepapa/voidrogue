@@ -25,6 +25,8 @@ export const SECRETS = {
 	"trap.chain": "Whatever blows up near it sets it off as well.",
 	"trap.adds": "Several beside each other add up.",
 	"surge.move": "With Surge on, moving halves what hits you. Without it, it takes off a quarter.",
+	"turret.back": "One strike from behind pulls its cable, and it is off for good.",
+	"robot.cell": "One in store has a cell you can pull from beside it. It never wakes up again.",
 	"override.siren": "The siren of a sentry you have turned calls everything on the deck to it.",
 } as const;
 export type Secret = keyof typeof SECRETS;
@@ -59,5 +61,5 @@ export const HINTS: [who: string, text: string, /** the secret, if it is one of 
 	["Stoker Reyes", "One thing about the boxes. When a sentry changes sides, it is so proud of it that it tells the whole deck. Put the box in, and then be somewhere else, behind it if you can.", "override.siren"],
 	["Assistant Edda", "The tanks in the store are for dead specimens. That is what it says on the list. I tapped on the glass of number eleven, and number eleven tapped back. I have changed the list.", ""],
 	["Orderly Vance", "The one in the corridor had been dead since noon. At two he was back on his feet and holding the door open for me. I said thank you. It is hard to get out of the habit.", ""],
-	["Stoker Reyes", "A sentry has a cable at the back of its neck, and no eyes there. Walk round it, slowly, and pull. It is the only thing on this station that goes quietly.", ""],
+	["Stoker Reyes", "A sentry has a cable at the back of its neck, and no eyes there. Walk round it, slowly, and pull. It is the only thing on this station that goes quietly.", "turret.back"],
 ];
