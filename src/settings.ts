@@ -16,6 +16,8 @@ export interface Settings {
 	sharp: 1 | 2 | 3; fog: boolean; mirror: boolean;
 	/** walls and floors with real bumps, not only their shading */
 	relief: boolean;
+	/** light from behind along the outline of figures */
+	rim: boolean;
 	/** blood where somebody is shot, and what lies about */
 	blood: boolean;
 	/** which settings these are: before 1, phones had the smoke in all its layers without being asked */
@@ -34,7 +36,7 @@ export interface Settings {
 	around: number;
 }
 export const TILTS = { min: 45, max: 65, step: 5 };
-const DEFAULTS: Settings = { tilt: 45, goal: true, details: false, rings: true, outlines: true, pace: 3, fisheye: 0, glow: true, heat: true, sharp: 3, fog: true, mirror: true, relief: false, full: true, hard: 1, blood: true, rev: 1, sound: 8, music: 6, echo: 6, around: 6 };
+const DEFAULTS: Settings = { tilt: 45, goal: true, details: false, rings: true, outlines: true, pace: 3, fisheye: 0, glow: true, heat: true, sharp: 3, fog: true, mirror: true, relief: false, rim: true, full: true, hard: 1, blood: true, rev: 1, sound: 8, music: 6, echo: 6, around: 6 };
 
 /** What was stored, as far as it makes sense. A phone begins with the quick kind of smoke. */
 export function readSettings(raw: string | null, phone = false): Settings {
@@ -44,7 +46,7 @@ export function readSettings(raw: string | null, phone = false): Settings {
 	const loud = (v: unknown, or: number) => typeof v === "number" && v >= 0 && v <= 10 ? v : or;
 	return {
 		tilt: typeof was.tilt === "number" && was.tilt >= TILTS.min && was.tilt <= TILTS.max ? was.tilt : DEFAULTS.tilt,
-		goal: was.goal !== false, details: was.details === true, rings: was.rings !== false, outlines: was.outlines !== false, pace: one(was.pace, [1, 2, 3, 4, 5], DEFAULTS.pace), fisheye: loud(was.fisheye, DEFAULTS.fisheye), glow: was.glow !== false, heat: was.heat !== false, sharp: one(was.sharp, [1, 2, 3], DEFAULTS.sharp), fog: phone && was.rev !== 1 ? false : was.fog !== false, blood: was.blood !== false, rev: 1, mirror: was.mirror !== false, relief: was.relief === true, hard: one(was.hard, [0, 1, 2, 3, 4], DEFAULTS.hard),
+		goal: was.goal !== false, details: was.details === true, rings: was.rings !== false, outlines: was.outlines !== false, pace: one(was.pace, [1, 2, 3, 4, 5], DEFAULTS.pace), fisheye: loud(was.fisheye, DEFAULTS.fisheye), glow: was.glow !== false, heat: was.heat !== false, sharp: one(was.sharp, [1, 2, 3], DEFAULTS.sharp), fog: phone && was.rev !== 1 ? false : was.fog !== false, blood: was.blood !== false, rev: 1, mirror: was.mirror !== false, relief: was.relief === true, rim: was.rim !== false, hard: one(was.hard, [0, 1, 2, 3, 4], DEFAULTS.hard),
 		full: was.full !== false, sound: loud(was.sound, DEFAULTS.sound), music: loud(was.music, DEFAULTS.music), echo: loud(was.echo, DEFAULTS.echo), around: loud(was.around, DEFAULTS.around),
 	};
 }

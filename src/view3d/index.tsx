@@ -1,4 +1,5 @@
 import { TEXTURE_SETS } from "@engine/render/textureSets";
+import { RIM_LIGHT } from "@engine/render/rimLight";
 import { setTextureTuning } from "@engine/render/textureTuning";
 import { ShaderChunk } from "three";
 import { PROP_TYPES } from "@engine/game/props";
@@ -52,7 +53,7 @@ export interface View3D {
 	pace(ms: number): void;
 	update(g: Game, v: View): void;
 	/** what the player has set about the picture */
-	look(s: Pick<Settings, "tilt" | "rings" | "outlines" | "fisheye" | "glow" | "heat" | "sharp" | "fog" | "blood" | "mirror" | "relief">): void;
+	look(s: Pick<Settings, "tilt" | "rings" | "outlines" | "fisheye" | "glow" | "heat" | "sharp" | "fog" | "blood" | "mirror" | "relief" | "rim">): void;
 	toCell(g: Game, px: number, py: number): Pos;
 	/** where somebody in a cell is seen */
 	toScreen(p: Pos): Pos;
@@ -111,7 +112,7 @@ class Guard extends Component<{ failed: () => void; children: ReactNode }> {
 /** `stride`: a step in the film, to be heard. */
 export function mount(stage: HTMLElement, failed: () => void, stride?: () => void): View3D {
 	const root = createRoot(stage), figures = new Figures(), eye = { x: 0, z: 0, set: false }, point = new THREE.Vector3();
-	let tilt = 55, rings = true, outlines = true, fisheye = 0, glow = true, heat = true, sharp = 3, fog = true, mirror = true, blood = true, relief = false;
+	let tilt = 55, rings = true, outlines = true, fisheye = 0, glow = true, heat = true, sharp = 3, fog = true, mirror = true, blood = true, relief = false, rim = true;
 	let stats: object = {}, game: Game | null = null, seen: number[] | null = null, onScreen = "", id = "", key = "", map: object = {}, doors: ReadonlySet<string> = new Set(), open: string[] = [], doorKey = "", actors: Figure[] = [], reveal: CellReveal;
 	// what is on screen: a copy, as the rules change the game in place while the film still shows the deck it left
 	let cut: Cut | null = null, last = 0, near = false;
@@ -191,6 +192,8 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 		doorKey = next; doors = new Set(now);
 		return true;
 	};
+	/** Light from behind on the figures: less of it on a lit deck, or their dark outlines would go. */
+	const backlight = () => { RIM_LIGHT.value = rim ? game?.level.dark ? 1 : 0.45 : 0; };
 	/** Gives the engine the game as it is now. */
 	const take = (g: Game) => {
 		if (id !== idOf(g)) eye.set = false;
@@ -202,7 +205,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 			map = parseMap(id, toMapFile(g.level, g.deck, heat));
 			for (const name of sheetsOf(g.level)) for (const kind of ["diffuse", "normal"]) new THREE.ImageLoader().load(`${import.meta.env.BASE_URL}actors/${name}/${kind}.png`);
 		}
-		open = openDoors(g.level); swing();
+		open = openDoors(g.level); swing(); backlight();
 		actors = figures.sync(game);
 		reveal = revealOf(g);
 		things?.sync(game);
@@ -249,6 +252,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 		get stats() { return stats; },
 		pace(ms) { figures.pace = ms; },
 		look(s) {
+			rim = s.rim; backlight();
 			rings = s.rings; if (s.heat !== heat) { heat = s.heat; seen = null; } if (things) { things.marks = rings; things.heat.on = heat; things.fog = s.fog; } if (s.fog !== fog) { fog = s.fog; seen = null; }
 			if (s.blood !== blood) { figures.blood = blood = s.blood; if (things) things.blood = blood; seen = null; }
 			if (s.tilt === tilt && s.outlines === outlines && s.fisheye === fisheye && s.glow === glow && s.sharp === sharp && s.mirror === mirror && s.relief === relief) return;
