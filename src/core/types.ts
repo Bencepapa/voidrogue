@@ -8,7 +8,7 @@ export const WALL = 0, FLOOR = 1, DOOR = 2, LIFT = 3;
 export interface Pos { x: number; y: number }
 export interface Room extends Pos { id: number; w: number; h: number; name: string; zone: number }
 /** A sunken floor in the middle of a room. The only ways in and out are its ladders: each stands in a cell of the pit, `dir` is the side it goes up. */
-export interface Pit extends Pos { w: number; h: number; ladders: (Pos & { dir: Dir })[] }
+export interface Pit extends Pos { w: number; h: number; ladders: (Pos & { dir: Dir })[]; /** how deep, if deeper than usual */ deep?: number }
 /** open: turns until the door shuts by itself (0 = shut) */
 export interface Door extends Pos { open: number; lock: Color | null; /** shut by the deck itself, because something alien is in the room with you */ sealed?: true; /** an EMP burnt its lock out: the deck cannot shut it any more */ dead?: true; /** of a lift or the lifeboat: nobody tears it out */ lift?: true; /** shut by the works of its room, until they are done */ works?: true; /** you welded it shut: what it still stands, and the turn you did it */ weld?: number; since?: number; /** one of them went through last: it stays open for those right behind him, who may not know how to open it */ held?: true }
 export type FurnitureKind = "bed" | "bunk" | "wheelchair" | "counter" | "cabinet" | "locker" | "tank" | "bench" | "desk" | "table" | "shelf" | "kitchen" | "rack" | "planter" | "seat" | "pallet" | "generator" | "fountain" | "plant";
@@ -17,9 +17,9 @@ export type CoverKind = "crate" | "barrier" | "barrel" | /** three on one pallet
 export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; /** a specimen tank you stand near to */ near?: true; dir?: Dir; fixed?: true; /** what is in it, until somebody opens or breaks it; stash: a lot, and nothing shows that it is there */ loot?: Find[]; stash?: true; /** on fire, for so many turns more */ lit?: number; /** a generator that takes more than it can: turns until it blows up, and how often its wheel has been turned; tried: it has had its chance */ over?: number; hand?: number; tried?: true; /** a fuel tank with a hole: the cells it will still run into, next ones first; none left: it is empty */ leak?: Pos[]; /** bolted down, and nothing left in it to burn */ burnt?: true }
 /** A thick fuel pipe along a wall: the floor cells it runs over, and on which side of them the wall is. Shot, it sprays into the room for a while, once. */
 export interface Pipe { cells: Pos[]; side: 0 | 2 | 6; /** where it was hit, and the turns it still runs */ hole?: Pos; t?: number; /** what comes out burns */ lit?: true }
-export type WorksKind = "wash" | "burner" | "purge" | "spores" | "rain" | "echo" | "mirror" | "gate" | "crane";
+export type WorksKind = "wash" | "burner" | "purge" | "spores" | "rain" | "echo" | "mirror" | "gate" | "crane" | "bay";
 /** A room that does something itself (see works.ts). t: the turns until it goes on, or how often it has blown. now: the burst that was on just now */
-export interface Works { kind: WorksKind; room: number; state: "idle" | "warn" | "on" | "rest"; t: number; /** the burner's timer is stuck */ auto?: true; /** the wash has had you */ done?: true; /** its switches: cells of the upper wall */ levers: Pos[]; now?: number; /** who stands in the gate */ through?: number; /** puffballs that have not burst yet, and those that have */ caps?: Pos[]; torn?: Pos[]; /** the room where the echo comes out */ other?: number; /** the gate: its cell, the box beside it, and what you have left in there */ gate?: Pos; box?: Pos; kept?: { weapons: Weapon[]; grenades: Partial<Record<GrenadeId, number>> }; /** the crane: where it lets go, and where the container lies */ mark?: Pos; load?: Pos }
+export interface Works { kind: WorksKind; room: number; state: "idle" | "warn" | "on" | "rest"; t: number; /** the burner's timer is stuck */ auto?: true; /** the wash has had you */ done?: true; /** its switches: cells of the upper wall */ levers: Pos[]; now?: number; /** who stands in the gate */ through?: number; /** puffballs that have not burst yet, and those that have */ caps?: Pos[]; torn?: Pos[]; /** the room where the echo comes out */ other?: number; /** the gate: its cell, the box beside it, and what you have left in there */ gate?: Pos; box?: Pos; kept?: { weapons: Weapon[]; grenades: Partial<Record<GrenadeId, number>> }; /** the crane: where it lets go, and where the container lies */ mark?: Pos; load?: Pos; /** a hangar: the cells of its upper wall that open to space (bay.ts) */ mouth?: Pos & { w: number } }
 export type ChairKind = "swivel" | "stool";
 /** What lies about and is in nobody's way. */
 export type RemainsKind = "body" | "husk" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "vent_shut" | "lantern" | "torch";
@@ -76,11 +76,12 @@ export interface Lift extends Pos { to: number; name: string }
 export interface Level {
 	w: number; h: number; name: string; danger: number;
 	tiles: number[]; rooms: Room[]; roomAt: number[]; doors: Door[]; cover: Cover[]; items: Item[]; actors: Actor[];
-	/** the lamps are out */ dark?: true; /** smoke: nobody sees far */ smoke?: true; /** its doors shut you in with what is alien */ seal?: true; /** floor that burns, for good */ fires?: Pos[]; pit?: Pit; /** hatched floor: where the fuel is kept */ pads?: { x: number; y: number; w: number; h: number }[]; /** generators that overloaded here */ surges?: number; /** the turn a fuel tank blew up last */ blown?: number;
+	/** the lamps are out */ dark?: true; /** smoke: nobody sees far */ smoke?: true; /** its doors shut you in with what is alien */ seal?: true; /** floor that burns, for good */ fires?: Pos[]; pit?: Pit; /** cells of a wall that are glass: you see through them, and that is all */ glass?: Pos[]; /** hatched floor: where the fuel is kept */ pads?: { x: number; y: number; w: number; h: number }[]; /** generators that overloaded here */ surges?: number; /** the turn a fuel tank blew up last */ blown?: number;
 	/** doors a brute tore out: where, and which way the pieces flew */
 	/** from Hard on: robots that were shot, and how many turns a repair drone has worked on each */ wrecks?: { a: Actor; t: number; /** it has begun: the turns count from the next one on */ begun?: true }[];
 	/** how often something came out of a grating you had already passed */ lurks?: number; /** when a specimen tank last burst by itself */ stirred?: number;
 	/** boxes on the upper walls (the cell of the wall) that let off a charge when something hits them, once */ fuses?: (Pos & { out?: true })[]; broken?: (Pos & { dir: Dir })[]; alarms?: number; /** they are in the lift: turns until it opens, who, and where they will look for you */ coming?: { t: number; who: ActorKind[]; goal: Pos }; /** turns until the next ones come up in a lift (hard) */ visit?: number; /** acid on the floor, and for how long */ pools?: (Pos & { t: number; /** burning, not acid */ fire?: true })[]; /** fuel on the floor, until something sets fire to it */ spills?: Pos[]; pipes?: Pipe[];
+	/** cameras and sentries that burnt out: thin smoke, for so many turns more */ smoulder?: (Pos & { t: number; up: number })[];
 	/** smoke of a grenade, cell by cell */ clouds?: (Pos & { t: number })[]; mines?: Mine[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];
 	works?: Works[];
@@ -108,6 +109,8 @@ export type Ev =
 	| { type: "boom"; at: Pos; r: number; delay: number; /** what is not fire: two of the grenades, the Overseer's signal, and somebody of flesh who falls */ hue?: "emp" | "smoke" | "signal" | "flesh" }
 	/** what a hit knocks off cover (or a door). of: what it is; heavy: a lot of it */
 	| { type: "dust"; at: Pos; from: Pos; hard: boolean; of?: CoverKind; heavy?: true; delay: number }
+	/** goes out into space */
+	| { type: "gone"; at: Pos; to: Pos; id?: number; of?: ActorKind | CoverKind | ChairKind | RemainsKind; delay: number }
 	| { type: "alarm" } | { type: "deck" }
 	/** only to be heard */
 	| { type: "cue"; what: Cue; at: Pos; kind?: ActorKind };

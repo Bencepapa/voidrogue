@@ -5,9 +5,10 @@ import { CHAIN } from "./station.ts";
 import { litAt } from "./lamps.ts";
 import { AFTER, ALARM, BACKUP, DEEDS, HUMS, MARR, MEETING, ORDERS, WORDS, type Deed, type Way } from "./marr.ts";
 import { discover, knows } from "./secrets.ts";
+import { AIRLESS, airless, DRIFT, HEAVY, LOOSE, OPEN, pull as pullOut, REFILLS, sill, WARNS } from "./bay.ts";
 import { BEAT, blown, BURSTS, CRUSH, dropZone, LIES, WINDS, doorsOf as roomDoors, coldRooms, GASSED, grating, isCold, LEAVE, reflected, REST, roomOf, worksIn, worksNext } from "./works.ts";
 import { boils } from "./water.ts";
-import { bodies, actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, path, ray, same, sees, steps, tile } from "./grid.ts";
+import { bodies, actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, overlooks, paned, path, ray, same, sees, steps, tile } from "./grid.ts";
 import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, FLANKERS, POUNDS, STILL, WARES, WEAPONS, WELD, WELD_RANGE, WHEELS, WILD } from "./text.ts";
 import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Tally, type Trap, type Works } from "./types.ts";
 
@@ -289,7 +290,7 @@ export function look(g: Game) {
 	const l = g.level, p = g.p, SIGHT = sightOf(l);
 	g.vis = new Array(l.w * l.h).fill(0);
 	for (let y = p.y - SIGHT; y <= p.y + SIGHT; y++) for (let x = p.x - SIGHT; x <= p.x + SIGHT; x++)
-		if (inside(l, x, y) && Math.hypot(x - p.x, y - p.y) <= SIGHT + 0.5 && !opaque(l, x, y) && sees(l, p, { x, y })) g.vis[idx(l, x, y)] = 1;
+		if (inside(l, x, y) && Math.hypot(x - p.x, y - p.y) <= SIGHT + 0.5 && !opaque(l, x, y) && overlooks(l, p, { x, y })) g.vis[idx(l, x, y)] = 1;
 	// walls and shut doors show when a floor cell beside them does
 	for (let y = p.y - SIGHT - 1; y <= p.y + SIGHT + 1; y++) for (let x = p.x - SIGHT - 1; x <= p.x + SIGHT + 1; x++)
 		if (inside(l, x, y) && opaque(l, x, y) && DIRS.some(([dx, dy]) => inside(l, x + dx, y + dy) && g.vis[idx(l, x + dx, y + dy)] === 1)) g.vis[idx(l, x, y)] = 2;
@@ -665,6 +666,8 @@ function blaze(g: Game) {
 
 // ---------------------------------------------------------------- grenades
 
+/** How long what burnt out goes on smoking. */
+const SMOULDERS = 10;
 export const THROW = 7, SHIELD_EXTRA = 18;
 const STING = 2, FRAG = [75, 55, 35], STUN = 6, STAGGER = 2, SMOKES = 8, HUSKS: ReadonlySet<ActorKind> = new Set(["trooper", "rewired", "overseer"]);
 const around = (l: Level, at: Pos, r: number): Pos[] => { const out: Pos[] = []; for (let y = at.y - r; y <= at.y + r; y++) for (let x = at.x - r; x <= at.x + r; x++) if (tile(l, x, y) !== WALL) out.push({ x, y }); return out; };
@@ -690,6 +693,7 @@ export function toss(g: Game, id: GrenadeId, at: Pos): Shot {
 	const l = g.level, out: Shot = { ok: false, why: "", cells: [], hits: [], covers: [] }, set = same(at, g.p);
 	if (!g.p.grenades?.[id]) return { ...out, why: "None left" };
 	if (!visible(g, at)) return { ...out, why: "Out of sight" };
+	if (paned(l, g.p, at)) return { ...out, why: "Behind the glass" };
 	if (steps(g.p, at) > THROW) return { ...out, why: "Too far" };
 	if (opaque(l, at.x, at.y)) return { ...out, why: "Not there" };
 	out.ok = true; out.cells = set ? around(l, at, 1) : reach(l, id, at).filter(c => visible(g, c));
@@ -904,6 +908,7 @@ export function aim(g: Game, at: Pos): Shot {
 	const grate = grateAt(l, at); if (grate) at = grate.at;
 	if (same(at, g.p)) return { ...out, why: "" };
 	if (!visible(g, at)) return { ...out, why: "Out of sight" };
+	if (paned(l, g.p, at)) return { ...out, why: "Behind the glass" };
 	if (def.max && !w.ammo) return { ...out, why: w.id === "laser" ? "Laser recharging" : w.id === "pistol" ? "The pistol is empty" : "No shells" };
 	const door = doorAt(l, at.x, at.y);
 	const box = fuseAt(l, at);
@@ -1063,6 +1068,12 @@ export const armedWith = (p: Player) => p.weapons.some(q => q.id !== "hands") ||
 /** A switch of the burner: it stops a timer that is stuck, and otherwise calls for one flame. */
 function pull(g: Game, at: Pos) {
 	const w = leverAt(g.level, at)!; cue(g, "switch", at);
+	if (w.kind === "bay") {
+		if (w.state === "idle") { w.state = "warn"; w.t = WARNS + 1; cue(g, "klaxon", at); say(g, `The door of the hangar opens in ${WARNS} turns. Whoever is in there should hold on to something.`, "warn"); }
+		else if (w.state === "warn") { w.state = "idle"; w.t = 0; say(g, "You call it off. The door stays shut."); }
+		else say(g, w.state === "on" ? "It shuts by itself." : "The air is still coming back.");
+		return;
+	}
 	if (w.kind === "rain") {
 		if (w.state === "idle") { w.state = "on"; w.t = 8; say(g, "Water falls from the ceiling, for eight turns. It puts out fires, washes away fuel and acid, and outside nobody hears a thing.", "good"); }
 		else say(g, "It is raining already, or the tanks are filling up again.");
@@ -1127,6 +1138,50 @@ function douse(g: Game, cells: Pos[], what: string, you: number, wild: number, f
 	for (const a of [...l.actors]) if (l.actors.includes(a) && !a.down && in_(a) && a.kind !== "camera" && !ENEMIES[a.kind].machine && a.kind !== "turret" && a.kind !== "mender") hurtActor(g, a, WILD.has(a.kind) || a.kind === "egg" ? wild : flesh, 60);
 	if (in_(g.p) && g.over === "") hurtPlayer(g, g.p, what, you, 1, true);
 }
+/** The hangar's turn: it warns, opens, empties the room, and shuts again. */
+function bay(g: Game, w: Works) {
+	const l = g.level, p = g.p, mid = sill(w)[w.mouth!.w >> 1], seen = visible(g, mid) || airless(l, w, p), inside_ = airless(l, w, p);
+	if (w.state === "idle") return;
+	if (w.state === "rest") { if (--w.t <= 0) { w.state = "idle"; bolt(g, w.room, false); if (seen) say(g, "The air is back in the hangar. The doors unlock.", "good"); } return; }
+	if (w.state === "warn") {
+		if (--w.t > 0) { cue(g, "klaxon", mid); if (g.explored[idx(l, mid.x, mid.y)]) float(g, mid, `OPENS IN ${w.t}`, "info"); if (inside_) say(g, `The door to space opens in ${w.t}. Get out, or stand behind something heavy!`, "bad"); return; }
+		w.state = "on"; w.t = OPEN; cue(g, "gas", mid); if (seen) say(g, inside_ ? "The door opens, and the air goes out, and you with it!" : "The door opens, and the air goes out.", inside_ ? "bad" : "warn");
+	}
+	bolt(g, w.room, true); w.now = OPEN - w.t; cue(g, "gas", mid);
+	const here = (q: Pos) => airless(l, w, q), full = (c: Pos) => !!actorAt(l, c.x, c.y) || same(c, p), order = <T extends Pos>(all: T[]) => all.filter(here).sort((a, b) => Math.min(...sill(w).map(c => steps(c, a))) - Math.min(...sill(w).map(c => steps(c, b))));
+	const gone = (from: Pos, to: Pos, more: object) => g.events.push({ type: "gone", at: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, delay: 0, ...more });
+	// nothing burns out there, and nothing stays wet
+	for (const key of ["pools", "clouds", "spills", "mines"] as const) if (l[key]) (l[key] as Pos[]) = (l[key] as Pos[]).filter(q => !here(q));
+	for (const c of l.cover) if (here(c)) delete c.lit;
+	for (const c of l.cover.filter(c => LOOSE.has(c.kind) && here(c))) { l.cover.splice(l.cover.indexOf(c), 1); gone(c, mid, { of: c.kind }); }
+	for (const c of (l.chairs ?? []).filter(here)) { l.chairs!.splice(l.chairs!.indexOf(c), 1); gone(c, mid, { of: c.kind }); }
+	// what lies about slides as they do
+	for (const it of order(l.items)) if (it.kind !== "card") for (let n = 0; n < DRIFT.foe; n++) { const to = pullOut(l, w, it, () => false); if (to === "out") { l.items.splice(l.items.indexOf(it), 1); gone(it, it, { of: "debris" }); break; } if (!to) break; it.x = to.x; it.y = to.y; }
+	let out = 0;
+	for (const a of order(l.actors)) if (!HEAVY.has(a.kind)) {
+		const from = { x: a.x, y: a.y }; let slid = false;
+		for (let n = 0; n < DRIFT.foe; n++) {
+			const to = pullOut(l, w, a, full);
+			if (to === "out") { l.actors.splice(l.actors.indexOf(a), 1); gone(from, a, { id: a.id, of: a.kind }); if (!a.ally && a.kind !== "cleaner" && a.kind !== "egg") { g.kills++; fell(g, a.kind); out++; } break; }
+			if (!to) break;
+			a.x = to.x; a.y = to.y; slid = true;
+		}
+		if (!l.actors.includes(a)) continue;
+		if (slid) { delete a.mark; if (a.state === "aim") a.state = "hunt"; }
+		else if (!ENEMIES[a.kind].machine && a.kind !== "mender") hurtActor(g, a, AIRLESS.flesh, 60);
+	}
+	if (out && seen) say(g, out === 1 ? "One of them goes out into space." : `${out} of them go out into space.`, "good");
+	if (here(p) && g.over === "") {
+		for (let n = 0; n < DRIFT.you; n++) {
+			const to = pullOut(l, w, p, full);
+			if (to === "out") { g.over = "dead"; g.killer = "The open door of the hangar"; g.last = { who: g.killer, hp: p.hp, shield: p.shield, dmg: p.hp + p.shield }; gone(p, p, { id: 0 }); say(g, "You go out into space. It is very quiet.", "bad"); return; }
+			if (!to) break;
+			p.x = to.x; p.y = to.y;
+		}
+		if (p.energy > 0) { p.energy = Math.max(0, p.energy - AIRLESS.energy); say(g, "Your flight implant holds a breath of air round you. It costs energy.", "warn"); } else hurtPlayer(g, p, "The vacuum", AIRLESS.you, 1, true);
+	}
+	if (--w.t <= 0) { w.state = "rest"; w.t = REFILLS; cue(g, "bang", mid); if (seen) say(g, "The door shuts. The air comes back slowly."); }
+}
 function works(g: Game) {
 	const l = g.level, p = g.p, here = l.roomAt[idx(l, p.x, p.y)];
 	for (const w of l.works ?? []) {
@@ -1143,7 +1198,8 @@ function works(g: Game) {
 			if (l.pools) l.pools = l.pools.filter(q => !wet(q)); if (l.spills) l.spills = l.spills.filter(q => !wet(q));
 			for (const c of l.cover) if (c.lit && wet(c)) delete c.lit;
 			if (--w.t <= 0) { w.state = "rest"; w.t = 10; delete w.now; if (seen) say(g, "The rain stops."); }
-		} else if (w.kind === "echo" || w.kind === "mirror" || w.kind === "gate") continue;
+		} else if (w.kind === "bay") bay(g, w);
+		else if (w.kind === "echo" || w.kind === "mirror" || w.kind === "gate") continue;
 		else if (w.kind === "crane") {
 			if (w.state === "idle" || --w.t > 0) { if (w.state === "warn") cue(g, "klaxon", w.mark!); continue; }
 			if (w.state === "warn") drop(g, w);
@@ -1301,11 +1357,17 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		f.opened = door.lock !== "orange"; f.doors = f.doors.filter(d => d.deck !== g.deck); door.lock = null;
 	}
 	if (same(l.terminal, to)) {
-		if (l.terminal.used) { say(g, "The console is dead. The cameras stay dark."); return "no"; }
+		if (l.terminal.used) { say(g, "The console is burnt out."); return "no"; }
 		l.terminal.used = true;
-		for (const a of l.actors) if (a.kind === "camera") a.state = "off";
+		// (burnt out, they smoke for a while. A sentry that is yours has its own box, and hears nothing of it)
+		const n = { camera: 0, turret: 0 };
+		for (const a of l.actors) if ((a.kind === "camera" || a.kind === "turret") && a.state !== "off" && !a.ally) {
+			a.state = "off"; a.t = 0; a.goal = null; delete a.stun; n[a.kind]++; const q = drawnAt(a); (l.smoulder ??= []).push({ x: q.x, y: q.y, up: a.kind === "camera" ? 0.85 : 0.5, t: SMOULDERS + a.id % 4 });
+			if (visible(g, a)) { float(g, a, "OFF", "info"); g.events.push({ type: "boom", at: q, r: 0, delay: 60, hue: "emp" }); }
+		}
 		g.suspicion = 0; cue(g, "console", to);
-		say(g, "You pull the plug on this deck's cameras.", "good");
+		const some = [n.camera ? `${n.camera} camera${n.camera > 1 ? "s" : ""}` : "", n.turret ? `${n.turret} sentr${n.turret > 1 ? "ies" : "y"}` : ""].filter(Boolean).join(" and ");
+		say(g, `You overload the lines of this deck. ${some ? `${some[0].toUpperCase()}${some.slice(1)} burn${n.camera + n.turret > 1 ? "" : "s"} out.` : "Nothing was left on them."}`, "good");
 		return "used";
 	}
 	const cover = coverAt(l, to.x, to.y);
@@ -1477,6 +1539,7 @@ function endTurn(g: Game) {
 		l.pools = l.pools.filter(q => --q.t > 0);
 	}
 	if (l.clouds) l.clouds = l.clouds.filter(q => --q.t > 0);
+	if (l.smoulder) l.smoulder = l.smoulder.filter(q => --q.t > 0);
 	if (l.clouds?.length && !knows(g, "smoke.eyes") && l.actors.some(a => (a.kind === "camera" || a.kind === "turret") && !a.ally && a.state !== "off" && !a.stun && visible(g, a) && Math.hypot(a.x - p.x, a.y - p.y) <= rangeOf(l, a) && inCone(a, a.dir, p, a.kind === "camera" ? CAMERA_ARC : TURRET_ARC) && clear(l, a, p) && !sees(l, a, p))) discover(g, "smoke.eyes");
 	// (you may have stepped away from a trap with one of them beside it)
 	if (l.mines?.length) for (const a of [...l.actors]) if (l.actors.includes(a) && g.over === "") tread(g, a);

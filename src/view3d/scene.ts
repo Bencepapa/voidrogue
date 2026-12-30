@@ -11,7 +11,7 @@ import { Blasts, Heat } from "./blast.ts";
 import { Dust, Fire } from "./fire.ts";
 import { Fumes, type MakeSmoke } from "./fumes.ts";
 import { glints, redLamps, mood } from "./air.ts";
-import { floorAt, floorOf, glassOf, guide, openingOf, pillars, starOf, windows, wreck, type Window } from "./level.ts";
+import { floorAt, floorOf, glassOf, guide, openingOf, pillars, SILL, starOf, windows, wreck, type Window } from "./level.ts";
 import { getStarfield } from "@engine/render/space";
 import { gameClock } from "@engine/game/clock";
 import { lightLevel } from "@engine/game/lightEffects";
@@ -27,6 +27,8 @@ import { posts } from "./decals.ts";
 import { caps, Ribs } from "./ribs.ts";
 import { Disco } from "./disco.ts";
 import { Screens } from "./screens.ts";
+import { sheetFor } from "./actors.ts";
+import { BayDoor } from "./bay.ts";
 import { DoorLamps } from "./doorlamps.ts";
 import { Shades } from "./shades.ts";
 import { Struck } from "./struck.ts";
@@ -121,6 +123,7 @@ export class Things {
 	private struck = new Map<number, number>();
 	private shades = new Shades();
 	private doorLamps = new DoorLamps();
+	private bay: BayDoor;
 	private guns: { id: number; fire: (row: number) => void }[] = [];
 	private level: Level | null = null;
 	private cones = new Map<number, Cone>();
@@ -184,7 +187,15 @@ export class Things {
 		this.root.add(this.built, this.crane.root);
 		// (marks and lights are for the player, not for what the walls mirror)
 		this.root.userData.excludeFromReflectionCapture = true;
-		this.root.add(this.doorLamps.group, this.shades.mesh, this.fire.points, this.water.points, this.spray.points, this.rain.lines, this.dust.points, this.blasts.group); scene.add(this.root); this.tiles = new Tiles(scene); this.hits = new Struck(scene, 0);
+		this.bay = new BayDoor({
+			paint: c => this.paint(c), glow: c => this.glow(c), lit: m => this.light(m, 0, this.flat),
+			picture: e => {
+				const kind = e.id === 0 ? "hero_hands1" : e.id && sheetFor(e.of as Actor["kind"]); if (!kind) return null;
+				// (thrown back, as when he is hit)
+				const o = new THREE.Mesh(this.view(0, 7, 10, false), this.picture("actors/" + kind)), hold = new THREE.Group(); o.position.y = 0.5; o.rotation.x = this.eye ? 0 : LEAN * 0.6; hold.add(o); return hold;
+			},
+		});
+		this.root.add(this.bay.root, this.doorLamps.group, this.shades.mesh, this.fire.points, this.water.points, this.spray.points, this.rain.lines, this.dust.points, this.blasts.group); scene.add(this.root); this.tiles = new Tiles(scene); this.hits = new Struck(scene, 0);
 		this.root.add(this.kit());
 	}
 	/**
@@ -333,6 +344,19 @@ export class Things {
 		this.kinds.set(key, m);
 		return m;
 	}
+	/** The panes between a hangar and the room above it: hardly there, but for a frame and what glints on them. */
+	private glass(g: Game) {
+		const l = g.level; if (!l.glass?.length) return; const known = (q: Pos) => !!g.explored[idx(l, q.x, q.y)];
+		let m = this.kinds.get("pane"); if (!m) this.kinds.set("pane", m = new THREE.MeshBasicMaterial({ color: "#9fd8ff", transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }));
+		let shine = this.kinds.get("shine"); if (!shine) this.kinds.set("shine", shine = new THREE.MeshBasicMaterial({ color: "#d8f1ff", transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+		const steel = this.paint("#56616e"), top = 0.98, mine = (x: number, y: number) => l.glass!.some(q => q.x === x && q.y === y);
+		for (const q of l.glass) if (known(q)) {
+			const o = this.at(q), along = mine(q.x - 1, q.y) || mine(q.x + 1, q.y); if (!along) o.rotation.y = Math.PI / 2;
+			const pane = this.part(o, this.sheet, m, [1, top - SILL, 1], [0, (top + SILL) / 2, 0]); pane.renderOrder = 5;
+			for (const k of [0, 1]) { const s = this.part(o, this.sheet, shine, [0.05 + 0.06 * k, top - SILL, 1], [-0.22 + 0.15 * k + 0.2 * ((q.x * 7 + q.y) % 3 - 1), (top + SILL) / 2, 0.004]); s.renderOrder = 5; }
+			this.part(o, this.box, steel, [1, 0.05, 0.09], [0, top, 0]); this.part(o, this.box, steel, [0.05, top - SILL, 0.07], [-0.5, (top + SILL) / 2, 0]); this.part(o, this.box, steel, [0.05, top - SILL, 0.07], [0.5, (top + SILL) / 2, 0]);
+		}
+	}
 	private outside(pane: Window, deck: number, now: boolean) {
 		const { cells, side } = pane, [dx, dy] = DIRS[side], [, low, high] = glassOf(deck), m = this.sky(deck, now, mood(this.level!, deck).shafts);
 		for (const [i, q] of cells.entries()) {
@@ -400,7 +424,7 @@ export class Things {
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
 		for (const o of this.props) if (o.parent) this.gone(o); else this.props.delete(o);
-		this.shades.sync(l); this.doorLamps.sync(g); this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g); this.acid.sync(g); this.haze.sync(g); this.screens.sync(g); this.disco.sync(g); this.hits.sync(g);
+		this.shades.sync(l); this.doorLamps.sync(g); this.bay.sync(g); this.glass(g); this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g); this.acid.sync(g); this.haze.sync(g); this.screens.sync(g); this.disco.sync(g); this.hits.sync(g);
 		if (g.events !== this.seenEvents) { this.seenEvents = g.events; this.salvos.clear(); for (const e of g.events) if (e.type === "cue" && e.what === "bang") this.struck.set(idx(l, e.at.x, e.at.y), gameClock.now()); for (const e of g.events) if (e.type === "shot" && (e.by === "bullet" || e.by === "ally")) { const a = l.actors.find(a => a.kind === "turret" && same(a, e.from)); if (a) this.salvos.set(a.id, [...this.salvos.get(a.id) ?? [], performance.now() + e.delay]); } for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.of ?? "wall", !!e.heavy, l.dark ? 0.55 : 0.9, performance.now() + e.delay); for (const e of g.events) if (e.type === "boom" && e.hue !== "smoke" && visible(g, e.at)) this.blasts.go(e.at, floorAt(l, e.at), e.r, e.hue === "flesh" ? "flesh" : e.hue ? "emp" : e.r ? "fire" : "small", performance.now() + e.delay); }
 		for (const c of this.red.get(l.tiles) ?? this.red.set(l.tiles, redLamps(l)).get(l.tiles)!) if (known(c)) { const o = this.at(c); this.part(o, this.box, this.bright("#2b323b"), [0.3, 0.12, 0.05], [0, 0.84, -0.47]); this.part(o, this.box, visible(g, c) ? this.glow("#ff3826") : this.bright("#5a1812"), [0.22, 0.07, 0.06], [0, 0.84, -0.44]); }
 		for (const w of this.panes.get(l.tiles) ?? this.panes.set(l.tiles, windows(l)).get(l.tiles)!) if (w.cells.some(known)) this.outside(w, g.deck, w.cells.some(c => visible(g, c)));
@@ -473,6 +497,15 @@ export class Things {
 		// the switches of the burner: a box on the wall, a handle, and a lamp that tells how it is with it. And the nozzles of the rooms that blow
 		for (const w of l.works ?? []) {
 			for (const q of w.levers) if (known({ x: q.x, y: q.y + 1 })) {
+				if (w.kind === "bay") {
+					// (a desk of steel under the glass, a screen that tells how it is with the door, and one big button)
+					const o = this.at({ x: q.x, y: q.y + 1 }), lamp = this.glow(w.state === "idle" ? "#5dff8a" : w.state === "rest" ? "#ffb03c" : "#ff3b2a");
+					const desk = new THREE.Group(); desk.position.set(0, 0.36, -0.36); desk.rotation.x = -0.9; o.add(desk);
+					this.part(o, this.box, this.paint("#2b323c"), [0.66, 0.34, 0.16], [0, 0.17, -0.42]); this.part(desk, this.box, this.paint("#39424e"), [0.74, 0.32, 0.05], [0, 0, 0]); this.part(desk, this.box, this.paint("#e0a92e"), [0.74, 0.03, 0.07], [0, -0.16, 0]);
+					this.part(desk, this.box, this.glow("#0d2630"), [0.36, 0.24, 0.02], [-0.14, 0.01, 0.026]); this.part(desk, this.box, lamp, [0.3, 0.05, 0.02], [-0.14, 0.08, 0.032]); for (const k of [0, 1, 2]) this.part(desk, this.box, this.glow(w.state === "warn" && k < w.t || w.state === "on" ? "#ff3b2a" : "#1f5a6b"), [0.08, 0.09, 0.02], [-0.24 + k * 0.1, -0.03, 0.032]);
+					this.part(desk, this.box, this.paint("#e0a92e"), [0.18, 0.18, 0.03], [0.21, 0, 0.03]); this.part(desk, this.box, lamp, [0.11, 0.11, 0.06], [0.21, 0, 0.04]);
+					continue;
+				}
 				if (w.kind === "crane") {
 					// (a panel with a small screen and two sticks)
 					// (it takes its light from the deck, so in the dark only its lamp shows: green when it can be used, red while it cannot)
@@ -624,7 +657,7 @@ export class Things {
 		this.water.frame(now, zoom * Math.min(devicePixelRatio || 1, 2)); this.spray.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		this.dust.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		this.blasts.frame(now, zoom * Math.min(devicePixelRatio || 1, 2)); this.heat.frame(this.scene, now, this.blasts.air);
-		this.shades.frame(now, open);
+		this.shades.frame(now, open); this.bay.frame(now);
 		this.fire.frame(now, zoom * Math.min(devicePixelRatio || 1, 2));
 		for (const p of this.pulse) p.position.y = p.userData.up + 0.05 * Math.sin(now / 330);
 		for (const s of this.shaken) { const t = now - (this.struck.get(s.at) ?? -1e9), k = t < 420 ? 0.06 * Math.exp(-t / 130) * Math.sin(t / 13) : 0; s.o.position.set(s.x + (s.across ? 0 : k), s.o.position.y, s.z + (s.across ? k : 0)); }
@@ -643,7 +676,7 @@ export class Things {
 	}
 
 	dispose() {
-		this.shades.dispose(); this.doorLamps.dispose(); this.hits.dispose(); this.tiles.dispose(); this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.crane.dispose(); this.water.dispose(); this.spray.dispose(); this.rain.dispose();
+		this.shades.dispose(); this.doorLamps.dispose(); this.bay.dispose(); this.hits.dispose(); this.tiles.dispose(); this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.crane.dispose(); this.water.dispose(); this.spray.dispose(); this.rain.dispose();
 		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.acid.dispose(); this.haze.dispose(); this.screens.dispose(); this.disco.dispose(); this.dust.dispose(); this.blasts.dispose(); this.heat.dispose(); this.ribs.dispose(); this.caps.geometry.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }

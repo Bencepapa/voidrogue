@@ -43,6 +43,7 @@ const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
  */
 export function heights(l: Level): number[] {
 	return l.rooms.map(r => {
+		if (l.works?.some(w => w.mouth && w.room === r.id)) return 2;
 		const want = HALLS.has(r.name) ? 2 : 1;
 		let most = want;
 		const low = new Set(inner(l).map(p => p.y * l.w + p.x));
@@ -100,7 +101,10 @@ export const LOW = 0.75;
 /** How deep the pit is. */
 export const DEEP = 0.75;
 /** How high the floor is under a place on the deck. */
-export const floorAt = (l: Level, p: Pos) => sunken(l, Math.round(p.x), Math.round(p.y)) ? -DEEP : 0;
+export const deepOf = (l: Level) => l.pit?.deep ?? DEEP;
+export const floorAt = (l: Level, p: Pos) => sunken(l, Math.round(p.x), Math.round(p.y)) ? -deepOf(l) : 0;
+/** What stands under a pane of glass: low enough to look over it, down into the room behind. */
+export const SILL = 0.25;
 const inners = new WeakMap<number[], Pos[]>();
 const inner = (l: Level) => inners.get(l.tiles) ?? inners.set(l.tiles, pillars(l)).get(l.tiles)!;
 /** Wall cells that stand alone inside a room. */
@@ -137,6 +141,8 @@ export function slants(l: Level): { x: number; y: number; at: string }[] {
 
 export function toMapFile(l: Level, deck: number, heat = false) {
 	const high = heights(l), low = new Map(inner(l).map(p => { const by = DIRS.map(([dx, dy]) => high[l.roomAt[(p.y + dy) * l.w + p.x + dx]]).find(h => h); return [p.y * l.w + p.x, by ?? 1]; }));
+	// (glass stands on a low wall; to the engine there is only that)
+	const glass = new Set((l.glass ?? []).map(q => q.y * l.w + q.x)); for (const i of glass) low.set(i, 1);
 	const up = (x: number, y: number) => low.get(y * l.w + x) ?? high[l.roomAt[y * l.w + x]] ?? 1, more = air(l, deck), painted = PAINTED[deck];
 	const wall = (x: number, y: number) => tile(l, x, y) === WALL && !low.has(y * l.w + x), broken = l.broken ?? [];
 	const door = (x: number, y: number) => !!doorAt(l, x, y) || broken.some(b => b.x === x && b.y === y);
@@ -144,7 +150,7 @@ export function toMapFile(l: Level, deck: number, heat = false) {
 		name: l.name, deck, textures: { ...LOOKS[deck].textures, skyGradient: DARK }, lightColor: LOOKS[deck].light, accent: { hue: painted, range: 34 }, // (what is painted so; the view says to what it is turned, see shipAccent there)
 		start: { x: l.start.x, y: l.start.y, facing: "S" },
 		layout: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => wall(x, y) ? "W" : door(x, y) ? "D" : ".").join("")),
-		layers: { floor: { legend: { a: 0, b: LOW, c: -DEEP }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => low.has(y * l.w + x) ? "b" : sunken(l, x, y) ? "c" : "a").join("")) },
+		layers: { floor: { legend: { a: 0, b: LOW, c: -deepOf(l), d: SILL }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => glass.has(y * l.w + x) ? "d" : low.has(y * l.w + x) ? "b" : sunken(l, x, y) ? "c" : "a").join("")) },
 			// (another plate on top, so that it does not look like floor)
 			floorTexture: { legend: { b: LOOKS[deck].textures.ceiling ?? "ceiling1", c: "floor1" }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => low.has(y * l.w + x) ? "b" : sunken(l, x, y) ? "c" : ".").join("")) }, ceiling: { legend: { a: 1, b: 1.5, c: 2 }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => ({ 1: "a", 1.5: "b", 2: "c" })[up(x, y)]).join("")) } },
 		// (a door that was torn out keeps its frame: to the engine it is one that stays open. In one order, whatever broke when)

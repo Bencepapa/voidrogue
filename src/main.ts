@@ -1,6 +1,7 @@
 import { HOLDS } from "./core/loot.ts";
 import { RAM, fuseAt, knowsWay, zapped, grateAt, mends, tierOf, epitaph, entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, holds, laserIn, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { foundOf, knows } from "./core/secrets.ts";
+import { WARNS } from "./core/bay.ts";
 import { BEAT, CRUSH, grating } from "./core/works.ts";
 import { COLOR_HEX, faceChairs } from "./core/gen.ts";
 import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
@@ -35,7 +36,7 @@ let playing = false;
 /** `?test`: a deck to try everything on. It touches nothing that is stored of real games. */
 const trial = new URLSearchParams(location.search).has("test");
 function save() { if (!playing || trial) return; try { if (g.over) localStorage.removeItem(SAVE); else localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* private window: play on without a save */ } }
-const asked = Number(new URLSearchParams(location.search).get("seed")), known = () => new Set([...kept<string[]>(KNOWN, []), ...kept<string[]>(FOUND, []).map(id => "found:" + id)]), fresh = () => trial ? trialGame() : newGame(Math.floor(Math.random() * 1e9) + 1, Math.min(3, set.hard) as Hardness, known(), set.hard === 4);
+const asked = Number(new URLSearchParams(location.search).get("seed")), known = () => new Set([...kept<string[]>(KNOWN, []), ...kept<string[]>(FOUND, []).map(id => "found:" + id)]), fresh = () => trial ? trialGame(new URLSearchParams(location.search).get("test") ?? "") : newGame(Math.floor(Math.random() * 1e9) + 1, Math.min(3, set.hard) as Hardness, known(), set.hard === 4);
 
 let zoom = small.matches ? 30 : 40, pan: Pos = { x: 0, y: 0 }, hover: Pos | null = null, aiming = false, target: Pos | null = null, route: Pos[] = [], walking: Pos[] = [], timer = 0;
 /** the camera is on its way back to the hero */
@@ -387,6 +388,9 @@ function info() {
 	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : it.kind === "grenade" ? `${GRENADES[it.id].name} grenade${it.n > 1 ? ` x${it.n}` : ""}` : { plate: "Bone plating", override: "Override box", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
 		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "grenade" ? GRENADES[it.id].help : it.kind === "cell" ? "Fills your energy, and your shield to more than it usually holds." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.kind === "override" ? "Switch a sentry off from behind, then walk into it once more: it is yours." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`) + (it.kind === "weapon" || it.kind === "ware" || it.kind === "grenade" ? told3(it.id) : it.kind === "override" ? told3("override") : ""));
 	else if (l.fuses?.some(q => same(q, at))) show("Fuse box", p(fuseAt(l, at) ? "One shot, and it lets off its charge" : "Burnt out", fuseAt(l, at) ? "hit" : "dim"), p("14 damage to all in the three by three cells before it, 10 to you. Machines in it stop for 3 turns, and you lose your shield and your energy."));
+	else if (l.works?.some(w => w.mouth && at.y === w.mouth.y && at.x >= w.mouth.x && at.x < w.mouth.x + w.mouth.w)) show("Door to space", p(leverAt(l, l.works.find(w => w.mouth)!.levers[0])!.state === "on" ? "Open" : "Shut", "dim"), p("Its panel is behind the glass, in the room above."));
+	else if (l.glass?.some(q => same(q, at))) show("Glass", p("You see through it. Nobody down there sees you, and no shot goes through.", "dim"));
+	else if (leverAt(l, at)?.kind === "bay") { const w = leverAt(l, at)!; show("Panel of the hangar", p(w.state === "idle" ? `Walk into it: the door to space opens ${WARNS} turns later` : w.state === "warn" ? `Opens in ${Math.min(WARNS, w.t)}. Walk into it again to call it off` : w.state === "on" ? "Open" : `The air is coming back: ${w.t} more turns`, w.state === "idle" || w.state === "warn" ? "hit" : "dim"), p("What is not bolted down goes out, whoever it is and whatever you wanted to pick up. Behind something heavy you hold on. The loaders stay: they have magnets in their feet.")); }
 	else if (leverAt(l, at)?.kind === "crane") { const w = leverAt(l, at)!; show("Panel of the crane", p(w.state === "idle" ? "Stand under it and choose where the container falls" : w.state === "warn" ? "The container falls next turn" : "Not ready yet", w.state === "idle" ? "hit" : "dim"), p(`${CRUSH.foe} damage in the middle, ${CRUSH.near} round it, a turn after you have chosen. It does not ask whose side anybody is on.`)); }
 	else if (leverAt(l, at)) {
 		const w = leverAt(l, at)!, rain = w.kind === "rain", ready = w.auto || w.state === "idle";
@@ -403,7 +407,7 @@ function info() {
 	else if (at === pointed && l.wrecks?.some(w => same(w.a, at))) { const w = l.wrecks.find(w => same(w.a, at))!; show(`Broken ${nameOf(w.a).toLowerCase()}`, p(w.begun ? `Being put together again, ${w.t} of 3 turns` : "Nothing moves in it", w.begun ? "in" : "dim"), p("A repair drone can put it together again. Stand on it, and it cannot get up.")); }
 	else if (at === pointed && l.remains?.some(q => same(q, at) && lies(q))) { const [name, text] = REMAINS_TEXT[l.remains.findLast(q => same(q, at) && lies(q))!.kind]; show(name, p(text)); }
 	else if (at === pointed && l.chairs?.some(q => same(q, at))) show("Chair", p("In nobody's way: you can walk over it."));
-	else if (same(at, l.terminal)) show("Camera console", p(l.terminal.used ? "Dead. The cameras are off." : "Walk into it to switch off every camera on this deck."));
+	else if (same(at, l.terminal)) show("Security console", p(l.terminal.used ? "Burnt out, and the lines behind it." : "Walk into it to overload the lines: every camera and every sentry on this deck burns out.", l.terminal.used ? "dim" : "hit"), l.terminal.used ? "" : p("A sentry that is yours stays on. The others you can make yours afterwards, if you have an override box."));
 }
 const CHOIR = "voidrogue.choir", choirOpen = () => kept(CHOIR, false), openChoir = () => { try { localStorage.setItem(CHOIR, "true"); } catch { /* then it is won again */ } };
 /** So many games lost on Normal, and not one won on any difficulty: then there is an easier one. */

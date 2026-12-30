@@ -3,7 +3,7 @@ import { inCone, dirTo, flood, idx, low, path, same, tile, steps } from "./grid.
 import { BUILD, CHAIR, COVER_HP, inShape, KITS, PILLARS, PLACE, SHAPE_SIZE, type Shape } from "./rooms.ts";
 import { KEY, LAYOUTS } from "./layouts.ts";
 import { HOARD_PLAN, litter, LORE, MARR_LOGS, PARTY_LOGS, PARTY_ROOMS, SCENES, SIGNATURE, TRAP_LOGS, type SceneId, type Stage } from "./scenes.ts";
-import { grating, WORKS } from "./works.ts";
+import { COMMON, grating, WORKS } from "./works.ts";
 import { HINTS } from "./secrets.ts";
 import { wetOf } from "./water.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
@@ -118,7 +118,7 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	{ const d = station.decks[2], some = d.slots.filter(s => !d.special.includes(s)); if (names[2].indexOf("Canteen") >= d.slots.length) swap(2, d.slots.indexOf(rng.pick(some)), "Canteen"); }
 	// the lights are out on one deck (on two, if it is to be hard), never on the first or the last
 	const inner = rng.shuffle(station.decks.slice(1, -1).map(d => d.deck)), dark = inner.slice(0, choir ? 4 : hard > 1 ? 2 : 1), special = traits(rng, station.decks.length, dark, hard);
-	for (const kind of rng.shuffle(Object.keys(WORKS) as WorksKind[]).sort((a, b) => Number(b === "purge") - Number(a === "purge"))) {
+	for (const kind of rng.shuffle([...COMMON]).sort((a, b) => Number(b === "purge") - Number(a === "purge"))) {
 		// (a deck that locks its doors on what is alien needs no room that does the same)
 		const deck = rng.pick(WORKS[kind].decks), d = station.decks[deck];
 		if (rng.next() >= WORKS[kind].odds || (kind === "purge" && special[deck].seal)) continue;

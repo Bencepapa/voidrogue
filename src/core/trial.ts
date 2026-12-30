@@ -1,15 +1,15 @@
-import { makeLevel, makeRng, party } from "./gen.ts";
+import { makeActor, makeLevel, makeRng, party } from "./gen.ts";
 import { enterDeck, holds, newGame } from "./game.ts";
 import { near, SLOTS, type DeckPlan } from "./station.ts";
 import { tile } from "./grid.ts";
 import { COVER_HP } from "./rooms.ts";
-import { FLOOR, WALL, type Game, type Level, type WorksKind } from "./types.ts";
-import { WORKS } from "./works.ts";
+import { DOOR, FLOOR, WALL, type ActorKind, type CoverKind, type Dir, type Game, type Level } from "./types.ts";
+import { COMMON, WORKS } from "./works.ts";
 
 /** For trying things out (`?test`): one deck with every room that does something itself, a kitchen where the ball turns, a cold one, tanks and loose gratings. */
 const DECK = 4;
 export function trialLevel(seed = 1): Level {
-	const kinds = Object.keys(WORKS) as WorksKind[];
+	const kinds = COMMON;
 	for (let n = seed; ; n++) {
 		const rng = makeRng(n * 7919), slots = [...Array(SLOTS).keys()], root = 0, order = rng.shuffle(slots.filter(s => s !== root)), works = new Map(kinds.map((k, i) => [order[i], k]));
 		const names = slots.map(s => s === root ? "Sample Store" : works.has(s) ? WORKS[works.get(s)!].name : s === order[kinds.length] ? "Canteen" : "Cold Store");
@@ -35,12 +35,29 @@ function stocked(l: Level): Level {
 	}
 	return l;
 }
+/** `?test=hangar`: one hangar with the room above it, before there is a deck of them. */
+export function hangarLevel(): Level {
+	const w = 18, h = 25, l: Level = { w, h, name: "Ship Bay", danger: 3, tiles: new Array(w * h).fill(WALL), rooms: [], roomAt: new Array(w * h).fill(-1), doors: [], cover: [], items: [], actors: [], stripes: [], start: { x: 9, y: 21 }, lifts: [], pod: null, terminal: { x: 0, y: 0, used: true } };
+	const room = (name: string, x: number, y: number, w: number, h: number) => { const id = l.rooms.length; l.rooms.push({ id, name, x, y, w, h } as Level["rooms"][number]); for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { l.tiles[j * l.w + i] = FLOOR; l.roomAt[j * l.w + i] = id; } return id; };
+	const door = (x: number, y: number) => { l.tiles[y * w + x] = DOOR; l.doors.push({ x, y, open: 0, lock: null }); };
+	const bay = room("Hangar 1", 2, 4, 14, 9); room("Observation 1", 2, 14, 14, 3); room("Loading Bay", 5, 18, 8, 5); door(3, 13); door(9, 17);
+	// a gallery on the left, level with the room above, and from it two ladders down
+	l.pit = { x: 4, y: 4, w: 12, h: 9, deep: 1, ladders: [{ x: 4, y: 6, dir: 6 }, { x: 4, y: 11, dir: 6 }] };
+	l.glass = [...Array(10).keys()].map(i => ({ x: 6 + i, y: 13 }));
+	l.works = [{ kind: "bay", room: bay, state: "idle", t: 0, levers: [{ x: 10, y: 13 }], mouth: { x: 7, y: 3, w: 6 } }];
+	const put = (kind: CoverKind, x: number, y: number, dir: Dir = 4) => { const hp = COVER_HP[kind] ?? 30; l.cover.push({ x, y, kind, hp, max: hp, dir }); };
+	put("crate", 6, 8); put("crate", 13, 9); put("crate", 13, 10); put("crate", 9, 7); put("barrel", 7, 10); put("barrel", 14, 5); put("barrel", 11, 11); put("wheelchair", 12, 7);
+	l.chairs = [{ x: 8, y: 11, kind: "stool", dir: 0 }, { x: 14, y: 8, kind: "swivel", dir: 2 }];
+	l.items.push({ x: 10, y: 9, kind: "med" }, { x: 7, y: 6, kind: "cell" }, { x: 14, y: 11, kind: "shells" });
+	([["trooper", 7, 9], ["trooper", 11, 6], ["rewired", 10, 10], ["rewired", 12, 11], ["rewired", 8, 8], ["crawler", 14, 7], ["crawler", 6, 11], ["robot", 13, 5], ["brute", 12, 9]] as [ActorKind, number, number][]).forEach(([kind, x, y], i) => l.actors.push(makeActor(900 + i, kind, { x, y }, 4)));
+	return l;
+}
 /** Strong, with everything in his hands, and the whole deck on the map. */
-export function trialGame(): Game {
-	const g = newGame(7, 1), level = trialLevel(); g.decks[DECK] = { level, explored: new Array(level.w * level.h).fill(1) }; g.msgs = [];
-	enterDeck(g, DECK);
+export function trialGame(which = ""): Game {
+	const hangar = which === "hangar", deck = hangar ? 3 : DECK, g = newGame(7, 1), level = hangar ? hangarLevel() : trialLevel(); g.decks[deck] = { level, explored: new Array(level.w * level.h).fill(hangar ? 0 : 1) }; g.msgs = [];
+	enterDeck(g, deck);
 	const p = g.p; p.hp = p.maxHp = 500; p.wares = ["aegis", "surge"]; p.grenades = { frag: 30, emp: 30, smoke: 30, napalm: 30 };
 	p.weapons = [{ id: "pistol", mk: 3, ammo: 0 }, { id: "shotgun", mk: 2, ammo: 0 }, { id: "laser", mk: 2, ammo: 0 }]; for (const w of p.weapons) w.ammo = w.id === "shotgun" ? 99 : holds(w);
-	g.msgs.push({ turn: g.turn, text: "Test deck: every special room is here, and nothing is saved.", tone: "good" });
+	g.msgs.push({ turn: g.turn, text: hangar ? "Test deck: a hangar. Its panel is under the glass in the room above it. Nothing is saved." : "Test deck: every special room is here, and nothing is saved.", tone: "good" });
 	return g;
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, knowsWay, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
-import { jets, reflected, WORKS } from "../src/core/works.ts";
+import { COMMON, jets, reflected, WORKS } from "../src/core/works.ts";
 import { trialGame } from "../src/core/trial.ts";
 import { foundOf, HINTS, knows, SECRETS } from "../src/core/secrets.ts";
 import { DRAWER_LOGS, HOLDS, STASH_LOGS } from "../src/core/loot.ts";
@@ -210,7 +210,7 @@ test("the shotgun throws back who stands beside you, and he loses his turn; not 
 	assert.ok(shot("brute", 1).by <= 0); assert.ok(shot("stalker", 2).by <= 0);
 });
 test("the test deck has every special room, no lock, and all of it is on the map", () => {
-	const g = trialGame(), l = g.level; assert.deepEqual(new Set(l.works!.map(w => w.kind)), new Set(Object.keys(WORKS)));
+	const g = trialGame(), l = g.level; assert.deepEqual(new Set(l.works!.map(w => w.kind)), new Set(COMMON));
 	assert.ok(l.disco !== undefined && l.rooms.some(r => r.name === "Cold Store") && l.cover.some(c => c.kind === "tank") && l.traps?.length); assert.ok(!l.doors.some(d => d.lock) && g.explored.every(Boolean));
 	for (let i = 0; i < 5; i++) act(g, { type: "wait" });
 });
@@ -909,12 +909,12 @@ test("the burner: a switch stops a stuck timer, then gives one flame, which is a
 });
 test("containment warns, counts to three, locks and gasses what is alien; robots do not set it off", () => {
 	const { g, w, d } = workshop("purge"); const r = foe(g, "robot", 2, 2); r.stun = 99; wait(g); assert.equal(w.state, "idle"); g.level.actors = [];
-	const a = foe(g, "stalker", 2, 4); a.stun = 99; a.hp = a.max = 42; wait(g); assert.equal(w.state, "warn");
+	const a = foe(g, "stalker", 2, 4); a.stun = 99; a.hp = a.max = 42; wait(g); assert.equal(w.state as string, "warn"); const state = () => w.state as string;
 	g.p.x = 12; wait(g, 3); assert.equal(w.state, "on"); assert.ok(d.sealed); const hp = g.p.hp + g.p.shield;
 	wait(g, 4); assert.ok(!g.level.actors.includes(a)); assert.ok(!d.sealed); assert.equal(g.p.hp + g.p.shield, hp); assert.equal(w.state, "rest");
 });
 test("stations have these rooms now and then, whole and with their switches", () => {
-	const n = Object.fromEntries(Object.keys(WORKS).map(k => [k, 0])), N = 60;
+	const n = Object.fromEntries(COMMON.map(k => [k, 0])), N = 60;
 	for (let seed = 1; seed <= N; seed++) for (const l of makeStation(makeRng(seed * 31), 1).levels) for (const w of l.works ?? []) {
 		n[w.kind]++; const r = l.rooms[w.room]; assert.ok(!l.lifts.some(x => x.x >= r.x && x.x < r.x + r.w && x.y === r.y - 2));
 		if (w.kind === "burner" || w.kind === "crane") { assert.ok(w.levers.length >= 1); for (const q of w.levers) assert.ok(tile(l, q.x, q.y) === WALL && tile(l, q.x, q.y + 1) === FLOOR && !coverAt(l, q.x, q.y + 1)); }
@@ -1126,4 +1126,32 @@ test("a sentry turns after you while it aims, and rests less the harder the game
 	assert.deepEqual(every, [5, 4, 3]);
 	// one step round it is not enough any more, except when all is calm
 	for (const hard of [0, 1] as const) { const g = hall(), t = foe(g, "turret", 9, 5, 6); g.hard = hard; t.state = "aim"; t.goal = { x: 8, y: 7 }; Object.assign(g.p, { x: 8, y: 7, hp: 900, maxHp: 900, shield: 0 }); look(g); act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(g.p.hp < 900, hard > 0, `hard ${hard}`); }
+});
+
+test("a hangar: seen through the glass, not shot at; its door empties it, and only what is heavy stays", () => {
+	const g = trialGame("hangar"), l = g.level, w = l.works![0], p = g.p;
+	Object.assign(p, { x: 10, y: 14 }); look(g);
+	const foe = l.actors.find(a => a.kind === "trooper")!;
+	assert.ok(visible(g, foe)); assert.ok(!sees(l, p, foe)); assert.ok(!aim(g, foe).ok);
+	act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(w.state as string, "warn"); const state = () => w.state as string;
+	const items = l.items.length;
+	for (let i = 0; i < 12 && state() !== "rest"; i++) { act(g, { type: "wait" }); if (state() === "on") assert.ok(l.doors.find(d => d.x === 3 && d.y === 13)!.sealed); }
+	assert.equal(w.state, "rest"); assert.ok(l.actors.some(a => a.kind === "brute")); assert.ok(l.actors.length <= 4, l.actors.map(a => a.kind).join()); assert.ok(g.kills >= 5); assert.ok(l.items.length < items); assert.ok(!l.cover.some(c => c.kind === "barrel"));
+	assert.equal(p.hp, p.maxHp); assert.equal(g.over, "");
+	for (let i = 0; i < 12; i++) act(g, { type: "wait" });
+	assert.equal(w.state, "idle"); assert.ok(!l.doors.some(d => d.sealed));
+	// in there yourself, with nothing to hold on to
+	Object.assign(p, { x: 10, y: 11 }); l.actors = []; l.cover = []; p.energy = 5; w.state = "on"; w.t = 5; act(g, { type: "wait" }); assert.ok(p.y < 11);
+	for (let i = 0; i < 6 && !g.over; i++) act(g, { type: "wait" }); assert.equal(g.over, "dead");
+	// and behind something heavy
+	const h = trialGame("hangar"); h.level.actors = []; Object.assign(h.p, { x: 9, y: 8 }); h.level.works![0].state = "on"; h.level.works![0].t = 5; act(h, { type: "wait" }); assert.deepEqual([h.p.x, h.p.y], [9, 8]);
+});
+
+test("the console burns out all cameras and sentries of the deck but yours; an override box takes one of them", () => {
+	const g = hall(), l = g.level, p = g.p; l.terminal = { x: 6, y: 5, used: false };
+	const gun = makeActor(50, "turret", { x: 12, y: 3 }, 6), mine = makeActor(51, "turret", { x: 12, y: 7 }, 6), eye = makeActor(52, "camera", { x: 9, y: 0 }, 4); mine.ally = true; l.actors = [gun, mine, eye]; look(g);
+	act(g, { type: "move", dx: 1, dy: 0 });
+	assert.ok(l.terminal.used); assert.equal(gun.state, "off"); assert.equal(eye.state, "off"); assert.notEqual(mine.state, "off"); assert.equal(l.smoulder!.length, 2);
+	for (let i = 0; i < 14; i++) act(g, { type: "wait" }); assert.equal(l.smoulder!.length, 0);
+	Object.assign(p, { x: 11, y: 3, overrides: 1 }); act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(gun.ally); assert.equal(p.overrides, 0);
 });

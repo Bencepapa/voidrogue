@@ -22,7 +22,7 @@ import { Figures, PLAYER, sheetsOf, type Figure } from "./actors.ts";
 import { mood } from "./air.ts";
 import { Cut, Gaze } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
-import { DEEP, doorTypes, floorAt, floorOf, openDoors, revealOf, toMapFile } from "./level.ts";
+import { deepOf, doorTypes, floorAt, floorOf, openDoors, revealOf, toMapFile } from "./level.ts";
 import { Things } from "./scene.ts";
 // the polished walls of the mirror room: a set of this game's own (public/textures), all metal and hardly rough
 { const at = `${import.meta.env?.BASE_URL ?? "/"}textures/mirror1/`; TEXTURE_SETS.mirror1 ??= { kind: "wall", label: "Mirror", diffuse: at + "diffuse.png", normal: at + "normal.png", depth: at + "depth.png", surface: at + "surface.png", pixelArt: false }; setTextureTuning("mirror1", { roomReflection: true, relief: 0 }); }
@@ -306,7 +306,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 			pickPoint(camera!, point.set(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2, 0.5)).unproject(camera!).sub(camera!.position);
 			const hit = (height: number): Pos => { const t = (height - camera!.position.y) / point.y; return { x: Math.round(camera!.position.x + point.x * t), y: Math.round(camera!.position.z + point.z * t) }; };
 			// (over the pit the line goes on down to its floor, or ends at its upper wall)
-			const cell = hit(0), deep = hit(-DEEP);
+			const cell = hit(0), deep = hit(-deepOf(g.level));
 			return low(g.level, cell.x, cell.y) && low(g.level, deep.x, deep.y) ? deep : cell;
 		},
 		toScreen(p) { const q = drawnAt(p), [x, y] = project(q.x, (q === p ? 0.4 : 0.8) + (game ? floorAt(game.level, p) : 0), q.y); return { x, y }; },

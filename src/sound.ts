@@ -189,7 +189,7 @@ export function soundOf(ev: Ev, p: Pos): { name: string; at: Pos; delay: number;
 		case "toss": return { name: "toss", at: ev.from, delay: ev.delay };
 		case "boom": return { name: ev.hue === "emp" ? "emp" : ev.hue === "smoke" ? "smoke" : ev.r ? "boom" : "break", at: ev.at, delay: ev.delay };
 		case "float": return ev.tone === "hit" ? { name: "hit", at: ev.at, delay: ev.delay } : ev.tone === "hurt" ? { name: "hurt", at: ev.at, delay: ev.delay } : ev.tone === "shield" ? { name: "shielded", at: ev.at, delay: ev.delay } : null;
-		case "dust": return null;
+		case "dust": case "gone": return null;
 		case "alarm": return { name: "alarm", at: p, delay: 0 };
 		case "deck": return { name: "lift", at: p, delay: 0 };
 		case "cue": return { name: ev.what, at: ev.at, delay: 0, ...(ev.kind ? { kind: ev.kind } : {}) };

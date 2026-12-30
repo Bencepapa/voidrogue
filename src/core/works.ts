@@ -12,6 +12,7 @@ import { DIRS, FLOOR, WALL, type Dir, type Door, type Level, type Pos, type Room
  * mirror: walls that throw the laser back.
  * gate: a detector in the only gap of a wall: with a weapon on you it raises the alarm, and with one of theirs as well. A box that opens to both sides stands beside it.
  * crane: from a panel on the wall you say where its container is to fall. It falls a turn later, lies there for a while, and goes up again.
+ * bay: a hangar whose door opens to space (bay.ts). No station has one by chance.
  * purge: smells what is not human, asks the staff to leave, shuts the doors and lets gas in.
  */
 export const WORKS: Record<WorksKind, { name: string; decks: number[]; odds: number; sizes: readonly (readonly [w: number, h: number])[]; log: readonly [string, string] }> = {
@@ -24,7 +25,10 @@ export const WORKS: Record<WorksKind, { name: string; decks: number[]; odds: num
 	mirror: { name: "Mirror Room", decks: [6, 4, 3], odds: 0.55, sizes: [[8, 6], [9, 7], [7, 7]], log: ["Tech Sorel", "Somebody has polished the walls of {room} until you can count your teeth in them. Never fire a cutting laser in there without looking where it goes. Haro did not look. It went round three corners and came back to him, exactly as the drawing said that it would."] },
 	gate: { name: "Security Gate", decks: [1], odds: 0.65, sizes: [[9, 5], [9, 6], [9, 7]], log: ["Guard Lomax", "The gate in {room} still works, and it still does not care who you are. A weapon, and it screams for twenty turns, yours or a robot's. So do not let them run after you through it. Put everything into the box beside it, and take it out again on the other side. The box opens both ways."] },
 	crane: { name: "Loading Hall", decks: [3], odds: 0.75, sizes: [[9, 7], [9, 8], [10, 7]], log: ["Dockhand Bram", "The crane in {room} still has a container on its hook, and the hook does not hold. Stand at one of the two panels, say where, and one turn later eleven tons are there. Look at the shadow. They do not look at it. You have to think where they will be by then, not where they are."] },
+	bay: { name: "Hangar", decks: [], odds: 0, sizes: [], log: ["Dockhand Bram", "Look through the glass before you open {room}. What is not bolted down goes out, and it does not come back. The loaders stay. They have magnets in their feet. We have not."] },
 };
+/** Those that a station may have, by chance. */
+export const COMMON = (Object.keys(WORKS) as WorksKind[]).filter(k => WORKS[k].decks.length);
 export const WORKS_NAMES = Object.values(WORKS).map(w => w.name);
 /** Turns the purge waits, and lasts; then it needs a rest. The burner fires every `BEAT` turns. */
 export const LEAVE = 3, GASSED = 4, REST = 15, BEAT = 3, BURSTS = 3;

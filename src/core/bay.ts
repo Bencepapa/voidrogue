@@ -1,0 +1,31 @@
+import { coverAt, doorAt, idx, inside, same, steps, tile } from "./grid.ts";
+import { DIRS, WALL, type ActorKind, type Cover, type CoverKind, type Level, type Pos, type Works } from "./types.ts";
+
+/**
+ * A hangar: a deep room with a door to space in its upper wall. From the panel in the room above, behind glass, you open it. The
+ * inner doors lock, and what does not hold on goes out: each turn everybody slides some cells toward the opening.
+ */
+export const WARNS = 3, OPEN = 5, REFILLS = 8;
+/** Cells they slide in a turn, and you. */
+export const DRIFT = { foe: 4, you: 2 };
+/** What the vacuum takes of your energy each turn, as long as there is any; then of you. And of other flesh that found something to hold on to. */
+export const AIRLESS = { energy: 5, you: 25, flesh: 14 };
+/** Too heavy, or bolted down. */
+export const HEAVY: ReadonlySet<ActorKind> = new Set(["brute", "turret", "camera"]);
+/** Cover that flies. */
+export const LOOSE: ReadonlySet<CoverKind> = new Set(["barrel", "wheelchair", "plant"]);
+
+/** The cells right before the opening. */
+export const sill = (w: Works): Pos[] => Array.from({ length: w.mouth!.w }, (_, i) => ({ x: w.mouth!.x + i, y: w.mouth!.y + 1 }));
+const toGo = (w: Works, q: Pos) => Math.min(...sill(w).map(c => steps(c, q) + Math.hypot(c.x - q.x, c.y - q.y) / 100));
+/** Does the air of that room pull here? In its doorway too, as long as that stands open. */
+export const airless = (l: Level, w: Works, q: Pos): boolean => l.roomAt[idx(l, q.x, q.y)] === w.room || (!!doorAt(l, q.x, q.y)?.open && DIRS.some(([dx, dy]) => inside(l, q.x + dx, q.y + dy) && l.roomAt[idx(l, q.x + dx, q.y + dy)] === w.room));
+/** The way out: the next cell nearer to the opening ("out" at its end). Null: something heavy stands in the way, and he who is behind it stays. */
+export function pull(l: Level, w: Works, q: Pos, taken: (c: Pos) => boolean): Pos | "out" | null {
+	const here = toGo(w, q); if (sill(w).some(c => same(c, q))) return "out";
+	const near = DIRS.map(([dx, dy]) => ({ x: q.x + dx, y: q.y + dy })).filter(c => tile(l, c.x, c.y) !== WALL && toGo(w, c) < here - 1e-6).sort((a, b) => toGo(w, a) - toGo(w, b));
+	const holds = (c: Cover | undefined) => !!c && !LOOSE.has(c.kind);
+	// (right before him, toward the opening)
+	if (!near.length || holds(coverAt(l, near[0].x, near[0].y))) return null;
+	return near.find(c => !holds(coverAt(l, c.x, c.y)) && !taken(c)) ?? null;
+}

@@ -48,6 +48,12 @@ export const smoked = (l: Level, at: Pos) => !!l.clouds?.some(q => same(q, at));
 /** As `clear`, and no smoke of a grenade: into it, out of it and through it you see one step far. */
 export const sees = (l: Level, a: Pos, b: Pos) => clear(l, a, b) && (!l.clouds?.length || steps(a, b) <= 1 || !line(a, b).some(c => smoked(l, c)));
 
+/** What you see through glass as well: only to look at, no shot goes that way, and nobody behind it sees you. */
+export const overlooks = (l: Level, a: Pos, b: Pos) => sees(l, a, b) || (!!l.glass && line(a, b).slice(1, -1).every(c => !opaque(l, c.x, c.y) || l.glass!.some(q => same(q, c))) && !line(a, b).some(c => smoked(l, c)));
+
+/** Is there a pane between the two? */
+export const paned = (l: Level, a: Pos, b: Pos) => !!l.glass && line(a, b).slice(1, -1).some(c => l.glass!.some(q => same(q, c)));
+
 /** A straight line through b until something solid stops it. */
 export function ray(l: Level, a: Pos, b: Pos, range: number): Pos[] {
 	const dx = b.x - a.x, dy = b.y - a.y, n = Math.max(Math.abs(dx), Math.abs(dy));
