@@ -285,7 +285,7 @@ const hunting = (a: Actor) => { a.state = "hunt"; a.goal = { x: 5, y: 5 }; retur
 test("a rewired husk gets up once, unless it is finished on the floor", () => {
 	const g = hall(), a = foe(g, "rewired", 9, 5); a.hp = 5;
 	act(g, { type: "fire", x: 9, y: 5 });
-	assert.ok(a.down && a.state === "off" && g.level.actors.includes(a)); assert.equal(g.kills, 1); assert.ok(!threats(g).includes(a)); assert.match(g.msgs.at(-1)!.text, /destroyed/, "nothing tells");
+	assert.ok(a.down && a.state === "off" && g.level.actors.includes(a)); assert.equal(g.kills, 1); assert.ok(!threats(g).includes(a)); assert.match(g.msgs.at(-1)!.text, /^Rewired husk falls\.$/, "it does not say dead");
 	for (let i = 0; i < 9 && a.down; i++) act(g, { type: "wait" });
 	assert.ok(!a.down && (a.state as string) === "hunt" && a.hp === 10);
 	a.hp = 5; act(g, { type: "fire", x: a.x, y: a.y }); assert.ok(!g.level.actors.includes(a), "the second time it stays down");
@@ -1141,7 +1141,7 @@ test("a hangar: seen through the glass, not shot at; its door empties it, and on
 	for (let i = 0; i < 12; i++) act(g, { type: "wait" });
 	assert.equal(w.state, "idle"); assert.ok(!l.doors.some(d => d.sealed));
 	// in there yourself, with nothing to hold on to
-	Object.assign(p, { x: 10, y: 11 }); l.actors = []; l.cover = []; p.energy = 5; w.state = "on"; w.t = 5; act(g, { type: "wait" }); assert.ok(p.y < 11);
+	Object.assign(p, { x: 10, y: 7 }); l.actors = []; l.cover = []; p.energy = 5; w.state = "on"; w.t = 5; act(g, { type: "wait" }); assert.ok(p.y < 7);
 	for (let i = 0; i < 6 && !g.over; i++) act(g, { type: "wait" }); assert.equal(g.over, "dead");
 	// and behind something heavy
 	const h = trialGame("hangar"); h.level.actors = []; Object.assign(h.p, { x: 9, y: 8 }); h.level.works![0].state = "on"; h.level.works![0].t = 5; act(h, { type: "wait" }); assert.deepEqual([h.p.x, h.p.y], [9, 8]);

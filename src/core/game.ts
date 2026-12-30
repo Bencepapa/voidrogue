@@ -852,7 +852,7 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 		// (it looks as dead as the others: nothing on the screen tells)
 		Object.assign(a, { again: true, down: DOWN + withRng(g, r => r.int(4)), state: "off", hp: 1, goal: null });
 		delete a.mark; g.kills++; fell(g, a.kind);
-		g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: 0, delay, hue: "flesh" }); say(g, `${nameOf(a)} destroyed.`, "good");
+		g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: 0, delay, hue: "flesh" }); say(g, `${nameOf(a)} falls.`, "good");
 		return;
 	}
 	g.level.actors.splice(g.level.actors.indexOf(a), 1);
@@ -1142,10 +1142,12 @@ function douse(g: Game, cells: Pos[], what: string, you: number, wild: number, f
 const COMES = 0.2;
 function stalks(g: Game, w: Works) {
 	const l = g.level, p = g.p, panel = w.levers[0], at = { x: panel.x, y: panel.y + 1 }, room = l.roomAt[idx(l, at.x, at.y)];
-	if (w.his || l.roomAt[idx(l, p.x, p.y)] !== w.room || g.alarm || g.kills < 5 || l.actors.some(a => a.kind === "overseer" || (a.kind !== "brute" && !a.down && a.state !== "off" && !a.ally && l.roomAt[idx(l, a.x, a.y)] === w.room))) return;
+	if (w.his || l.roomAt[idx(l, p.x, p.y)] !== w.room || g.alarm || g.kills < 3 || l.actors.some(a => a.kind === "overseer")) return;
+	// (sooner once you are alone in there)
+	const others = l.actors.some(a => a.kind !== "brute" && !a.down && a.state !== "off" && !a.ally && l.roomAt[idx(l, a.x, a.y)] === w.room);
 	const from = roomDoors(l, room).find(d => !roomDoors(l, w.room).includes(d) && !d.lock && !actorAt(l, d.x, d.y) && !visible(g, d)) ?? roomDoors(l, room).find(d => !roomDoors(l, w.room).includes(d) && !d.lock && !actorAt(l, d.x, d.y));
 	if (!from || actorAt(l, at.x, at.y) || coverAt(l, at.x, at.y) || !path(l, from, at, (x, y) => !coverAt(l, x, y)).length) return;
-	if (!cellsIn(l, l.rooms[w.room]).some(c => !coverAt(l, c.x, c.y) && pullOut(l, w, c, () => false) === null) || withRng(g, r => r.next()) >= COMES) return;
+	if (!cellsIn(l, l.rooms[w.room]).some(c => !coverAt(l, c.x, c.y) && pullOut(l, w, c, () => false) === null) || withRng(g, r => r.next()) >= (others ? COMES / 4 : COMES)) return;
 	const a = makeActor(g.nextId++, "overseer", from, 0, false, g.hard); a.visit = { from: { x: from.x, y: from.y } }; from.open = 3; l.actors.push(a); w.his = "done"; cue(g, "door", from);
 }
 /** His way to the panel and back, two cells a turn. Whoever comes up to him finds nobody. */
@@ -1166,7 +1168,7 @@ function bay(g: Game, w: Works) {
 	if (w.state === "rest") { if (--w.t <= 0) { w.state = "idle"; bolt(g, w.room, false); if (seen) say(g, "The air is back in the hangar. The doors unlock.", "good"); } return; }
 	if (w.state === "warn") {
 		if (w.his === "on") bolt(g, w.room, true);
-		if (--w.t > 0) { cue(g, "klaxon", mid); if (g.explored[idx(l, mid.x, mid.y)]) float(g, mid, `OPENS IN ${w.t}`, "info"); if (inside_) say(g, `The door to space opens in ${w.t}. ${w.his === "on" ? "He has locked the inner door: stand behind something heavy!" : "Get out, or stand behind something heavy!"}`, "bad"); return; }
+		if (--w.t > 0) { cue(g, "klaxon", mid); if (g.explored[idx(l, mid.x, mid.y)]) float(g, mid, `OPENS IN ${w.t}`, "info"); if (inside_) say(g, `The door to space opens in ${w.t}. ${w.his === "on" ? "He has locked the inner door: stand behind something heavy!" : "Get out, or stand behind something heavy!"}${pullOut(l, w, p, () => false) === null ? " Here you can hold on." : ""}`, "bad"); return; }
 		w.state = "on"; w.t = OPEN; cue(g, "gas", mid); if (seen) say(g, inside_ ? "The door opens, and the air goes out, and you with it!" : "The door opens, and the air goes out.", inside_ ? "bad" : "warn");
 	}
 	bolt(g, w.room, true); w.now = OPEN - w.t; cue(g, "gas", mid);
@@ -2207,7 +2209,7 @@ export function objective(g: Game): { text: string; color: Color | null; deck: n
 	const door = chain.find(f => f.doors.length && !f.have), why = door ? `Find the ${door.color} card for ${where(g, door.doors[0])}` : "Find a way off this station", color = door?.color ?? null;
 	// (this deck first, then new ones, then what was left behind)
 	const more = [been.find(b => b.rooms && b.d === g.deck), been.find(b => b.lifts.length), been.find(b => b.rooms)].find(b => b);
-	if (more?.rooms && (more.d === g.deck || !more.lifts.length)) return go(`${why}: ${more.rooms} room${more.rooms > 1 ? "s" : ""} unseen ${more.d === g.deck ? "here" : `on ${DECKS[more.d]}`}`, color, more.d);
+	if (more?.rooms && (more.d === g.deck || !more.lifts.length)) return go(`${why}: explore ${more.d === g.deck ? "this deck" : DECKS[more.d]}`, color, more.d);
 	if (more) return go(`${why}: explore ${more.lifts[0].name}`, color, more.lifts[0].to);
 	return go(why, color, g.deck);
 }

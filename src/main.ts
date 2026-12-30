@@ -317,7 +317,7 @@ function log() {
 	};
 	box(0, -1, 1, 0);
 	const u = unseen(g, open), here = open === g.deck;
-	$("decks").innerHTML = `<div class="station">${boxes.join("")}</div><h2>${esc(DECKS[open])}<small>${u.rooms ? `${u.rooms} room${u.rooms > 1 ? "s" : ""} unseen` : "all open rooms seen"}</small></h2><canvas class="plan" data-plan="${open}"${here ? ' id="mini"' : ""} aria-label="Plan of ${esc(DECKS[open])}"></canvas>${here ? "" : `<button class="goto" data-deck="${open}" ${canTravel(open) ? "" : "disabled"}>${canTravel(open) ? `Go to ${esc(DECKS[open])}` : "No way there now"}</button>`}`;
+	$("decks").innerHTML = `<div class="station">${boxes.join("")}</div><h2>${esc(DECKS[open])}<small>${u.rooms ? "" : "all open rooms seen"}</small></h2><canvas class="plan" data-plan="${open}"${here ? ' id="mini"' : ""} aria-label="Plan of ${esc(DECKS[open])}"></canvas>${here ? "" : `<button class="goto" data-deck="${open}" ${canTravel(open) ? "" : "disabled"}>${canTravel(open) ? `Go to ${esc(DECKS[open])}` : "No way there now"}</button>`}`;
 	for (const c of $("decks").querySelectorAll<HTMLCanvasElement>("canvas")) drawPlan(c, g, Number(c.dataset.plan), told2);
 	$("logs").innerHTML = pagesOf(g.logs.length - 1, true);
 }

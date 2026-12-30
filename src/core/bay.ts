@@ -7,7 +7,7 @@ import { DIRS, WALL, type ActorKind, type Cover, type CoverKind, type Level, typ
  */
 export const WARNS = 3, OPEN = 5, REFILLS = 8;
 /** Cells they slide in a turn, and you. */
-export const DRIFT = { foe: 4, you: 2 };
+export const DRIFT = { foe: 4, you: 1 };
 /** What the vacuum takes of your energy each turn, as long as there is any; then of you. And of other flesh that found something to hold on to. */
 export const AIRLESS = { energy: 5, you: 25, flesh: 14 };
 /** Too heavy, or bolted down. */
@@ -25,7 +25,7 @@ export function pull(l: Level, w: Works, q: Pos, taken: (c: Pos) => boolean): Po
 	const here = toGo(w, q); if (sill(w).some(c => same(c, q))) return "out";
 	const near = DIRS.map(([dx, dy]) => ({ x: q.x + dx, y: q.y + dy })).filter(c => tile(l, c.x, c.y) !== WALL && toGo(w, c) < here - 1e-6).sort((a, b) => toGo(w, a) - toGo(w, b));
 	const holds = (c: Cover | undefined) => !!c && !LOOSE.has(c.kind);
-	// (right before him, toward the opening)
-	if (!near.length || holds(coverAt(l, near[0].x, near[0].y))) return null;
+	// (beside him, anywhere on the side of the opening: he gets hold of it)
+	if (!near.length || near.some(c => holds(coverAt(l, c.x, c.y)))) return null;
 	return near.find(c => !holds(coverAt(l, c.x, c.y)) && !taken(c)) ?? null;
 }

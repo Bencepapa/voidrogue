@@ -139,6 +139,8 @@ export function slants(l: Level): { x: number; y: number; at: string }[] {
 	return out;
 }
 
+/** A hangar lies in the dark, and the room above it is lit: one looks down from the light. */
+const hall = (l: Level, p: Pos) => { const w = l.works?.find(w => w.mouth), at = l.roomAt[p.y * l.w + p.x]; return !w ? {} : at === w.room ? { intensity: 0.22 } : at === l.roomAt[(w.levers[0].y + 1) * l.w + w.levers[0].x] ? { intensity: 1.25 } : {}; };
 export function toMapFile(l: Level, deck: number, heat = false) {
 	const high = heights(l), low = new Map(inner(l).map(p => { const by = DIRS.map(([dx, dy]) => high[l.roomAt[(p.y + dy) * l.w + p.x + dx]]).find(h => h); return [p.y * l.w + p.x, by ?? 1]; }));
 	// (glass stands on a low wall; to the engine there is only that)
@@ -159,7 +161,7 @@ export function toMapFile(l: Level, deck: number, heat = false) {
 		// (barriers and fuel barrels are drawn by scene.ts)
 		props: [...l.cover.filter(c => PROPS[c.kind]).map(c => ({ x: c.x, y: c.y, ...PROPS[c.kind]!(c) })), ...slants(l).map(c => ({ prop: "chamfer1", ...c })), ...posts(l, deck).map(p => ({ ...p, prop: `${p.prop}_${up(p.x, p.y)}` }))],
 		decals: decals(l, deck),
-		lights: [...(l.dark ? [] : lamps(l).map(p => ({ ...p, range: 5 + up(p.x, p.y) - 1 }))), ...more.lights, ...screenLights(l)], // (one speck of heat haze from the start: else the picture would go through the pass for it only once something burns, and stop for a moment then)
+		lights: [...(l.dark ? [] : lamps(l).map(p => ({ ...p, range: 5 + up(p.x, p.y) - 1, ...hall(l, p) }))), ...more.lights, ...screenLights(l)], // (one speck of heat haze from the start: else the picture would go through the pass for it only once something burns, and stop for a moment then)
 		smokes: heat ? [...more.smokes, { x: l.start.x, y: l.start.y, pos: [0, 0, 0], effect: "haze", haze: { width: 0.1, height: 0.1, strength: 0.1, speed: 0 } }] : more.smokes,
 		...windowParts(l, deck),
 	};

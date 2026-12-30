@@ -1,3 +1,4 @@
+import { EXTRA_LIGHTS } from "@engine/render/extraLights";
 import * as THREE from "three";
 import { airless, OPEN } from "../core/bay.ts";
 import { visible } from "../core/game.ts";
@@ -8,7 +9,7 @@ import { deepOf } from "./level.ts";
 const HIGH = 1.62, ROLLS = 900, FLIES = 420, FADES = 4600, STREAKS = 220;
 type Gone = Extract<Ev, { type: "gone" }>;
 interface Flier { o: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; at: number; spin: number; size: number }
-export interface Parts { paint(color: string): THREE.Material; glow(color: string): THREE.Material; lit(m: THREE.MeshStandardMaterial): void; /** a picture of what flies; null: a piece of scrap */ picture(e: Gone): THREE.Object3D | null }
+export interface Parts { paint(color: string): THREE.Material; glow(color: string): THREE.Material; lit(m: THREE.MeshStandardMaterial, relief: THREE.Texture): void; /** a picture of what flies; null: a piece of scrap */ picture(e: Gone): THREE.Object3D | null }
 
 /** The door of a hangar: a shutter that rolls up into the wall, behind it space, and the wind that takes everything along. */
 export class BayDoor {
@@ -16,19 +17,28 @@ export class BayDoor {
 	private built = new THREE.Group(); private flying = new THREE.Group();
 	private box = new THREE.BoxGeometry(1, 1, 1); private sheet = new THREE.PlaneGeometry(1, 1);
 	private parts: Parts; private level: Level["tiles"] | null = null; private work: Works | null = null; private far = 0; private deep = 0;
-	private shutter: THREE.Mesh | null = null; private map: THREE.CanvasTexture; private metal: THREE.MeshStandardMaterial;
+	private shutter: THREE.Mesh | null = null; private map: THREE.Texture; private relief: THREE.Texture; private post: THREE.MeshStandardMaterial; private maps: THREE.Texture[] = []; private beams: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; private shines: { x: number; y: number; z: number }[] = []; private metal: THREE.MeshStandardMaterial;
 	private lamps: THREE.Mesh[] = []; private red: THREE.Material; private off: THREE.Material;
 	private k = 0; private last = 0; private fliers: Flier[] = []; private seen: unknown = null;
 	private space: THREE.ShaderMaterial; private wind: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>; private blows = 0;
 	constructor(parts: Parts) {
 		this.parts = parts; this.root.visible = false;
-		const c = document.createElement("canvas"); c.width = 256; c.height = 256; const q = c.getContext("2d")!;
-		// ribs of steel, and a hatched bar at the foot
-		for (let y = 0; y < 256; y += 16) { q.fillStyle = "#6c7682"; q.fillRect(0, y, 256, 16); q.fillStyle = "#8d98a5"; q.fillRect(0, y, 256, 3); q.fillStyle = "#3a424d"; q.fillRect(0, y + 12, 256, 4); }
-		for (const x of [0, 126, 252]) { q.fillStyle = "#4b5561"; q.fillRect(x, 0, 4, 256); }
-		q.fillStyle = "#1b1e23"; q.fillRect(0, 226, 256, 30); q.fillStyle = "#e0a92e"; for (let x = -32; x < 256; x += 32) { q.beginPath(); q.moveTo(x, 256); q.lineTo(x + 16, 256); q.lineTo(x + 46, 226); q.lineTo(x + 30, 226); q.fill(); }
-		this.map = new THREE.CanvasTexture(c); this.map.colorSpace = THREE.SRGBColorSpace; this.map.wrapS = this.map.wrapT = THREE.RepeatWrapping; this.map.magFilter = THREE.NearestFilter; this.map.anisotropy = 4;
-		this.metal = new THREE.MeshStandardMaterial({ map: this.map, roughness: 0.6, metalness: 0.2, emissive: "#ffffff", emissiveMap: this.map, emissiveIntensity: 0.05 }); parts.lit(this.metal);
+		const load = (name: string, color = true) => { const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}props/${name}.png`); if (color) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.anisotropy = 4; this.maps.push(t); return t; };
+		const steel = (map: THREE.Texture, relief: THREE.Texture) => { const m = new THREE.MeshStandardMaterial({ map, roughness: 0.6, metalness: 0.2, emissive: "#ffffff", emissiveMap: map, emissiveIntensity: 0.03 }); parts.lit(m, relief); return m; };
+		this.metal = steel(this.map = load("bay_shutter"), this.relief = load("bay_shutter_normal", false));
+		// (of the post only its middle, the rail)
+		{ const map = load("bay_frame"), relief = load("bay_frame_normal", false); for (const t of [map, relief]) { t.repeat.set(0.3, 2.6); t.offset.set(0.35, 0); } this.post = steel(map, relief); }
+		// what the warning lamps throw over the floor as they turn, and the day that falls in through the open door
+		this.beams = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, uniforms: { floor1: { value: null }, time: { value: 0 }, warn: { value: 0 }, day: { value: 0 }, mouth: { value: new THREE.Vector4() } },
+			vertexShader: "varying vec3 vAt; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vAt = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
+			fragmentShader: `uniform sampler2D floor1; uniform float time, warn, day; uniform vec4 mouth; varying vec3 vAt;
+				void main() { vec3 f = texture2D(floor1, vec2(vAt.x + 0.5, 0.5 - vAt.z)).rgb * 2.6 + 0.05, sum = vec3(0.0);
+					if (warn > 0.0) for (int i = 0; i < 3; i++) { float s = float(i) - 1.0; vec2 d = vAt.xz - vec2(mouth.x + s * mouth.w * 0.4, mouth.y); float far = length(d), a = atan(d.y, d.x) - time * 9.0 * (i == 1 ? -1.0 : 1.0) - s * 2.1; sum += vec3(1.0, 0.42, 0.06) * pow(0.5 + 0.5 * cos(a), 22.0) * smoothstep(0.0, 0.8, far) * 2.2 / (1.0 + 0.10 * far * far); }
+					float side = max(0.0, abs(vAt.x - mouth.x) - mouth.w * 0.5), out1 = max(0.0, vAt.z - mouth.y); sum = sum * warn + vec3(0.78, 0.88, 1.0) * day * 1.5 * exp(-side * side / (0.4 + out1 * 0.9)) / (1.0 + 0.13 * out1 * out1);
+					gl_FragColor = vec4(sum * f, 1.0);
+					#include <colorspace_fragment>
+				}` }));
+		this.beams.rotation.x = -Math.PI / 2; this.beams.renderOrder = 2; this.beams.raycast = () => {}; this.beams.material.uniforms.floor1.value = (() => { const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/floor1/diffuse.png`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; this.maps.push(t); return t; })();
 		// deep black, stars at the end of each line of sight, and far down the rim of the planet
 		this.space = new THREE.ShaderMaterial({ toneMapped: false, vertexShader: "varying vec3 vAt; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vAt = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
 			fragmentShader: `varying vec3 vAt; float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -38,7 +48,7 @@ export class BayDoor {
 					gl_FragColor = vec4(c, 1.0);
 					#include <colorspace_fragment>
 				}` });
-		this.red = parts.glow("#ff3b2a"); this.off = parts.paint("#4a1c18");
+		this.red = parts.glow("#ff9a2e"); this.off = parts.paint("#5a3312");
 		const seeds = new Float32Array(STREAKS * 2 * 4), pos = new Float32Array(STREAKS * 2 * 3), chance = (i: number) => { const v = Math.sin(i * 78.233) * 43758.5453; return v - Math.floor(v); };
 		for (let i = 0; i < STREAKS * 2; i++) { const n = i >> 1; seeds.set([chance(n + 0.1), chance(n + 0.4), chance(n + 0.7), i % 2], i * 4); }
 		const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("seed", new THREE.BufferAttribute(seeds, 4));
@@ -50,22 +60,24 @@ export class BayDoor {
 					vA = (1.0 - seed.w) * smoothstep(0.0, 0.25, k) * 0.55; gl_Position = projectionMatrix * modelViewMatrix * vec4(mix(a, b, e), 1.0); }`,
 			fragmentShader: "uniform float much; varying float vA; void main() { gl_FragColor = vec4(vec3(0.75, 0.86, 1.0) * vA * much, 1.0); }" }));
 		this.wind.frustumCulled = false; this.wind.raycast = () => {}; this.wind.renderOrder = 7; this.wind.visible = false;
-		this.root.add(this.built, this.flying, this.wind);
+		this.root.add(this.built, this.flying, this.wind, this.beams);
 	}
 	private part(m: THREE.Material, size: [number, number, number], at: [number, number, number], flat = false) { const o = new THREE.Mesh(flat ? this.sheet : this.box, m); o.scale.set(...size); o.position.set(...at); this.built.add(o); return o; }
 	private build(l: Level, w: Works) {
 		this.built.clear(); this.lamps = []; this.work = w; const { x, y, w: wide } = w.mouth!, deep = deepOf(l), mid = x + (wide - 1) / 2, z = y + 0.5, tall = HIGH + deep, steel = this.parts.paint("#4c5663"), yellow = this.parts.paint("#e0a92e"); this.far = z; this.deep = deep;
 		this.part(this.space, [wide, tall, 1], [mid, HIGH - tall / 2, z + 0.03], true);
-		this.shutter = this.part(this.metal, [wide, tall, 1], [mid, HIGH - tall / 2, z + 0.06], true); this.map.repeat.set(wide / 2.5, tall / 2.5);
-		for (const s of [-1, 1]) { this.part(steel, [0.2, tall + 0.2, 0.22], [mid + s * (wide / 2 + 0.05), HIGH - tall / 2 + 0.05, z + 0.1]); this.part(yellow, [0.05, tall, 0.24], [mid + s * (wide / 2 - 0.05), HIGH - tall / 2, z + 0.1]); }
+		this.shutter = this.part(this.metal, [wide, tall, 1], [mid, HIGH - tall / 2, z + 0.06], true); this.map.repeat.set(wide / 2.6, 1); this.relief.repeat.copy(this.map.repeat);
+		for (const s of [-1, 1]) { this.part(steel, [0.34, tall + 0.2, 0.2], [mid + s * (wide / 2 + 0.12), HIGH - tall / 2 + 0.05, z + 0.09]); this.part(this.post, [0.34, tall, 1], [mid + s * (wide / 2 + 0.12), HIGH - tall / 2, z + 0.196], true); this.part(yellow, [0.03, tall, 0.2], [mid + s * (wide / 2 - 0.05), HIGH - tall / 2, z + 0.09]); }
 		this.part(steel, [wide + 0.3, 0.24, 0.3], [mid, HIGH + 0.1, z + 0.13]); this.part(yellow, [wide, 0.04, 0.32], [mid, HIGH - 0.03, z + 0.13]);
 		for (const s of [-0.4, 0, 0.4]) this.lamps.push(this.part(this.off, [0.2, 0.08, 0.06], [mid + s * wide, HIGH + 0.1, z + 0.3]) as THREE.Mesh);
+		this.shines = [-0.4, 0, 0.4].map(s => ({ x: mid + s * wide, y: HIGH - 0.1, z: z + 0.75 }));
+		{ const q = l.pit ?? l.rooms[w.room]; this.beams.scale.set(q.w, q.h, 1); this.beams.position.set(q.x + (q.w - 1) / 2, -deep + 0.05, q.y + (q.h - 1) / 2); this.beams.material.uniforms.mouth.value.set(mid, z, 0, wide); }
 		const r = l.pit ?? l.rooms[w.room], u = this.wind.material.uniforms; u.room.value.set(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1); u.mouth.value.set(mid, z, 0, wide); u.low.value = -deep;
 		this.k = w.state === "on" ? 1 : 0;
 	}
 	sync(g: Game) {
 		const l = g.level, w = l.works?.find(w => w.mouth);
-		this.root.visible = !!w; if (!w) { this.level = null; this.work = null; return; }
+		this.root.visible = !!w; if (!w) { this.level = null; this.work = null; EXTRA_LIGHTS.list = []; return; }
 		if (l.tiles !== this.level) { this.level = l.tiles; this.build(l, w); for (const f of this.fliers) f.o.removeFromParent(); this.fliers = []; this.seen = g.events; }
 		this.work = w; const here = airless(l, w, g.p), at = { x: w.mouth!.x + (w.mouth!.w >> 1), y: w.mouth!.y + 1 };
 		this.root.visible = here || visible(g, at) || !!g.explored[at.y * l.w + at.x]; this.blows = w.state === "on" && (here || visible(g, at)) ? (w.t >= OPEN - 3 ? 1 : 0.45) : 0;
@@ -87,8 +99,16 @@ export class BayDoor {
 		const w = this.work, dt = Math.min(60, now - this.last); this.last = now; if (!w || !this.shutter) return;
 		const to = w.state === "on" ? 1 : 0; if (this.k !== to) this.k = to ? Math.min(1, this.k + dt / ROLLS) : Math.max(0, this.k - dt / ROLLS);
 		// (it rolls up: what is left of it is its lower part)
-		const { w: wide } = w.mouth!, tall = HIGH + this.deep, e = this.k * this.k * (3 - 2 * this.k), left = Math.max(0.001, 1 - e); this.shutter.visible = left > 0.01; this.shutter.scale.set(wide, tall * left, 1); this.shutter.position.y = HIGH - tall * left / 2; this.map.repeat.y = tall * left / 2.5;
-		const on = (w.state === "warn" || w.state === "on") && now % 700 < 380; for (const o of this.lamps) o.material = on ? this.red : this.off;
+		const { w: wide } = w.mouth!, tall = HIGH + this.deep, e = this.k * this.k * (3 - 2 * this.k), left = Math.max(0.001, 1 - e); this.shutter.visible = left > 0.01; this.shutter.scale.set(wide, tall * left, 1); this.shutter.position.y = HIGH - tall * left / 2; this.map.repeat.y = this.relief.repeat.y = left;
+		// (one after the other, and real light with them: the engine's lamps, the nearest eight)
+		const warn = this.root.visible && (w.state === "warn" || w.state === "on"), b = this.beams.material.uniforms, day = this.k * this.k * (3 - 2 * this.k);
+		this.lamps.forEach((o, i) => { o.material = warn && (now / 260 + i) % 3 < 1.5 ? this.red : this.off; });
+		b.time.value = now / 1000 % 3600; b.warn.value += ((warn ? 1 : 0) - b.warn.value) * Math.min(1, dt / 200); b.day.value = this.root.visible ? day : 0; this.beams.visible = b.warn.value > 0.02 || day > 0;
+		const m = w.mouth!, mid = m.x + (m.w - 1) / 2, low = -this.deep;
+		EXTRA_LIGHTS.list = !this.root.visible ? [] : [
+			...(warn ? this.shines.filter((_, i) => i !== 1).map((q, i) => ({ key: `bay warn ${i}`, x: q.x, y: q.y - 0.3, z: q.z, color: 0xff7a1e, intensity: (0.15 + 0.85 * Math.max(0, Math.sin(now / 115 + i * Math.PI)) ** 2) * 2.6, range: 5.5 })) : []),
+			...(day > 0.01 ? [-0.25, 0.25].map((s, i) => ({ key: `bay day ${i}`, x: mid + s * m.w, y: low + 1.15, z: this.far + 0.5, color: 0xdcebff, intensity: day * 3.4, range: 9 })) : []),
+		];
 		const u = this.wind.material.uniforms; u.time.value = now / 1000 % 3600; u.much.value += (this.blows * this.k - u.much.value) * Math.min(1, dt / 250); this.wind.visible = u.much.value > 0.02;
 		// first through the room, then ever smaller among the stars: it goes on beyond the wall, and there is nothing to stand before
 		for (const f of this.fliers) {
@@ -98,5 +118,5 @@ export class BayDoor {
 		}
 		this.fliers = this.fliers.filter(f => f.o.parent);
 	}
-	dispose() { this.box.dispose(); this.sheet.dispose(); this.map.dispose(); this.metal.dispose(); this.space.dispose(); this.wind.geometry.dispose(); this.wind.material.dispose(); }
+	dispose() { this.box.dispose(); this.sheet.dispose(); for (const t of this.maps) t.dispose(); this.post.dispose(); this.beams.geometry.dispose(); this.beams.material.dispose(); EXTRA_LIGHTS.list = []; this.metal.dispose(); this.space.dispose(); this.wind.geometry.dispose(); this.wind.material.dispose(); }
 }

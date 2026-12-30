@@ -546,12 +546,12 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	}
 	// (at least one of them: a second round takes the first room that has a place for it)
 	if (special.ducts) for (const [sure, r] of [...l.rooms.map(r => [false, r] as const), ...l.rooms.map(r => [true, r] as const)]) {
-		if (calm.has(r) || (sure ? !!l.traps?.length : l.traps?.some(t => t.room === r.id) || rng.next() > 0.45 + 0.2 * hard)) continue;
+		if (calm.has(r) || (sure ? !!l.traps?.length : l.traps?.some(t => t.room === r.id) || rng.next() > (g.deck === 1 ? 0.24 + 0.08 * hard : 0.45 + 0.2 * hard))) continue;
 		const v = cells(r, (x, y) => tile(l, x, y - 1) === WALL && !l.remains?.some(q => q.x === x && q.y === y) && !l.actors.some(a => a.kind === "camera" && Math.abs(a.x - x) <= 1 && a.y === y - 1))[0];
 		if (!v) continue;
 		taken.add(idx(l, v.x, v.y));
 		(l.remains ??= []).push({ ...v, kind: "vent", dir: 4 });
-		(l.traps ??= []).push({ ...v, room: r.id, vents: [v], kind: "crawler", n: rng.next() < 0.5 ? 0 : 1 + rng.int(1 + hard), duct: true });
+		(l.traps ??= []).push({ ...v, room: r.id, vents: [v], kind: "crawler", n: rng.next() < 0.5 ? 0 : (g.deck === 1 ? 2 : 1) + rng.int(1 + hard), duct: true });
 	}
 	// floor that burns: never where you have to walk
 	let fires = [0, 0, 0, 1, 0, 2, 0][g.deck] + (special.smoke ? 2 : 0) + (g.deck ? [-1, 0, 2, 3][hard] : 0);

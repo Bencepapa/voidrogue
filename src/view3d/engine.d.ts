@@ -22,6 +22,7 @@ declare module "@engine/game/sharedBuiltins" { export const bundledDefinitions: 
 declare module "@engine/editor/sharedDoorTypes" { export function installBundledDoors(): void }
 declare module "@engine/render/textureSets" { export const TEXTURE_SETS: Record<string, object> }
 declare module "@engine/render/textureTuning" { export function setTextureTuning(id: string, value: object): void }
+declare module "@engine/render/extraLights" { export const EXTRA_LIGHTS: { list: { key: string; x: number; y: number; z: number; color: number; intensity: number; range: number }[] } }
 declare module "@engine/render/rimLight" { export const RIM_LIGHT: { value: number } }
 declare module "@engine/render/space" { export function getStarfield(): import("three").CubeTexture }
 declare module "@engine/game/props" { export const PROP_TYPES: Record<string, object> }

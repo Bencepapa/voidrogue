@@ -124,6 +124,7 @@ export class Things {
 	private shades = new Shades();
 	private doorLamps = new DoorLamps();
 	private bay: BayDoor;
+	private halves: THREE.BufferGeometry[] | null = null;
 	private guns: { id: number; fire: (row: number) => void }[] = [];
 	private level: Level | null = null;
 	private cones = new Map<number, Cone>();
@@ -188,7 +189,7 @@ export class Things {
 		// (marks and lights are for the player, not for what the walls mirror)
 		this.root.userData.excludeFromReflectionCapture = true;
 		this.bay = new BayDoor({
-			paint: c => this.paint(c), glow: c => this.glow(c), lit: m => this.light(m, 0, this.flat),
+			paint: c => this.paint(c), glow: c => this.glow(c), lit: (m, relief) => this.light(m, 1, relief),
 			picture: e => { const kind = e.id === 0 ? "hero_hands1" : e.id && sheetFor(e.of as Actor["kind"]); return kind ? this.thrown(kind) : null; },
 		});
 		this.root.add(this.bay.root, this.doorLamps.group, this.shades.mesh, this.fire.points, this.water.points, this.spray.points, this.rain.lines, this.dust.points, this.blasts.group); scene.add(this.root); this.tiles = new Tiles(scene); this.hits = new Struck(scene, 0);
@@ -499,10 +500,12 @@ export class Things {
 				if (w.kind === "bay") {
 					// (a desk of steel under the glass, a screen that tells how it is with the door, and one big button)
 					const o = this.at({ x: q.x, y: q.y + 1 }), lamp = this.glow(w.state === "idle" ? "#5dff8a" : w.state === "rest" ? "#ffb03c" : "#ff3b2a");
-					const desk = new THREE.Group(); desk.position.set(0, 0.36, -0.36); desk.rotation.x = -0.9; o.add(desk);
-					this.part(o, this.box, this.paint("#2b323c"), [0.66, 0.34, 0.16], [0, 0.17, -0.42]); this.part(desk, this.box, this.paint("#39424e"), [0.74, 0.32, 0.05], [0, 0, 0]); this.part(desk, this.box, this.paint("#e0a92e"), [0.74, 0.03, 0.07], [0, -0.16, 0]);
-					this.part(desk, this.box, this.glow("#0d2630"), [0.36, 0.24, 0.02], [-0.14, 0.01, 0.026]); this.part(desk, this.box, lamp, [0.3, 0.05, 0.02], [-0.14, 0.08, 0.032]); for (const k of [0, 1, 2]) this.part(desk, this.box, this.glow(w.state === "warn" && k < w.t || w.state === "on" ? "#ff3b2a" : "#1f5a6b"), [0.08, 0.09, 0.02], [-0.24 + k * 0.1, -0.03, 0.032]);
-					this.part(desk, this.box, this.paint("#e0a92e"), [0.18, 0.18, 0.03], [0.21, 0, 0.03]); this.part(desk, this.box, lamp, [0.11, 0.11, 0.06], [0.21, 0, 0.04]);
+					const desk = new THREE.Group(), own = l.dark ? 0.04 : 0.14, half = (n: number) => { const g = new THREE.PlaneGeometry(1, 1), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + n) / 2); return g; };
+					desk.position.set(0, 0.4, -0.3); desk.rotation.x = -0.85; o.add(desk); const [top, front] = this.halves ??= [half(0), half(1)], skin = this.skin("bay_panel", own);
+					this.part(o, this.box, this.paint("#2b323c"), [0.74, 0.3, 0.24], [0, 0.15, -0.36]); this.part(o, front, skin, [0.74, 0.3, 1], [0, 0.15, -0.238]); this.part(desk, this.box, this.paint("#39424e"), [0.78, 0.46, 0.04], [0, 0, 0]); this.part(desk, top, skin, [0.78, 0.46, 1], [0, 0, 0.022]);
+					// (three small lamps under its screen, and light under the button)
+					for (const k of [0, 1, 2]) this.part(desk, this.ball, this.glow(w.state === "warn" ? k < w.t ? "#ff9a2e" : "#3a2410" : w.state === "on" ? "#ff3b2a" : w.state === "rest" ? "#ffb03c" : "#5dff8a"), [0.042, 0.042, 0.02], [-0.218 + k * 0.088, -0.125, 0.026]);
+					this.part(desk, this.box, lamp, [0.1, 0.02, 0.012], [0.222, -0.09, 0.03]);
 					continue;
 				}
 				if (w.kind === "crane") {
