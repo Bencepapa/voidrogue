@@ -46,14 +46,16 @@ export const PLACE: Record<FurnitureKind, "wall" | "row" | "mid" | "line" | "any
 };
 /** What a hit has to get through. Those not listed are bolted down and take no harm. */
 export const COVER_HP: Partial<Record<CoverKind, number>> = {
-	bed: 34, bunk: 34, table: 28, crate: 30, barrier: 60, barrel: 8, fueltank: 24, wheelchair: 14, counter: 50, cabinet: 34, locker: 34, tank: 12, desk: 28, bench: 34, rack: 40, planter: 24, seat: 20, pallet: 44, generator: 50, kitchen: 34, plant: 6,
+	bed: 34, bunk: 34, table: 28, crate: 30, barrier: 60, barrel: 8, barrels: 14, transformer: 8, fueltank: 24, wheelchair: 14, counter: 50, cabinet: 34, locker: 34, tank: 12, desk: 28, bench: 34, rack: 40, planter: 24, seat: 20, pallet: 44, generator: 50, kitchen: 34, plant: 6,
 };
 export const COVER_NAME: Partial<Record<CoverKind, string>> = {
-	bunk: "crew bed", fueltank: "fuel tank", kitchen: "galley", cabinet: "filing cabinet", tank: "specimen tank", bench: "lab bench", container: "freight container", rack: "server rack", seat: "bench", pallet: "stack of freight", plant: "potted plant",
+	bunk: "crew bed", fueltank: "fuel tank", barrels: "stack of barrels", kitchen: "galley", cabinet: "filing cabinet", tank: "specimen tank", bench: "lab bench", container: "freight container", rack: "server rack", seat: "bench", pallet: "stack of freight", plant: "potted plant",
 };
 /** What does not just fall apart when it is broken: how hard it hits them, how hard you, and what it says in the panel. */
 export const BLASTS: Partial<Record<CoverKind, { foes: number; you: number; fire: boolean; help: string }>> = {
 	barrel: { foes: 28, you: 20, fire: true, help: "Explodes when shot: 28 damage to everything near, 20 to you." },
+	barrels: { foes: 45, you: 32, fire: true, help: "Three of them, tied together. They go up as one: 45 damage to everything within three cells, 32 to you." },
+	transformer: { foes: 30, you: 20, fire: false, help: "Cover, but one shot is enough for it, theirs as well. Then its charge goes through everything within three cells: 30 damage, 20 to you, machines stop, and you lose your shield and your energy." },
 	fueltank: { foes: 40, you: 28, fire: true, help: "A pistol or a shotgun only makes a hole: 8 cells of fuel run out, 2 a turn. A second hit strikes sparks. A laser, a grenade or fire blows it up, as long as it is not empty: 40 damage to everything near, 28 to you. Their shots do the same as yours." },
 	kitchen: { foes: 28, you: 20, fire: true, help: "There is gas in it. It is good cover until something breaks it or sets fire to it. Then it explodes: 28 damage to everything near, 20 to you." },
 	generator: { foes: 50, you: 35, fire: true, help: "It runs quietly until something breaks it: about five pistol shots, or fire. Then it explodes: 50 damage to everything near, 35 to you. Good to shoot when they stand beside it, bad to hide behind." },
@@ -69,7 +71,7 @@ export const BURNS: ReadonlySet<CoverKind> = new Set(["crate", "pallet", "bed", 
 /** What burns with so much smoke that nobody sees through it. */
 export const SMOKY: ReadonlySet<CoverKind> = new Set(["bench", "rack"]);
 /** Metal and stone: a hit on it strikes grey dust and sparks, on the rest splinters. */
-export const HARD: ReadonlySet<CoverKind> = new Set(["pillar", "sentry", "container", "barrier", "barrel", "fueltank", "locker", "cabinet", "generator", "rack", "kitchen", "fountain", "tank", "shelf"]);
+export const HARD: ReadonlySet<CoverKind> = new Set(["pillar", "sentry", "container", "barrier", "barrel", "barrels", "transformer", "fueltank", "locker", "cabinet", "generator", "rack", "kitchen", "fountain", "tank", "shelf"]);
 export const nameOfCover = (kind: CoverKind) => COVER_NAME[kind] ?? kind;
 /** Who sits where. */
 export const CHAIR: Partial<Record<FurnitureKind, ChairKind>> = { desk: "swivel", counter: "swivel", table: "stool", bench: "stool" };

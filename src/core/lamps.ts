@@ -24,7 +24,7 @@ export function windows(l: Level): Window[] {
 		const at = (i: number): Pos => side === 0 ? { x: r.x + i, y: r.y } : { x: side === 2 ? r.x + r.w - 1 : r.x, y: r.y + i };
 		const free = (i: number) => {
 			const c = at(i);
-			return tile(l, c.x, c.y) !== WALL && !l.pipes?.some(q => q.side === side && q.cells.some(o => o.x === c.x && o.y === c.y)) && space(c.x, c.y, v) && !l.actors.some(a => a.kind === "camera" && Math.abs(a.x - c.x - v[0]) + Math.abs(a.y - c.y - v[1]) <= 1) && !(side === 0 && l.remains?.some(q => q.kind.startsWith("vent") && q.y === c.y && q.x === c.x));
+			return tile(l, c.x, c.y) !== WALL && !l.pipes?.some(q => q.side === side && q.cells.some(o => o.x === c.x && o.y === c.y)) && space(c.x, c.y, v) && !(side === 0 && l.fuses?.some(q => q.x === c.x && q.y === c.y - 1)) && !l.actors.some(a => a.kind === "camera" && Math.abs(a.x - c.x - v[0]) + Math.abs(a.y - c.y - v[1]) <= 1) && !(side === 0 && l.remains?.some(q => q.kind.startsWith("vent") && q.y === c.y && q.x === c.x));
 		};
 		// the longest run, short of the corners; three panels of it at most
 		let best = 0, from = 0;
@@ -40,7 +40,7 @@ export function redLamps(l: Level): Pos[] {
 	if (!l.dark) return [];
 	const next = chances(l), lit = new Set(windows(l).flatMap(w => w.cells.map(c => `${c.x},${c.y}`)));
 	return l.rooms.flatMap(r => {
-		const all = [...Array(r.w).keys()].map(i => ({ x: r.x + i, y: r.y })).filter(c => l.roomAt[c.y * l.w + c.x] === r.id && tile(l, c.x, c.y - 1) === WALL && !lit.has(`${c.x},${c.y}`)), n = next();
+		const all = [...Array(r.w).keys()].map(i => ({ x: r.x + i, y: r.y })).filter(c => l.roomAt[c.y * l.w + c.x] === r.id && tile(l, c.x, c.y - 1) === WALL && !lit.has(`${c.x},${c.y}`) && !l.fuses?.some(q => q.x === c.x && q.y === c.y - 1)), n = next();
 		return all.length && n < 0.7 ? [all[Math.floor(n / 0.7 * all.length)]] : [];
 	});
 }

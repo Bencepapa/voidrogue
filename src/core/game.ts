@@ -409,6 +409,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 		// (what goes past you hits the wall behind)
 		const tube = pipeAt(g.level, p);
 		if (tube) breach(g, tube.pipe, tube.at, false, 90);
+		const box = g.over === "" && fuseAt(g.level, { x: p.x, y: p.y - 1 }); if (box) spark(g, box, 90);
 	}
 }
 
@@ -431,7 +432,8 @@ function damageCover(g: Game, c: Cover, dmg: number, delay = 0, bullet = false) 
 	spill(g, c);
 	const blast = c.leak?.length === 0 ? undefined : BLASTS[c.kind];
 	if (c.kind === "rack") discharge(g, c, delay);
-	else if (blast) explode(g, c, delay, nameOfCover(c.kind), 2.3, blast.foes, blast.you, blast.fire);
+	else if (c.kind === "transformer") overload(g, c, delay);
+	else if (blast) explode(g, c, delay, nameOfCover(c.kind), c.kind === "barrels" ? 3.3 : 2.3, blast.foes, blast.you, blast.fire);
 	else if (c.kind === "tank") {
 		// (where they stand in rows, a few of them at a time and not half the room)
 		if (hatch(g, c, Math.min(HATCH, 3 / (1 + l.cover.filter(o => o.kind === "tank" && l.roomAt[idx(l, o.x, o.y)] === l.roomAt[idx(l, c.x, c.y)]).length)))) return;
@@ -492,6 +494,35 @@ function discharge(g: Game, at: Pos, delay: number) {
 	for (const a of l.actors) if (near(a) && stunOf(a) === STUN) stop(g, a, 3, delay + 60);
 	if (near(g.p) && g.over === "") hurtPlayer(g, at, "The charge", you, 1, true);
 }
+
+/** A transformer bursts: what is near is hurt, and what runs on current stops. */
+function overload(g: Game, at: Pos, delay: number) {
+	const l = g.level, { foes, you } = BLASTS.transformer!, near = (o: Pos) => steps(o, at) <= 3 && clear(l, at, o);
+	g.events.push({ type: "boom", at: { x: at.x, y: at.y }, r: 3, delay, hue: "emp" }); noise(g, at, 12); say(g, "The transformer bursts.", "warn");
+	for (const a of l.actors.filter(near)) if (l.actors.includes(a)) hurtActor(g, a, foes, delay + 60);
+	if (near(g.p) && g.over === "") hurtPlayer(g, at, "The transformer", you, 1, true);
+	shortOut(g, at, delay + 60, "charge");
+	for (const q of (l.spills ?? []).filter(near)) light(g, q, delay + 80);
+	for (const c of l.cover.filter(c => steps(c, at) <= 1)) damageCover(g, c, 40, delay + 160);
+	burstPipes(g, q => steps(q, at) <= 1 && clear(l, at, q), delay + 120); chain(g, at, 1.5, delay + 160);
+}
+/** A fuse box on a wall, if it still has its charge. */
+export const fuseAt = (l: Level, at: Pos) => l.fuses?.find(q => !q.out && same(q, at));
+const ZAP = { foes: 14, you: 10 };
+/** What its sparks reach: three by three before it. */
+export const zapped = (l: Level, f: Pos): Pos[] => around(l, { x: f.x, y: f.y + 2 }, 1).filter(c => clear(l, { x: f.x, y: f.y + 1 }, c));
+function spark(g: Game, f: Pos & { out?: true }, delay: number) {
+	const l = g.level, cells = zapped(l, f), near = (o: Pos) => cells.some(c => same(c, o)), p = g.p;
+	if (f.out) return;
+	f.out = true;
+	g.events.push({ type: "boom", at: { x: f.x, y: f.y + 1 }, r: 1, delay, hue: "emp" }); noise(g, f, 8); say(g, "The fuse box spits its charge into the room.", "warn");
+	for (const a of l.actors.filter(near)) if (l.actors.includes(a)) { const turns = Math.min(3, stunOf(a)); hurtActor(g, a, ZAP.foes, delay + 60); if (turns && l.actors.includes(a) && !a.down) stop(g, a, turns, delay + 120); }
+	if (near(p) && g.over === "") { hurtPlayer(g, f, "The fuse box", ZAP.you, 1, true); p.shield = p.energy = p.calm = 0; p.on = null; g.half = false; float(g, p, "SHIELD DOWN", "hurt", delay + 120); }
+	for (const q of (l.spills ?? []).filter(near)) light(g, q, delay + 80);
+	for (const c of l.cover.filter(c => near(c) && BLASTS[c.kind])) damageCover(g, c, 40, delay + 160);
+}
+/** Blasts set them off as well. */
+const sparks = (g: Game, near: (q: Pos) => boolean, delay: number) => { for (const f of g.level.fuses ?? []) if (!f.out && near({ x: f.x, y: f.y + 1 })) spark(g, f, delay); };
 
 // ---------------------------------------------------------------- fire
 
@@ -559,7 +590,7 @@ function breach(g: Game, pipe: Pipe, at: Pos, hot: boolean, delay = 0) {
 	cue(g, hot ? "burn" : "leak", at); float(g, at, hot ? "BURNS" : "LEAKS", "info", delay);
 	if (visible(g, at)) say(g, hot ? "The fuel pipe bursts, and what comes out of it burns." : "The fuel pipe has a hole. It sprays right across the floor.", "warn");
 }
-function burstPipes(g: Game, near: (q: Pos) => boolean, delay: number) { for (const pipe of g.level.pipes ?? []) { const at = pipe.cells.find(near); if (at) breach(g, pipe, at, true, delay); } }
+function burstPipes(g: Game, near: (q: Pos) => boolean, delay: number) { sparks(g, near, delay + 60); for (const pipe of g.level.pipes ?? []) { const at = pipe.cells.find(near); if (at) breach(g, pipe, at, true, delay); } }
 /** What has a hole runs on. */
 function runOut(g: Game) {
 	const l = g.level, p = g.p, was = spilled(l, p), wet = (q: Pos) => { if (tile(l, q.x, q.y) === FLOOR && !coverAt(l, q.x, q.y) && !spilled(l, q) && !burns(l, q.x, q.y)) (l.spills ??= []).push({ x: q.x, y: q.y }); };
@@ -675,6 +706,28 @@ export function toss(g: Game, id: GrenadeId, at: Pos): Shot {
 	else if (inIt(g.p) && id !== "smoke") out.self = id === "emp" ? "no shield" : `-${hitOnPlayer(g, at, FRAG[Math.round(Math.hypot(g.p.x - at.x, g.p.y - at.y))] ?? 0).dmg} you`;
 	return out;
 }
+/** What an EMP does to all within three cells, through walls: an EMP grenade, or a transformer that bursts. */
+function shortOut(g: Game, at: Pos, delay: number, what: string) {
+	const l = g.level, p = g.p;
+	let n = 0;
+	for (const a of [...l.actors]) if (steps(a, at) <= 3) {
+		if (a.down) { if (visible(g, a)) discover(g, "emp.down"); hurtActor(g, a, 1, delay + 60); continue; }
+		const turns = stunOf(a);
+		if (!turns) continue;
+		if (HUSKS.has(a.kind) && visible(g, a)) discover(g, "emp.husks");
+		n++; stop(g, a, turns, delay + 60);
+	}
+	const doors = shorts(l, at);
+	for (const w of l.works ?? []) if (w.gate && steps(w.gate, at) <= 3) { if (!w.done && visible(g, w.gate)) discover(g, "emp.gate"); w.done = true; }
+	for (const d of doors) {
+		if (d.lock) { const f = g.facts.find(f => f.color === d.lock)!; f.doors = f.doors.filter(q => q.deck !== g.deck); }
+		delete d.sealed; delete d.works; d.lock = null; d.dead = true; d.open = 3; cue(g, "unlock", d); g.events.push({ type: "float", at: { x: d.x, y: d.y }, text: "OPEN", tone: "info", delay: delay + 60, hold: 1600 });
+	}
+	if (doors.some(d => g.explored[idx(l, d.x, d.y)])) discover(g, "emp.locks");
+	if (doors.length) say(g, `The ${what} burns out ${doors.length > 1 ? `${doors.length} locks. The doors slide` : "a lock. The door slides"} open.`, "good");
+	if (n || !doors.length) say(g, n ? `The ${what} stops ${n === 1 ? "one of them" : `${n} of them`}.` : `The ${what} goes off. Nothing here cares.`, n ? "good" : "info");
+	if (steps(p, at) <= 3) { p.shield = p.energy = p.calm = 0; p.on = null; g.half = false; float(g, p, "SHIELD DOWN", "hurt", delay + 120); say(g, "It goes through your flight implant too: no shield, no energy.", "bad"); }
+}
 /** All that lies in one place goes off at once; what it sets off nearby follows. */
 function burst(g: Game, at: Pos, ids: GrenadeId[], delay: number) {
 	const l = g.level, p = g.p, count = (id: GrenadeId) => ids.filter(q => q === id).length, frags = count("frag");
@@ -697,24 +750,7 @@ function burst(g: Game, at: Pos, ids: GrenadeId[], delay: number) {
 	}
 	if (count("emp")) {
 		g.events.push({ type: "boom", at, r: 3, delay, hue: "emp" }); noise(g, at, GRENADES.emp.noise);
-		let n = 0;
-		for (const a of [...l.actors]) if (steps(a, at) <= 3) {
-			if (a.down) { if (visible(g, a)) discover(g, "emp.down"); hurtActor(g, a, 1, delay + 60); continue; }
-			const turns = stunOf(a);
-			if (!turns) continue;
-			if (HUSKS.has(a.kind) && visible(g, a)) discover(g, "emp.husks");
-			n++; stop(g, a, turns, delay + 60);
-		}
-		const doors = shorts(l, at);
-		for (const w of l.works ?? []) if (w.gate && steps(w.gate, at) <= 3) { if (!w.done && visible(g, w.gate)) discover(g, "emp.gate"); w.done = true; }
-		for (const d of doors) {
-			if (d.lock) { const f = g.facts.find(f => f.color === d.lock)!; f.doors = f.doors.filter(q => q.deck !== g.deck); }
-			delete d.sealed; delete d.works; d.lock = null; d.dead = true; d.open = 3; cue(g, "unlock", d); g.events.push({ type: "float", at: { x: d.x, y: d.y }, text: "OPEN", tone: "info", delay: delay + 60, hold: 1600 });
-		}
-		if (doors.some(d => g.explored[idx(l, d.x, d.y)])) discover(g, "emp.locks");
-		if (doors.length) say(g, `The EMP burns out ${doors.length > 1 ? `${doors.length} locks. The doors slide` : "a lock. The door slides"} open.`, "good");
-		if (n || !doors.length) say(g, n ? `The EMP stops ${n === 1 ? "one of them" : `${n} of them`}.` : "The EMP goes off. Nothing here cares.", n ? "good" : "info");
-		if (steps(p, at) <= 3) { p.shield = p.energy = p.calm = 0; p.on = null; g.half = false; float(g, p, "SHIELD DOWN", "hurt", delay + 120); say(g, "It goes through your flight implant too: no shield, no energy.", "bad"); }
+		shortOut(g, at, delay, "EMP");
 	}
 	if (count("smoke")) {
 		const cells = reach(l, "smoke", at);
@@ -844,7 +880,7 @@ function noise(g: Game, at: Pos, r: number) {
 
 // ---------------------------------------------------------------- the player's shots
 
-export interface Shot { ok: boolean; why: string; cells: Pos[]; hits: { a: Actor; dmg: number; why: string[]; cover: Cover | undefined; /** instead of a number */ note?: string }[]; covers: { c: Cover; dmg: number }[]; /** locks an EMP burns out */ opens?: number; /** traps it sets off */ mines?: Mine[]; /** fuel it sets fire to */ fuel?: Pos[]; /** where fuel will run */ wet?: Pos[]; /** a pipe it makes a hole in */ pipe?: { pipe: Pipe; at: Pos }; /** a loose grating it strikes */ grate?: { trap: Trap; at: Pos }; /** what it does to you */ self?: string; /** the laser at a door */ weld?: "weld" | "cut"; /** a switch of a burner */ lever?: Pos; /** between mirrors: all the corners of its way, and what it does to you if it comes back */ path?: [number, number][]; back?: number; /** puffballs it bursts */ caps?: Pos[]; /** who stops the shot, though you aim at somebody behind him */ blocked?: Actor; /** a welded door it hits, and how hard */ door?: { d: Door; dmg: number } }
+export interface Shot { ok: boolean; why: string; cells: Pos[]; hits: { a: Actor; dmg: number; why: string[]; cover: Cover | undefined; /** instead of a number */ note?: string }[]; covers: { c: Cover; dmg: number }[]; /** locks an EMP burns out */ opens?: number; /** traps it sets off */ mines?: Mine[]; /** fuel it sets fire to */ fuel?: Pos[]; /** where fuel will run */ wet?: Pos[]; /** a pipe it makes a hole in */ pipe?: { pipe: Pipe; at: Pos }; /** a loose grating it strikes */ grate?: { trap: Trap; at: Pos }; /** what it does to you */ self?: string; /** the laser at a door */ weld?: "weld" | "cut"; /** a switch of a burner */ lever?: Pos; /** a fuse box */ fuse?: Pos; /** between mirrors: all the corners of its way, and what it does to you if it comes back */ path?: [number, number][]; back?: number; /** puffballs it bursts */ caps?: Pos[]; /** who stops the shot, though you aim at somebody behind him */ blocked?: Actor; /** a welded door it hits, and how hard */ door?: { d: Door; dmg: number } }
 /** What a shot at this cell would do. Firing uses the same answer, so the preview never lies. */
 export function aim(g: Game, at: Pos): Shot {
 	const l = g.level, w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], base = weaponDamage(w), out: Shot = { ok: false, why: "", cells: [], hits: [], covers: [] }, tube = pipeAt(l, at);
@@ -857,6 +893,8 @@ export function aim(g: Game, at: Pos): Shot {
 	if (!visible(g, at)) return { ...out, why: "Out of sight" };
 	if (def.max && !w.ammo) return { ...out, why: w.id === "laser" ? "Laser recharging" : w.id === "pistol" ? "The pistol is empty" : "No shells" };
 	const door = doorAt(l, at.x, at.y);
+	const box = fuseAt(l, at);
+	if (box) return steps(g.p, at) > def.range ? { ...out, why: "Too far" } : { ...out, ok: true, cells: [...line(g.p, at).slice(1), ...zapped(l, box)], fuse: box, ...(zapped(l, box).some(c => same(c, g.p)) ? { self: `-${ZAP.you} you, no shield` } : {}) };
 	if (leverAt(l, at) && leverAt(l, at)!.kind !== "crane" && steps(g.p, at) <= def.range) return { ...out, ok: true, cells: line(g.p, at).slice(1), lever: at };
 	if (door && w.id === "laser" && !who(at.x, at.y) && !door.lift && !door.lock && !door.sealed && !ray(l, g.p, at, def.range).some(c => who(c.x, c.y) && steps(c, g.p) < steps(at, g.p))) {
 		if (steps(g.p, at) > WELD_RANGE) return { ...out, why: door.weld ? "Too far to cut it" : "Too far to weld it" };
@@ -942,7 +980,7 @@ function fire(g: Game, at: Pos): boolean {
 	const s = aim(g, at), w = g.p.weapons[g.p.hand], def = WEAPONS[w.id], l0 = g.level;
 	at = pipeAt(l0, at)?.at ?? grateAt(l0, at)?.at ?? at;
 	if (!s.ok) { if (s.why) say(g, s.why + ".", "warn"); return false; }
-	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe && !s.weld && !s.door && !s.lever && !s.caps && !s.grate) { const c = coverAt(l0, at.x, at.y); say(g, c?.fixed ? `The ${nameOfCover(c.kind)} takes no harm.` : "Nothing there to shoot."); return false; }
+	if (!s.hits.length && !s.covers.length && !s.mines?.length && !s.fuel?.length && !s.pipe && !s.weld && !s.door && !s.lever && !s.fuse && !s.caps && !s.grate) { const c = coverAt(l0, at.x, at.y); say(g, c?.fixed ? `The ${nameOfCover(c.kind)} takes no harm.` : "Nothing there to shoot."); return false; }
 	if (def.max) { w.ammo--; g.fired = true; }
 	{ const t = tally(g).shots; t[w.id] = (t[w.id] ?? 0) + 1; }
 	if (w.id === "laser" && !g.p.calmLaser) g.p.calmLaser = LASER_TURNS;
@@ -961,6 +999,7 @@ function fire(g: Game, at: Pos): boolean {
 	if (w.id === "laser") { if (s.weld) discover(g, "laser.weld"); if ((s.path?.length ?? 0) > 2) discover(g, "laser.mirror"); if (s.covers.some(c => c.c.kind === "fueltank" && !l0.cover.includes(c.c))) discover(g, "laser.tank"); }
 	if (s.mines?.length) discover(g, "trap.shot");
 	if (s.lever) pull(g, s.lever);
+	if (s.fuse) spark(g, s.fuse, 90);
 	if (s.grate) knock(g, s.grate.trap, s.grate.at);
 	for (const q of s.caps ?? []) pop(g, q);
 	if (s.back) hurtPlayer(g, g.p, "Your own laser", s.back, 1, true);
@@ -2021,6 +2060,18 @@ export function liftTo(g: Game, deck: number): Lift | undefined {
 	return deck === g.deck ? undefined : g.level.lifts.find(x => leads(x.to, g.deck));
 }
 
+/** Whether you have seen the whole way to a deck, and can walk it with the cards you have. */
+export function knowsWay(g: Game, deck: number): boolean {
+	for (let at = g.deck, from: Pos = g.p, n = 0; at !== deck; n++) {
+		const l = levelOf(g, at), seen = at === g.deck ? g.explored : g.decks[at]!.explored, leads = (to: number, back: number): boolean => to === deck || levelOf(g, to).lifts.some(x => x.to !== back && leads(x.to, to));
+		const x = l.lifts.find(x => leads(x.to, at)); if (!x || !seen[idx(l, x.x, x.y)] || n > DECKS.length) return false;
+		const d = flood(l, from, (x, y) => tile(l, x, y) !== WALL && !!seen[idx(l, x, y)] && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!)));
+		if (d[idx(l, x.x, x.y)] < 0) return false;
+		const next = x.to; if (next !== deck && g.left[next] < 0) return false;
+		from = levelOf(g, next).lifts.find(q => q.to === at) ?? levelOf(g, next).start; at = next;
+	}
+	return true;
+}
 /** What a deck you have been on still has to show: rooms you could walk to with your cards and have not, and new lifts. */
 export function unseen(g: Game, deck: number): { rooms: number; lifts: Lift[] } {
 	const here = deck === g.deck, l = levelOf(g, deck), explored = here ? g.explored : g.decks[deck]!.explored;
@@ -2041,6 +2092,8 @@ export function surgeHelps(g: Game): boolean {
 export function objective(g: Game): { text: string; color: Color | null; deck: number } {
 	const chain = g.facts.filter(f => !f.opened && f.color !== "orange"), go = (text: string, color: Color | null, deck: number) => {
 		const x = liftTo(g, deck);
+		// (a lift you have not found is no advice)
+		if (x && !knowsWay(g, deck) && !text.includes("explore ")) return { text: `${text}. You do not know the way there yet`, color, deck };
 		return { text: text + (x && !text.endsWith(`explore ${x.name}`) ? `. Take the lift to ${x.name}` : ""), color, deck };
 	};
 	const use = chain.find(f => f.have && f.doors.length), get = chain.find(f => !f.have && f.card);

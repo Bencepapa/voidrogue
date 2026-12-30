@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
+import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, knowsWay, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
 import { jets, reflected, WORKS } from "../src/core/works.ts";
 import { trialGame } from "../src/core/trial.ts";
@@ -26,7 +26,7 @@ test("sight and cover lines are the same both ways", () => {
 function hall(): Game {
 	const g = newGame(1), l: Level = g.level;
 	l.w = 20; l.h = 11; l.tiles = Array.from({ length: 220 }, (_, i) => i % 20 === 0 || i % 20 === 19 || i < 20 || i >= 200 ? WALL : FLOOR);
-	Object.assign(l, { cover: [], items: [], actors: [], doors: [], stripes: [], lifts: [], pod: null, terminal: { x: 1, y: 1, used: false } });
+	Object.assign(l, { cover: [], items: [], actors: [], doors: [], stripes: [], lifts: [], pod: null, fuses: undefined, pipes: undefined, terminal: { x: 1, y: 1, used: false } });
 	g.explored = new Array(220).fill(0); g.p.x = 5; g.p.y = 5; look(g);
 	return g;
 }
@@ -152,7 +152,10 @@ test("cards are kept from deck to deck, and one orange card opens every vault", 
 });
 test("the objective names the lift to take", () => {
 	const g = newGame(12); g.facts[0].opened = true; g.facts[1].card = { room: "X", deck: 6 };
-	assert.equal(objective(g).deck, 6); assert.equal(liftTo(g, 6)!.to, 1); assert.match(objective(g).text, /lift to Concourse/);
+	assert.equal(objective(g).deck, 6); assert.equal(liftTo(g, 6)!.to, 1); assert.match(objective(g).text, /You do not know the way there yet/); assert.ok(!knowsWay(g, 1));
+	// (once you have seen the way to the lift, it is named; the decks beyond stay unknown)
+	g.facts[1].card = { room: "X", deck: 1 }; g.p.cards = ["red", "blue", "green", "violet", "white"]; g.explored.fill(1); assert.ok(knowsWay(g, 1)); assert.match(objective(g).text, /lift to Concourse/); assert.ok(!knowsWay(g, 6));
+	g.p.cards = []; const l = g.level, x = l.lifts[0]; for (const d of l.doors) if (steps(d, x) > 1) d.lock = "violet"; assert.ok(!knowsWay(g, 1), "a lock without its card is no way");
 });
 
 test("a turret sees only its cone, cannot turn while it cools, and one strike from behind ends it", () => {
@@ -587,7 +590,7 @@ test("a camera console is pressed from the free cell before it", () => {
 
 test("the Overseer: his deeds come when they fit, and each ends as he said", async () => {
 	const { DEEDS, MEETING, ORDERS, WORDS } = await import("../src/core/marr.ts"), ends = { help: 0, offer: 0, refused: 0, blast: 0, sleepers: 0 }; let bells = 0, orders = 0, spoken = 0;
-	for (let seed = 1; seed <= 60; seed++) {
+	for (let seed = 1; seed <= 110; seed++) {
 		const g = newGame(seed, 2); g.p.maxHp = 400;
 		for (let deck = 1; deck < 6; deck++) {
 			const lift = g.level.lifts.find(x => g.left[x.to] < 0); if (!lift) break;
@@ -1078,6 +1081,26 @@ test("a loader runs out of fuel when it falls: it gives no spark, but where it b
 	const kill = (fire: boolean) => { const g = hall(), l = g.level, b = foe(g, "brute", 8, 5); b.hp = 1; b.stun = 9; if (fire) l.pools = [{ x: 9, y: 5, t: 9, fire: true }]; g.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; g.p.hand = 0; look(g); act(g, { type: "fire", x: 8, y: 5 }); assert.ok(!l.actors.includes(b)); return l; };
 	const dry = kill(false); assert.ok(dry.spills!.length >= 4 && dry.spills!.some(q => q.x === 8 && q.y === 5)); assert.ok(!dry.pools?.some(q => q.fire));
 	const hot = kill(true); assert.ok(hot.pools!.filter(q => q.fire).length >= 4);
+});
+test("a fuse box lets off its charge once: it hurts what stands before it, stops machines, and takes your shield", () => {
+	const g = hall(), l = g.level; l.fuses = [{ x: 8, y: 0 }]; g.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; g.p.hand = 0; g.p.x = 8; g.p.y = 6; const r = foe(g, "robot", 8, 2), far = foe(g, "robot", 12, 2); r.id = 5; far.id = 6; r.hp = r.max = far.hp = far.max = 90; look(g);
+	const s = aim(g, { x: 8, y: 0 }); assert.ok(s.ok && s.fuse && !s.self, s.why); act(g, { type: "fire", x: 8, y: 0 }); assert.equal(r.hp, 76); assert.equal(far.hp, 90); assert.ok((r.stun ?? 0) >= 2); assert.ok(l.fuses[0].out); assert.ok(!aim(g, { x: 8, y: 0 }).fuse);
+	const h = hall(); h.level.fuses = [{ x: 8, y: 0 }]; h.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; h.p.hand = 0; h.p.x = 8; h.p.y = 2; h.p.hp = h.p.maxHp = 90; look(h); assert.match(aim(h, { x: 8, y: 0 }).self!, /no shield/); act(h, { type: "fire", x: 8, y: 0 }); assert.equal(h.p.shield, 0); assert.equal(h.over, "");
+});
+test("one shot is enough for a transformer: it hurts and stops all within three cells; three barrels reach farther than one", () => {
+	const with_ = (kind: "transformer" | "barrel" | "barrels", hp: number) => { const g = hall(), l = g.level; g.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; g.p.hand = 0; g.p.x = 2; g.p.y = 5; l.cover = [{ x: 9, y: 5, kind, hp, max: hp }]; const near = foe(g, "robot", 9, 8), far = foe(g, "robot", 14, 5); near.id = 5; far.id = 6; near.hp = near.max = far.hp = far.max = 200; near.stun = far.stun = 0; look(g); let n = 0; while (l.cover.length && n++ < 3) act(g, { type: "fire", x: 9, y: 5 }); return { n, near, far }; };
+	const t = with_("transformer", 8); assert.equal(t.n, 1); assert.equal(t.near.hp, 170); assert.ok((t.near.stun ?? 0) > 3); assert.equal(t.far.hp, 200);
+	assert.equal(with_("barrel", 8).near.hp, 200); assert.equal(with_("barrels", 14).near.hp, 155);
+});
+test("no large room stands empty, the later decks have barrels and transformers, and a chair stands where the screen looks", () => {
+	let bare = 0, rooms = 0, desks = 0; const n = { fuses: [0, 0, 0, 0, 0, 0, 0], barrels: 0, transformers: 0 }, N = 12;
+	for (let seed = 1; seed <= N; seed++) makeStation(makeRng(seed * 19), 1).levels.forEach((l, d) => {
+		n.fuses[d] += l.fuses?.length ?? 0; for (const f of l.fuses ?? []) assert.ok(tile(l, f.x, f.y) === WALL && tile(l, f.x, f.y + 1) === FLOOR && !coverAt(l, f.x, f.y + 1));
+		if (d > 2) { n.barrels += l.cover.filter(c => c.kind === "barrel" || c.kind === "barrels").length; n.transformers += l.cover.filter(c => c.kind === "transformer").length; }
+		for (const c of l.cover) if (c.kind === "desk") for (const s of l.chairs ?? []) if (s.kind === "swivel" && steps(s, c) === 1 && (s.x === c.x || s.y === c.y) && s.dir === ((c.dir! + 4) % 8)) { const [dx, dy] = DIRS[c.dir!]; if (s.x === c.x + dx && s.y === c.y + dy) desks++; }
+		for (const r of l.rooms) if (r.w * r.h >= 30 && !l.works?.some(w => w.room === r.id)) { rooms++; if (l.cover.filter(c => l.roomAt[idx(l, c.x, c.y)] === r.id).length < 3) bare++; }
+	});
+	console.log(JSON.stringify({ rooms, bare, desks, ...n })); assert.ok(bare < rooms * 0.05, `${bare} of ${rooms}`); assert.ok(desks > N); assert.ok(n.fuses.slice(0, 3).every(k => k >= 2 * N), n.fuses.join()); assert.ok(n.barrels > 6 * N && n.transformers > 3 * N);
 });
 test("a sentry turns after you while it aims, and rests less the harder the game", () => {
 	// turns from one burst to the next: calm, normal, hard

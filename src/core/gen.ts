@@ -7,6 +7,7 @@ import { grating, WORKS } from "./works.ts";
 import { HINTS } from "./secrets.ts";
 import { wetOf } from "./water.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
+import { windows } from "./lamps.ts";
 import { fresher, refresh } from "./pages.ts";
 import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, MARR, SURGE_LOGS, NEST_LOG, OVERRIDE_LOG, many, PACKS, SINCE, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, ORANGE_LOGS, WHITE_LOGS } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room, type Works, type WorksKind } from "./types.ts";
@@ -604,14 +605,51 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		}
 	}
 	furnish(rng, l, l.rooms, sizes, put, sit);
+	// boxes full of current on the upper walls: several on the first decks, one or two farther down, where there are transformers
+	{
+		let boxes = g.deck < 3 ? 3 + rng.int(2) : 1 + rng.int(2);
+		const glass = new Set(windows(l).flatMap(w => w.side === 0 ? w.cells.map(c => idx(l, c.x, c.y)) : []));
+		for (const r of rng.shuffle(l.rooms.filter(r => !isSmall(r) && !l.works?.some(w => w.room === r.id) && !l.gates?.some(q => l.roomAt[idx(l, q.x, q.y + 1)] === r.id)))) {
+			if (!boxes) break;
+			const at = cells(r, (x, y) => y === r.y && x > r.x && x < r.x + r.w - 1 && tile(l, x, y - 1) === WALL && !glass.has(idx(l, x, y)) && !low(l, x, y) && ![1, 2].some(k => l.cover.some(c => c.x === x && c.y === y + k)) && !nearDoor(x, y) && !l.lifts.some(q => Math.abs(q.x - x) < 2 && Math.abs(q.y - y) < 4)
+				&& !l.actors.some(a => (a.kind === "camera" || a.kind === "turret") && Math.max(Math.abs(a.x - x), Math.abs(a.y - y)) < 2) && !(Math.abs(l.terminal.x - x) < 2 && Math.abs(l.terminal.y - y) < 2) && !l.remains?.some(q => q.kind.startsWith("vent") && Math.abs(q.x - x) < 2 && q.y === y))[0];
+			if (!at) continue;
+			(l.fuses ??= []).push({ x: at.x, y: at.y - 1 }); taken.add(idx(l, at.x, at.y)); boxes--;
+		}
+	}
 	for (const r of l.rooms) {
 		if (calm.has(r) && r !== start) continue;
 		const stands = l.cover.filter(c => l.roomAt[idx(l, c.x, c.y)] === r.id).length, groups = Math.max(guarded.has(r) ? 2 : 0, (guarded.has(r) ? 5 : r === start || isSmall(r) ? 1 : 2 + rng.int(3)) - (stands >> 1));
 		for (let n = 0; n < groups; n++) {
 			const c = cells(r, (x, y) => x > r.x && x < r.x + r.w - 1 && y > r.y && y < r.y + r.h - 1)[0];
 			if (!c) break;
-			const [dx, dy] = rng.pick([DIRS[2], DIRS[4]]), kind: CoverKind = guarded.has(r) ? rng.pick(["barrier", "crate"]) : rng.pick(["crate", "crate", "barrier", "barrel"]);
-			for (const p of kind === "barrel" ? [c] : [c, { x: c.x + dx, y: c.y + dy }]) put(p, r, kind);
+			const [dx, dy] = rng.pick([DIRS[2], DIRS[4]]), kind: CoverKind = guarded.has(r) ? rng.pick(["barrier", "crate"]) : rng.pick(["crate", "crate", "barrier", g.deck > 2 && rng.next() < 0.5 ? "barrels" : "barrel"]);
+			for (const p of kind === "barrel" || kind === "barrels" ? [c] : [c, { x: c.x + dx, y: c.y + dy }]) put(p, r, kind);
+		}
+	}
+
+	// what still stands empty is filled: nowhere five by five cells with nothing in them, unless the room is for something else
+	{
+		let power = [0, 0, 0, 1, 2, 2, 2][g.deck], fuel = [1, 1, 1, 3, 1, 3, 2][g.deck];
+		for (const r of rng.shuffle(l.rooms)) {
+			if (isSmall(r) || r === deep || r === nest || stores.includes(r) || l.works?.some(w => w.room === r.id) || l.gates?.some(q => l.roomAt[idx(l, q.x, q.y + 1)] === r.id)) continue;
+			const quiet = calm.has(r), full = () => [...l.cover, ...(l.chairs ?? []), ...l.actors.filter(steel)].filter(c => l.roomAt[idx(l, c.x, c.y)] === r.id);
+			let most = Math.ceil(sizes[r.id] * 0.24) - full().length;
+			for (let n = 0; n < 12 && most > 0; n++) {
+				const stuff = full(), gap = (x: number, y: number) => Math.min(9, ...stuff.map(c => Math.max(Math.abs(c.x - x), Math.abs(c.y - y)))), spots = cells(r, (x, y) => gap(x, y) > 2 && !l.items.some(i => i.x === x && i.y === y));
+				if (!spots.length) break;
+				// (the emptiest first, and not hard against the wall if it can be helped)
+				const edge = (c: Pos) => Number(c.x === r.x || c.y === r.y || c.x === r.x + r.w - 1 || c.y === r.y + r.h - 1), c = spots.sort((a, b) => edge(a) - edge(b) || gap(b.x, b.y) - gap(a.x, a.y))[0], own = Object.keys(KITS[r.name] ?? {}) as FurnitureKind[];
+				const flat = rng.next() < 0.6, [dx, dy] = flat ? [1, 0] : [0, 1], side = { x: c.x + dx, y: c.y + dy }, roll = rng.next();
+				let kind: CoverKind, two = true;
+				if (!quiet && power > 0 && roll < 0.45) { kind = "transformer"; two = false; }
+				else if (!quiet && r !== start && fuel > 0 && roll < 0.7) { kind = g.deck > 2 && rng.next() < 0.6 ? "barrels" : "barrel"; two = false; }
+				else kind = rng.pick([...own.filter(k => FILLS.has(k)), ...own.filter(k => FILLS.has(k)), ...FILL[g.deck]]);
+				if (!put(c, r, kind, flat || !two ? 4 : 2)) { taken.add(idx(l, c.x, c.y)); continue; }
+				most--; if (kind === "transformer") power--; if (kind === "barrel" || kind === "barrels") fuel--;
+				if (two && kind !== "desk" && kind !== "table" && put(side, r, kind, flat ? 4 : 2)) most--;
+				if (kind === "desk") sit({ x: c.x, y: c.y + 1 }, r, "swivel", 0);
+			}
 		}
 	}
 
@@ -698,6 +736,12 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	return l;
 }
 
+/** What fills a room that is too empty: of its own furniture these, and else what a deck has standing about. */
+const FILLS: ReadonlySet<FurnitureKind> = new Set(["seat", "plant", "pallet", "planter", "bench", "rack", "table"]);
+const FILL: CoverKind[][] = [
+	["plant", "crate", "wheelchair", "bed"], ["seat", "plant", "crate", "table"], ["planter", "planter", "plant", "crate"], ["pallet", "pallet", "crate", "barrier"],
+	["bench", "bench", "plant", "crate"], ["pallet", "crate", "barrier", "rack"], ["rack", "rack", "crate", "plant"],
+];
 /** The furniture of every room, by its name (see KITS). `put` refuses what would be in the way. */
 function furnish(rng: Rng, l: Level, rooms: Room[], sizes: number[], put: (p: Pos, r: Room, kind: CoverKind, dir?: Dir) => boolean, sit: (p: Pos, r: Room, kind: NonNullable<typeof CHAIR[FurnitureKind]>, dir: Dir) => void) {
 	const step = (p: Pos, dir: number): Pos => ({ x: p.x + DIRS[dir][0], y: p.y + DIRS[dir][1] }), back = (dir: Dir) => ((dir + 4) % 8) as Dir;
@@ -737,8 +781,8 @@ function furnish(rng: Rng, l: Level, rooms: Room[], sizes: number[], put: (p: Po
 				if (place === "mid" && DIRS.some((_, k) => !inside(step(c, k)) || l.cover.some(q => same(q, step(c, k))))) continue;
 				const dir = rng.pick(kind === "wheelchair" ? [1, 2, 3, 5, 6, 7] as Dir[] : [4, 4, 2, 6] as Dir[]);
 				if (!down(c, dir)) { if (more <= 0) break; continue; }
-				// (behind a desk, so that the one who sits there sees who comes in; round a table)
-				if (chair) for (const k of kind === "table" ? [2, 6] as Dir[] : [back(dir)]) sit(step(c, k), r, chair, back(k));
+				// (at a desk on the side of its screen; round a table)
+				if (chair) for (const k of kind === "table" ? [2, 6] as Dir[] : [dir]) sit(step(c, k), r, chair, back(k));
 			}
 		}
 		// here they do not only stand along the walls: rows of them, with a way between any two and an aisle down the middle

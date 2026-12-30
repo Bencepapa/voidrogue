@@ -70,7 +70,7 @@ test("steady sounds come from what burns, runs and turns: five at most", () => {
 		for (const at of l.lifts) { const h = heard({ ...g, level: l, p: { ...g.p, x: at.x, y: at.y } }); assert.ok(h.length <= 5); for (const s of h) { assert.ok(h.filter(o => o.kind === s.kind).length <= 2); assert.ok(s.voices.length <= 2); } }
 	} }
 	for (const k of ["fire", "server", "engine", "bubbles", "water"]) assert.ok(kinds.has(k), k);
-	const g = newGame(1), l = g.level, near = { x: g.p.x + 1, y: g.p.y }; l.cover = []; l.fires = []; l.actors = [{ id: 1, kind: "turret", hp: 9, max: 9, dir: 0, state: "idle", t: 0, goal: null, home: 0, ...near }];
+	const g = newGame(1), l = g.level, near = { x: g.p.x + 1, y: g.p.y }; l.cover = []; l.fires = []; l.fuses = []; l.actors = [{ id: 1, kind: "turret", hp: 9, max: 9, dir: 0, state: "idle", t: 0, goal: null, home: 0, ...near }];
 	// a sentry is heard when it turns, and only then
 	const faces = new Map<number, number>(), turret = l.actors[0]; assert.equal(turned(g, faces).length, 0); assert.equal(turned(g, faces).length, 0); turret.dir = 1; assert.equal(turned(g, faces).length, 1); assert.equal(turned(g, faces).length, 0); turret.state = "off"; turret.dir = 2; assert.equal(turned(g, faces).length, 0); assert.equal(heard(g).length, 0);
 	// a small fire from one cell, a big one from three; a tank from one, two from two, three in a row from four

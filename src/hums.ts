@@ -26,9 +26,10 @@ export function sourcesOf(l: Level): Source[] {
 		if (c.lit) add("fire", c);
 		if (c.over) add("howl", c, 1 + Math.max(0, 12 - c.over) * 0.05);
 		else if (c.kind === "generator") add("engine", c);
-		if (c.kind === "rack") add("server", c); else if (c.kind === "tank") add("bubbles", c); else if (c.kind === "fountain") add("water", c);
+		if (c.kind === "rack") add("server", c); else if (c.kind === "transformer") add("server", c, 0.7); else if (c.kind === "tank") add("bubbles", c); else if (c.kind === "fountain") add("water", c);
 		if (c.leak?.length) add("water", c);
 	}
+	for (const q of l.fuses ?? []) if (!q.out) add("server", { x: q.x, y: q.y + 1 }, 1.5);
 	for (const p of l.pipes ?? []) if (p.hole && p.t) add(p.lit ? "fire" : "hiss", p.hole);
 	for (const w of l.works ?? []) if (w.state === "on" && (w.kind === "rain" || w.kind === "purge")) { const r = l.rooms[w.room]; add(w.kind === "rain" ? "water" : "hiss", { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }); }
 	if (l.disco !== undefined) { const r = l.rooms[l.disco]; add("beat", { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }); }
