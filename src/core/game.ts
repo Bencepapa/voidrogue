@@ -527,6 +527,16 @@ export function flow(l: Level, c: Pos): Pos[] {
 	}
 	return out;
 }
+/** A loader runs on what it carries. It is all pipes and pistons and gives no spark of its own, so the fuel lies there until something else lights it. */
+const LOADER_CELLS = 5;
+function drain(g: Game, a: Pos) {
+	const l = g.level, floor = (q: Pos) => tile(l, q.x, q.y) === FLOOR && !coverAt(l, q.x, q.y), wet = [{ x: a.x, y: a.y }, ...flow(l, a)].filter((q, i, all) => floor(q) && !spilled(l, q) && all.findIndex(o => same(o, q)) === i).slice(0, LOADER_CELLS);
+	// (where it burns already, that burns as well)
+	const hot = [a, ...wet].some(q => burns(l, q.x, q.y) || SIDES.some(([dx, dy]) => burns(l, q.x + dx, q.y + dy)));
+	for (const q of wet) if (!burns(l, q.x, q.y)) (l.spills ??= []).push({ x: q.x, y: q.y });
+	if (wet.length && visible(g, a)) say(g, "Fuel runs out of the broken loader.", "warn");
+	if (hot) for (const q of wet) light(g, q, 80);
+}
 /** The pipe on the wall beside a cell; the piece of wall itself will do as well. */
 export function pipeAt(l: Level, q: Pos): { pipe: Pipe; at: Pos } | undefined {
 	for (const pipe of l.pipes ?? []) { const [dx, dy] = DIRS[pipe.side], at = pipe.cells.find(c => same(c, q) || (c.x + dx === q.x && c.y + dy === q.y)); if (at) return { pipe, at }; }
@@ -793,7 +803,8 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 		return;
 	}
 	g.level.actors.splice(g.level.actors.indexOf(a), 1);
-	if ((ENEMIES[a.kind].machine || a.kind === "mender" || a.kind === "turret") && light(g, a, delay + 80) && visible(g, a)) say(g, `Sparks fly from the broken ${called(a)}.`, "warn");
+	if (a.kind === "brute") drain(g, a);
+	else if ((ENEMIES[a.kind].machine || a.kind === "mender" || a.kind === "turret") && light(g, a, delay + 80) && visible(g, a)) say(g, `Sparks fly from the broken ${called(a)}.`, "warn");
 	if (a.kind !== "egg" && !a.again) { g.kills++; fell(g, a.kind); }
 	if (REBUILT.has(a.kind) && !a.again && (g.hard ?? 1) > 1) (g.level.wrecks ??= []).push({ a, t: 0 });
 	if (a.down) { say(g, "The light at its neck goes out. This one stays down.", "good"); return; }
@@ -1512,7 +1523,7 @@ function turret(g: Game, a: Actor) {
 	function fires(spots: boolean) {
 		a.state = "cool"; a.t = TURRET_COOLS + Number(g.hard === 0) - (leaderOf(g, a) ? 1 : 0);
 		const at = spots ? g.p : a.goal!;
-		for (let n = 0; n < 3; n++) g.events.push({ type: "shot", from: { x: a.x, y: a.y }, to: { x: at.x, y: at.y }, by: "enemy", delay: n * 110 });
+		for (let n = 0; n < 3; n++) g.events.push({ type: "shot", from: { x: a.x, y: a.y }, to: { x: at.x, y: at.y }, by: "bullet", delay: n * 110 });
 		if (spots) { hurtPlayer(g, a, name, dmg, 3); a.goal = { x: g.p.x, y: g.p.y }; }
 		else {
 			say(g, "The sentry turret fires at where you were.", "good");
@@ -1708,7 +1719,7 @@ function walker(g: Game, a: Actor) {
 		return;
 	}
 	if (a.kind === "trooper") {
-		const fires = () => { g.events.push({ type: "shot", from: { x: a.x, y: a.y }, to: { x: p.x, y: p.y }, by: "enemy", delay: 0 }); hurtPlayer(g, a, nameOf(a), damageOf(a)); a.state = "move"; };
+		const fires = () => { g.events.push({ type: "shot", from: { x: a.x, y: a.y }, to: { x: p.x, y: p.y }, by: "bullet", delay: 0 }); hurtPlayer(g, a, nameOf(a), damageOf(a)); a.state = "move"; };
 		if (a.state === "aim") {
 			if (seesYou) return fires();
 			a.state = "hunt";

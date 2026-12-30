@@ -87,6 +87,20 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 				if (t < 140) flash(a, T * 0.5, 1 - t / 140); if (t > 90 && t < 330) flash(b, T * 0.55, 1 - (t - 90) / 240);
 				continue;
 			}
+			if (ev.by === "bullet" || ev.by === "ally") {
+				// a round: a short bright dash that crosses the room, a flash where it leaves the barrel and sparks where it strikes
+				const FLIES = 130, k = t / FLIES, far = Math.hypot(dx, dy) || 1, dash = Math.min(0.5, 1.1 / far), a = at(ev.from.x + dx / far * 0.35, 0.45, ev.from.y + dy / far * 0.35), b = at(ev.to.x, 0.42, ev.to.y), on = (f: number): [number, number] => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], color = SHOTS[ev.by];
+				c.lineCap = "round";
+				if (k < 1 + dash) for (const [paint, wide, alpha] of [[color, 0.17, 0.55], ["#fff6dc", 0.075, 1]] as const) { c.globalAlpha = alpha; c.strokeStyle = paint; c.lineWidth = Math.max(2, T * wide); c.beginPath(); c.moveTo(...on(Math.max(0, k - dash))); c.lineTo(...on(Math.min(1, k))); c.stroke(); }
+				// (what is left of it in the air, so that you see where it came from)
+				c.globalAlpha = 0.22 * Math.max(0, 1 - t / 300); c.strokeStyle = color; c.lineWidth = Math.max(1, T * 0.035); c.beginPath(); c.moveTo(...a); c.lineTo(...on(Math.min(1, k))); c.stroke();
+				const flash = (p: [number, number], r: number, alpha: number) => { const glow = c.createRadialGradient(...p, 0, ...p, r); glow.addColorStop(0, "#fff"); glow.addColorStop(0.35, ev.by === "ally" ? color : "#ffc45a"); glow.addColorStop(1, "transparent"); c.globalAlpha = alpha; c.fillStyle = glow; c.fillRect(p[0] - r, p[1] - r, 2 * r, 2 * r); };
+				if (t < 70) flash(a, T * 0.36, 1 - t / 70);
+				const s = (t - FLIES) / 170;
+				if (s > 0 && s < 1) { flash(b, T * 0.26, 1 - s); c.globalAlpha = 1 - s; c.strokeStyle = "#ffe2a0"; c.lineWidth = Math.max(1, T * 0.03); for (let i = 0; i < 5; i++) { const w = Math.atan2(a[1] - b[1], a[0] - b[0]) + (i - 2) * 0.45 + ((ev.delay / 110) % 3) * 0.13, r = T * (0.12 + 0.36 * s); c.beginPath(); c.moveTo(b[0] + Math.cos(w) * r * 0.6, b[1] + Math.sin(w) * r * 0.6); c.lineTo(b[0] + Math.cos(w) * r, b[1] + Math.sin(w) * r); c.stroke(); } }
+				c.lineCap = "butt";
+				continue;
+			}
 			if (ev.path) {
 				// (between mirrors: it runs along its whole way)
 				const all = ev.path, far = all.slice(1).map((q, i) => Math.hypot(q[0] - all[i][0], q[1] - all[i][1])), sum = far.reduce((a, b) => a + b, 0); let left = sum * Math.min(1, t / 120);

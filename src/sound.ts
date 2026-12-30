@@ -9,6 +9,8 @@ import type { Settings } from "./settings.ts";
 type Samples = Partial<Record<string, AudioBuffer>>;
 /** The recorded effects, and how loud each is played: as loud as the made one it stands for (measured). */
 export const RECORDED: Record<string, number> = { acid: 0.34, aim: 0.16, alarm: 0.15, ally: 0.91, beep: 0.15, bite: 0.15, boom: 1.02, break: 0.34, card: 0.56, console: 0.28, emp: 1.14, enemy: 0.22, hit: 0.08, hum: 0.31, hurt: 0.47, husk: 0.29, insect: 0.5, laser: 0.57, loader: 0.22, locked: 0.39, log: 0.2, mend: 0.73, off: 0.71, pickup: 0.66, pistol: 0.72, robot: 0.24, set: 0.37, shield: 0.41, shielded: 0.33, shotgun: 1.68, shriek: 0.3, strike: 0.15, toss: 0.16, unlock: 1.11, vent: 1.15, door: 0.59, splash: 0.22, page: 0.24, call: 0.69, tannoy: 0.22, voice: 0.49, lift: 0.41, wake: 0.69, smoke: 0.86 };
+/** What only he says or does. */
+const HIS: ReadonlySet<string> = new Set(["voice", "tannoy", "call"]);
 const MUSIC = ["quarantine", "concourse", "hydroponics", "cargo", "laboratories", "reactor", "signal"];
 /** The title and the way out have a piece of their own. */
 const TITLE = -2;
@@ -27,6 +29,8 @@ export class Synth {
 		for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 	}
 
+	/** What to do when a sound is asked for that has not been fetched yet. */
+	late: ((name: string, out: AudioNode) => void) | null = null;
 	/** The echo of the room: what is sent there rings on. */
 	echo: AudioNode | null = null;
 	/** Where a sound goes: by each way it takes to your ears, and a share of each to the echo. */
@@ -82,11 +86,14 @@ export class Synth {
 	/** Names are those of the events (see Cue and Ev), and a few of its own. */
 	play(name: string, out: AudioNode, t: number, kind?: ActorKind) {
 		const r = 0.94 + Math.random() * 0.12;
-		{ const [rec, rate] = name === "notice" ? this.voiceOf(kind) : [name, 1]; if (rec in RECORDED && this.sample(rec, out, t, RECORDED[rec], rate * (["card", "log", "hum", "alarm", "shield", "voice", "tannoy", "call", "lift", "bell"].includes(rec) ? 1 : r))) { if (name === "smoke") this.hiss(out, t + 0.08, 1.4, 0.3, "bandpass", 3400, 900, 0.7, 0.08); return; } }
+		{ const [rec, rate] = name === "notice" ? this.voiceOf(kind) : name === "bullet" ? ["pistol", 0.78] : [name, 1]; if (rec in RECORDED && this.sample(rec, out, t, RECORDED[rec] * (name === "bullet" ? 0.6 : 1), rate * (["card", "log", "hum", "alarm", "shield", "voice", "tannoy", "call", "lift", "bell"].includes(rec) ? 1 : r))) { if (name === "smoke") this.hiss(out, t + 0.08, 1.4, 0.3, "bandpass", 3400, 900, 0.7, 0.08); return; } }
+		// (Marr has a voice of his own. As long as it has not come he says nothing, rather than hum with a made one)
+		if (HIS.has(name)) { this.late?.(name, out); return; }
 		switch (name) {
 			// (the motor of a sentry that turns: a short low buzz)
 			case "servo": for (const [f, v] of [[98, 0.1], [196, 0.075], [294, 0.045], [393, 0.02]]) this.tone(out, t, 0.42, v, "sine", f * 0.96, f, 0.07, [24, f * 0.02]); this.hiss(out, t, 0.36, 0.035, "bandpass", 620, 700, 1.5, 0.07); break;
 			case "step": if (!this.sample("step", out, t, 0.5, r)) this.hiss(out, t, 0.07, 0.2, "lowpass", 500, 150); this.tone(out, t, 0.06, 0.05, "sine", 1700 * r, 1500); break; // (a metal floor)
+			case "bullet": this.hiss(out, t, 0.14, 0.5, "bandpass", 1900 * r, 420, 0.7); this.tone(out, t, 0.1, 0.45, "triangle", 260 * r, 55); break;
 			case "pistol": this.hiss(out, t, 0.16, 0.7, "bandpass", 2400 * r, 500, 0.7); this.tone(out, t, 0.12, 0.6, "triangle", 320 * r, 60); break;
 			case "shotgun": this.hiss(out, t, 0.42, 1, "lowpass", 4200 * r, 220, 0.5); this.tone(out, t, 0.25, 0.8, "sine", 150, 38); this.hiss(out, t + 0.4, 0.06, 0.18, "bandpass", 2600, 2600, 3); this.hiss(out, t + 0.52, 0.07, 0.2, "bandpass", 1700, 1700, 3); break;
 			case "laser": this.tone(out, t, 0.34, 0.22, "sawtooth", 2300 * r, 180); this.tone(out, t, 0.34, 0.2, "square", 1160 * r, 90); this.hiss(out, t, 0.2, 0.2, "highpass", 5000, 2500); break;
@@ -170,7 +177,7 @@ export function turned(g: Game, faces: Map<number, number>): Actor[] {
 	faces.clear(); for (const a of g.level.actors) if (a.kind === "turret") faces.set(a.id, a.dir);
 	return out.sort((a, b) => Math.hypot(a.x - g.p.x, a.y - g.p.y) - Math.hypot(b.x - g.p.x, b.y - g.p.y));
 }
-export const NAMES = ["shatter", "servo", "step", "splash", "weld", "bang", "klaxon", "gas", "pop", "rain", "echo", "freeze", "switch", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "page", "call", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
+export const NAMES = ["shatter", "servo", "step", "splash", "weld", "bang", "klaxon", "gas", "pop", "rain", "echo", "freeze", "switch", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "bullet", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "page", "call", "unlock", "locked", "console", "off", "roll", "shield", "aim", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
 
 /** What has to be heard over the shots although it is a small sound (measured: these came out faint). */
 const LOUDER: Record<string, number> = { splash: 1.8, weld: 0.8, bang: 0.7, bell: 2.4, voice: 1.4, tannoy: 1.4, hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, page: 1.6, break: 1.8, locked: 1.5, acid: 1.5 };
@@ -178,7 +185,7 @@ const LOUDER: Record<string, number> = { splash: 1.8, weld: 0.8, bang: 0.7, bell
 /** What an event sounds like; null: like nothing. */
 export function soundOf(ev: Ev, p: Pos): { name: string; at: Pos; delay: number; kind?: ActorKind } | null {
 	switch (ev.type) {
-		case "shot": return { name: ev.by === "ally" ? "enemy" : ev.by, at: ev.from, delay: ev.delay };
+		case "shot": return { name: ev.by === "ally" ? "bullet" : ev.by, at: ev.from, delay: ev.delay };
 		case "toss": return { name: "toss", at: ev.from, delay: ev.delay };
 		case "boom": return { name: ev.hue === "emp" ? "emp" : ev.hue === "smoke" ? "smoke" : ev.r ? "boom" : "break", at: ev.at, delay: ev.delay };
 		case "float": return ev.tone === "hit" ? { name: "hit", at: ev.at, delay: ev.delay } : ev.tone === "hurt" ? { name: "hurt", at: ev.at, delay: ev.delay } : ev.tone === "shield" ? { name: "shielded", at: ev.at, delay: ev.delay } : null;
@@ -229,8 +236,19 @@ export class Sound {
 		const synth = this.synth;
 		for (const name of ["step"] as const) void fetch(`${this.base}${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
 		void fetch(`${this.base}fx/burning.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => this.around?.record("fire", b)).catch(() => this.around?.make("fire"));
-		for (const name of Object.keys(RECORDED)) void fetch(`${this.base}fx/${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
+		// (some forty at once: on a phone one of them fails now and then, so each is asked for again. Until then the made ones do)
+		const coming = new Map<string, Promise<boolean>>(), get = (name: string): Promise<boolean> => { let p = coming.get(name); if (!p) { p = this.fetched(c, name).then(b => { if (b) synth.samples[name] = b; else coming.delete(name); return !!b; }); coming.set(name, p); } return p; };
+		for (const name of Object.keys(RECORDED)) void get(name);
+		synth.late = (name, out) => { const asked = performance.now(); void get(name).then(ok => { if (ok && performance.now() - asked < 2500) synth.play(name, out, c.currentTime + 0.01); }); };
 		this.levels(this.set);
+	}
+	/** One recorded sound, asked for up to five times. */
+	private async fetched(c: AudioContext, name: string): Promise<AudioBuffer | null> {
+		for (let n = 0; n < 5; n++) {
+			if (n) await new Promise(done => setTimeout(done, 600 * 2 ** n));
+			try { const r = await fetch(`${this.base}fx/${name}.mp3`); if (r.ok) return await c.decodeAudioData(await r.arrayBuffer()); } catch { /* once more */ }
+		}
+		return null;
 	}
 	/** From the settings: 0 to 10 each, 0 is off. */
 	levels(set: Pick<Settings, "sound" | "music" | "echo" | "around">) {

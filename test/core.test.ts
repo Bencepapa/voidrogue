@@ -1074,6 +1074,11 @@ test("pages he knows come up less often, hints take the place of some; cards, hi
 	for (const q of HINTS) { assert.ok(q[0].length + q[1].length < 312, q[1]); assert.match(markNames(q[0]), /class="name"/, q[0]); } assert.equal(new Set(HINTS.map(q => q[1])).size, HINTS.length);
 	assert.deepEqual(keysOf([HINTS[2][1], "Somebody else wrote this."]), ["hint2"]);
 });
+test("a loader runs out of fuel when it falls: it gives no spark, but where it burns it burns", () => {
+	const kill = (fire: boolean) => { const g = hall(), l = g.level, b = foe(g, "brute", 8, 5); b.hp = 1; b.stun = 9; if (fire) l.pools = [{ x: 9, y: 5, t: 9, fire: true }]; g.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; g.p.hand = 0; look(g); act(g, { type: "fire", x: 8, y: 5 }); assert.ok(!l.actors.includes(b)); return l; };
+	const dry = kill(false); assert.ok(dry.spills!.length >= 4 && dry.spills!.some(q => q.x === 8 && q.y === 5)); assert.ok(!dry.pools?.some(q => q.fire));
+	const hot = kill(true); assert.ok(hot.pools!.filter(q => q.fire).length >= 4);
+});
 test("a sentry turns after you while it aims, and rests less the harder the game", () => {
 	// turns from one burst to the next: calm, normal, hard
 	const every = [0, 1, 2].map(hard => { const g = hall(), t = foe(g, "turret", 9, 5, 6), at: number[] = []; g.hard = hard as 0; for (let i = 0; i < 14; i++) { g.p.hp = g.p.maxHp = 900; act(g, { type: "wait" }); if (g.events.some(e => e.type === "shot")) at.push(i); } assert.ok(t.hp); return at[1] - at[0]; });

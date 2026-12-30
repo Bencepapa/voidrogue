@@ -102,7 +102,7 @@ export interface Player extends Pos {
 }
 export interface Msg { turn: number; text: string; tone: "info" | "good" | "bad" | "warn" }
 export type Ev =
-	| { type: "shot"; from: Pos; to: Pos; /** of a laser between mirrors: all the corners of its way */ path?: [number, number][]; by: WeaponId | "enemy" | "acid" | "ally"; delay: number }
+	| { type: "shot"; from: Pos; to: Pos; /** of a laser between mirrors: all the corners of its way */ path?: [number, number][]; by: WeaponId | "enemy" | "acid" | /** out of the barrels of husks and sentries; of a sentry that is yours */ "bullet" | "ally"; delay: number }
 	| { type: "float"; at: Pos; text: string; tone: "hurt" | "shield" | "block" | "hit" | "info"; delay: number; /** ms it stays, if longer than usual */ hold?: number }
 	| { type: "toss"; id: GrenadeId; from: Pos; to: Pos; delay: number }
 	| { type: "boom"; at: Pos; r: number; delay: number; /** what is not fire: two of the grenades, the Overseer's signal, and somebody of flesh who falls */ hue?: "emp" | "smoke" | "signal" | "flesh" }
