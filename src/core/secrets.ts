@@ -43,5 +43,6 @@ export const HINTS: [who: string, text: string][] = [
 	["Guard Ruiz", "When somebody comes at you with a shotgun, do not get behind a desk. I did. After the second shot there was no desk."],
 	["Porter Anselm", "They come out of the duct one after the other, and always through the same hole. So I stopped waiting beside it with a pipe. I set fire to the floor in front of it, and went to bed."],
 	["Night watch Pell", "On Tuesday a steam pipe burst right in front of the camera. Eleven people walked past it, and the alarm stayed quiet. I counted them again on their way back."],
+	["Porter Anselm", "There was a puddle in front of the boiler, and then the oil beside it caught fire. For half a minute I could not see my own hands. The camera could not see them either, and they had two crates of peaches in them."],
 	["Guard Lomax", "The better pistols are not better because they are louder. I shot at the man in front, and the man behind him sat down as well. If you can wait until they stand in line, wait."],
 ];

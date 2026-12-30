@@ -199,6 +199,14 @@ test("a wheelchair rolls ahead of you, bolted furniture takes no harm, a tank le
 	const comes = (deck: number) => { let n = 0; for (let seed = 1; seed <= 400; seed++) { const h = again(); h.deck = deck; h.rng = seed * 104729; h.level.cover = [{ x: 8, y: 5, kind: "tank", hp: 12, max: 12 }]; look(h); act(h, { type: "move", dx: 1, dy: 0 }); n += h.level.actors.length; } return n; };
 	const n = comes(2); assert.ok(n >= 8 && n <= 36, `${n} of 400`); assert.equal(comes(0), 0);
 });
+test("a puddle beside a fire boils away, and nobody sees through its steam for a while; the shotgun holds twelve", () => {
+	const g = hall(); g.level.wet = [{ x: 8, y: 5, size: 1.5, seed: 1 }, { x: 14, y: 5, size: 2, seed: 1 }]; look(g);
+	act(g, { type: "wait" }); assert.equal(g.level.wet!.length, 2);
+	g.level.pools = [{ x: 9, y: 5, t: 9, fire: true }]; act(g, { type: "wait" });
+	assert.deepEqual(g.level.wet!.map(q => q.x), [14]); assert.ok(g.level.clouds!.some(q => same(q, { x: 8, y: 5 })));
+	for (let i = 0; i < 9; i++) act(g, { type: "wait" }); assert.equal(g.level.clouds!.length, 0);
+	g.p.weapons.push({ id: "shotgun", mk: 1, ammo: 5 }); for (const ammo of [11, 12]) { g.level.items = [{ kind: "shells", x: g.p.x + 1, y: g.p.y }]; act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(g.p.weapons.at(-1)!.ammo, ammo); }
+});
 test("a cantor stops the shield from recharging, and a strong one of a kind is stronger", () => {
 	const g = hall(), c = foe(g, "cantor", 11, 5); c.state = "hunt"; g.p.shield = 10; g.p.calm = 9;
 	for (let i = 0; i < 8; i++) act(g, { type: "wait" });

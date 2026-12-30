@@ -84,6 +84,7 @@ export interface Level {
 	/** smoke of a grenade, cell by cell */ clouds?: (Pos & { t: number })[]; mines?: Mine[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];
 	works?: Works[];
+	/** puddles (water.ts) */ wet?: (Pos & { size: number; seed: number })[];
 	/** the room where the crew had its party, by number: the lamps are out there, and a ball of mirrors turns */ disco?: number;
 	/** the departure gates: the wall behind each, and what its board says; only one has a door */ gates?: (Pos & { letter: string; state: "DELAYED" | "CANCELLED" | "BOARDING" })[];
 	/** the stories told on this deck (see scenes.ts) */ tales?: string[];

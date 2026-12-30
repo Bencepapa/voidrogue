@@ -52,7 +52,7 @@ function bot(g: Game): Action {
 	} else if (p.on) return { type: "ware", id: p.on };
 	else if (p.shield < p.maxShield && !g.alarm) return { type: "wait" };
 	// what lies about, then a lock we have the card for, then the lift to a deck with something left to do
-	const want: Pos[] = l.items.filter(i => !(i.kind === "med" && p.hp === p.maxHp) && !(i.kind === "shells" && p.weapons.every(w => w.id !== "shotgun" || w.ammo === 6)) && i.kind !== "cell");
+	const want: Pos[] = l.items.filter(i => !(i.kind === "med" && p.hp === p.maxHp) && !(i.kind === "shells" && p.weapons.every(w => w.id !== "shotgun" || w.ammo === 12)) && i.kind !== "cell");
 	const off = (to: Pos) => (x: number, y: number) => pass(x, y) && (same(to, { x, y }) || !(l.lifts.some(q => q.x === x && q.y === y) || (l.pod && l.pod.x === x && l.pod.y === y)));
 	const go = (to: Pos[]) => to.map(t => path(l, p, t, off(t))).filter(w => w.length).sort((a, b) => a.length - b.length)[0];
 	const step = (way: Pos[]): Action => ({ type: "move", dx: way[0].x - p.x, dy: way[0].y - p.y });

@@ -6,6 +6,7 @@ import { litAt } from "./lamps.ts";
 import { AFTER, ALARM, BACKUP, DEEDS, HUMS, MARR, MEETING, ORDERS, WORDS, type Deed, type Way } from "./marr.ts";
 import { discover, knows } from "./secrets.ts";
 import { BEAT, blown, BURSTS, CRUSH, dropZone, LIES, WINDS, doorsOf as roomDoors, coldRooms, GASSED, grating, isCold, LEAVE, reflected, REST, roomOf, worksIn, worksNext } from "./works.ts";
+import { boils } from "./water.ts";
 import { bodies, actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, path, ray, same, sees, steps, tile } from "./grid.ts";
 import { CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, FLANKERS, POUNDS, STILL, WARES, WEAPONS, WELD, WELD_RANGE, WHEELS, WILD } from "./text.ts";
 import { DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Tally, type Trap, type Works } from "./types.ts";
@@ -579,6 +580,17 @@ const tough = (a: Actor) => !!ENEMIES[a.kind].machine || a.kind === "mender" || 
 /** What a turn in a place costs him. */
 const heatOn = (l: Level, a: Actor, q: Pos) => a.state === "off" && !a.down || a.dormant || a.kind === "turret" || a.kind === "camera" ? 0 : burns(l, q.x, q.y) ? a.kind === "bomb" ? a.hp : tough(a) ? HEAT.machine : HEAT.live : a.down || !warm(l, q) ? 0 : tough(a) ? HEAT.besideMachine : HEAT.besideLive;
 function scorch(g: Game, a: Actor) { const dmg = heatOn(g.level, a, a); if (dmg) hurtActor(g, a, dmg, 0); }
+/** Steam: nobody sees through it, like smoke. */
+function steam(g: Game, at: Pos, r: number) {
+	const l = g.level, cells = around(l, at, r).filter(c => clear(l, at, c));
+	l.clouds = [...(l.clouds ?? []).filter(o => o.t > 6 || !cells.some(c => same(c, o))), ...cells.filter(c => !l.clouds?.some(o => o.t > 6 && same(o, c))).map(c => ({ ...c, t: 6 }))]; cue(g, "gas", at);
+}
+/** A puddle beside a fire is gone at once. */
+function boil(g: Game) {
+	const l = g.level, gone = (l.wet ?? []).filter(q => boils(l, q)); if (!gone.length) return;
+	l.wet = l.wet!.filter(q => !gone.includes(q));
+	for (const q of gone) { steam(g, q, q.size > 1.7 ? 2 : 1); if (visible(g, q)) say(g, "The puddle boils away. Nobody sees through the steam.", "warn"); }
+}
 /** What burns hurts, spreads and burns down. */
 function blaze(g: Game) {
 	const l = g.level, p = g.p;
@@ -1052,6 +1064,8 @@ function works(g: Game) {
 			if (w.state === "rest") { if (--w.t <= 0) w.state = "idle"; continue; }
 			if (w.state !== "on") continue;
 			w.now = 1; cue(g, "rain", mid); const wet = (q: Pos) => l.roomAt[idx(l, q.x, q.y)] === w.room;
+			// (what it puts out hisses)
+			for (const q of [...(l.pools ?? []).filter(q => q.fire), ...l.cover.filter(c => c.lit)]) if (wet(q)) steam(g, q, 1);
 			if (l.pools) l.pools = l.pools.filter(q => !wet(q)); if (l.spills) l.spills = l.spills.filter(q => !wet(q));
 			for (const c of l.cover) if (c.lit && wet(c)) delete c.lit;
 			if (--w.t <= 0) { w.state = "rest"; w.t = 10; delete w.now; if (seen) say(g, "The rain stops."); }
@@ -1359,7 +1373,7 @@ function pickUp(g: Game) {
 		} else if (it.kind === "shells") {
 			const w = p.weapons.find(w => w.id === "shotgun");
 			if (!w || w.ammo === WEAPONS.shotgun.max) left = w ? "The shotgun is full. The shells stay here." : "Shells, but no shotgun yet. They stay here.";
-			else { const n = Math.min(4, WEAPONS.shotgun.max - w.ammo); w.ammo += n; say(g, `Shells +${n}.`, "good"); }
+			else { const n = Math.min(6, WEAPONS.shotgun.max - w.ammo); w.ammo += n; say(g, `Shells +${n}.`, "good"); }
 		} else if (it.kind === "cell") {
 			const full = p.maxShield + SHIELD_EXTRA;
 			if (p.shield >= full) left = "Your shield holds no more. The power cell stays here.";
@@ -1379,6 +1393,7 @@ function endTurn(g: Game) {
 	const l = g.level, p = g.p;
 	g.turn++; tally(g).decks[g.deck]++;
 	if (g.over === "") blaze(g);
+	boil(g);
 	runOut(g);
 	if (l.pools) {
 		if (l.pools.some(q => !q.fire && same(q, p)) && g.over === "") hurtPlayer(g, p, "Acid", ACID, 1, true);

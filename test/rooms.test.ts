@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeRng, makeStation } from "../src/core/gen.ts";
-import { idx, tile } from "../src/core/grid.ts";
+import { idx, same, tile } from "../src/core/grid.ts";
 import { BUILD, inShape, KITS, SHAPE_SIZE, type Shape } from "../src/core/rooms.ts";
 import { LORE, PARTY_LOGS, PARTY_ROOMS, SCENES, SIGNATURE, TRAP_LOGS } from "../src/core/scenes.ts";
 import { markNames } from "../src/names.ts";
 import { ROOMS } from "../src/core/text.ts";
-import { DIRS, WALL } from "../src/core/types.ts";
+import { DIRS, FLOOR, WALL } from "../src/core/types.ts";
 
 test("every outline is one piece, keeps its middle and has a place for a door in each side", () => {
 	const sizes = [...Object.entries(SHAPE_SIZE).flatMap(([s, all]) => all.map(([w, h]) => [s, w, h] as const)), ...[8, 9, 10, 12].flatMap(w => [6, 7, 8, 10].map(h => ["pillars", w, h] as const))];
@@ -92,4 +92,8 @@ test("now and then a kitchen had a party: a ball, two notes, bottles, and colour
 	}
 	assert.ok(parties > 0 && parties < rooms * 0.1, `${parties} of ${rooms}`); console.log(`${parties} parties in ${rooms} kitchens of 120 stations`);
 	for (const q of PARTY_LOGS) assert.ok(q[0].length + q[1].length < 312, q[1]);
+});
+test("puddles lie on open floor, off the lines and away from old fires", () => {
+	let n = 0; for (let seed = 1; seed <= 30; seed++) for (const l of makeStation(makeRng(seed * 7)).levels) for (const q of l.wet ?? []) { n++; assert.equal(tile(l, q.x, q.y), FLOOR); assert.ok(!l.cover.some(c => same(c, q)) && !l.fires?.some(f => Math.hypot(f.x - q.x, f.y - q.y) < 3)); }
+	assert.ok(n > 100, `${n}`);
 });

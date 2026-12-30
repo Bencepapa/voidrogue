@@ -13,7 +13,7 @@ export const ROOMS = [
 export const WEAPONS: Record<WeaponId, { name: string; dmg: number; range: number; noise: number; max: number; /** when you pick it up */ pick: string; /** when you ask about it. What is left out is in secrets.ts */ help: string }> = {
 	hands: { name: "Bare hands", dmg: 8, range: 1, noise: 1, max: 0, pick: "", help: "Your weapons are in the box." },
 	pistol: { name: "Pistol", dmg: 10, range: 9, noise: 9, max: 8, pick: "One accurate shot. Its rounds come back by themselves.", help: "One accurate shot, nine cells far. Eight rounds, two more with each Mk. One comes back in every turn in which you do not fire." },
-	shotgun: { name: "Shotgun", dmg: 26, range: 5, noise: 13, max: 6, pick: "Hits everything in a cone. Best from close by.", help: "26 damage to everything in a cone, five cells far, much weaker with distance. Six shells. Very loud." },
+	shotgun: { name: "Shotgun", dmg: 26, range: 5, noise: 13, max: 12, pick: "Hits everything in a cone. Best from close by.", help: "26 damage to everything in a cone, five cells far, much weaker with distance. Twelve shells. Very loud." },
 	laser: { name: "Laser", dmg: 25, range: 30, noise: 4, max: 2, pick: "Burns through everything in line, and cover does not help. It charges by itself.", help: "25 damage to everything in line, cover or not. Two charges, two more with each Mk. It charges from your energy: 9 for each, in 3 turns, and more slowly when that runs out or wetware needs it." },
 };
 export const GRENADES: Record<GrenadeId, { name: string; noise: number; pick: string; help: string }> = {

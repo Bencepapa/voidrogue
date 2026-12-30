@@ -32,13 +32,14 @@ export class Puddles {
 	private sheet = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 	private made: { p: Puddle; m: THREE.ShaderMaterial }[] = [];
 	private level: number[] | null = null;
+	private wet: unknown = null;
 
 	sync(g: Game) {
-		if (this.level !== g.level.tiles) this.build(g.level, g.deck);
+		if (this.level !== g.level.tiles || this.wet !== g.level.wet) this.build(g.level, g.deck);
 		this.made.forEach(({ p, m }, i) => { const k = idx(g.level, p.x, p.y); this.root.children[i].visible = !!g.explored[k]; m.uniforms.uShown.value = g.vis[k] ? 1 : 0.3; });
 	}
 	private build(l: Level, deck: number) {
-		this.clear(); this.level = l.tiles;
+		this.clear(); this.level = l.tiles; this.wet = l.wet;
 		const lights = deckLights(l, deck);
 		for (const p of puddles(l, deck)) {
 			const near = lights.filter(q => Math.hypot(q.x - p.x, q.y - p.y) < 5 && sees(l, p, q as Pos)).sort((a, b) => Math.hypot(a.x - p.x, a.y + 1 - p.y) - Math.hypot(b.x - p.x, b.y + 1 - p.y)).slice(0, 2), get = (k: number): Lamp | undefined => near[k];

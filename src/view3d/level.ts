@@ -2,7 +2,7 @@ import { cellsIn } from "../core/works.ts";
 import { windows, type Window } from "../core/lamps.ts";
 export { windows, type Window };
 import { decals, posts } from "./decals.ts";
-import { air, mood } from "./air.ts";
+import { screenLights, air, mood } from "./air.ts";
 import { doorAt, low as sunken, sees, tile } from "../core/grid.ts";
 import { doorTypeId, doorTypeOf, liftTypeId } from "./doors.ts";
 import { HALLS } from "../core/rooms.ts";
@@ -153,7 +153,7 @@ export function toMapFile(l: Level, deck: number, heat = false) {
 		// (barriers and fuel barrels are drawn by scene.ts)
 		props: [...l.cover.filter(c => PROPS[c.kind]).map(c => ({ x: c.x, y: c.y, ...PROPS[c.kind]!(c) })), ...slants(l).map(c => ({ prop: "chamfer1", ...c })), ...posts(l, deck).map(p => ({ ...p, prop: `${p.prop}_${up(p.x, p.y)}` }))],
 		decals: decals(l, deck),
-		lights: [...(l.dark ? [] : lamps(l).map(p => ({ ...p, range: 5 + up(p.x, p.y) - 1 }))), ...more.lights], // (one speck of heat haze from the start: else the picture would go through the pass for it only once something burns, and stop for a moment then)
+		lights: [...(l.dark ? [] : lamps(l).map(p => ({ ...p, range: 5 + up(p.x, p.y) - 1 }))), ...more.lights, ...screenLights(l)], // (one speck of heat haze from the start: else the picture would go through the pass for it only once something burns, and stop for a moment then)
 		smokes: heat ? [...more.smokes, { x: l.start.x, y: l.start.y, pos: [0, 0, 0], effect: "haze", haze: { width: 0.1, height: 0.1, strength: 0.1, speed: 0 } }] : more.smokes,
 		...windowParts(l, deck),
 	};

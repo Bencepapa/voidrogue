@@ -2,10 +2,15 @@ import { Color } from "three";
 import { chances, redLamps, windows, type Window } from "../core/lamps.ts";
 export { chances, redLamps };
 import { isCold } from "../core/works.ts";
+import { wetOf, type Puddle } from "../core/water.ts";
+export type { Puddle };
 import { low, sees, tile } from "../core/grid.ts";
 import { DIRS, FLOOR, WALL, type Level, type Pos } from "../core/types.ts";
 import { grates } from "./decals.ts";
 import { deckOf, lamps } from "./level.ts";
+
+/** The light of the monitors on the desks, for whoever passes and for the walls. What lies on the floor before them is screens.ts. */
+export const screenLights = (l: Level) => l.cover.filter(c => c.kind === "desk" && !c.burnt).flatMap(c => { const [dx, dy] = DIRS[c.dir ?? 4]; return tile(l, c.x + dx, c.y + dy) === WALL ? [] : [{ x: c.x + dx, y: c.y + dy, pos: [-dx * 0.25, 0.45, -dy * 0.25], color: "#5aa6ff", intensity: 0.6, range: 2 }]; });
 
 /** What hangs in the air of a deck and lies wet on its floor, and the lights of the dark one. Only to look at: no rule knows of it. The same for a deck every time. */
 
@@ -35,8 +40,8 @@ function shafts(l: Level, deck: number, m: Mood) {
 }
 
 const FOG = new Set(["Mist Hall", "Cold Store", "Cold Freight", "Fume Hall", "Coolant Pumps", "Waste Lock", "Autoclave", "Morgue", "Tissue Bank"]), LEAVES = new Set(["Orchard", "Apiary", "Drying Loft", "Seed Vault", "Fountain Court"]);
-/** Puddles, failing lamps: how many on each deck. */
-const PUDDLES = [2, 1, 4, 1, 1, 4, 0], SPARKS = [1, 0, 0, 1, 0, 1, 2];
+/** Failing lamps: how many on each deck. */
+const SPARKS = [1, 0, 0, 1, 0, 1, 2];
 
 export interface Lamp extends Pos { color: string; pos?: number[]; effect?: "flicker" | "spark" | "pulse"; /** which of the deck's lamps it is: the engine times its flicker by that */ nth?: number }
 /** All lamps of the deck, the plain ones too. */
@@ -50,17 +55,8 @@ export function glints(l: Level, deck: number): Lamp[] {
 const RED = "#ff2616", OFF_WALL = [0, 0.82, 0.05], ON_WALL = [0, 0.82, -0.36];
 /** the light of a flashlight, and of nothing else */
 const BEAM = "#dfeaff";
-export interface Puddle extends Pos { size: number; seed: number }
-/** Where water stands: not on the painted lines, and best where a lamp shows in it, which is a cell nearer to you than the lamp. */
-export function puddles(l: Level, deck: number): Puddle[] {
-	const next = chances(l), lines = new Set(l.stripes.flatMap(s => s.path)), lights = deckLights(l, deck), out: Puddle[] = [], all: Pos[] = [], spilt: Pos[] = [];
-	const dry = new Set([...l.cover, ...l.items, ...(l.remains ?? []), l.terminal, ...(l.chairs ?? [])].map(q => q.y * l.w + q.x)), floor = (x: number, y: number) => tile(l, x, y) === FLOOR && !low(l, x, y) && !dry.has(y * l.w + x);
-	for (const q of lights) for (const dx of [-1, 0, 1]) { const c = { x: q.x + dx, y: q.y + 1 }; if (floor(c.x, c.y) && [[-1, 0], [1, 0], [0, 1]].every(([a, b]) => floor(c.x + a, c.y + b)) && !lines.has(c.y * l.w + c.x)) all.push(c); }
-	if (l.disco !== undefined) for (const c of all) if (l.roomAt[c.y * l.w + c.x] === l.disco) spilt.push(c);
-	for (let k = 0; k < 2 && spilt.length; k++) { const c = spilt[Math.floor(next() * spilt.length)]; if (!out.some(q => Math.hypot(q.x - c.x, q.y - c.y) < 2)) out.push({ ...c, size: 1.1 + next() * 0.6, seed: next() * 6 }); }
-	for (let tries = 0; all.length && out.length < PUDDLES[deck] + (l.disco === undefined ? 0 : 1) && tries < 30; tries++) { const c = all[Math.floor(next() * all.length)]; if (!out.some(q => Math.hypot(q.x - c.x, q.y - c.y) < 4)) out.push({ ...c, size: 1.5 + next() * 0.9, seed: next() * 6 }); }
-	return out;
-}
+/** Where water stands. (Games saved before it was a rule have none of their own.) */
+export const puddles = (l: Level, deck: number): Puddle[] => l.wet ?? wetOf(l, deck);
 
 const at0 = (r: { x: number; y: number; w: number; h: number }): Pos => ({ x: r.x + (r.w - 1) / 2, y: r.y + (r.h - 1) / 2 });
 /** What lies over the floor (haze.ts draws it): thick smoke all over the deck, or the mist of some rooms. How thick in each cell, 0 to 1. */

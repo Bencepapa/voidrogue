@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { tile } from "../core/grid.ts";
+import { sees, tile } from "../core/grid.ts";
 import { DIRS, WALL, type Game, type Pos } from "../core/types.ts";
 import { floorAt } from "./level.ts";
 
@@ -27,15 +27,15 @@ export class Screens {
 	sync(g: Game) {
 		const l = g.level, all: { at: Pos; dir: number; color: string }[] = l.cover.filter(c => c.kind === "desk" && !c.burnt && c.hp > c.max / 2).map(c => ({ at: c, dir: c.dir ?? 4, color: "#5aa6ff" }));
 		if (!l.terminal.used) all.push({ at: l.terminal, dir: 4, color: "#4fe08a" });
-		const on = all.filter(q => g.vis[q.at.y * l.w + q.at.x]), key = `${g.deck}|${on.map(q => `${q.at.x},${q.at.y},${q.dir}`).join(";")}`;
+		const on = all.filter(q => g.vis[q.at.y * l.w + q.at.x]), cells = on.map(q => { const [dx, dy] = DIRS[q.dir], out: Pos[] = []; for (let y = q.at.y - 2; y <= q.at.y + 2; y++) for (let x = q.at.x - 2; x <= q.at.x + 2; x++) if (tile(l, x, y) !== WALL && g.explored[y * l.w + x] && l.roomAt[y * l.w + x] === l.roomAt[q.at.y * l.w + q.at.x] && (x - q.at.x) * dx + (y - q.at.y) * dy >= 0 && sees(l, q.at, { x, y })) out.push({ x, y }); return out; });
+		const key = `${g.deck}|${on.map((q, i) => `${q.at.x},${q.at.y},${q.dir}:${cells[i].map(c => c.y * l.w + c.x)}`).join(";")}`;
 		if (key === this.key) return;
 		this.key = key;
 		const pos: number[] = [], from: number[] = [], hue: number[] = [], c = new THREE.Color();
-		for (const { at, dir, color } of on) {
+		for (const [i, { at, dir, color }] of on.entries()) {
 			const [dx, dy] = DIRS[dir], n = Math.hypot(dx, dy); c.set(color);
-			// (cell by cell, so that it ends at the walls)
-			for (let y = at.y - 2; y <= at.y + 2; y++) for (let x = at.x - 2; x <= at.x + 2; x++) {
-				if (tile(l, x, y) === WALL || l.roomAt[y * l.w + x] !== l.roomAt[at.y * l.w + at.x] || (x - at.x) * dx + (y - at.y) * dy < 0) continue;
+			// (cell by cell, so that it ends at the walls and where you have not looked yet)
+			for (const { x, y } of cells[i]) {
 				for (const [u, v] of [[-0.5, 0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) { pos.push(x + u, UP + floorAt(l, { x, y }), y + v); from.push(at.x, at.y, dx / n, dy / n); hue.push(c.r, c.g, c.b); }
 			}
 		}

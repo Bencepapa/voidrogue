@@ -5,6 +5,7 @@ import { KEY, LAYOUTS } from "./layouts.ts";
 import { HOARD_PLAN, litter, LORE, MARR_LOGS, PARTY_LOGS, PARTY_ROOMS, SCENES, SIGNATURE, TRAP_LOGS, type SceneId, type Stage } from "./scenes.ts";
 import { grating, WORKS } from "./works.ts";
 import { HINTS } from "./secrets.ts";
+import { wetOf } from "./water.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
 import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, MARR, SURGE_LOGS, NEST_LOG, ORANGE_LOG, OVERRIDE_LOG, many, PACKS, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, WHITE_LOG } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room, type Works, type WorksKind } from "./types.ts";
@@ -134,6 +135,7 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	for (const d of dark) darken(rng, levels[d]);
 	party(levels);
 	if (choir) levels.forEach((l, d) => { if (d) infest(rng, l); for (const a of l.actors) if (a.kind === "overseer") a.hp = a.max = Math.round(ENEMIES.overseer.hp * MARR[4]); });
+	levels.forEach((l, d) => { const wet = wetOf(l, d); if (wet.length) l.wet = wet; });
 	return { station, levels };
 }
 /** One kitchen in twenty had a party, and nobody has turned the ball off: bottles, puddles (air.ts), and what they wrote about it. By numbers of the deck's own, so that nothing else of the station changes. */
