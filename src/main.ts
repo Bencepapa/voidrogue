@@ -2,7 +2,7 @@ import { HOLDS } from "./core/loot.ts";
 import { RAM, fuseAt, knowsWay, zapped, grateAt, mends, tierOf, epitaph, entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, holds, laserIn, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { foundOf, knows } from "./core/secrets.ts";
 import { BEAT, CRUSH, grating } from "./core/works.ts";
-import { COLOR_HEX } from "./core/gen.ts";
+import { COLOR_HEX, faceChairs } from "./core/gen.ts";
 import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
 import { BLASTS, nameOfCover } from "./core/rooms.ts";
 import { DECKS, ENEMIES, FIERCER, GRENADES, REMAINS_TEXT, STORY_LOGS, TRAP_HELP, WARES, WEAPONS, WELD } from "./core/text.ts";
@@ -29,7 +29,7 @@ const small = matchMedia("(max-width: 820px), (max-height: 500px)");
 const lying = matchMedia("(max-height: 500px) and (min-aspect-ratio: 13/10)");
 const esc = (s: string) => s.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
 
-function load(): Game | null { try { const g = JSON.parse(localStorage.getItem(SAVE) ?? "null") as Game | null; if (g && g.fired === undefined) for (const w of g.p.weapons) if (w.id === "pistol") w.ammo = holds(w); return g && !g.over ? { ...g, events: [], found: [...new Set([...g.found ?? [], ...kept<string[]>("voidrogue.found", [])])] } : null; } catch { return null; } }
+function load(): Game | null { try { const g = JSON.parse(localStorage.getItem(SAVE) ?? "null") as Game | null; if (g && g.fired === undefined) for (const w of g.p.weapons) if (w.id === "pistol") w.ammo = holds(w); if (g) for (const l of [g.level, ...g.decks.map(d => d?.level)]) if (l) faceChairs(l); return g && !g.over ? { ...g, events: [], found: [...new Set([...g.found ?? [], ...kept<string[]>("voidrogue.found", [])])] } : null; } catch { return null; } }
 /** A game is on: until then the title shows, and nothing is stored. */
 let playing = false;
 /** `?test`: a deck to try everything on. It touches nothing that is stored of real games. */

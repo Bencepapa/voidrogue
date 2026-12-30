@@ -40,19 +40,19 @@ export class Sheet {
 	}
 	lie(m: THREE.Matrix4, name: string, up = 0.012, tone = 1, size = LIES[name]) { const [, , w, h] = AT[name], x = size / 2 * w / Math.max(w, h), z = size / 2 * h / Math.max(w, h); this.quad(m, [[-x, up, z], [x, up, z], [x, up, -z], [-x, up, -z]], [0, 1, 0], name, [0, 1, 0, 1], tone); }
 	/** A piece of furniture: its front is toward +z. */
-	model(m: THREE.Matrix4, name: string, tone = 1) { for (const p of MODEL[name]) this.part(m, name, p, tone); }
+	model(m: THREE.Matrix4, name: string, tone = 1) { MODEL[name].forEach((p, i) => this.part(m, name, p, tone, name === "desk" && i === SCREEN ? PLAIN : undefined)); }
 	/** A black pane over the screen of a console that has been switched off. */
 	blank(m: THREE.Matrix4) {
 		const slope = MODEL.console.find(p => p.shape === "slope")!, [x0, x1, y0, y1, z0, z1] = slope.box, [u0, u1, v0, v1] = slope.f, up = (v: number) => (v1 - v) / (v1 - v0);
 		const at = (u: number, v: number): V => [x0 + (x1 - x0) * (u - u0) / (u1 - u0), y0 + (y1 - y0) * up(v) + 0.006, z1 + (z0 - z1) * up(v) + 0.006];
 		this.quad(m, [at(0.15, 0.47), at(0.85, 0.47), at(0.85, 0.13), at(0.15, 0.13)], [0, z1 - z0, y1 - y0], "console_f", [0.45, 0.46, 0.85, 0.86], 0.04);
 	}
-	private part(m: THREE.Matrix4, name: string, { shape, box: [x0, x1, y0, y1, z0, z1], f, s, t }: Part, tone: number) {
+	private part(m: THREE.Matrix4, name: string, { shape, box: [x0, x1, y0, y1, z0, z1], f, s, t }: Part, tone: number, behind?: number[]) {
 		const F = name + "_f", S = name + "_s", T = name + "_t", back = [f[1], f[0], f[2], f[3]], other = [s[1], s[0], s[2], s[3]], x = (x0 + x1) / 2, z = (z0 + z1) / 2;
-		const front = (at: number, uv = f, n = 1) => this.quad(m, [[x0, y0, at], [x1, y0, at], [x1, y1, at], [x0, y1, at]], [0, 0, n], F, uv, tone);
+		const front = (at: number, uv = f, n = 1) => this.quad(m, [[x0, y0, at], [x1, y0, at], [x1, y1, at], [x0, y1, at]], [0, 0, n], F, uv, tone * (behind && n < 0 ? 0.4 : 1));
 		const right = (at: number, uv = s, n = 1) => this.quad(m, [[at, y0, z1], [at, y0, z0], [at, y1, z0], [at, y1, z1]], [n, 0, 0], S, uv, tone);
 		const top = () => this.quad(m, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], T, t, tone);
-		if (shape === "box" || shape === "frame") { front(z1); front(z0, f, -1); right(x1); right(x0, s, -1); if (shape === "box") top(); }
+		if (shape === "box" || shape === "frame") { front(z1); front(z0, behind ?? f, -1); right(x1); right(x0, s, -1); if (shape === "box") top(); }
 		else if (shape === "lid") top();
 		else if (shape === "front") front(z1);
 		else if (shape === "sides") { right(x1); right(x0, s, -1); front(z0, back, -1); }
@@ -88,6 +88,8 @@ export class Sheet {
 		return o;
 	}
 }
+/** Of a desk: which part is its screen, and what its back shows instead of a second picture: plain grey metal, out of the front of the desk. */
+const SCREEN = 2, PLAIN = [0.3, 0.7, 0.62, 0.82];
 /** Somebody who looks from the floor and not from above: pictures stand upright and turn to him, and he sees the side of a thing that is his. */
 export interface Eye { x: number; y: number }
 export const turnTo = (eye: Eye | null, x: number, y: number) => eye ? Math.atan2(eye.x - x, eye.y - y) : 0;

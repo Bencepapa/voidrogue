@@ -733,9 +733,20 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	const page = ([title, text]: readonly [string, string], rooms: Room[], name = "") => { const d = walkable(), at = rooms.flatMap(r => cells(r, (x, y) => d[idx(l, x, y)] >= 0 && tidy(x, y)).slice(0, 1))[0]; if (at) { taken.add(idx(l, at.x, at.y)); l.items.push({ ...at, kind: "log", title, text: text.replaceAll("{room}", name), clue: null }); } };
 	if (engines.length && g.deck) for (const log of special.surge ?? []) page(log, [engines[0], ...rng.shuffle(lived)], engines[0].name);
 	if (g.deck > 4 && rng.next() < 0.6) page(GRID_LOGS[g.deck - 5], rng.shuffle(lived));
+	faceChairs(l);
 	return l;
 }
 
+/** Whoever sits at a desk looks at its screen: a desk whose chair stands on another side is turned round to it. (Also for stations made before that was so.) */
+export function faceChairs(l: Level) {
+	for (const c of l.cover) {
+		if (c.kind !== "desk") continue;
+		const seats = (l.chairs ?? []).filter(s => s.kind === "swivel").flatMap(s => { const k = ([4, 2, 6, 0] as Dir[]).find(k => s.x === c.x + DIRS[k][0] && s.y === c.y + DIRS[k][1]); return k === undefined ? [] : [{ s, k }]; });
+		if (!seats.length || seats.some(q => q.k === (c.dir ?? 4))) continue;
+		// (one that looks at this desk, if there are several)
+		const { s, k } = seats.find(q => q.s.dir === (q.k + 4) % 8 || q.s.dir === q.k) ?? seats[0]; c.dir = k; s.dir = ((k + 4) % 8) as Dir;
+	}
+}
 /** What fills a room that is too empty: of its own furniture these, and else what a deck has standing about. */
 const FILLS: ReadonlySet<FurnitureKind> = new Set(["seat", "plant", "pallet", "planter", "bench", "rack", "table"]);
 const FILL: CoverKind[][] = [

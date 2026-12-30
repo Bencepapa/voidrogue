@@ -1108,7 +1108,7 @@ test("no large room stands empty, the later decks have barrels and transformers,
 	for (let seed = 1; seed <= N; seed++) makeStation(makeRng(seed * 19), 1).levels.forEach((l, d) => {
 		n.fuses[d] += l.fuses?.length ?? 0; for (const f of l.fuses ?? []) assert.ok(tile(l, f.x, f.y) === WALL && tile(l, f.x, f.y + 1) === FLOOR && !coverAt(l, f.x, f.y + 1));
 		if (d > 2) { n.barrels += l.cover.filter(c => c.kind === "barrel" || c.kind === "barrels").length; n.transformers += l.cover.filter(c => c.kind === "transformer").length; }
-		for (const c of l.cover) if (c.kind === "desk") for (const s of l.chairs ?? []) if (s.kind === "swivel" && steps(s, c) === 1 && (s.x === c.x || s.y === c.y) && s.dir === ((c.dir! + 4) % 8)) { const [dx, dy] = DIRS[c.dir!]; if (s.x === c.x + dx && s.y === c.y + dy) desks++; }
+		for (const c of l.cover) if (c.kind === "desk") for (const s of l.chairs ?? []) if (s.kind === "swivel" && steps(s, c) === 1 && (s.x === c.x || s.y === c.y)) { const [dx, dy] = DIRS[c.dir!]; assert.ok((l.chairs ?? []).some(o => o.kind === "swivel" && o.x === c.x + dx && o.y === c.y + dy), `seed ${seed * 19} deck ${d + 1}: nobody sits before the screen at ${c.x},${c.y}`); desks++; }
 		for (const r of l.rooms) if (r.w * r.h >= 30 && !l.works?.some(w => w.room === r.id)) { rooms++; if (l.cover.filter(c => l.roomAt[idx(l, c.x, c.y)] === r.id).length < 3) bare++; }
 	});
 	console.log(JSON.stringify({ rooms, bare, desks, ...n })); assert.ok(bare < rooms * 0.05, `${bare} of ${rooms}`); assert.ok(desks > N); assert.ok(n.fuses.slice(0, 3).every(k => k >= 2 * N), n.fuses.join()); assert.ok(n.barrels > 6 * N && n.transformers > 3 * N);
