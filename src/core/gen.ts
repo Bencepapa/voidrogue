@@ -739,5 +739,7 @@ function furnish(rng: Rng, l: Level, rooms: Room[], sizes: number[], put: (p: Po
 				if (chair) for (const k of kind === "table" ? [2, 6] as Dir[] : [back(dir)]) sit(step(c, k), r, chair, back(k));
 			}
 		}
+		// here they do not only stand along the walls: rows of them, with a way between any two and an aisle down the middle
+		if (r.name === "Sample Store") for (const c of all) if ((c.y - r.y) % 2 === 0 && c.y > r.y && c.y < r.y + r.h - 1 && c.x > r.x && c.x < r.x + r.w - 1 && c.x !== r.x + (r.w >> 1)) put(c, r, "tank", 4);
 	}
 }

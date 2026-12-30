@@ -433,7 +433,8 @@ function damageCover(g: Game, c: Cover, dmg: number, delay = 0, bullet = false) 
 	if (c.kind === "rack") discharge(g, c, delay);
 	else if (blast) explode(g, c, delay, nameOfCover(c.kind), 2.3, blast.foes, blast.you, blast.fire);
 	else if (c.kind === "tank") {
-		if (hatch(g, c, HATCH)) return;
+		// (where they stand in rows, a few of them at a time and not half the room)
+		if (hatch(g, c, Math.min(HATCH, 3 / (1 + l.cover.filter(o => o.kind === "tank" && l.roomAt[idx(l, o.x, o.y)] === l.roomAt[idx(l, c.x, c.y)]).length)))) return;
 		// what was in it is acid enough
 		l.pools = [...(l.pools ?? []), { x: c.x, y: c.y, t: 6 }];
 		say(g, "The tank bursts. What was in it eats into the floor.", "warn"); g.events.push({ type: "boom", at: { x: c.x, y: c.y }, r: 0, delay });
@@ -703,7 +704,7 @@ function burst(g: Game, at: Pos, ids: GrenadeId[], delay: number) {
 		if (doors.some(d => g.explored[idx(l, d.x, d.y)])) discover(g, "emp.locks");
 		if (doors.length) say(g, `The EMP burns out ${doors.length > 1 ? `${doors.length} locks. The doors slide` : "a lock. The door slides"} open.`, "good");
 		if (n || !doors.length) say(g, n ? `The EMP stops ${n === 1 ? "one of them" : `${n} of them`}.` : "The EMP goes off. Nothing here cares.", n ? "good" : "info");
-		if (steps(p, at) <= 3) { p.shield = p.energy = p.calm = 0; p.on = null; g.half = false; float(g, p, "SHIELD DOWN", "hurt", delay + 120); say(g, "It goes through your implant too: no shield, no energy.", "bad"); }
+		if (steps(p, at) <= 3) { p.shield = p.energy = p.calm = 0; p.on = null; g.half = false; float(g, p, "SHIELD DOWN", "hurt", delay + 120); say(g, "It goes through your flight implant too: no shield, no energy.", "bad"); }
 	}
 	if (count("smoke")) {
 		const cells = reach(l, "smoke", at);
@@ -1258,7 +1259,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		if (cover.hand < WHEEL) say(g, `You turn the wheel of the generator. ${WHEEL - cover.hand} more.`, "good");
 		else {
 			delete cover.over; delete cover.hand; g.saved = (g.saved ?? 0) + 1; p.energy = p.maxEnergy;
-			say(g, "The howling dies down, and the flames with it. What was too much for the generator is just right for your implant: energy full.", "good"); cue(g, "off", cover);
+			say(g, "The howling dies down, and the flames with it. What was too much for the generator is just right for your flight implant: energy full.", "good"); cue(g, "off", cover);
 		}
 		return "used";
 	} else if (cover?.loot) { spill(g, cover); return "used"; }
