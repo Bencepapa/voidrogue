@@ -807,7 +807,7 @@ function metal(g: Game, a: Actor) {
 	w.through = a.id;
 	// (once it screams it does not begin anew with everyone who comes running)
 	if (w.done || l.terminal.used || g.alarm || a.down || UNARMED.has(a.kind)) return;
-	say(g, visible(g, a) ? `The gate finds metal on the ${called(a)}, and screams.` : "Somewhere a security gate screams.", "bad"); alarm(g);
+	say(g, visible(g, a) ? `The gate finds metal on the ${called(a)}, and screams.` : "Somewhere a security gate screams.", "bad"); alarm(g, w.gate);
 }
 /** Somebody is there: is there a trap beside him? */
 function tread(g: Game, a: Actor) {
@@ -1544,15 +1544,16 @@ function camera(g: Game, a: Actor) {
 	a.t = (a.t + 1) % 8;
 	a.dir = ((a.home + [-1, 0, 1, 0][a.t >> 1] + 8) % 8) as Dir;
 }
-function alarm(g: Game) {
-	const l = g.level;
+/** They all come to where it was raised, and nobody tells them where you go from there: you can get away from it. */
+function alarm(g: Game, at: Pos = g.p) {
+	const l = g.level, room = l.rooms.find(r => r.id === l.roomAt[idx(l, at.x, at.y)]);
 	g.alarm = 20; tally(g).alarms++;
 	g.events.push({ type: "alarm" });
-	say(g, "ALARM! Everything on this deck knows where you are.", "bad");
-	const near = l.actors.filter(a => a.dormant && steps(a, g.p) <= 12).sort((a, b) => steps(a, g.p) - steps(b, g.p)).slice(0, 2);
+	say(g, `ALARM! Everything on this deck is on its way to ${room ? room.name : "this place"}.`, "bad");
+	const near = l.actors.filter(a => a.dormant && steps(a, at) <= 12).sort((a, b) => steps(a, at) - steps(b, at)).slice(0, 2);
 	start(g, a => near.includes(a));
-	for (const a of l.actors) if (!STILL.has(a.kind) && a.state !== "off") { a.goal = { x: g.p.x, y: g.p.y }; if (a.state === "idle") a.state = "hunt"; }
-	if ((l.alarms = (l.alarms ?? 0) + 1) <= [1, 2, 4, 6][g.hard ?? 1]) summon(g, (g.hard ?? 1) > 1 && g.deck ? squad(g) : PATROL[g.deck], g.p);
+	for (const a of l.actors) if (!STILL.has(a.kind) && a.state !== "off") { a.goal = { x: at.x, y: at.y }; if (a.state === "idle") a.state = "hunt"; }
+	if ((l.alarms = (l.alarms ?? 0) + 1) <= [1, 2, 4, 6][g.hard ?? 1]) summon(g, (g.hard ?? 1) > 1 && g.deck ? squad(g) : PATROL[g.deck], at);
 }
 
 /**

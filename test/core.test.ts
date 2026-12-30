@@ -987,6 +987,13 @@ test("the gate screams at robots and armed husks who come through, not at beasts
 	const { g, l, w } = workshop("gate"); w.gate = { x: 5, y: 4 }; l.terminal.used = false; const t = foe(g, "trooper", 5, 4); t.stun = 0; look(g); act(g, { type: "wait" }); assert.ok(g.alarm > 0, "an armed husk");
 	const again = g.level.alarms; act(g, { type: "wait" }); assert.equal(g.level.alarms, again);
 });
+test("an alarm brings them to where it was raised, not to where you are by then", () => {
+	const { g, l, w } = workshop("gate"); w.gate = { x: 5, y: 4 }; w.box = { x: 5, y: 3 }; l.cover = []; for (let y = 1; y < 8; y++) if (y !== 4) l.tiles[y * l.w + 5] = WALL; l.terminal.used = false; g.p.hp = g.p.maxHp = 9000; Object.assign(g.p, { x: 1, y: 1 });
+	const t = foe(g, "trooper", 5, 4), far = foe(g, "skitter", 8, 7); t.id = 5; far.id = 6; far.stun = 1; look(g); act(g, { type: "wait" }); assert.ok(g.alarm > 0); assert.deepEqual([far.goal!.x, far.goal!.y], [5, 4]); assert.deepEqual([l.coming!.goal.x, l.coming!.goal.y], [5, 4]); assert.ok(g.msgs.some(m => /on its way to/.test(m.text)));
+	// your own: where you stood, and it stays there when you go on
+	const h = hall(), a = foe(h, "crawler", 17, 9); a.id = 7; a.stun = 5; const cam = foe(h, "camera", 5, 0, 4); cam.id = 8; for (let i = 0; i < 6 && !h.alarm; i++) { h.p.x = 5; h.p.y = 3; act(h, { type: "wait" }); }
+	assert.ok(h.alarm > 0); const at = { ...a.goal! }; assert.deepEqual([at.x, at.y], [5, 3]); act(h, { type: "move", dx: -1, dy: 0 }); act(h, { type: "move", dx: -1, dy: 0 }); assert.deepEqual([a.goal!.x, a.goal!.y], [5, 3]);
+});
 test("a single barrel is pushed like a wheelchair, three of them are not", () => {
 	const g = hall(); g.level.cover = [{ x: 6, y: 5, kind: "barrel", hp: 8, max: 8 }]; look(g); act(g, { type: "move", dx: 1, dy: 0 }); assert.deepEqual([g.p.x, g.level.cover[0].x], [6, 7]);
 	g.level.cover[0].kind = "barrels"; act(g, { type: "move", dx: 1, dy: 0 }); assert.deepEqual([g.p.x, g.level.cover[0].x], [6, 7]);
