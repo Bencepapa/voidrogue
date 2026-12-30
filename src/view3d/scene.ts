@@ -40,6 +40,12 @@ const OURS = /^(crate1|kitchen1|shelf1|table1|medbed1|crewbed1)\|/;
 const CRATE = { light: 5, relief: 0.5 };
 const LEAN = -0.6;
 const UP = 0.036, MAX_CELLS = 1600;
+/** Round the front of a pipe, from below it to behind its top, with a picture on it as wide as it is high. */
+function band(): THREE.BufferGeometry {
+	const N = 10, R = 0.125, FROM = -0.95, TO = 2.5, half = R * (TO - FROM) * 256 / 236 / 2, pos: number[] = [], normal: number[] = [], uv: number[] = [], index: number[] = [];
+	for (let i = 0; i <= N; i++) { const a = FROM + (TO - FROM) * i / N, y = Math.sin(a), z = Math.cos(a); for (const s of [-1, 1]) { pos.push(s * half, y * R, z * R); normal.push(0, y, z); uv.push((s + 1) / 2, i / N); } if (i) { const b = 2 * i; index.push(b - 2, b - 1, b + 1, b - 2, b + 1, b); } }
+	const g = new THREE.BufferGeometry(); for (const [name, data, n] of [["position", pos, 3], ["normal", normal, 3], ["uv", uv, 2]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(data, n)); g.setIndex(index); return g;
+}
 const yawOf = (dir: Dir) => Math.atan2(-DIRS[dir][0], -DIRS[dir][1]);
 /** The felt around puffballs, cell by cell, so that it ends at the walls. */
 function threads(l: Level, all: readonly Pos[], room: number): THREE.BufferGeometry {
@@ -380,6 +386,7 @@ export class Things {
 		this.built.add(o);
 	}
 
+	private shell: THREE.BufferGeometry | null = null;
 	/** After every turn: everything that stands on the deck. */
 	sync(g: Game) {
 		const l = g.level, known = (p: Pos) => !!g.explored[idx(l, p.x, p.y)];
@@ -416,6 +423,24 @@ export class Things {
 				const o = this.at({ x: q.x + dx, y: q.y + dy });
 				this.part(o, this.box, this.paint(i % 2 ? "#e0a92e" : "#7d6020"), dx ? [0.09, 0.03, 1] : [1, 0.03, 0.09], [-dx * 0.455, UP + 0.012, -dy * 0.455]);
 			}
+		}
+		// the painted faces of what a shot sets off: fuse boxes, transformers, and the red bands on pipes full of fuel
+		{
+			const own = l.dark ? 0.02 : 0.1;
+			for (const q of l.fuses ?? []) if (!q.out && known({ x: q.x, y: q.y + 1 })) {
+				const o = this.at({ x: q.x, y: q.y + 1 }); this.part(o, this.sheet, this.skin("fuse_box", own), [0.56, 0.52, 1], [0, 0.54, -0.362]); this.part(o, this.box, this.glow("#7fd0ff"), [0.034, 0.034, 0.01], [0.222, 0.745, -0.36]);
+			}
+			for (const c of l.cover) if (c.kind === "transformer" && known(c)) {
+				const [dx, dy] = DIRS[c.dir ?? 4], o = this.at(c, 0.02); o.rotation.y = Math.atan2(dx, dy);
+				this.part(o, this.sheet, this.skin("transformer_front", own), [0.74, 0.68, 1], [0, 0.42, 0.264]);
+				for (const s of [-1, 1]) this.part(o, this.sheet, this.skin("transformer_side", own), [0.52, 0.68, 1], [s * 0.374, 0.42, 0]).rotation.y = s * Math.PI / 2;
+				this.part(o, this.sheet, this.skin("transformer_top", own * 4), [0.8, 0.58, 1], [0, 0.803, 0]).rotation.x = -Math.PI / 2;
+			}
+			for (const pipe of l.pipes ?? []) pipe.cells.forEach((c, i) => {
+				if (i % 3 !== 1 || !known(c) || pipe.hole && same(pipe.hole, c)) return;
+				const [dx, dy] = DIRS[(pipe.side + 4) % 8], o = this.at(c, 0.02); o.rotation.y = Math.atan2(dx, dy);
+				this.part(o, this.shell ??= band(), this.skin("pipe_band", own), [1.45, 1, 1], [0.32, 0.55, -0.36]);
+			});
 		}
 		if (known(l.terminal)) {
 			// (its screen goes out once it has been used)
