@@ -53,7 +53,7 @@ export const COVER_NAME: Partial<Record<CoverKind, string>> = {
 };
 /** What does not just fall apart when it is broken: how hard it hits them, how hard you, and what it says in the panel. */
 export const BLASTS: Partial<Record<CoverKind, { foes: number; you: number; fire: boolean; help: string }>> = {
-	barrel: { foes: 28, you: 20, fire: true, help: "Explodes when shot: 28 damage to everything near, 20 to you." },
+	barrel: { foes: 28, you: 20, fire: true, help: "Explodes when shot: 28 damage to everything near, 20 to you. You can push it ahead of you." },
 	barrels: { foes: 45, you: 32, fire: true, help: "Three of them, tied together. They go up as one: 45 damage to everything within three cells, 32 to you." },
 	transformer: { foes: 30, you: 20, fire: false, help: "Cover, but one shot is enough for it, theirs as well. Then its charge goes through everything within three cells: 30 damage, 20 to you, machines stop, and you lose your shield and your energy." },
 	fueltank: { foes: 40, you: 28, fire: true, help: "A pistol or a shotgun only makes a hole: 8 cells of fuel run out, 2 a turn. A second hit strikes sparks. A laser, a grenade or fire blows it up, as long as it is not empty: 40 damage to everything near, 28 to you. Their shots do the same as yours." },

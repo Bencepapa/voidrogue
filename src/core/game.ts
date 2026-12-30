@@ -799,9 +799,20 @@ function throwIt(g: Game, id: GrenadeId, at: Pos): boolean {
 }
 /** A trap sleeps while you stand beside it: that is how you can set several, and get away. */
 export const armed = (g: Game, m: Mine) => steps(g.p, m) > 1;
+/** A security gate screams at everybody who comes through with something to shoot, and at machines. Not at beasts, and not at those who have only their hands. */
+const UNARMED: ReadonlySet<ActorKind> = new Set([...WILD, "egg", "rewired", "cleaner"]);
+function metal(g: Game, a: Actor) {
+	const l = g.level, w = l.works?.find(w => w.gate && same(w.gate, a));
+	if (!w || w.through === a.id) return;
+	w.through = a.id;
+	// (once it screams it does not begin anew with everyone who comes running)
+	if (w.done || l.terminal.used || g.alarm || a.down || UNARMED.has(a.kind)) return;
+	say(g, visible(g, a) ? `The gate finds metal on the ${called(a)}, and screams.` : "Somewhere a security gate screams.", "bad"); alarm(g);
+}
 /** Somebody is there: is there a trap beside him? */
 function tread(g: Game, a: Actor) {
 	const l = g.level;
+	metal(g, a);
 	if (STILL.has(a.kind) && a.kind !== "overseer" || a.state === "off" || a.dormant) return;
 	for (const m of [...l.mines ?? []]) if (armed(g, m) && l.actors.includes(a) && steps(a, m) <= 1 && clear(l, m, a)) { if (visible(g, m)) say(g, `The ${called(a)} walks into your trap.`, "good"); blow(g, m); }
 }
@@ -1300,10 +1311,11 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	const cover = coverAt(l, to.x, to.y);
 	const locker = cover && l.works?.find(w => w.box && same(w.box, to));
 	if (locker) { box(g, locker); return "used"; }
-	if (cover?.kind === "wheelchair") {
+	// (what has wheels, and a single drum, goes ahead of you)
+	if (cover?.kind === "wheelchair" || cover?.kind === "barrel") {
 		// it rolls: cover you can take along
 		const on = { x: cover.x + dx, y: cover.y + dy };
-		if (!free(g, on.x, on.y) || tile(l, on.x, on.y) !== FLOOR || l.items.some(i => same(i, on)) || !canCut(l, cover.x, cover.y, dx, dy)) { say(g, "The wheelchair is stuck. Shoot it, or push it from another side."); return "no"; }
+		if (!free(g, on.x, on.y) || tile(l, on.x, on.y) !== FLOOR || l.items.some(i => same(i, on)) || !canCut(l, cover.x, cover.y, dx, dy)) { say(g, `The ${nameOfCover(cover.kind)} is stuck. Shoot it, or push it from another side.`); return "no"; }
 		Object.assign(cover, on);
 		cover.dir = dirTo(p, on) as Dir; cue(g, "roll", on);
 	} else if (cover?.over) {
@@ -1490,6 +1502,7 @@ function endTurn(g: Game) {
 		}
 		tread(g, a);
 	}
+	for (const w of l.works ?? []) if (w.through !== undefined && !l.actors.some(a => a.id === w.through && same(a, w.gate!))) delete w.through;
 	if (!l.actors.some(a => a.kind === "camera" && a.state !== "off" && !a.stun && cameraSees(g, a))) g.suspicion = 0;
 	for (const d of l.doors) if (d.open && !same(d, p) && !actorAt(l, d.x, d.y)) {
 		// (one of them went through: it stays open for those right behind him)

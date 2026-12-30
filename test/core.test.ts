@@ -980,6 +980,17 @@ test("the gate screams at weapons; the box takes them and gives them back on the
 	act(g, { type: "move", dx: 1, dy: 0 }); assert.deepEqual(g.p.weapons.map(q => q.id + q.mk), ["pistol2", "laser1"]); assert.equal(g.p.grenades!.frag, 2); assert.ok(!w.kept);
 	act(g, { type: "move", dx: 0, dy: 1 }); act(g, { type: "move", dx: 1, dy: 0 }); assert.ok(g.alarm > 0);
 });
+test("the gate screams at robots and armed husks who come through, not at beasts or bare hands, and not again while it screams", () => {
+	const through = (kind: Actor["kind"]) => { const { g, l, w } = workshop("gate"); w.gate = { x: 5, y: 4 }; w.box = { x: 5, y: 3 }; l.cover = []; for (let y = 1; y < 8; y++) if (y !== 4) l.tiles[y * l.w + 5] = WALL; l.terminal.used = false; g.p.hp = g.p.maxHp = 9000; Object.assign(g.p, { x: 1, y: 4 }); const a = foe(g, kind, 7, 4); a.hp = a.max = 900; a.state = "hunt"; a.goal = { x: 1, y: 4 }; look(g); let n = 0; for (let i = 0; i < 14; i++) { act(g, { type: "wait" }); n += g.events.filter(e => e.type === "alarm").length; if ((a.state as string) === "idle") a.state = "hunt"; if ((a.state as string) === "hunt") a.goal = { x: 1, y: 4 }; } return { n, x: a.x }; };
+	for (const kind of ["brute", "bomb"] as const) { const r = through(kind); assert.equal(r.n, 1, `${kind} ${JSON.stringify(r)}`); }
+	for (const kind of ["crawler", "skitter", "rewired"] as const) { const r = through(kind); assert.ok(r.x < 5, `${kind} came through: ${r.x}`); assert.equal(r.n, 0, kind); }
+	const { g, l, w } = workshop("gate"); w.gate = { x: 5, y: 4 }; l.terminal.used = false; const t = foe(g, "trooper", 5, 4); t.stun = 0; look(g); act(g, { type: "wait" }); assert.ok(g.alarm > 0, "an armed husk");
+	const again = g.level.alarms; act(g, { type: "wait" }); assert.equal(g.level.alarms, again);
+});
+test("a single barrel is pushed like a wheelchair, three of them are not", () => {
+	const g = hall(); g.level.cover = [{ x: 6, y: 5, kind: "barrel", hp: 8, max: 8 }]; look(g); act(g, { type: "move", dx: 1, dy: 0 }); assert.deepEqual([g.p.x, g.level.cover[0].x], [6, 7]);
+	g.level.cover[0].kind = "barrels"; act(g, { type: "move", dx: 1, dy: 0 }); assert.deepEqual([g.p.x, g.level.cover[0].x], [6, 7]);
+});
 test("in the cold machines freeze and take more, and everybody else is slow", () => {
 	const { g, l } = workshop("echo"); l.works = []; l.rooms[0].name = "Cold Store"; const r = foe(g, "robot", 2, 2), n = foe(g, "rewired", 1, 6); n.id = 3; r.id = 2; for (const a of [r, n]) { a.state = "hunt"; a.goal = { x: 9, y: 4 }; }
 	g.p.hp = 900; wait(g, 3); assert.ok(r.frozen && r.stun); assert.ok(hitOnActor(g, r, 10).dmg === 15);
