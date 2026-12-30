@@ -293,6 +293,8 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 			// (the console stands up as well: a tap on it must not mean the wall behind)
 			const { terminal: t } = g.level;
 			if (g.explored[t.y * g.level.w + t.x]) { const [x, y] = project(t.x, 0.45 + floorAt(g.level, t), t.y), d = Math.hypot(x - px, (y - py) * 0.8); if (d < near) best = { x: t.x, y: t.y }; }
+			// (and so do lockers, desks and the like: what you see of them stands over the cell behind)
+			if (!best) for (const c of g.level.cover) if (c.kind !== "pillar" && g.explored[c.y * g.level.w + c.x]) { const [x, y] = project(c.x, 0.4 + floorAt(g.level, c), c.y), d = Math.hypot(x - px, (y - py) * 0.8); if (d < near) { near = d; best = { x: c.x, y: c.y }; } }
 			if (best) return best;
 			pickPoint(camera!, point.set(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2, 0.5)).unproject(camera!).sub(camera!.position);
 			const hit = (height: number): Pos => { const t = (height - camera!.position.y) / point.y; return { x: Math.round(camera!.position.x + point.x * t), y: Math.round(camera!.position.z + point.z * t) }; };

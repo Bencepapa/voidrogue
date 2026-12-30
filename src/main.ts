@@ -165,7 +165,9 @@ function goTo(to: Pos, deck: number | null = null) {
 	const thing = coverAt(g.level, to.x, to.y);
 	// (a switch in the wall: up to it, and from there a tap pulls it)
 	if (leverAt(g.level, to) && !same(g.p, { x: to.x, y: to.y + 1 })) to = { x: to.x, y: to.y + 1 };
-	if (thing && (thing.over || HOLDS.has(thing.kind)) && steps(g.p, to) > 1) { const near = DIRS.map(([dx, dy]) => ({ x: to.x + dx, y: to.y + dy })).map(q => ({ q, n: way(q).length })).filter(o => o.n).sort((a, b) => a.n - b.n)[0]; if (near) to = near.q; }
+	// (and with the box at a security gate. From round a corner nobody reaches into it)
+	const reaches = (q: Pos) => canCut(g.level, q.x, q.y, to.x - q.x, to.y - q.y);
+	if (thing && (thing.over || HOLDS.has(thing.kind) || g.level.works?.some(w => w.box && same(w.box, to))) && (steps(g.p, to) > 1 || !reaches(g.p))) { const near = DIRS.map(([dx, dy]) => ({ x: to.x + dx, y: to.y + dy })).filter(reaches).map(q => ({ q, n: way(q).length })).filter(o => o.n).sort((a, b) => a.n - b.n)[0]; if (near) to = near.q; }
 	// (beside the pit's edge the way may lead round to a ladder)
 	// (round a corner the next cell but one is one step off as well, and there is no cutting through the wall)
 	const round = steps(g.p, to) === 1 && !canCut(g.level, g.p.x, g.p.y, to.x - g.p.x, to.y - g.p.y) && way(to).length > 0;
