@@ -121,7 +121,7 @@ export const WORDS: { id: string; way: Way; when?: (g: Game) => boolean; lines: 
 	{ id: "hub", way: "speaker", when: g => g.deck === 1, lines: [
 		"Arrivals, a word of welcome. The queues are only a habit. You may walk past them. They will not mind until you do.",
 		"The Tea House is open. It has not closed since spring. Please do not ask what is in the cups.",
-		"Lost property: one pilot. If found, please bring to the Signal Deck. No reward. It is its own reward.",
+		"A pilot has been mislaid. If found, please bring to the Signal Deck. No reward. It is its own reward.",
 	] },
 	{ id: "ilse", way: "head", when: g => g.deck === 2, lines: [
 		"Ilse cut hers out with a garden knife, in here, among her tomatoes. I had them put in a new one. She thanked me. They all do, afterwards.",
