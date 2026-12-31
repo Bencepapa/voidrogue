@@ -23,6 +23,10 @@ export interface Works { kind: WorksKind; room: number; state: "idle" | "warn" |
 export type ChairKind = "swivel" | "stool";
 /** What lies about and is in nobody's way. */
 export type RemainsKind = "body" | "husk" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "vent_shut" | "lantern" | "torch";
+/** Somebody who fell in the game (`remains` are those who were dead before). */
+export interface Fallen extends Pos { id: number; kind: ActorKind; dir: Dir; elite?: true }
+/** crater: something blew up; burn: something burnt down; chips: what is left of a thing (`of`) that was shot to pieces. size: in cells */
+export interface Mark extends Pos { kind: "crater" | "burn" | "chips"; size: number; of?: CoverKind }
 export interface Remains extends Pos { kind: RemainsKind; dir: Dir }
 /** Something waits behind the gratings of a room until you come near a place. heard: you have been in the room */
 export interface Trap extends Pos { room: number; vents: Pos[]; kind: ActorKind; n: number; heard?: true; sprung?: true; /** turns more in which others may come out of it (hard) */ more?: number; /** one loose grating: you never know (n may be 0) */ duct?: true; /** you are beside it now; the turn when something last went through it; the turn when a shot bent its grating shut */ near?: true; last?: number; shut?: number; /** no nest behind it: nobody comes after the first */ few?: true }
@@ -65,6 +69,8 @@ export interface Actor extends Pos {
 	/** how often the Overseer has called for help in his room; the alarm he gave when he saw you: when he last sent the lift, and how often */
 	calls?: number; rang?: { at: number; n: number };
 	/** the shield he wears: what is left of it, what it holds, and when something last hit him. broke: at half his health he fell back into smoke, and for so many turns he still goes */
+	/** has found somebody dead, and minds nothing else until you are close */
+	busy?: true;
 	guard?: { n: number; most: number; hit: number }; broke?: number;
 	/** where it was before its last step; the door it makes for, to come at you from another side; its goal when it decided that */
 	was?: Pos; via?: Pos; went?: Pos;
@@ -88,6 +94,7 @@ export interface Level {
 	/** cameras and sentries that burnt out: thin smoke, for so many turns more */ smoulder?: (Pos & { t: number; up: number })[];
 	/** smoke of a grenade, cell by cell */ clouds?: (Pos & { t: number })[]; mines?: Mine[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];
+	/** those that fell here, and lie here */ fallen?: Fallen[]; /** what fire and force have left on the floor */ marks?: Mark[];
 	works?: Works[];
 	/** puddles (water.ts) */ wet?: (Pos & { size: number; seed: number })[];
 	/** the room where the crew had its party, by number: the lamps are out there, and a ball of mirrors turns */ disco?: number;

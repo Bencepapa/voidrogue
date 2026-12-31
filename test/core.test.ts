@@ -1188,6 +1188,30 @@ test("the Overseer wears a shield that comes back; at half his health he falls b
 	m.guard!.n = 0; assert.ok(fells(m, 60));
 });
 
+test("who falls lies there for good, holds a door open, and is pulled out before it is welded", () => {
+	const g = hall(), l = g.level, door = { x: 9, y: 5, open: 3, lock: null } as unknown as Level["doors"][number]; for (let y = 1; y < 10; y++) if (y !== 5) l.tiles[y * 20 + 9] = WALL; l.tiles[5 * 20 + 9] = 2 as never; l.doors.push(door);
+	const a = foe(g, "trooper", 9, 5); a.hp = 1; g.p.weapons[0].ammo = 8; for (let i = 0; i < 6 && l.actors.length; i++) act(g, { type: "fire", x: 9, y: 5 });
+	assert.deepEqual(l.fallen!.map(f => [f.kind, f.x, f.y]), [["trooper", 9, 5]]); for (let i = 0; i < 12; i++) act(g, { type: "wait" }); assert.ok(door.open, "the body is in its way");
+	g.p.weapons.push({ id: "laser", mk: 1, ammo: 2 }); g.p.hand = 1; look(g); assert.match(aim(g, { x: 9, y: 5 }).why, /Go up/); g.p.x = 8; look(g); act(g, { type: "fire", x: 9, y: 5 }); assert.ok(door.weld); assert.ok(!same(l.fallen![0], door));
+	l.fallen = [{ id: 5, kind: "crawler", x: 9, y: 5, dir: 4 }]; delete door.weld; door.open = 3; for (let i = 0; i < 5; i++) act(g, { type: "wait" }); assert.equal(door.open, 0, "a crawler is too small");
+});
+test("fire and force leave marks on the floor", () => {
+	const g = hall(), l = g.level; l.cover.push({ x: 10, y: 5, kind: "generator", hp: 1, max: 50 }, { x: 7, y: 8, kind: "crate" as never, hp: 1, max: 20 }); g.p.hp = g.p.maxHp = 900; look(g); give(g, 2); act(g, { type: "throw", id: "frag", x: 10, y: 6 }); act(g, { type: "throw", id: "frag", x: 7, y: 7 }); for (let i = 0; i < 10; i++) act(g, { type: "wait" });
+	const kinds = new Set(l.marks!.map(m => m.kind)); assert.ok(l.marks!.some(m => m.x === 10 && m.y === 5 && m.kind === "crater" && m.size > 2)); assert.ok(kinds.has("chips") && kinds.has("burn"), JSON.stringify(l.marks)); assert.ok(l.marks!.length <= 120);
+});
+test("come back later, and those who moved in stand round the dead; they notice you late", () => {
+	let husks = 0, beasts = 0;
+	for (let seed = 1; seed <= 12; seed++) for (const hard of [1, 2] as const) {
+		const g = newGame(seed, hard); g.p.hp = g.p.maxHp = 9000; const lift = g.level.lifts[0]; g.p.x = lift.x; g.p.y = lift.y; act(g, { type: "lift" } as never); if (g.deck === 0) continue;
+		const back = g.deck, l = g.level; l.actors = []; g.explored.fill(1);
+		l.fallen = l.rooms.map((r, i) => ({ id: 5000 + i, kind: (i % 2 ? "trooper" : "spitter") as Actor["kind"], x: r.x + (r.w >> 1), y: r.y + (r.h >> 1), dir: 4 as never })).filter(f => tile(l, f.x, f.y) === FLOOR && !coverAt(l, f.x, f.y));
+		const home = l.lifts.find(x => x.to === 0); if (!home) continue; g.p.x = home.x; g.p.y = home.y; act(g, { type: "lift" } as never); g.turn += 900; const up = g.level.lifts.find(x => x.to === back)!; g.p.x = up.x; g.p.y = up.y; act(g, { type: "lift" } as never); assert.equal(g.deck, back);
+		for (const a of g.level.actors.filter(a => a.busy)) { const dead = [...g.level.fallen!, ...g.level.remains ?? []].filter(f => steps(f, a) === 1); assert.ok(dead.length, `${a.kind} beside nobody`); if (a.kind === "trooper" || a.kind === "rewired") husks++; else beasts++; }
+	}
+	console.log(`husks ${husks}, beasts ${beasts}`); assert.ok(husks > 5 && beasts > 0);
+	const g = hall(), a = foe(g, "crawler", 14, 5); a.busy = true; act(g, { type: "wait" }); act(g, { type: "wait" }); assert.equal(a.state, "idle"); g.p.x = 11; act(g, { type: "wait" }); act(g, { type: "wait" }); assert.notEqual(a.state, "idle"); assert.ok(!a.busy);
+});
+
 test("the console burns out all cameras and sentries of the deck but yours; an override box takes one of them", () => {
 	const g = hall(), l = g.level, p = g.p; l.terminal = { x: 6, y: 5, used: false };
 	const gun = makeActor(50, "turret", { x: 12, y: 3 }, 6), mine = makeActor(51, "turret", { x: 12, y: 7 }, 6), eye = makeActor(52, "camera", { x: 9, y: 0 }, 4); mine.ally = true; l.actors = [gun, mine, eye]; look(g);
