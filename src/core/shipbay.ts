@@ -1,6 +1,8 @@
 import { makeActor } from "./gen.ts";
+import { pitsOf } from "./grid.ts";
 import { COVER_HP } from "./rooms.ts";
-import { DOOR, FLOOR, WALL, type ActorKind, type CoverKind, type Dir, type Hardness, type Level, type Pit, type Pos, type RemainsKind, type Room, type Works } from "./types.ts";
+import { DECKS } from "./text.ts";
+import { DOOR, FLOOR, LIFT, WALL, type ActorKind, type Color, type CoverKind, type Dir, type Hardness, type Level, type Pit, type Pos, type RemainsKind, type Room, type Works } from "./types.ts";
 
 /**
  * The Ship Bay (art/SHIP-BAY.md): three by three. The loading bay lies in the middle, seven hangars round it, and below it the
@@ -8,9 +10,11 @@ import { DOOR, FLOOR, WALL, type ActorKind, type CoverKind, type Dir, type Hardn
  * floor deeper than the deck, has a gallery with two ladders, and below it a room behind glass with the panel of its door.
  */
 const W = 18, H = 15, WIDE = 14, TALL = 9;
+/** The Concourse: a lift beside the liner goes up to Departures. */
+const CONCOURSE = 1;
 /** Where each hangar lies, which way it opens, and on which side its gallery is. */
-const HANGARS: { col: number; row: number; side: 0 | 2 | 6; gallery: "left" | "right"; what: "wreck" | "names" | "liners" | "torn" | "gaping" | "queue" | "marr" }[] = [
-	{ col: 0, row: 0, side: 0, gallery: "left", what: "wreck" }, { col: 1, row: 0, side: 0, gallery: "left", what: "names" }, { col: 2, row: 0, side: 0, gallery: "right", what: "liners" },
+const HANGARS: { col: number; row: number; side: 0 | 2 | 6; gallery: "left" | "right"; what: "wreck" | "names" | "liner" | "torn" | "gaping" | "queue" | "marr" }[] = [
+	{ col: 0, row: 0, side: 0, gallery: "left", what: "wreck" }, { col: 1, row: 0, side: 0, gallery: "left", what: "names" }, { col: 2, row: 0, side: 0, gallery: "right", what: "liner" },
 	{ col: 0, row: 1, side: 6, gallery: "right", what: "torn" }, { col: 2, row: 1, side: 2, gallery: "left", what: "gaping" },
 	{ col: 0, row: 2, side: 6, gallery: "right", what: "queue" }, { col: 2, row: 2, side: 2, gallery: "left", what: "marr" },
 ];
@@ -21,7 +25,7 @@ export function shipBay(hard: Hardness = 3): Level {
 	};
 	const dig = (x: number, y: number, w: number, h: number, id = -1) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { l.tiles[j * l.w + i] = FLOOR; l.roomAt[j * l.w + i] = id; } };
 	const room = (name: string, x: number, y: number, w: number, h: number): Room => { const r: Room = { id: l.rooms.length, name, x, y, w, h, zone: 5 }; l.rooms.push(r); dig(x, y, w, h, r.id); return r; };
-	const door = (x: number, y: number) => { l.tiles[y * w + x] = DOOR; l.roomAt[y * w + x] = -1; l.doors.push({ x, y, open: 0, lock: null }); };
+	const door = (x: number, y: number, lock: Color | null = null) => { l.tiles[y * w + x] = DOOR; l.roomAt[y * w + x] = -1; l.doors.push({ x, y, open: 0, lock }); };
 	const put = (kind: CoverKind, x: number, y: number, dir: Dir = 4) => { const hp = COVER_HP[kind]; l.cover.push({ x, y, kind, hp: hp ?? 1, max: hp ?? 1, dir, ...(hp ? {} : { fixed: true as const }) }); };
 	const foe = (kind: ActorKind, x: number, y: number, dir: Dir = 4, elite = false) => { const a = makeActor(l.actors.length + 1, kind, { x, y }, dir, elite, hard); l.actors.push(a); return a; };
 	const lay = (kind: RemainsKind, x: number, y: number, dir: Dir = 4) => l.remains!.push({ kind, x, y, dir });
@@ -35,9 +39,11 @@ export function shipBay(hard: Hardness = 3): Level {
 		const X = col * W + 2, Y = row * H + 2, left = gallery === "left", bay = room(`Hangar ${i + 1}`, X, Y, WIDE, TALL), seen = room(`Observation ${i + 1}`, X, Y + TALL + 1, WIDE, 3);
 		const pit: Pit = { x: left ? X + 2 : X, y: Y, w: WIDE - 2, h: TALL, deep: 1, ladders: [Y + 2, Y + TALL - 2].map(y => ({ x: left ? X + 2 : X + WIDE - 3, y, dir: left ? 6 : 2 })) };
 		if (l.pit) l.pits!.push(pit); else l.pit = pit;
-		door(left ? X : X + WIDE - 1, Y + TALL);
+		const ours = what === "liner" || what === "marr";
+		door(left ? X : X + WIDE - 1, Y + TALL, ours ? "white" : null);
 		const panel = pit.x + 5; for (let x = pit.x + 1; x < pit.x + pit.w - 1; x++) l.glass!.push({ x, y: Y + TALL });
 		const work: Works = { kind: "bay", room: bay.id, state: "idle", t: 0, levers: [{ x: panel, y: Y + TALL }], mouth: side ? { x: side === 6 ? X - 1 : X + WIDE, y: Y + 1, w: 7, side } : { x: pit.x + 2, y: Y - 1, w: 8 } };
+		if (ours) work.card = "white";
 		if (what === "gaping") { work.gaping = true; work.state = "on"; }
 		l.works!.push(work);
 		// (what stands in there: from the corner of its floor)
@@ -48,9 +54,11 @@ export function shipBay(hard: Hardness = 3): Level {
 		} else if (what === "names") {
 			for (const x of [3, 8]) for (const y of [2, 6]) put("clamp", ...at(x, y)); for (const [x, y] of [[1, 7], [2, 7], [10, 1]]) put("crate", ...at(x, y)); put("wheelchair", ...at(5, 5)); for (const [x, y] of [[5, 3], [6, 6], [9, 4]]) lay("papers", ...at(x, y)); lay("bottle", ...at(2, 6));
 			for (const [x, y] of [[4, 4], [6, 2], [9, 6], [7, 7], [2, 3]]) foe("crawler", ...at(x, y));
-		} else if (what === "liners") {
-			for (const x of [-4, 0, 4]) ship("liner", cx + x, cy - 0.5, 0, 6, 2); for (const [x, y] of [[2, 8], [6, 8]]) put("barrel", ...at(x, y));
-			foe("robot", ...at(3, 7)); foe("robot", ...at(8, 7)); foe("mender", ...at(5, 8));
+		} else if (what === "liner") {
+			// (the ship behind the gate in Departures: somebody has made it nice for those who wait)
+			ship("liner", cx, cy, 0, 8, 3); for (const [x, y] of [[1, 1], [10, 1], [1, 7], [10, 7]]) put("plant", ...at(x, y)); put("counter", ...at(8, 7), 0); l.chairs!.push({ x: at(8, 6)[0], y: at(8, 6)[1], kind: "swivel", dir: 4 });
+			for (const y of [3, 4, 5]) put("seat", ...at(1, y), 2); foe("robot", ...at(3, 7)); foe("robot", ...at(9, 4)); foe("mender", ...at(9, 2));
+			const x = X + WIDE - 1; put("plant", x - 1, Y); l.lifts.push({ x, y: Y - 2, to: CONCOURSE, name: DECKS[CONCOURSE] }); l.tiles[(Y - 2) * l.w + x] = LIFT; l.tiles[(Y - 1) * l.w + x] = DOOR; l.doors.push({ x, y: Y - 1, open: 0, lock: null, lift: true });
 		} else if (what === "torn") {
 			for (const [x, y] of [[3, 2], [8, 2], [3, 6], [8, 6]]) put("clamp", ...at(x, y)); for (const [x, y] of [[4, 2], [7, 6], [9, 2], [6, 4]]) lay("debris", ...at(x, y)); lay("scorch", ...at(6, 5)); put("fueltank", ...at(1, 7)); put("barrel", ...at(10, 7));
 			foe("diver", ...at(5, 3)); foe("diver", ...at(8, 5));
@@ -65,13 +73,16 @@ export function shipBay(hard: Hardness = 3): Level {
 	});
 
 	const hall = room("Loading Bay", W + 2, H + 4, WIDE, 10), X = hall.x, Y = hall.y;
-	for (const [x, y] of [[2, 1], [3, 1], [2, 2], [10, 1], [11, 1], [11, 2]]) put("crate", X + x, Y + y);
-	for (const [x, y] of [[2, 7], [11, 6]]) put("pallet", X + x, Y + y); put("barrier", X + 5, Y + 6, 4); put("barrier", X + 8, Y + 6, 4); for (const x of [4, 9]) put("pillar", X + x, Y + 4);
+	for (const [x, y] of [[1, 0], [2, 1], [3, 1], [2, 2], [10, 1], [11, 1], [11, 2], [12, 0], [0, 4], [1, 6], [13, 3], [12, 5], [6, 8], [10, 9]]) put("crate", X + x, Y + y);
+	for (const [x, y] of [[2, 7], [11, 6], [0, 1], [0, 2], [4, 1], [9, 1], [13, 1], [1, 3], [12, 3], [3, 7], [10, 6], [4, 9]]) put("pallet", X + x, Y + y); put("barrier", X + 5, Y + 6, 4); put("barrier", X + 8, Y + 6, 4); for (const x of [4, 9]) put("pillar", X + x, Y + 4);
 	foe("brute", X + 11, Y + 8); foe("robot", X + 3, Y + 5);
 	const mind = room("Control Room", W + 2, 2 * H + 3, WIDE, 11);
-	for (const x of [1, 2, 4, 5]) put("rack", mind.x + x, mind.y, 4); for (const x of [3, 6]) put("desk", mind.x + x, mind.y + 4, 4); l.chairs!.push({ x: mind.x + 3, y: mind.y + 5, kind: "swivel", dir: 0 }, { x: mind.x + 6, y: mind.y + 5, kind: "swivel", dir: 0 });
+	// (two rows of desks that look at the big window, and along the walls all that hums)
+	for (const x of [0, 1, 2, 3, 4, 7, 11, 12]) put("rack", mind.x + x, mind.y, 4); for (const x of [2, 3, 4, 7, 8, 9]) { put("desk", mind.x + x, mind.y + 3, 4); if (x % 5 !== 3) l.chairs!.push({ x: mind.x + x, y: mind.y + 4, kind: "swivel", dir: 0 }); }
+	for (const x of [3, 4, 7, 8]) { put("desk", mind.x + x, mind.y + 6, 4); l.chairs!.push({ x: mind.x + x, y: mind.y + 7, kind: "swivel", dir: 0 }); } for (const y of [2, 3, 5]) put("bench", mind.x, mind.y + y, 2); for (const y of [2, 3]) put("cabinet", mind.x + 13, mind.y + y, 6); put("generator", mind.x + 12, mind.y + 5); put("plant", mind.x, mind.y + 9);
+	for (const [x, y] of [[5, 5], [10, 2], [6, 9]] as const) lay("papers", mind.x + x, mind.y + y); l.items.push({ x: mind.x + 6, y: mind.y + 5, kind: "card", color: "white" });
 	l.terminal = { x: mind.x + 9, y: mind.y, used: false };
-	foe("cantor", mind.x + 5, mind.y + 7); foe("trooper", mind.x + 2, mind.y + 7);
+	foe("cantor", mind.x + 5, mind.y + 8); foe("trooper", mind.x + 2, mind.y + 8);
 	// the big window, and the cabin in the corner: glass all round
 	for (let x = mind.x + 1; x < mind.x + 9; x++) l.glass!.push({ x, y: mind.y + mind.h });
 	const wall = (x: number, y: number) => { l.tiles[y * w + x] = WALL; l.roomAt[y * w + x] = -1; }, cx = mind.x + 10, cy = mind.y + 7;
@@ -85,7 +96,13 @@ export function shipBay(hard: Hardness = 3): Level {
 	down(26, H, H + 3); door(26, H); door(26, H + 3);
 	across(W - 2, W + 1, H + 13); door(W - 2, H + 13); across(2 * W - 2, 2 * W + 1, H + 13); door(2 * W + 1, H + 13);
 	down(26, 2 * H - 1, 2 * H + 2); door(26, 2 * H - 1); door(26, 2 * H + 2);
-	for (const x of [W - 3, 2 * W + 2]) { down(x, 2 * H, 2 * H + 1); door(x, 2 * H); }
-	across(W - 2, W + 1, 2 * H + 13); door(W - 2, 2 * H + 13);
-	return l;
+	down(W - 3, 2 * H, 2 * H + 1); door(W - 3, 2 * H); across(W - 2, W + 1, 2 * H + 13); door(W - 2, 2 * H + 13);
+	// (to Marr's ship only through the room he sits in)
+	down(2 * W - 1, 2 * H + 8, 2 * H + 13); across(2 * W - 2, 2 * W, 2 * H + 8); across(2 * W - 1, 2 * W + 1, 2 * H + 13); l.tiles[(2 * H + 8) * w + 2 * W] = WALL; door(2 * W - 2, 2 * H + 8); door(2 * W + 1, 2 * H + 13);
+	return sunk(l, 1);
+}
+/** The same deck, so many rows farther down: the lift stands above its highest wall. */
+function sunk(l: Level, n: number): Level {
+	const all: Pos[] = [...l.rooms, ...l.doors, ...l.cover, ...l.items, ...l.actors, ...l.chairs!, ...l.remains!, ...l.glass!, ...l.ships!, ...l.lifts, ...pitsOf(l).flatMap(p => [p, ...p.ladders]), ...l.works!.flatMap(w => [...w.levers, w.mouth!]), l.terminal, l.start];
+	for (const q of new Set(all)) q.y += n; l.h += n; l.tiles = [...new Array(l.w * n).fill(WALL), ...l.tiles]; l.roomAt = [...new Array(l.w * n).fill(-1), ...l.roomAt]; return l;
 }

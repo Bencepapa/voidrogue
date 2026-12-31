@@ -32,7 +32,7 @@ class BayDoor {
 	readonly root = new THREE.Group();
 	private built = new THREE.Group(); private flying = new THREE.Group();
 	private box = new THREE.BoxGeometry(1, 1, 1); private sheet = new THREE.PlaneGeometry(1, 1);
-	private parts: Parts; private level: Level["tiles"] | null = null; private tiles: Level | null = null; work: Works | null = null; private deep = 0; private high = HIGH; lights: typeof EXTRA_LIGHTS.list = [];
+	private parts: Parts; private level: Level["tiles"] | null = null; private tiles: Level | null = null; work: Works | null = null; private deep = 0; private far = false; private high = HIGH; lights: typeof EXTRA_LIGHTS.list = [];
 	private shutter: THREE.Mesh | null = null; private map: THREE.Texture; private relief: THREE.Texture; private post: THREE.MeshStandardMaterial; private maps: THREE.Texture[] = []; private beams: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; private shines: { x: number; y: number; z: number }[] = []; private metal: THREE.MeshStandardMaterial;
 	private lamps: THREE.Mesh[] = []; private red: THREE.Material; private off: THREE.Material;
 	private k = 0; private last = 0; private fliers: Flier[] = []; private seen: unknown = null;
@@ -99,6 +99,7 @@ class BayDoor {
 	owns(q: Pos) { const l = this.tiles, w = this.work; return !!l && !!w && l.roomAt[q.y * l.w + q.x] === w.room; }
 	private local(q: Pos, y: number) { return this.root.worldToLocal(new THREE.Vector3(q.x, y, q.y)); }
 	sync(g: Game, w: Works | undefined) {
+		this.far = !!w && Math.min(...sill(w).map(c => Math.hypot(c.x - g.p.x, c.y - g.p.y))) > 19;
 		const l = this.tiles = g.level;
 		this.root.visible = !!w; if (!w) { this.level = null; this.work = null; this.lights = []; return; }
 		if (l.tiles !== this.level) { this.level = l.tiles; this.build(l, w); for (const f of this.fliers) f.o.removeFromParent(); this.fliers = []; this.seen = g.events; }
@@ -127,9 +128,9 @@ class BayDoor {
 		const warn = this.root.visible && !w.gaping && (w.state === "warn" || w.state === "on"), b = this.beams.material.uniforms, day = this.k * this.k * (3 - 2 * this.k);
 		this.lamps.forEach((o, i) => { o.material = warn && (now / 260 + i) % 3 < 1.5 ? this.red : this.off; });
 		const out = (x: number, y: number, z: number) => { const v = this.root.localToWorld(new THREE.Vector3(x, y, z)); return { x: v.x, y: v.y, z: v.z }; };
-		b.time.value = now / 1000 % 3600; b.warn.value += ((warn ? 1 : 0) - b.warn.value) * Math.min(1, dt / 200); b.day.value = this.root.visible ? day : 0; this.beams.visible = b.warn.value > 0.02 || day > 0;
+		b.time.value = now / 1000 % 3600; b.warn.value += ((warn ? 1 : 0) - b.warn.value) * Math.min(1, dt / 200); b.day.value = this.root.visible ? day : 0; this.beams.visible = !this.far && (b.warn.value > 0.02 || day > 0);
 		const m = w.mouth!, low = -this.deep;
-		this.lights = !this.root.visible ? [] : [
+		this.lights = !this.root.visible || this.far ? [] : [
 			...(warn ? this.shines.filter((_, i) => i !== 1).map((q, i) => ({ key: `bay warn ${i}`, ...out(q.x, q.y - 0.3, q.z), color: 0xff7a1e, intensity: (0.15 + 0.85 * Math.max(0, Math.sin(now / 115 + i * Math.PI)) ** 2) * 2.6, range: 5.5 })) : []),
 			...(day > 0.01 ? [-0.25, 0.25].map((s, i) => ({ key: `bay day ${i}`, ...out(s * m.w, low + 1.15, 0.5), color: 0xdcebff, intensity: day * 3.4, range: 9 })) : []),
 		];

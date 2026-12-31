@@ -1146,7 +1146,8 @@ export const armedWith = (p: Player) => p.weapons.some(q => q.id !== "hands") ||
 function pull(g: Game, at: Pos) {
 	const w = leverAt(g.level, at)!; cue(g, "switch", at);
 	if (w.kind === "bay") {
-		if (w.gaping) say(g, "Nothing. The panel is burnt out, and the door behind the glass stands open.");
+		if (w.card && !g.p.cards.includes(w.card)) { say(g, `The panel wants the ${w.card} card.`, "warn"); cue(g, "locked", at); }
+		else if (w.gaping) say(g, "Nothing. The panel is burnt out, and the door behind the glass stands open.");
 		else if (w.state === "idle") { w.state = "warn"; w.t = WARNS + 1; cue(g, "klaxon", at); say(g, `The door of the hangar opens in ${WARNS} turns. Whoever is in there should hold on to something.`, "warn"); }
 		else if (w.state === "warn") { w.state = "idle"; w.t = 0; say(g, "You call it off. The door stays shut."); }
 		else say(g, w.state === "on" ? "It shuts by itself." : "The air is still coming back.");
@@ -1239,11 +1240,24 @@ function visit(g: Game, a: Actor) {
 	if (a.visit!.back) { leave(); return; }
 	a.dir = 0; a.visit!.back = true; w.his = "on"; w.state = "warn"; w.t = WARNS + 1; cue(g, "switch", panel); bolt(g, w.room, true); speak(g, "speaker", lineOf(g, "glass", GLASS));
 }
+/** A turn without air. */
+function hold(g: Game, first: boolean, more = true) {
+	const p = g.p; p.breath = true;
+	if (p.energy < AIRLESS.energy) { p.energy = 0; hurtPlayer(g, p, "The vacuum", AIRLESS.you, 1, true); return; }
+	p.energy -= AIRLESS.energy; if (first) say(g, "Your flight implant holds a breath of air round you. It costs energy, and none comes back in here.", "warn"); if (p.energy < AIRLESS.energy && more) say(g, "No energy for another breath!", "bad");
+}
 /** The hangar's turn: it warns, opens, empties the room, and shuts again. */
 function bay(g: Game, w: Works) {
 	const l = g.level, p = g.p, mid = sill(w)[w.mouth!.w >> 1], seen = visible(g, mid) || airless(l, w, p), inside_ = airless(l, w, p);
 	// (jammed open: nobody gets in there any more)
-	if (w.gaping) { bolt(g, w.room, true); return; }
+	// (whoever breaks in finds no wind, only that there is nothing to breathe)
+	if (w.gaping) {
+		bolt(g, w.room, true); const in_ = (q: Pos) => airless(l, w, q);
+		for (const a of [...l.actors]) if (in_(a) && !HEAVY.has(a.kind) && !ENEMIES[a.kind].machine && a.kind !== "mender") hurtActor(g, a, AIRLESS.flesh, 60);
+		if (l.pools) l.pools = l.pools.filter(q => !in_(q)); if (l.clouds) l.clouds = l.clouds.filter(q => !in_(q));
+		if (in_(p) && g.over === "") hold(g, !w.held); if (in_(p)) w.held = true; else delete w.held;
+		return;
+	}
 	if (w.state === "idle") { stalks(g, w); return; }
 	if (w.state === "rest") { if (--w.t <= 0) { w.state = "idle"; bolt(g, w.room, false); if (seen) say(g, "The air is back in the hangar. The doors unlock.", "good"); } return; }
 	if (w.state === "warn") {
@@ -1284,8 +1298,7 @@ function bay(g: Game, w: Works) {
 			p.x = to.x; p.y = to.y;
 		}
 		const at = grip(l, w, p); if (at) { p.grip = { x: at.x, y: at.y }; if (!w.held) { w.held = true; say(g, `You hold on to the ${nameOfCover(at.kind).toLowerCase()}.`, "good"); } }
-		p.breath = true;
-		if (p.energy >= AIRLESS.energy) { p.energy -= AIRLESS.energy; if (w.t === OPEN) say(g, "Your flight implant holds a breath of air round you. It costs energy, and none comes back in here.", "warn"); if (p.energy < AIRLESS.energy && w.t > 1) say(g, "No energy for another breath!", "bad"); } else p.energy = 0, hurtPlayer(g, p, "The vacuum", AIRLESS.you, 1, true);
+		hold(g, w.t === OPEN, w.t > 1);
 	}
 	if (--w.t <= 0) { w.state = "rest"; w.t = REFILLS; cue(g, "bang", mid); if (seen) say(g, "The door shuts. The air comes back slowly."); if (w.his === "on") { w.his = "done"; if (here(p)) speak(g, "head", lineOf(g, "held", HELD)); } }
 }

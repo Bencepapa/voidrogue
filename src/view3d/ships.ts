@@ -11,7 +11,7 @@ interface Cut { left: number; right: number; foot: number; top: number }
 /** How many cuts along the hull, and how many corners each has; how round they are (1: an ellipse, less: a box). */
 const CUTS = 56, ROUND = 28, SOFT = 0.62;
 /** The liners have no paintings: their hull is made of plates that repeat, and this is their shape. (0 nose, 1 stern) */
-const LINER = (t: number): Cut => { const wide = 0.155 * Math.pow(Math.sin(Math.min(1, t * 2.3 + 0.03) * Math.PI / 2), 0.75) * (t > 0.86 ? 1 - (t - 0.86) * 1.6 : 1); return { left: 0.5 - wide, right: 0.5 + wide, foot: 0.02 + 0.05 * Math.max(0, 1 - t * 5), top: 0.02 + wide * 1.7 }; };
+const LINER = (t: number): Cut => { const wide = 0.15 * Math.pow(Math.sin(Math.min(1, t * 2.3 + 0.03) * Math.PI / 2), 0.75) * (t > 0.86 ? 1 - (t - 0.86) * 1.6 : 1); return { left: 0.5 - wide, right: 0.5 + wide, foot: 0.02 + 0.05 * Math.max(0, 1 - t * 5), top: 0.02 + wide * 1.7 }; };
 
 export class Ships {
 	readonly root = new THREE.Group();
@@ -43,7 +43,7 @@ export class Ships {
 	}
 	private async build(l: Level) {
 		for (const s of l.ships ?? []) {
-			const o = new THREE.Group(), deep = deepOf(l), cells: number[] = [], wide = s.kind === "wreck" ? 3 : 2, liner = s.kind === "liner";
+			const o = new THREE.Group(), deep = deepOf(l), cells: number[] = [], wide = s.kind === "marr" ? 2 : 3, liner = s.kind === "liner";
 			for (let v = -s.long / 2; v <= s.long / 2; v++) for (let u = -wide / 2; u <= wide / 2; u++) { const [x, y] = s.dir ? [s.x + v, s.y + u] : [s.x + u, s.y + v]; cells.push(Math.round(y) * l.w + Math.round(x)); }
 			o.position.set(s.x, -deep, s.y); o.rotation.y = s.dir === 6 ? Math.PI / 2 : s.dir === 2 ? -Math.PI / 2 : 0; o.visible = false; this.root.add(o); this.made.push({ o, cells });
 			let hull = this.hulls.get(s.kind); if (!hull) { hull = await this.hull(s.kind); this.hulls.set(s.kind, hull); } if (this.level !== l.tiles) return;
@@ -51,7 +51,7 @@ export class Ships {
 			// (the wreck lies on its belly and to one side; the others stand on their legs)
 			const body = new THREE.Group(); body.scale.setScalar(s.long); hull.forEach((g, i) => body.add(new THREE.Mesh(g, skins[i]))); body.position.y = s.kind === "wreck" ? 0.05 : 0.26; if (s.kind === "wreck") body.rotation.z = 0.09; o.add(body);
 			const box = (color: string, size: [number, number, number], at: [number, number, number]) => { const m = new THREE.Mesh(this.cube, this.paint(color)); m.scale.set(...size); m.position.set(...at); o.add(m); };
-			if (s.kind === "wreck") for (const side of [-1, 1]) { const m = new THREE.Mesh(this.sheet, this.skin("props/wreck_wing", 0.2, true)); m.scale.set(side < 0 ? 1.7 : 1.1, 1.3, 1); m.rotation.set(-Math.PI / 2, 0, 0); m.position.set(side * (side < 0 ? 1.45 : 1.2), 0.42, s.long * 0.2); if (side > 0) m.scale.x *= -1; o.add(m); }
+			if (s.kind === "wreck") for (const side of [-1, 1]) { const m = new THREE.Mesh(this.sheet, this.skin("props/wreck_wing", 0.2, true)); m.scale.set(side < 0 ? 1.7 : 1.4, 1.3, 1); m.rotation.set(-Math.PI / 2, 0, 0); m.position.set(side * (side < 0 ? 1.45 : 1.2), 0.42, s.long * 0.2); if (side < 0) m.scale.x *= -1; o.add(m); }
 			else for (const z of [-0.28, 0.3]) for (const side of [-1, 1]) { box("#59636f", [0.09, 0.4, 0.09], [side * 0.32, 0.2, z * s.long]); box("#2c333b", [0.24, 0.05, 0.3], [side * 0.34, 0.03, z * s.long]); }
 			if (liner) { box("#0d1a26", [0.62, 0.16, 0.5], [0, 0.26 + s.long * 0.235, -s.long * 0.3]); box("#7fb7d9", [0.5, 0.17, 0.12], [0, 0.265 + s.long * 0.235, -s.long * 0.33]); box("#d5cfc6", [0.3, 0.12, 1.6], [0, 0.26 + s.long * 0.275, s.long * 0.12]); for (const side of [-1, 1]) box("#8b2f2b", [0.05, 0.62, 0.8], [side * 0.55, 0.95, s.long * 0.36]); }
 			if (this.game) this.show();

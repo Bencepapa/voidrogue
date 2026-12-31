@@ -1,3 +1,4 @@
+import { breathless } from "./core/bay.ts";
 import { createReverbBus, type ReverbBus } from "@engine/audio/reverbBus";
 import type { Actor, ActorKind, Ev, Game, Pos } from "./core/types.ts";
 import { distant, ringOf, voicesOf, type Voice, type Ways } from "./ears.ts";
@@ -229,11 +230,13 @@ export class Sound {
 		// (many shots at once must not clip)
 		limit.threshold.value = -14; limit.ratio.value = 8; limit.attack.value = 0.003; limit.release.value = 0.16;
 		this.effects = c.createGain(); this.music = c.createGain();
-		this.effects.connect(limit).connect(c.destination); this.music.connect(c.destination);
+		// (where there is no air next to nothing is heard: what comes through the boots)
+		const dull = () => { const f = c.createBiquadFilter(), g = c.createGain(); f.type = "lowpass"; f.frequency.value = 20000; f.connect(g); this.air.push({ f, g }); return { in: f, out: g }; }, a = dull(), b = dull(), d = dull();
+		this.effects.connect(a.in); a.out.connect(limit).connect(c.destination); this.music.connect(b.in); b.out.connect(c.destination); d.out.connect(c.destination);
 		this.synth = new Synth(c, this.effects);
 		// (what goes in is already as loud as it is heard, so the echo is turned down with the effects)
 		this.wet = c.createGain(); this.wet.connect(this.effects); this.bus = createReverbBus(c, this.wet); this.synth.echo = this.bus.input;
-		this.around = new Around(c, c.destination, this.bus.input);
+		this.around = new Around(c, d.in, this.bus.input);
 		const synth = this.synth;
 		for (const name of ["step"] as const) void fetch(`${this.base}${name}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { synth.samples[name] = b; }).catch(() => { /* made ones do as well */ });
 		void fetch(`${this.base}fx/burning.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => this.around?.record("fire", b)).catch(() => this.around?.make("fire"));
@@ -264,7 +267,7 @@ export class Sound {
 		this.turn();
 	}
 	/** The music of the title and of the ending, until a deck has its own again. */
-	theme() { this.slow(false); this.deck = TITLE; this.last = null; this.breathe(); this.turn(); }
+	theme() { this.slow(false); this.hush(false); this.deck = TITLE; this.last = null; this.breathe(); this.turn(); }
 	/** The steady sounds, as they are heard from where the hero stands now. */
 	private breathe(ways: Ways = {}) { const g = this.last; this.around?.set(g && !g.over && this.set.around ? heard(g, ways) : []); }
 	/** Each deck has its music; from one to the next they cross. Turned off, nothing is loaded. */
@@ -286,13 +289,19 @@ export class Sound {
 		const to = on ? 0.72 : 1; if (this.goal === to) return; this.goal = to; clearInterval(this.gliding);
 		this.gliding = window.setInterval(() => { this.rate += Math.sign(to - this.rate) * Math.min(0.02, Math.abs(to - this.rate)); if (this.track) this.track.el.playbackRate = this.rate; if (this.rate === to) clearInterval(this.gliding); }, 40);
 	}
+	private air: { f: BiquadFilterNode; g: GainNode }[] = []; private hushed = false;
+	/** In a vacuum: the music far off and dull, everything else a thud. */
+	private hush(on: boolean) {
+		if (this.hushed === on || !this.c) return; this.hushed = on; const t = this.c.currentTime, k = on ? 0.25 : 0.6;
+		this.air.forEach(({ f, g }, i) => { f.frequency.setTargetAtTime(on ? [260, 130, 200][i] : 20000, t, k); g.gain.setTargetAtTime(on ? [0.8, 0.45, 0.4][i] : 1, t, k); });
+	}
 	private rate = 1; private goal = 1; private gliding = 0;
 	/** After every turn, and for a new game: what happened, and whether the hero took a step. */
 	/** One step, in the film at a lift. */
 	stride(g: Game) { if (this.c && this.synth && this.set.sound && this.c.state === "running") this.synth.play("step", this.synth.place(voicesOf(g.level, g.p, g.p, {}), 0.7), this.c.currentTime + 0.01); }
 	turnDone(g: Game, stepped: boolean) {
 		if (this.deck !== g.deck) { this.deck = g.deck; this.turn(); }
-		this.last = g;
+		this.last = g; this.hush(!g.over && breathless(g.level, g.p));
 		const ways: Ways = {};
 		if (this.c) { const ring = ringOf(g.level, g.p); this.bus.setRoom(ring.decay, ring.softness); this.breathe(ways); }
 		if (!this.c || !this.synth || !this.set.sound || this.c.state !== "running") return;

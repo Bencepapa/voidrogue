@@ -1,5 +1,5 @@
 import { shipBay } from "../src/core/shipbay.ts";
-import { shutter, sill } from "../src/core/bay.ts";
+import { breathless, shutter, sill } from "../src/core/bay.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { strikes, act, aim, fells, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, knowsWay, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
@@ -1297,4 +1297,11 @@ test("a door in the side wall pulls to its side; a husk in a space suit stays wh
 	const husk = foe(g, "trooper", q.x, q.y), diver = foe(g, "diver", q.x + 2, q.y); husk.id = 5; diver.id = 6; diver.stun = husk.stun = 99; w.state = "warn"; w.t = 1; const at = w.levers[0]; g.p.x = at.x; g.p.y = at.y + 1; act(g, { type: "wait" });
 	assert.ok(!l.actors.includes(husk) || husk.x < q.x); act(g, { type: "wait" }); assert.ok(!l.actors.includes(husk)); assert.ok(l.actors.includes(diver) && diver.x === q.x + 2 && diver.hp === 50);
 	const f = trialGame("bay"); f.p.hp = f.p.maxHp = 1e6; for (let i = 0; i < 160; i++) act(f, i % 40 === 5 ? { type: "move", dx: 0, dy: -1 } : { type: "wait" }); assert.equal(f.over, "");
+});
+test("the jammed hangar has no wind and no air; Marr's ship and the liner want the white card, at the door and at the panel", () => {
+	const g = trialGame("bay"), l = g.level, w = l.works!.find(w => w.gaping)!, r = l.rooms[w.room]; l.actors = []; const at = { x: r.x + 6, y: r.y + 1 }; Object.assign(g.p, at, { energy: 5, shield: 0 }); assert.ok(breathless(l, g.p)); const hp = g.p.hp;
+	act(g, { type: "wait" }); assert.deepEqual([g.p.x, g.p.y, g.p.energy, g.p.hp], [at.x, at.y, 1, hp]); act(g, { type: "wait" }); assert.equal(g.p.hp, hp - 25); assert.deepEqual([g.p.x, g.p.y], [at.x, at.y]);
+	const ours = l.works!.filter(w => w.card); assert.equal(ours.length, 2); for (const w of ours) { const d = l.doors.filter(d => d.lock === "white" && (l.roomAt[(d.y - 1) * l.w + d.x] === w.room)); assert.equal(d.length, 1); }
+	for (const w of l.works!) { const q = w.levers[0]; Object.assign(g.p, { x: q.x, y: q.y + 1, hp: 500 }); w.state === "idle" && act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(w.state, w.gaping ? "on" : w.card ? "idle" : "warn", l.rooms[w.room].name); }
+	g.p.cards.push("white"); { const w = ours[0], q = w.levers[0]; Object.assign(g.p, { x: q.x, y: q.y + 1 }); act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(w.state, "warn"); }
 });

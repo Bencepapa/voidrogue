@@ -22,6 +22,8 @@ export const shutter = (w: Works, q: Pos) => !!w.mouth && (w.mouth.side ? q.x ==
 const toGo = (w: Works, q: Pos) => Math.min(...sill(w).map(c => steps(c, q) + Math.hypot(c.x - q.x, c.y - q.y) / 100));
 /** Does the air of that room pull here? In its doorway too, as long as that stands open. */
 export const airless = (l: Level, w: Works, q: Pos): boolean => l.roomAt[idx(l, q.x, q.y)] === w.room || (!!doorAt(l, q.x, q.y)?.open && DIRS.some(([dx, dy]) => inside(l, q.x + dx, q.y + dy) && l.roomAt[idx(l, q.x + dx, q.y + dy)] === w.room));
+/** Is there no air at that place? */
+export const breathless = (l: Level, q: Pos): boolean => !!l.works?.some(w => w.mouth && w.state === "on" && airless(l, w, q));
 /** What he who is there gets hold of: something heavy beside him, anywhere on the side of the opening. */
 export const grip = (l: Level, w: Works, q: Pos): Cover | undefined => nearer(l, w, q).map(c => coverAt(l, c.x, c.y)).find(holds);
 const holds = (c: Cover | undefined) => !!c && !LOOSE.has(c.kind);
