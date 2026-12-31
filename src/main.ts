@@ -30,7 +30,7 @@ const small = matchMedia("(max-width: 820px), (max-height: 500px)");
 const lying = matchMedia("(max-height: 500px) and (min-aspect-ratio: 13/10)");
 const esc = (s: string) => s.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
 
-function load(): Game | null { try { const g = JSON.parse(localStorage.getItem(SAVE) ?? "null") as Game | null; if (g && g.fired === undefined) for (const w of g.p.weapons) if (w.id === "pistol") w.ammo = holds(w); if (g) for (const l of [g.level, ...g.decks.map(d => d?.level)]) if (l) faceChairs(l); return g && !g.over ? { ...g, events: [], found: [...new Set([...g.found ?? [], ...kept<string[]>("voidrogue.found", [])])] } : null; } catch { return null; } }
+function load(): Game | null { try { const g = JSON.parse(localStorage.getItem(SAVE) ?? "null") as Game | null; if (g && g.fired === undefined) for (const w of g.p.weapons) if (w.id === "pistol") w.ammo = holds(w); if (g && !Array.isArray(g.p.on)) g.p.on = g.p.on ? [g.p.on] : []; if (g) for (const l of [g.level, ...g.decks.map(d => d?.level)]) if (l) faceChairs(l); return g && !g.over ? { ...g, events: [], found: [...new Set([...g.found ?? [], ...kept<string[]>("voidrogue.found", [])])] } : null; } catch { return null; } }
 /** A game is on: until then the title shows, and nothing is stored. */
 let playing = false;
 /** `?test`: a deck to try everything on. It touches nothing that is stored of real games. */
@@ -173,7 +173,8 @@ function goTo(to: Pos, deck: number | null = null) {
 	// (round a corner the next cell but one is one step off as well, and there is no cutting through the wall)
 	const round = steps(g.p, to) === 1 && !canCut(g.level, g.p.x, g.p.y, to.x - g.p.x, to.y - g.p.y) && way(to).length > 0;
 	if (steps(g.p, to) === 1 && !round && deck === null && low(g.level, g.p.x, g.p.y) === low(g.level, to.x, to.y)) { strides(1, null); step({ type: "move", dx: to.x - g.p.x, dy: to.y - g.p.y }); pace = RUN; return; }
-	walking = way(to); strides(walking.length, tile(g.level, to.x, to.y) === LIFT ? 0 : deck);
+	walking = way(to); if (!walking.length && !thing && !same(to, g.p)) { const text = "There is no way there from here."; if (g.msgs.at(-1)?.text !== text) g.msgs.push({ turn: g.turn, text, tone: "info" }); hud(); return; }
+	strides(walking.length, tile(g.level, to.x, to.y) === LIFT ? 0 : deck);
 	walk();
 }
 /** What a tap does with bare hands, from beside it: a sentry's back, a robot in store. */
@@ -272,13 +273,13 @@ function hud() {
 		return `<button class="read${way ? " voice" : ""}${now ? " now" : old}" data-page="${page}"><span>${markNames(m.text)}</span><b>Read</b></button>`;
 	}).join("");
 	fitMsgs(g.msgs.filter(m => m.turn >= newest).length);
-	document.body.classList.toggle("surging", p.on === "surge" && !g.over); sound.slow(p.on === "surge" && !g.over);
+	document.body.classList.toggle("surging", p.on.includes("surge") && !g.over); sound.slow(p.on.includes("surge") && !g.over);
 	const surge = surgeHelps(g), active = document.activeElement?.id, key = (k: string | number) => small.matches ? "" : `<kbd>${k}</kbd>`, self = !!throwing && !!target && same(target, p), charging = (w: { id: string }) => w.id === "laser" && !!p.calmLaser;
 	// the first row: weapons left, wetware right. The second: grenades left; what to do right. The last place is Wait's, unless something better can be done here (Space and a tap on yourself wait as well)
 	const last = throwing ? `<button id="trap" title="It stays at your feet, sleeps while you are beside it, and goes off under whoever comes next.">${key("T")}Set trap</button>` : aiming ? `<button id="wait">${key("Esc")}Cancel</button>`
 		: craneAt(g) ? `<button id="crane" ${craneAt(g)!.state === "idle" ? "" : "disabled"}>${key("R")}Crane</button>` : on ? `<button id="ride" title="To ${esc(on.name)}">${key("R")}Lift</button>` : `<button id="wait">${key("Space")}Wait</button>`;
 	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}" class="gun${holds(w) && !w.ammo ? " empty" : ""}" aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${small.matches ? label(w).replace(" Mk", "") : label(w)}<small>${holds(w) && small.matches ? "" : `${weaponDamage(w)} dmg`}${holds(w) ? `${small.matches ? "" : ", "}${w.ammo}/${holds(w)}` : ""}${charging(w) && !small.matches ? ` (+1 in ${laserIn(g)})` : ""}</small></button>`).join("")
-		+ p.wares.map(id => `<button id="${id}" class="ware${id === "surge" && surge ? " now" : ""}" aria-pressed="${p.on === id}" title="${esc(WARES[id].help)}">${key(id === "aegis" ? "Q" : "E")}${WARES[id].name}<small>${p.on === id ? "on" : id === "aegis" && !p.hold ? "auto" : "off"}</small></button>`).join("")
+		+ p.wares.map(id => `<button id="${id}" class="ware${id === "surge" && surge ? " now" : ""}" aria-pressed="${p.on.includes(id)}" title="${esc(WARES[id].help)}">${key(id === "aegis" ? "Q" : "E")}${WARES[id].name}<small>${p.on.includes(id) ? "on" : id === "aegis" && !p.hold ? "auto" : "off"}</small></button>`).join("")
 		+ KINDS.map(id => p.grenades?.[id] ? `<button id="t-${id}" class="nade" aria-pressed="${throwing === id}" aria-label="${GRENADES[id].name}, ${p.grenades[id]}" title="${GRENADES[id].name}: ${esc(GRENADES[id].help)}"><i style="${iconStyle(id, small.matches ? 22 : 30)}"></i><b>${p.grenades[id]}</b></button>` : "").join("")
 		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}" ${self ? "disabled" : ""}>${key("F")}<span id="verb">${verb()}</span></button>${last}`;
 	if (active) document.getElementById(active)?.focus();
@@ -387,7 +388,7 @@ function info() {
 	else if (fire) show("Fire", p(`Burns for ${fire.t} more turn${fire.t === 1 ? "" : "s"}. ${HEAT.live} damage a turn, ${HEAT.besideLive} beside it.`));
 	else if (l.spills?.some(q => same(q, at)) && !it) show("Fuel on the floor", p("A shot at it, an explosion or a robot that breaks in it sets fire to all of it. Then it burns for 6 turns."));
 	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : it.kind === "grenade" ? `${GRENADES[it.id].name} grenade${it.n > 1 ? ` x${it.n}` : ""}` : { plate: "Bone plating", override: "Override box", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
-		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "grenade" ? GRENADES[it.id].help : it.kind === "cell" ? "Fills your energy, and your shield to more than it usually holds." : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.kind === "override" ? "Walk into a sentry that is off: it is yours." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`) + (it.kind === "weapon" || it.kind === "ware" || it.kind === "grenade" ? told3(it.id) : it.kind === "override" ? told3("override") : ""));
+		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "grenade" ? GRENADES[it.id].help : it.kind === "cell" ? `Fills your energy, and charges your shield past what it usually holds, up to ${2 * g.p.maxShield}.` : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.kind === "override" ? "Walk into a sentry that is off: it is yours." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`) + (it.kind === "weapon" || it.kind === "ware" || it.kind === "grenade" ? told3(it.id) : it.kind === "override" ? told3("override") : ""));
 	else if (l.fuses?.some(q => same(q, at))) show("Fuse box", p(fuseAt(l, at) ? "One shot, and it lets off its charge" : "Burnt out", fuseAt(l, at) ? "hit" : "dim"), p("14 damage to all in the three by three cells before it, 10 to you. Machines in it stop for 3 turns, and you lose your shield and your energy."));
 	else if (l.works?.some(w => w.mouth && at.y === w.mouth.y && at.x >= w.mouth.x && at.x < w.mouth.x + w.mouth.w)) show("Door to space", p(leverAt(l, l.works.find(w => w.mouth)!.levers[0])!.state === "on" ? "Open" : "Shut", "dim"), p("Its panel is behind the glass, in the room above."));
 	else if (l.glass?.some(q => same(q, at))) show("Glass", p("You see through it. Nobody down there sees you, and no shot goes through.", "dim"));
@@ -510,6 +511,8 @@ addEventListener("keydown", e => {
 	else return;
 	e.preventDefault();
 });
+// (a click leaves the keys with the game: Space would press the same button again)
+addEventListener("click", e => { if (e.detail && !document.querySelector("dialog[open]")) (document.activeElement as HTMLElement | null)?.blur(); });
 function press(id: string) {
 	halt(); askedOf = "";
 	if (g.over) return;
@@ -617,7 +620,7 @@ function menu() {
 	$("t-choir").hidden = !choirOpen(); $("t-calm").hidden = !calmOpen();
 	(($<HTMLFormElement>("t-start")).elements.namedItem("hard") as RadioNodeList).value = String(set.hard === 4 && !choirOpen() ? 3 : set.hard === 0 && !calmOpen() ? 1 : set.hard);
 	if (!title.open) title.showModal();
-	turnTo("main"); sky.run(); sound.theme();
+	turnTo("main"); sky.run(); sound.theme(); window.setTimeout(() => void load3d(), 2600);
 }
 function play() { playing = true; view3d?.look(shownAs()); title.close(); sky.stop(); sound.turnDone(g, false); hud(); save(); void load3d(); }
 title.addEventListener("cancel", e => { e.preventDefault(); if (title.dataset.view !== "main") turnTo("main"); });
@@ -770,7 +773,8 @@ function frame(now: number) {
 	if (canvas.width !== w || canvas.height !== h || dpr !== r) { canvas.width = w; canvas.height = h; dpr = r; }
 	if (home) { const k = Math.exp(-Math.min(100, now - then) / 110); pan = { x: pan.x * k, y: pan.y * k }; if (Math.hypot(pan.x, pan.y) < 0.5) { pan = { x: 0, y: 0 }; home = false; } }
 	settle(now - then); then = now;
-	view3d?.show(!title.open);
+	// (behind the title the picture is made ready, and then rests)
+	view3d?.show(!title.open || !shows3d()); if (title.open && view3d && !shows3d()) view3d.update(g, view());
 	if (title.open || $("end").classList.contains("won") && $<HTMLDialogElement>("end").open) return;
 	$("b-home").hidden = home || Math.hypot(pan.x, pan.y) < zoom / 2;
 	const v = view(), at = g.over ? null : aiming ? target : hover, foe = at && inside(g.level, at.x, at.y) && visible(g, at) && standing(at);

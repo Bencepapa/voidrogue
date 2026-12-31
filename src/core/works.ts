@@ -13,6 +13,7 @@ import { DIRS, FLOOR, WALL, type Dir, type Door, type Level, type Pos, type Room
  * gate: a detector in the only gap of a wall: with a weapon on you it raises the alarm, and with one of theirs as well. A box that opens to both sides stands beside it.
  * crane: from a panel on the wall you say where its container is to fall. It falls a turn later, lies there for a while, and goes up again.
  * bay: a hangar whose door opens to space (bay.ts). No station has one by chance.
+ * fumes: a vault whose prize lies on a spring. Take it, and the door goes shut and the fumes come in.
  * purge: smells what is not human, asks the staff to leave, shuts the doors and lets gas in.
  */
 export const WORKS: Record<WorksKind, { name: string; decks: number[]; odds: number; sizes: readonly (readonly [w: number, h: number])[]; log: readonly [string, string] }> = {
@@ -26,6 +27,7 @@ export const WORKS: Record<WorksKind, { name: string; decks: number[]; odds: num
 	gate: { name: "Security Gate", decks: [1], odds: 0.65, sizes: [[9, 5], [9, 6], [9, 7]], log: ["Guard Lomax", "The gate in {room} still works, and it still does not care who you are. A weapon, and it screams for twenty turns, yours or a robot's. So do not let them run after you through it. Put everything into the box beside it, and take it out again on the other side. The box opens both ways."] },
 	crane: { name: "Loading Hall", decks: [3], odds: 0.75, sizes: [[9, 7], [9, 8], [10, 7]], log: ["Dockhand Bram", "The crane in {room} still has a container on its hook, and the hook does not hold. Stand at one of the two panels, say where, and one turn later eleven tons are there. Look at the shadow. They do not look at it. You have to think where they will be by then, not where they are."] },
 	bay: { name: "Hangar", decks: [], odds: 0, sizes: [], log: ["Dockhand Bram", "Look through the glass before you open {room}. What is not bolted down goes out, and it does not come back. The loaders stay. They have magnets in their feet. We have not."] },
+	fumes: { name: "Fume Hall", decks: [], odds: 0, sizes: [[6, 5], [7, 5], [5, 6]], log: ["Dr. Halloran", "Somebody keeps helping himself in {room}, orange lock or not. So the best piece in there now lies on a plate with a spring under it. Lift it, and the pumps start and the door goes shut. It is not murder. There is time to leave, for whoever does not stop to admire it."] },
 };
 /** Those that a station may have, by chance. */
 export const COMMON = (Object.keys(WORKS) as WorksKind[]).filter(k => WORKS[k].decks.length);
@@ -48,7 +50,7 @@ export interface Jet extends Pos { /** the wall it comes out of */ side: Dir }
 /** Where it blows out of the walls: floor cells with the wall beside them. */
 export function jets(l: Level, w: Works): Jet[] {
 	const r = roomOf(l, w), out: Jet[] = [];
-	if (w.kind !== "wash" && w.kind !== "purge") return out;
+	if (w.kind !== "wash" && w.kind !== "purge" && w.kind !== "fumes") return out;
 	for (const c of cellsIn(l, r)) for (const side of [6, 2, 0, 4] as Dir[]) {
 		if (tile(l, c.x + DIRS[side][0], c.y + DIRS[side][1]) !== WALL) continue;
 		const row = c.y - r.y, col = c.x - r.x;
@@ -64,7 +66,7 @@ export function blown(l: Level, w: Works, n: number): Pos[] {
 }
 /** What it will do next turn, if you stay where you are. */
 export function worksNext(l: Level): Pos[] {
-	return (l.works ?? []).flatMap(w => w.kind === "crane" ? w.state === "warn" ? dropZone(l, w) : [] : !["burner", "purge"].includes(w.kind) ? [] : w.kind === "burner" ? w.state === "warn" ? grating(l, w) : [] : w.state === "on" ? blown(l, w, w.t) : w.kind === "purge" && w.state === "warn" && w.t === 1 ? blown(l, w, 0) : []);
+	return (l.works ?? []).flatMap(w => w.kind === "crane" ? w.state === "warn" ? dropZone(l, w) : [] : !["burner", "purge", "fumes"].includes(w.kind) ? [] : w.kind === "burner" ? w.state === "warn" ? grating(l, w) : [] : w.state === "on" ? blown(l, w, w.t) : w.kind !== "wash" && w.state === "warn" && w.t === 1 ? blown(l, w, 0) : []);
 }
 
 /** Rooms that are so cold that machines stop in them and everybody else is slow. */

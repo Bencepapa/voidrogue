@@ -5,7 +5,7 @@ import { CHAIN } from "./station.ts";
 import { litAt } from "./lamps.ts";
 import { GLASS, HELD, AFTER, ALARM, BACKUP, DEEDS, HUMS, MARR, MEETING, ORDERS, WORDS, type Deed, type Way } from "./marr.ts";
 import { discover, knows } from "./secrets.ts";
-import { AIRLESS, airless, DRIFT, HEAVY, LOOSE, OPEN, pull as pullOut, REFILLS, sill, WARNS } from "./bay.ts";
+import { AIRLESS, airless, DRIFT, grip, HEAVY, LOOSE, OPEN, pull as pullOut, REFILLS, sill, WARNS } from "./bay.ts";
 import { cellsIn, BEAT, blown, BURSTS, CRUSH, dropZone, LIES, WINDS, doorsOf as roomDoors, coldRooms, GASSED, grating, isCold, LEAVE, reflected, REST, roomOf, worksIn, worksNext } from "./works.ts";
 import { boils } from "./water.ts";
 import { bodies, actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, overlooks, paned, path, ray, same, sees, steps, tile } from "./grid.ts";
@@ -36,15 +36,20 @@ const gulp = (energy: number) => 1 + Math.max(1, Math.min(LASER_TAKES, energy));
 export function laserIn(g: Game): number { const p = g.p; let n = 0; for (let left = p.calmLaser, e = p.energy; left > 0; n++, e -= LASER_TAKES) left -= feeds(g) ? gulp(e) : 1; return n; }
 /** This turn some of the shield comes back, for one energy. It goes before the laser. */
 export const mends = (g: Game) => g.p.shield < g.p.maxShield && g.p.calm + 1 >= shieldWait(g);
-export const feeds = ({ p }: Game) => !p.on && p.weapons.some(w => w.id === "laser" && w.ammo < holds(w));
+export const feeds = ({ p }: Game) => !p.on.length && p.weapons.some(w => w.id === "laser" && w.ammo < holds(w));
 /** Turns without a hit until the shield comes back. */
 export const shieldWait = (g: Game) => SHIELD_WAIT + [0, 0, 2, 3][g.hard ?? 1];
+
+/** What the shield holds: less from Hard on. A power cell charges it past that, up to twice as much. */
+export const SHIELD = (hard: Hardness = 1) => hard > 1 ? 20 : 30;
+/** All that runs on it stops. */
+const dead = (p: Game["p"]) => { p.shield = p.energy = p.calm = 0; p.on = []; };
 
 export function newGame(seed: number, hard: Hardness = 1, known: ReadonlySet<string> = new Set(), choir = false): Game {
 	const g: Game = {
 		seed, rng: seed | 0, deck: 0, turn: 0, level: undefined as never, decks: [], left: DECKS.map(() => -1), facts: [CHAIN.map(fact), fact("orange")].flat(), logs: [], explored: [], vis: [], alarm: 0, suspicion: 0, half: false, nextId: 1000,
 		msgs: [], events: [], over: "", killer: "", kills: 0, hard, fired: false,
-		p: { x: 0, y: 0, hp: 50, maxHp: 50, shield: 36, maxShield: 36, energy: 20, maxEnergy: 20, weapons: [{ id: "pistol", mk: 1, ammo: WEAPONS.pistol.max }], hand: 0, wares: [], on: null, cards: [], moved: false, calm: 9, calmLaser: 0, dir: 4 },
+		p: { x: 0, y: 0, hp: 50, maxHp: 50, shield: SHIELD(hard), maxShield: SHIELD(hard), energy: 20, maxEnergy: 20, weapons: [{ id: "pistol", mk: 1, ammo: WEAPONS.pistol.max }], hand: 0, wares: [], on: [], cards: [], moved: false, calm: 9, calmLaser: 0, dir: 4 },
 	};
 	if (choir) g.choir = true;
 	const heard = [...known].filter(k => k.startsWith("say:")); if (heard.length) g.heard = heard;
@@ -265,7 +270,7 @@ function add(g: Game, kind: ActorKind, at: Pos, goal: Pos | null) {
 function ride(g: Game, lift: Lift) {
 	const p = g.p, first = enterDeck(g, lift.to);
 	if (first) {
-		p.shield = Math.max(p.shield, p.maxShield); p.energy = p.maxEnergy; p.on = null;
+		p.shield = Math.max(p.shield, p.maxShield); p.energy = p.maxEnergy; p.on = [];
 		for (const w of p.weapons) if (w.id === "laser") w.ammo = holds(w);
 	}
 	say(g, first ? `The lift opens on ${g.level.name}. Your shield is charged again.` : `Back on ${g.level.name}.`, first ? "good" : "info");
@@ -363,7 +368,7 @@ export function hitOnPlayer(g: Game, from: Pos, base: number, melee = false): Hi
 	if (cover) { dmg /= 2; why.push(`${nameOfCover(cover.kind)} -50%`); }
 	else if (!melee && overEdge(g.level, from, g.p)) { dmg /= 2; why.push(EDGE); }
 	if (body) { dmg /= 2; why.push(`${called(body)} in the way -50%`); }
-	if (g.p.moved) { const surge = g.p.on === "surge"; dmg *= surge ? 0.5 : 0.75; why.push(surge ? "moving, with Surge -50%" : "moving -25%"); }
+	if (g.p.moved) { const surge = g.p.on.includes("surge"); dmg *= surge ? 0.5 : 0.75; why.push(surge ? "moving, with Surge -50%" : "moving -25%"); }
 	return { dmg: Math.round(dmg), cover, why, ...(body ? { body } : {}) };
 }
 const an = (name: string) => `${/^[aeiou]/i.test(name) ? "An" : "A"} ${name[0].toLowerCase()}${name.slice(1)}`;
@@ -374,7 +379,7 @@ export function epitaph(g: Game): string {
 }
 function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, melee = false) {
 	// (nobody thinks of it in time: it does so itself)
-	if (g.p.wares.includes("aegis") && !g.p.on && !g.p.hold && g.p.shield > 0 && g.p.energy >= 4 && threats(g).length) { g.p.on = "aegis"; g.p.auto = true; float(g, g.p, "AEGIS", "shield"); say(g, "Aegis switches itself on.", "good"); }
+	if (g.p.wares.includes("aegis") && !g.p.on.includes("aegis") && !g.p.hold && g.p.shield > 0 && g.p.energy >= 4 && threats(g).length) { g.p.on.push("aegis"); g.p.auto = true; float(g, g.p, "AEGIS", "shield"); say(g, "Aegis switches itself on.", "good"); }
 	const p = g.p;
 	let shield = 0, hp = 0, held = false, last: Hit | undefined; const had = { hp: p.hp, shield: p.shield };
 	const why = new Set<string>();
@@ -385,8 +390,8 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 		if (h.body) { say(g, `The shot goes through the ${called(h.body)}.`, "good"); hurtActor(g, h.body, coverCost(base), delay); }
 		p.calm = 0;
 		if (p.shield > 0) {
-			const loss = p.on === "aegis" ? Math.ceil(h.dmg / 2) : h.dmg, taken = Math.min(p.shield, loss);
-			if (p.on === "aegis") why.add("Aegis -50%");
+			const loss = p.on.includes("aegis") ? Math.ceil(h.dmg / 2) : h.dmg, taken = Math.min(p.shield, loss);
+			if (p.on.includes("aegis")) why.add("Aegis -50%");
 			p.shield -= taken; shield += taken;
 			float(g, p, `-${taken}`, "shield", delay);
 			if (!p.shield) { held = true; float(g, p, "SHIELD DOWN", "hurt", delay + 120); }
@@ -402,7 +407,7 @@ function hurtPlayer(g: Game, from: Pos, name: string, base: number, shots = 1, m
 	{ const t = tally(g); t.lost += hp; t.shield += shield; if (hp + shield) t.by[name] = (t.by[name] ?? 0) + hp + shield; }
 	const parts = [shield ? `${shield} shield` : "", hp ? `${hp} health` : ""].filter(Boolean).join(" and ");
 	say(g, `${name} inflicted ${parts ? `${parts} loss` : "no loss"}${shots > 1 ? ` in ${shots} shots` : ""}${why.size ? ` (${[...why].join(", ")})` : ""}.${held ? " Your shield is down!" : ""}`, hp ? "bad" : "warn");
-	if (p.moved && p.on === "surge" && !melee && hp + shield) discover(g, "surge.move");
+	if (p.moved && p.on.includes("surge") && !melee && hp + shield) discover(g, "surge.move");
 	if (g.over) { g.last = { who: "kind" in from && (from as Actor).kind in ENEMIES && (from as Actor).kind !== "overseer" && nameOf(from as Actor) === name ? an(name) : /^Exploding /.test(name) ? an(name) : name, ...had, dmg: hp + shield }; say(g, `${name} killed you.`, "bad"); }
 	// (shots strike sparks)
 	if (!melee) {
@@ -520,7 +525,7 @@ function spark(g: Game, f: Pos & { out?: true }, delay: number) {
 	f.out = true;
 	g.events.push({ type: "boom", at: { x: f.x, y: f.y + 1 }, r: 1, delay, hue: "emp" }); noise(g, f, 8); say(g, "The fuse box spits its charge into the room.", "warn");
 	for (const a of l.actors.filter(near)) if (l.actors.includes(a)) { const turns = Math.min(3, stunOf(a)); hurtActor(g, a, ZAP.foes, delay + 60); if (turns && l.actors.includes(a) && !a.down) stop(g, a, turns, delay + 120); }
-	if (near(p) && g.over === "") { hurtPlayer(g, f, "The fuse box", ZAP.you, 1, true); p.shield = p.energy = p.calm = 0; p.on = null; g.half = false; float(g, p, "SHIELD DOWN", "hurt", delay + 120); }
+	if (near(p) && g.over === "") { hurtPlayer(g, f, "The fuse box", ZAP.you, 1, true); dead(p); g.half = false; float(g, p, "SHIELD DOWN", "hurt", delay + 120); }
 	for (const q of (l.spills ?? []).filter(near)) light(g, q, delay + 80);
 	for (const c of l.cover.filter(c => near(c) && BLASTS[c.kind])) damageCover(g, c, 40, delay + 160);
 }
@@ -668,7 +673,7 @@ function blaze(g: Game) {
 
 /** How long what burnt out goes on smoking. */
 const SMOULDERS = 10;
-export const THROW = 7, SHIELD_EXTRA = 18;
+export const THROW = 7;
 const STING = 2, FRAG = [75, 55, 35], STUN = 6, STAGGER = 2, SMOKES = 8, HUSKS: ReadonlySet<ActorKind> = new Set(["trooper", "rewired", "overseer"]);
 const around = (l: Level, at: Pos, r: number): Pos[] => { const out: Pos[] = []; for (let y = at.y - r; y <= at.y + r; y++) for (let x = at.x - r; x <= at.x + r; x++) if (tile(l, x, y) !== WALL) out.push({ x, y }); return out; };
 /** The cells a grenade reaches. */
@@ -732,7 +737,7 @@ function shortOut(g: Game, at: Pos, delay: number, what: string) {
 	if (doors.some(d => g.explored[idx(l, d.x, d.y)])) discover(g, "emp.locks");
 	if (doors.length) say(g, `The ${what} burns out ${doors.length > 1 ? `${doors.length} locks. The doors slide` : "a lock. The door slides"} open.`, "good");
 	if (n || !doors.length) say(g, n ? `The ${what} stops ${n === 1 ? "one of them" : `${n} of them`}.` : `The ${what} goes off. Nothing here cares.`, n ? "good" : "info");
-	if (steps(p, at) <= 3) { p.shield = p.energy = p.calm = 0; p.on = null; g.half = false; float(g, p, "SHIELD DOWN", "hurt", delay + 120); say(g, "It goes through your flight implant too: no shield, no energy.", "bad"); }
+	if (steps(p, at) <= 3) { dead(p); g.half = false; float(g, p, "SHIELD DOWN", "hurt", delay + 120); say(g, "It goes through your flight implant too: no shield, no energy.", "bad"); }
 }
 /** All that lies in one place goes off at once; what it sets off nearby follows. */
 function burst(g: Game, at: Pos, ids: GrenadeId[], delay: number) {
@@ -1169,7 +1174,7 @@ function bay(g: Game, w: Works) {
 	if (w.state === "warn") {
 		if (w.his === "on") bolt(g, w.room, true);
 		if (--w.t > 0) { cue(g, "klaxon", mid); if (g.explored[idx(l, mid.x, mid.y)]) float(g, mid, `OPENS IN ${w.t}`, "info"); if (inside_) say(g, `The door to space opens in ${w.t}. ${w.his === "on" ? "He has locked the inner door: stand behind something heavy!" : "Get out, or stand behind something heavy!"}${pullOut(l, w, p, () => false) === null ? " Here you can hold on." : ""}`, "bad"); return; }
-		w.state = "on"; w.t = OPEN; cue(g, "gas", mid); if (seen) say(g, inside_ ? "The door opens, and the air goes out, and you with it!" : "The door opens, and the air goes out.", inside_ ? "bad" : "warn");
+		w.state = "on"; w.t = OPEN; delete w.held; cue(g, "gas", mid); if (seen) say(g, inside_ ? "The door opens, and the air goes out, and you with it!" : "The door opens, and the air goes out.", inside_ ? "bad" : "warn");
 	}
 	bolt(g, w.room, true); w.now = OPEN - w.t; cue(g, "gas", mid);
 	const here = (q: Pos) => airless(l, w, q), full = (c: Pos) => !!actorAt(l, c.x, c.y) || same(c, p), order = <T extends Pos>(all: T[]) => all.filter(here).sort((a, b) => Math.min(...sill(w).map(c => steps(c, a))) - Math.min(...sill(w).map(c => steps(c, b))));
@@ -1192,7 +1197,7 @@ function bay(g: Game, w: Works) {
 		}
 		if (!l.actors.includes(a)) continue;
 		if (slid) { delete a.mark; if (a.state === "aim") a.state = "hunt"; }
-		else if (!ENEMIES[a.kind].machine && a.kind !== "mender") hurtActor(g, a, AIRLESS.flesh, 60);
+		else { const at = grip(l, w, a); if (at) a.grip = { x: at.x, y: at.y }; if (!ENEMIES[a.kind].machine && a.kind !== "mender") hurtActor(g, a, AIRLESS.flesh, 60); }
 	}
 	if (out && seen) say(g, out === 1 ? "One of them goes out into space." : `${out} of them go out into space.`, "good");
 	if (here(p) && g.over === "") {
@@ -1202,12 +1207,31 @@ function bay(g: Game, w: Works) {
 			if (!to) break;
 			p.x = to.x; p.y = to.y;
 		}
-		if (p.energy > 0) { p.energy = Math.max(0, p.energy - AIRLESS.energy); say(g, "Your flight implant holds a breath of air round you. It costs energy.", "warn"); } else hurtPlayer(g, p, "The vacuum", AIRLESS.you, 1, true);
+		const at = grip(l, w, p); if (at) { p.grip = { x: at.x, y: at.y }; if (!w.held) { w.held = true; say(g, `You hold on to the ${nameOfCover(at.kind).toLowerCase()}.`, "good"); } }
+		p.breath = true;
+		if (p.energy >= AIRLESS.energy) { p.energy -= AIRLESS.energy; if (w.t === OPEN) say(g, "Your flight implant holds a breath of air round you. It costs energy, and none comes back in here.", "warn"); if (p.energy < AIRLESS.energy && w.t > 1) say(g, "No energy for another breath!", "bad"); } else p.energy = 0, hurtPlayer(g, p, "The vacuum", AIRLESS.you, 1, true);
 	}
 	if (--w.t <= 0) { w.state = "rest"; w.t = REFILLS; cue(g, "bang", mid); if (seen) say(g, "The door shuts. The air comes back slowly."); if (w.his === "on") { w.his = "done"; if (here(p)) speak(g, "head", lineOf(g, "held", HELD)); } }
 }
+/** The vault with a spring under its best piece: once that is taken there is just the time to walk out, or four turns behind a shut door in what the tanks hold. */
+function fumes(g: Game, w: Works) {
+	const l = g.level, p = g.p, r = roomOf(l, w), mid = { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }, near = l.roomAt[idx(l, p.x, p.y)] === w.room, seen = near || visible(g, mid), doors = roomDoors(l, w.room);
+	const count = () => { cue(g, "klaxon", mid); for (const d of doors) if (g.explored[idx(l, d.x, d.y)]) float(g, d, `SHUTS IN ${w.t}`, "info"); };
+	if (w.state === "idle") {
+		if (w.done || !w.prize || l.items.some(i => same(i, w.prize!))) return;
+		w.done = true; w.state = "warn"; w.t = Math.max(LEAVE, ...doors.map(d => path(l, p, d, (x, y) => !coverAt(l, x, y)).length + 1)); count();
+		say(g, "Something clicks where it lay. Behind the walls a pump starts, and the door begins to shut. Get out!", "bad");
+	} else if (w.state === "warn") {
+		if (--w.t > 0) return count();
+		w.state = "on"; w.t = 0; bolt(g, w.room, true); if (seen) say(g, near ? "The door locks, with you inside. Green fumes come out of the walls!" : "The door locks. Behind it the fumes come in.", near ? "bad" : "good");
+	} else if (w.state === "on") {
+		bolt(g, w.room, true); w.now = w.t; cue(g, "gas", mid); douse(g, blown(l, w, w.t), "The fumes", 8, 15, 8);
+		if (++w.t >= GASSED) { w.state = "rest"; bolt(g, w.room, false); if (seen) say(g, "The tanks are empty. The door unlocks.", "good"); }
+	}
+}
 function works(g: Game) {
 	const l = g.level, p = g.p, here = l.roomAt[idx(l, p.x, p.y)];
+	delete p.grip; for (const a of l.actors) if (a.grip) delete a.grip;
 	for (const w of l.works ?? []) {
 		const r = roomOf(l, w), mid = { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }, near = here === w.room, seen = near || visible(g, mid); delete w.now;
 		if (w.kind === "spores") {
@@ -1223,6 +1247,7 @@ function works(g: Game) {
 			for (const c of l.cover) if (c.lit && wet(c)) delete c.lit;
 			if (--w.t <= 0) { w.state = "rest"; w.t = 10; delete w.now; if (seen) say(g, "The rain stops."); }
 		} else if (w.kind === "bay") bay(g, w);
+		else if (w.kind === "fumes") fumes(g, w);
 		else if (w.kind === "echo" || w.kind === "mirror" || w.kind === "gate") continue;
 		else if (w.kind === "crane") {
 			if (w.state === "idle" || --w.t > 0) { if (w.state === "warn") cue(g, "klaxon", w.mark!); continue; }
@@ -1305,10 +1330,10 @@ export function act(g: Game, a: Action): boolean {
 		say(g, `${label(p.weapons[a.i])} in hand. Switching took a turn.`);
 	} else {
 		if (!p.wares.includes(a.id)) return false;
-		p.auto = false;
-		if (p.on === a.id) { p.on = null; p.hold = true; g.half = false; say(g, `${WARES[a.id].name} off.`); }
+		if (a.id === "aegis") p.auto = false; else g.half = false;
+		if (p.on.includes(a.id)) { p.on = p.on.filter(id => id !== a.id); if (a.id === "aegis") p.hold = true; say(g, `${WARES[a.id].name} off.`); }
 		else if (p.energy < WARES[a.id].drain) say(g, "Not enough energy.", "warn");
-		else { p.on = a.id; g.half = false; say(g, `${WARES[a.id].name} on. ${WARES[a.id].help}`, "good"); }
+		else { p.on.push(a.id); say(g, `${WARES[a.id].name} on. ${WARES[a.id].help}`, "good"); }
 		return false;
 	}
 	if (!used) return false;
@@ -1320,7 +1345,7 @@ export function act(g: Game, a: Action): boolean {
 	if (g.over) return true;
 	look(g);
 	// Surge: the others only move after every second action
-	if (p.on === "surge" && !g.half) { g.half = true; return true; }
+	if (p.on.includes("surge") && !g.half) { g.half = true; return true; }
 	g.half = false;
 	endTurn(g);
 	if (slow && !g.chill && !g.over) endTurn(g);
@@ -1538,9 +1563,9 @@ function pickUp(g: Game) {
 			if (!w || w.ammo === WEAPONS.shotgun.max) left = w ? "The shotgun is full. The shells stay here." : "Shells, but no shotgun yet. They stay here.";
 			else { const n = Math.min(6, WEAPONS.shotgun.max - w.ammo); w.ammo += n; say(g, `Shells +${n}.`, "good"); }
 		} else if (it.kind === "cell") {
-			const full = p.maxShield + SHIELD_EXTRA;
+			const full = 2 * p.maxShield, more = p.maxShield / 2;
 			if (p.shield >= full) left = "Your shield holds no more. The power cell stays here.";
-			else { p.shield = full; p.energy = p.maxEnergy; float(g, p, "OVERCHARGED", "info"); say(g, `Power cell: energy full, and ${SHIELD_EXTRA} more shield than it usually holds, until it is shot away.`, "good"); }
+			else { p.shield = Math.min(full, Math.max(p.shield, p.maxShield) + more); p.energy = p.maxEnergy; float(g, p, "OVERCHARGED", "info"); say(g, `Power cell: energy full, and the shield charged to ${p.shield}. What is over ${p.maxShield} does not come back once it is shot away.`, "good"); }
 		} else {
 			g.logs.push({ title: it.title, text: it.text, deck: l.name, at: g.turn });
 			if (it.clue) { const f = g.facts.find(f => f.color === it.clue!.color)!; f.card = it.clue.card; noteDoor(g, it.clue.color, it.clue.door); }
@@ -1602,12 +1627,15 @@ function endTurn(g: Game) {
 
 	const calm = !threats(g).length;
 	if (calm) p.hold = false;
-	if (p.auto && p.on === "aegis" && calm && p.calm > 1) { p.on = null; p.auto = false; say(g, "Aegis switches itself off."); }
-	const due = mends(g), fed = !due && feeds(g), energy = p.energy; let pays = due && energy > 0;
-	if (p.on) {
-		p.energy = Math.max(0, p.energy - WARES[p.on].drain); pays &&= p.energy > 0;
-		if (p.energy < WARES[p.on].drain) { say(g, `Out of energy: ${WARES[p.on].name} switches off.`, "warn"); p.on = null; }
-	} else if (!pays) p.energy = fed ? Math.max(0, p.energy - LASER_TAKES) : Math.min(p.maxEnergy, p.energy + 1);
+	if (p.auto && p.on.includes("aegis") && calm && p.calm > 1) { p.on = p.on.filter(id => id !== "aegis"); p.auto = false; say(g, "Aegis switches itself off."); }
+	const due = mends(g), fed = !due && !p.breath && feeds(g), energy = p.energy; let pays = due && energy > 0;
+	// (in a vacuum the implant has no more than what is in it: nothing comes back until there is air)
+	const air = !p.breath; delete p.breath; if (!air) pays = false;
+	if (p.on.length) {
+		for (const id of p.on) p.energy = Math.max(0, p.energy - WARES[id].drain); pays &&= p.energy > 0;
+		// (what takes the most goes first)
+		for (const id of [...p.on].sort((a, b) => WARES[b].drain - WARES[a].drain)) if (p.energy < p.on.reduce((n, id) => n + WARES[id].drain, 0)) { say(g, `Out of energy: ${WARES[id].name} switches off.`, "warn"); p.on = p.on.filter(o => o !== id); }
+	} else if (!pays && air) p.energy = fed ? Math.max(0, p.energy - LASER_TAKES) : Math.min(p.maxEnergy, p.energy + 1);
 	if (pays) { if (p.calm + 1 === shieldWait(g)) cue(g, "shield", p); p.energy--; p.shield = Math.min(p.maxShield, p.shield + 4); }
 	p.calm++;
 	// (a turn without a shot puts a round back into the pistol, whichever weapon it was)
@@ -2191,7 +2219,7 @@ export function unseen(g: Game, deck: number): { rooms: number; lifts: Lift[] } 
 /** When Surge would help most: they are many, your cell is about to be hit, or you had better get out of here. */
 export function surgeHelps(g: Game): boolean {
 	const p = g.p, foes = threats(g).filter(a => a.kind !== "camera" && a.state !== "idle");
-	return p.wares.includes("surge") && p.on !== "surge" && p.energy >= 8 && foes.length > 0 && (foes.length > 2 || p.shield < p.maxShield / 3 || danger(g).some(q => same(q, p)));
+	return p.wares.includes("surge") && !p.on.includes("surge") && p.energy >= 8 && foes.length > 0 && (foes.length > 2 || p.shield < p.maxShield / 3 || danger(g).some(q => same(q, p)));
 }
 export function objective(g: Game): { text: string; color: Color | null; deck: number } {
 	const chain = g.facts.filter(f => !f.opened && f.color !== "orange"), go = (text: string, color: Color | null, deck: number) => {

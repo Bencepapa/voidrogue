@@ -27,7 +27,7 @@ function hall(): Game {
 	const g = newGame(1), l: Level = g.level;
 	l.w = 20; l.h = 11; l.tiles = Array.from({ length: 220 }, (_, i) => i % 20 === 0 || i % 20 === 19 || i < 20 || i >= 200 ? WALL : FLOOR);
 	Object.assign(l, { cover: [], items: [], actors: [], doors: [], stripes: [], lifts: [], pod: null, fuses: undefined, pipes: undefined, terminal: { x: 1, y: 1, used: false } });
-	g.explored = new Array(220).fill(0); g.p.x = 5; g.p.y = 5; look(g);
+	g.explored = new Array(220).fill(0); g.p.x = 5; g.p.y = 5; g.p.shield = g.p.maxShield = 36; look(g);
 	return g;
 }
 const foe = (g: Game, kind: Actor["kind"], x: number, y: number, dir = 6): Actor => {
@@ -56,10 +56,11 @@ test("wetware does what its text says", () => {
 	const g = hall(), from = { x: 12, y: 5 };
 	assert.equal(hitOnPlayer(g, from, 20).dmg, 20);
 	g.p.moved = true; assert.equal(hitOnPlayer(g, from, 20).dmg, 15);
-	g.p.on = "surge"; assert.equal(hitOnPlayer(g, from, 20).dmg, 10);
-	g.p.wares = ["aegis", "surge"]; g.p.on = null;
+	g.p.on = ["surge"]; assert.equal(hitOnPlayer(g, from, 20).dmg, 10);
+	g.p.wares = ["aegis", "surge"]; g.p.on = [];
 	act(g, { type: "ware", id: "surge" });
 	act(g, { type: "wait" }); assert.equal(g.turn, 0); act(g, { type: "wait" }); assert.equal(g.turn, 1); assert.equal(g.p.energy, 18);
+	act(g, { type: "ware", id: "surge" });
 	act(g, { type: "ware", id: "aegis" }); foe(g, "skitter", 6, 5).state = "hunt";
 	act(g, { type: "wait" }); assert.equal(g.p.shield, 30, "11 damage costs 6 shield");
 });
@@ -693,11 +694,11 @@ test("the laser feeds on energy while there is enough, and Aegis minds itself", 
 	assert.equal(n, 3); assert.equal(g.p.energy, 11);
 	g.p.weapons[1].ammo = 1; g.p.energy = 0; n = 0; while (g.p.weapons[1].ammo < 2) { g.p.energy = 0; act(g, { type: "wait" }); n++; } assert.equal(n, 6);
 	const k = hall(); k.p.wares = ["aegis"]; k.p.energy = 20; foe(k, "skitter", 6, 5).state = "hunt";
-	for (let i = 0; i < 6 && !k.p.on; i++) act(k, { type: "wait" });
-	assert.equal(k.p.on, "aegis"); assert.ok(k.p.auto);
-	act(k, { type: "ware", id: "aegis" }); assert.equal(k.p.on, null); act(k, { type: "wait" }); assert.equal(k.p.on, null, "what you switch off stays off in this fight");
+	for (let i = 0; i < 6 && !k.p.on.length; i++) act(k, { type: "wait" });
+	assert.deepEqual(k.p.on, ["aegis"]); assert.ok(k.p.auto);
+	act(k, { type: "ware", id: "aegis" }); assert.deepEqual(k.p.on, []); act(k, { type: "wait" }); assert.deepEqual(k.p.on, [], "what you switch off stays off in this fight");
 	k.level.actors = []; for (let i = 0; i < 2; i++) act(k, { type: "wait" }); assert.ok(!k.p.hold);
-	k.p.on = "aegis"; k.p.auto = true; for (let i = 0; i < 4; i++) act(k, { type: "wait" }); assert.equal(k.p.on, null);
+	k.p.on = ["aegis"]; k.p.auto = true; for (let i = 0; i < 4; i++) act(k, { type: "wait" }); assert.deepEqual(k.p.on, []);
 });
 
 test("you wake beside a bed in a ward, somebody has a long table, and fuel stands on hatched floor", () => {
@@ -915,7 +916,7 @@ test("containment warns, counts to three, locks and gasses what is alien; robots
 });
 test("stations have these rooms now and then, whole and with their switches", () => {
 	const n = Object.fromEntries(COMMON.map(k => [k, 0])), N = 60;
-	for (let seed = 1; seed <= N; seed++) for (const l of makeStation(makeRng(seed * 31), 1).levels) for (const w of l.works ?? []) {
+	for (let seed = 1; seed <= N; seed++) for (const l of makeStation(makeRng(seed * 31), 1).levels) for (const w of l.works ?? []) if (w.kind !== "fumes") {
 		n[w.kind]++; const r = l.rooms[w.room]; assert.ok(!l.lifts.some(x => x.x >= r.x && x.x < r.x + r.w && x.y === r.y - 2));
 		if (w.kind === "burner" || w.kind === "crane") { assert.ok(w.levers.length >= 1); for (const q of w.levers) assert.ok(tile(l, q.x, q.y) === WALL && tile(l, q.x, q.y + 1) === FLOOR && !coverAt(l, q.x, q.y + 1)); }
 		if (w.kind === "gate") {
@@ -1145,6 +1146,34 @@ test("a hangar: seen through the glass, not shot at; its door empties it, and on
 	for (let i = 0; i < 6 && !g.over; i++) act(g, { type: "wait" }); assert.equal(g.over, "dead");
 	// and behind something heavy
 	const h = trialGame("hangar"); h.level.actors = []; Object.assign(h.p, { x: 9, y: 8 }); h.level.works![0].state = "on"; h.level.works![0].t = 5; act(h, { type: "wait" }); assert.deepEqual([h.p.x, h.p.y], [9, 8]);
+});
+
+test("both wetwares run at once, for the energy of both; Surge goes first when it runs out", () => {
+	const g = hall(), p = g.p; p.wares = ["aegis", "surge"]; act(g, { type: "ware", id: "surge" }); act(g, { type: "ware", id: "aegis" }); assert.deepEqual([...p.on].sort(), ["aegis", "surge"]);
+	act(g, { type: "wait" }); act(g, { type: "wait" }); assert.equal(g.turn, 1); assert.equal(p.energy, 17);
+	p.energy = 5; act(g, { type: "wait" }); act(g, { type: "wait" }); assert.equal(p.energy, 2); assert.deepEqual(p.on, ["aegis"]);
+	const h = hall(); h.p.wares = ["aegis", "surge"]; h.p.on = ["surge"]; foe(h, "skitter", 6, 5).state = "hunt"; for (let i = 0; i < 12 && h.p.on.length < 2; i++) act(h, { type: "wait" }); assert.ok(h.p.on.includes("aegis"), "it comes on by itself beside Surge");
+});
+test("the shield holds 30, and 20 from Hard on; power cells charge it to twice that, half of it each", () => {
+	assert.deepEqual([0, 1, 2, 3].map(h => newGame(3, h as 0).p.maxShield), [30, 30, 20, 20]);
+	const g = hall(), p = g.p, full: number[] = []; p.shield = 0; p.maxShield = 30; for (let i = 0; i < 3; i++) { g.level.items = [{ x: p.x + 1, y: p.y, kind: "cell" }]; act(g, { type: "move", dx: 1, dy: 0 }); full.push(p.shield); } assert.deepEqual(full, [45, 60, 60]); assert.equal(g.level.items.length, 1);
+});
+test("in a vacuum nothing charges: a full charge lasts until the door shuts, one that is not costs you", () => {
+	const go = (energy: number) => { const g = trialGame("hangar"), p = g.p, w = g.level.works![0]; g.level.actors = []; Object.assign(p, { x: 9, y: 8, energy, shield: 0, calm: 20 }); w.state = "on"; w.t = 5; for (let i = 0; i < 5; i++) { act(g, { type: "wait" }); if (i < 4) assert.ok(p.grip); assert.equal(p.shield, 0); } assert.equal(w.state as string, "rest"); assert.equal(g.msgs.filter(m => /^You hold on to the crate/.test(m.text)).length, 1); act(g, { type: "wait" }); assert.equal(p.grip, undefined); return p.maxHp - p.hp; };
+	assert.equal(go(20), 0); assert.equal(go(1), 125);
+});
+test("the vault of the laboratories: take the prize and there is just time to leave; the fumes hurt who stays, and pass", () => {
+	let n = 0;
+	for (let seed = 1; seed <= 24; seed++) for (const l of makeStation(makeRng(seed * 31), 1).levels) for (const w of l.works ?? []) if (w.kind === "fumes") {
+		n++; assert.ok(w.prize, `seed ${seed}: nothing to guard`); assert.equal(l.rooms[w.room].name, "Fume Hall");
+		for (const stay of [false, true]) {
+			const g = newGame(seed), p = g.p; g.level = structuredClone(l); g.level.actors = []; g.level.traps = []; const o = g.level.works!.find(q => q.kind === "fumes")!, door = g.level.doors.find(d => d.lock === "orange")!; door.lock = null; g.level.items = [];
+			Object.assign(p, { x: w.prize!.x, y: w.prize!.y, hp: 200, maxHp: 200, shield: 0, maxShield: 0 }); look(g); act(g, { type: "wait" }); assert.equal(o.state, "warn");
+			for (let i = 0; i < 14; i++) { const way = stay || g.level.roomAt[idx(g.level, p.x, p.y)] !== o.room ? [] : path(g.level, p, door, (x, y) => !coverAt(g.level, x, y)); if (way.length > 1 || (way.length && !stay)) act(g, { type: "move", dx: way[0].x - p.x, dy: way[0].y - p.y }); else if (!stay && same(p, door)) { const out = DIRS.find(([dx, dy]) => (!dx || !dy) && tile(g.level, p.x + dx, p.y + dy) === FLOOR && g.level.roomAt[idx(g.level, p.x + dx, p.y + dy)] !== o.room)!; act(g, { type: "move", dx: out[0], dy: out[1] }); } else act(g, { type: "wait" }); }
+			{ const lost = p.maxHp - p.hp; assert.ok(stay ? lost === 24 || lost === 32 : !lost, `seed ${seed}, ${stay ? "stays" : "leaves"}: ${lost}`); }; assert.equal(o.state as string, "rest"); assert.ok(!door.sealed);
+		}
+	}
+	console.log(`${n} of 24 stations have it`); assert.ok(n > 3);
 });
 
 test("the console burns out all cameras and sentries of the deck but yours; an override box takes one of them", () => {

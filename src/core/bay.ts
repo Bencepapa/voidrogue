@@ -9,7 +9,7 @@ export const WARNS = 3, OPEN = 5, REFILLS = 8;
 /** Cells they slide in a turn, and you. */
 export const DRIFT = { foe: 4, you: 1 };
 /** What the vacuum takes of your energy each turn, as long as there is any; then of you. And of other flesh that found something to hold on to. */
-export const AIRLESS = { energy: 5, you: 25, flesh: 14 };
+export const AIRLESS = { energy: 4, you: 25, flesh: 14 };
 /** Too heavy, or bolted down. */
 export const HEAVY: ReadonlySet<ActorKind> = new Set(["brute", "turret", "camera"]);
 /** Cover that flies. */
@@ -20,12 +20,13 @@ export const sill = (w: Works): Pos[] => Array.from({ length: w.mouth!.w }, (_, 
 const toGo = (w: Works, q: Pos) => Math.min(...sill(w).map(c => steps(c, q) + Math.hypot(c.x - q.x, c.y - q.y) / 100));
 /** Does the air of that room pull here? In its doorway too, as long as that stands open. */
 export const airless = (l: Level, w: Works, q: Pos): boolean => l.roomAt[idx(l, q.x, q.y)] === w.room || (!!doorAt(l, q.x, q.y)?.open && DIRS.some(([dx, dy]) => inside(l, q.x + dx, q.y + dy) && l.roomAt[idx(l, q.x + dx, q.y + dy)] === w.room));
+/** What he who is there gets hold of: something heavy beside him, anywhere on the side of the opening. */
+export const grip = (l: Level, w: Works, q: Pos): Cover | undefined => nearer(l, w, q).map(c => coverAt(l, c.x, c.y)).find(holds);
+const holds = (c: Cover | undefined) => !!c && !LOOSE.has(c.kind);
+const nearer = (l: Level, w: Works, q: Pos): Pos[] => { const here = toGo(w, q); return DIRS.map(([dx, dy]) => ({ x: q.x + dx, y: q.y + dy })).filter(c => tile(l, c.x, c.y) !== WALL && toGo(w, c) < here - 1e-6).sort((a, b) => toGo(w, a) - toGo(w, b)); };
 /** The way out: the next cell nearer to the opening ("out" at its end). Null: something heavy stands in the way, and he who is behind it stays. */
 export function pull(l: Level, w: Works, q: Pos, taken: (c: Pos) => boolean): Pos | "out" | null {
-	const here = toGo(w, q); if (sill(w).some(c => same(c, q))) return "out";
-	const near = DIRS.map(([dx, dy]) => ({ x: q.x + dx, y: q.y + dy })).filter(c => tile(l, c.x, c.y) !== WALL && toGo(w, c) < here - 1e-6).sort((a, b) => toGo(w, a) - toGo(w, b));
-	const holds = (c: Cover | undefined) => !!c && !LOOSE.has(c.kind);
-	// (beside him, anywhere on the side of the opening: he gets hold of it)
-	if (!near.length || near.some(c => holds(coverAt(l, c.x, c.y)))) return null;
-	return near.find(c => !holds(coverAt(l, c.x, c.y)) && !taken(c)) ?? null;
+	if (sill(w).some(c => same(c, q))) return "out";
+	const near = nearer(l, w, q); if (!near.length || grip(l, w, q)) return null;
+	return near.find(c => !taken(c)) ?? null;
 }

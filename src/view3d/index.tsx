@@ -39,6 +39,16 @@ for (const [name, label] of [["hydrowall1", "Greenhouse wall"], ["hydrofloor1", 
 	return go();
 }; }
 
+/**
+ * The engine keeps its compiled shaders from deck to deck (keepPrograms.ts), but three knows a hand-written shader by a number that it
+ * forgets with the last material that has it, and then compiles it again. So one material of each that was drawn is never let go.
+ */
+{ const held = new Set<string>(), free = THREE.Material.prototype.dispose; THREE.ShaderMaterial.prototype.dispose = function (this: THREE.ShaderMaterial) {
+	const code = this.vertexShader + this.fragmentShader;
+	if (!held.has(code) && held.size < 300 && (this as unknown as { _listeners?: { dispose?: unknown[] } })._listeners?.dispose?.length) { held.add(code); return; }
+	free.call(this);
+}; }
+
 /** The game seen from above, drawn by the Void Crew engine. The rules stay in core/: this only shows a Game. */
 export interface View3D {
 	/** the deck this game is on is built and on screen */

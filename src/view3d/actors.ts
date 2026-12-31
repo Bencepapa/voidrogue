@@ -81,6 +81,12 @@ export class Figures {
 	set blood(on: boolean) { this.bloody = on; for (const w of HERO) ACTOR_TYPES[`hero_${w}`].hitRow = ACTOR_TYPES[`hero_${w}_aim`].hitRow = on ? OWN.hitRow : OWN.idleRow; for (const id of [...this.known.keys()]) if (id >= BODIES) this.known.delete(id); }
 	private bloody = true;
 
+	/** Somebody whom the vacuum pulls at, and who has got hold of something: close to it, and his feet off the floor toward the middle of the room. */
+	private holdOn(id: number, at: Pos, grip: Pos | undefined, l: Level) {
+		const f = this.known.get(id); if (!f || !grip === !f.tipped) return;
+		const r = l.rooms[l.roomAt[at.y * l.w + at.x]], side = r && r.x + (r.w - 1) / 2 < at.x ? -1 : 1;
+		this.known.set(id, { ...f, tipped: grip ? { roll: side * Math.PI / 3, x: (grip.x - at.x) * 0.3, z: (grip.y - at.y) * 0.3 } : undefined });
+	}
 	private set(id: number, type: string, at: Pos, dir: Dir, hostile: boolean, look?: Look) {
 		const now = gameClock.now(), y = floorAt(this.level as Level, at);
 		let f = this.known.get(id);
@@ -117,6 +123,7 @@ export class Figures {
 		if (bay) for (const f of [...this.known.values()]) if (f.diedAt !== null && f.id !== PLAYER && f.id < BODIES && airless(g.level, bay, f.cell) && !g.level.actors.some(a => a.id === f.id)) { this.known.delete(f.id); this.swept.push({ sheet: plain(f.type), at: f.cell }); }
 		if (fresh) for (const e of g.events) if (e.type === "float" && (e.tone === "hit" || e.tone === "hurt")) { const f = at(e.at); if (f) this.known.set(f.id, { ...f, hitAt: now + e.delay }); }
 		this.set(PLAYER, g.over === "dead" && !this.bloody ? "hero_fallen" : `hero_${g.p.weapons[g.p.hand].id}${this.aiming ? "_aim" : ""}`, g.p, this.aiming && this.mark && !same(this.mark, g.p) ? dirTo(g.p, this.mark) as Dir : g.p.dir, false);
+		this.holdOn(PLAYER, g.p, g.p.grip, g.level);
 		const alive = new Set([PLAYER]), dark = new Set<number>();
 		for (const a of g.level.actors) {
 			const sheet = SHEETS[a.kind];
@@ -126,7 +133,7 @@ export class Figures {
 			alive.add(a.id); if (!visible(g, a)) dark.add(a.id);
 			const was = this.known.get(a.id), leapt = a.kind === "stalker" && was && Math.max(Math.abs(was.cell.x - a.x), Math.abs(was.cell.y - a.y)) > 1;
 			const dim = a.kind === "cleaner" && !!g.level.dark && !litAt(g.level, a) && Math.hypot(a.x - g.p.x, a.y - g.p.y) > 1.5;
-			this.set(a.id, dim ? "cleaner1_dark" : leapt ? "stalker1_leap" : a.state === "aim" && `${sheet[0]}_aim` in ACTOR_TYPES ? `${sheet[0]}_aim` : sheet[0], a, a.dir, !a.dormant && a.kind !== "cleaner", dim ? { ...sheet[1], color: "#6a707e" } : a.dormant ? { ...sheet[1], color: "#6d7684" } : a.frozen ? { ...lookOf(a, sheet[1]), color: "#74baff" } : lookOf(a, sheet[1]));
+			this.set(a.id, dim ? "cleaner1_dark" : leapt ? "stalker1_leap" : a.state === "aim" && `${sheet[0]}_aim` in ACTOR_TYPES ? `${sheet[0]}_aim` : sheet[0], a, a.dir, !a.dormant && a.kind !== "cleaner", dim ? { ...sheet[1], color: "#6a707e" } : a.dormant ? { ...sheet[1], color: "#6d7684" } : a.frozen ? { ...lookOf(a, sheet[1]), color: "#74baff" } : lookOf(a, sheet[1])); this.holdOn(a.id, a, a.grip, g.level);
 		}
 		// (robots that were shot, and that somebody may still repair: they lie there when you come back)
 		for (const { a } of g.level.wrecks ?? []) { const sheet = SHEETS[a.kind]; if (sheet && !this.known.has(a.id)) { this.set(a.id, sheet[0], a, a.dir, true, lookOf(a, sheet[1])); this.known.set(a.id, { ...this.known.get(a.id)!, diedAt: now - 60000 }); } }

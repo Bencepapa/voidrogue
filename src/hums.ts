@@ -31,7 +31,7 @@ export function sourcesOf(l: Level): Source[] {
 	}
 	for (const q of l.fuses ?? []) if (!q.out) add("server", { x: q.x, y: q.y + 1 }, 1.5);
 	for (const p of l.pipes ?? []) if (p.hole && p.t) add(p.lit ? "fire" : "hiss", p.hole);
-	for (const w of l.works ?? []) if (w.state === "on" && (w.kind === "rain" || w.kind === "purge")) { const r = l.rooms[w.room]; add(w.kind === "rain" ? "water" : "hiss", { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }); }
+	for (const w of l.works ?? []) if (w.state === "on" && (w.kind === "rain" || w.kind === "purge" || w.kind === "fumes")) { const r = l.rooms[w.room]; add(w.kind === "rain" ? "water" : "hiss", { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }); }
 	if (l.disco !== undefined) { const r = l.rooms[l.disco]; add("beat", { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) }); }
 	return out;
 }

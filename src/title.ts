@@ -1,70 +1,57 @@
-/** The picture of the title: a flat line that wakes up and becomes the name of the game. The O is the implant, and what it hums runs through the letters. */
-const WORD = "VOIDROGUE", IMPLANT = 1, WAKE = 1500;
-const ORANGE = "#ff9a3c", PALE = "#dfe9f5";
+/** The picture of the title: a flat line that wakes up and becomes the name of the game. In the O sits the implant, and what it hums runs through the letters. */
+const IMPLANT = 1, WAKE = 1500;
+const CYAN = "#24f0ff";
+/** Where each letter stands in public/space/name.png (tools/title.py prints it), and its size. */
+const LETTERS = [[0, 24], [26, 47], [49, 62], [64, 85], [87, 108], [110, 131], [133, 154], [156, 177], [179, 197]], WIDE = 197, HIGH = 25;
 
 /** The windows of the station with a light in them: place and size in its picture (tools/space.py prints them). */
 const WINDOWS: [number, number, number, number, string][] = [[382, 134, 4, 4, "#c78bff"], [318, 190, 10, 10, "#ffd9a0"], [444, 190, 10, 10, "#ffd9a0"], [262, 240, 12, 12, "#ffd9a0"], [464, 240, 10, 12, "#ffd9a0"], [324, 292, 10, 12, "#ffd9a0"], [490, 292, 12, 12, "#ff5a51"], [338, 348, 12, 10, "#ffd9a0"], [306, 394, 10, 12, "#ffd9a0"], [418, 394, 12, 12, "#ffd9a0"], [442, 438, 8, 10, "#ffd9a0"]];
 const picture = (name: string) => { const o = new Image(); o.src = `${import.meta.env.BASE_URL}space/${name}.png`; return o; };
 
 export class Title {
-	private back = picture("back"); private hull = picture("station");
+	private back = picture("back"); private hull = picture("station"); private name = picture("name");
 	private canvas: HTMLCanvasElement;
 	private c: CanvasRenderingContext2D;
-	private word = document.createElement("canvas");
-	private size = ""; private letters: number[] = [];
+	private size = "";
 	private began = 0; private raf = 0;
 	private quiet = matchMedia("(prefers-reduced-motion: reduce)");
 	constructor(canvas: HTMLCanvasElement) { this.canvas = canvas; this.c = canvas.getContext("2d")!; }
 	run() { if (this.raf) return; this.began = performance.now(); const go = (now: number) => { this.raf = requestAnimationFrame(go); this.draw(now); }; this.raf = requestAnimationFrame(go); }
 	stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
 
-	/** The name in one line, as wide as the screen lets it be. */
-	private letter(w: number) {
-		const o = this.word, c = o.getContext("2d")!, wide = Math.min(w * 0.9, this.canvas.height * 1.15), font = (px: number) => `900 ${px}px "Arial Narrow", "Roboto Condensed", system-ui, sans-serif`;
-		c.font = font(100);
-		const gap = 0.07, sum = [...WORD].reduce((n, ch) => n + c.measureText(ch).width, 0) / 100 + gap * (WORD.length - 1), px = wide / sum;
-		o.width = Math.ceil(wide); o.height = Math.ceil(px * 1.6);
-		c.font = font(px); c.fillStyle = PALE; c.textBaseline = "alphabetic"; c.textAlign = "left";
-		// (letters taller than wide: they have to fill a narrow screen)
-		c.setTransform(1, 0, 0, 1.75, 0, 0);
-		let x = 0;
-		this.letters = [];
-		[...WORD].forEach((ch, i) => { const at = c.measureText(ch).width; this.letters.push(x + at / 2); if (i !== IMPLANT) c.fillText(ch, x, px * 0.82); else { c.lineWidth = px * 0.115; c.strokeStyle = PALE; c.beginPath(); c.ellipse(x + at / 2, px * 0.465, at / 2 - px * 0.08, px * 0.3, 0, 0, 7); c.stroke(); } x += at + gap * px; });
-		c.setTransform(1, 0, 0, 1, 0, 0);
-	}
 	private draw(now: number) {
 		const r = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * r), h = Math.round(innerHeight * r), c = this.c;
-		if (this.size !== `${w}x${h}`) { this.size = `${w}x${h}`; this.canvas.width = w; this.canvas.height = h; this.letter(w); }
+		if (this.size !== `${w}x${h}`) { this.size = `${w}x${h}`; this.canvas.width = w; this.canvas.height = h; }
 		const still = this.quiet.matches, t = still ? 1e6 : now - this.began, s = still ? 0 : now / 1000;
 		c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
 		c.fillStyle = "#04060b"; c.fillRect(0, 0, w, h);
 		this.space(c, w, h, s, r);
 
-		const o = this.word, left = Math.round((w - o.width) / 2), top = Math.round(h * 0.14), mid = top + o.height * 0.51, ox = left + this.letters[IMPLANT];
-		// the hum leaves the implant again and again, and shakes what it passes
-		const front = (t - WAKE) / 2600 % 1 * o.width * 1.25, awake = Math.max(0, Math.min(1, (t - WAKE) / 900)), step = Math.max(2, Math.round(2 * r));
-		c.globalAlpha = 1;
+		// (whole pixels, all of one size)
+		const k = Math.max(1, Math.floor(Math.min(w * 0.97, h * 1.15) / WIDE)), left = Math.round((w - WIDE * k) / 2), top = Math.round(h * 0.15), mid = top + HIGH * k * 0.48, at = (i: number) => (LETTERS[i][0] + LETTERS[i][1]) / 2, ox = left + at(IMPLANT) * k;
+		// the hum leaves the implant again and again, and each letter it passes jumps
+		const front = (t - WAKE) / 2600 % 1 * WIDE * 1.25, awake = Math.max(0, Math.min(1, (t - WAKE) / 900));
 		if (awake < 1) {
 			// the flat line, with a beat that grows
-			c.strokeStyle = ORANGE; c.lineWidth = 2 * r; c.globalAlpha = 1 - awake; c.beginPath();
-			const at = Math.min(1, t / WAKE) * w;
-			for (let x = 0; x <= at; x += step) { const d = (x - ox) / (w * 0.035); c.lineTo(x, mid - Math.exp(-d * d) * Math.sin(d * 5 + 1) * h * 0.06 * Math.min(1, t / WAKE)); }
+			c.strokeStyle = CYAN; c.lineWidth = 2 * r; c.globalAlpha = 1 - awake; c.beginPath();
+			const end = Math.min(1, t / WAKE) * w;
+			for (let x = 0; x <= end; x += 2 * r) { const d = (x - ox) / (w * 0.035); c.lineTo(x, mid - Math.exp(-d * d) * Math.sin(d * 5 + 1) * h * 0.06 * Math.min(1, t / WAKE)); }
 			c.stroke(); c.globalAlpha = 1;
 		}
-		if (awake) for (let x = 0; x < o.width; x += step) {
-			const far = Math.abs(x - this.letters[IMPLANT]), d = (far - front) / (o.width * 0.07), near = still ? 0 : Math.exp(-d * d) * (1 - front / (o.width * 1.3));
-			// (each column opens as the first wave gets there)
-			const open = Math.max(0, Math.min(1, (awake * o.width * 1.5 - far) / (o.width * 0.25)));
-			if (!open) continue;
-			const tall = o.height * open, y = mid - tall * 0.51 + Math.sin(x * 0.09 / r + s * 22) * near * 9 * r;
-			c.drawImage(o, x, 0, step, o.height, left + x, y, step, tall);
-			if (near > 0.08) { c.globalCompositeOperation = "source-atop"; c.globalAlpha = near * 0.9; c.fillStyle = ORANGE; c.globalCompositeOperation = "multiply"; c.fillRect(left + x, y, step, tall); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; }
-		}
-		// the implant itself
-		const beat = still ? 0.7 : 0.55 + 0.45 * Math.sin(s * 2.4) ** 2, R = o.height * 0.075 * (0.8 + 0.25 * beat), glow = c.createRadialGradient(ox, mid, 0, ox, mid, R * 6);
-		glow.addColorStop(0, ORANGE); glow.addColorStop(0.18, "rgb(255 130 40 / .55)"); glow.addColorStop(1, "transparent");
-		c.globalAlpha = Math.min(1, t / 700) * beat; c.fillStyle = glow; c.fillRect(ox - R * 6, mid - R * 6, R * 12, R * 12);
-		c.globalAlpha = Math.min(1, t / 700); c.fillStyle = "#fff0d8"; c.beginPath(); c.arc(ox, mid, R * 0.55, 0, 7); c.fill();
+		if (awake && this.name.complete && this.name.naturalWidth) LETTERS.forEach(([from, to], i) => {
+			const far = Math.abs(at(i) - at(IMPLANT)), d = (far - front) / 13, near = still || i === IMPLANT ? 0 : Math.exp(-d * d) * (1 - front / (WIDE * 1.3));
+			// (each opens as the first wave gets there)
+			const open = Math.max(0, Math.min(1, (awake * WIDE * 1.5 - far) / (WIDE * 0.25))); if (!open) return;
+			const wide = (to - from) * k * (1 + 0.1 * near), tall = HIGH * k * open * (1 + 0.16 * near), y = mid - tall * 0.48 - Math.round(near * 3) * k;
+			c.drawImage(this.name, from, 0, to - from, HIGH, Math.round(left + at(i) * k - wide / 2), Math.round(y), Math.round(wide), Math.round(tall));
+		});
+		// the implant itself: a few pixels, and its light on what is round it
+		const beat = still ? 0.7 : 0.55 + 0.45 * Math.sin(s * 2.4) ** 2, R = HIGH * k * 0.42, glow = c.createRadialGradient(ox, mid, 0, ox, mid, R);
+		glow.addColorStop(0, "rgb(36 240 255 / .6)"); glow.addColorStop(1, "transparent");
+		c.globalAlpha = Math.min(1, t / 700) * beat; c.fillStyle = glow; c.fillRect(ox - R, mid - R, R * 2, R * 2);
+		c.globalAlpha = Math.min(1, t / 700);
+		const dot = (x: number, y: number, a: number, b: number, color: string) => { c.fillStyle = color; c.fillRect(Math.round(ox + x * k), Math.round(mid + y * k), a * k, b * k); };
+		dot(-1.5, -2.5, 3, 5, "#0f7f9c"); dot(-2.5, -1.5, 5, 3, "#0f7f9c"); dot(-1.5, -1.5, 3, 3, CYAN); if (beat > 0.8) dot(-0.5, -0.5, 1, 1, "#ffffff");
 		c.globalAlpha = 1;
 	}
 	/** The planet and the station before it (art/SPACE.md). Until the pictures are there, only stars. */

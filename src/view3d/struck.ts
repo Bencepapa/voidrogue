@@ -34,7 +34,7 @@ export class Struck {
 		const first = this.seen === null; this.seen = g.events; if (first) return;
 		const p = g.p, now = gameClock.now();
 		for (const e of g.events) if (e.type === "float" && e.at.x === p.x && e.at.y === p.y && /^-\d/.test(e.text)) {
-			if (e.tone === "shield") this.all.push({ at: now + e.delay, kind: SHIELD, color: p.on === "aegis" ? "#8ab8ff" : p.shield > p.maxShield ? "#d6fbff" : "#5fe3f2" });
+			if (e.tone === "shield") this.all.push({ at: now + e.delay, kind: SHIELD, color: p.on.includes("aegis") ? "#8ab8ff" : p.shield > p.maxShield ? "#d6fbff" : "#5fe3f2" });
 			else if (e.tone === "hurt") this.all.push({ at: now + e.delay, kind: BLOOD, color: "#ff2a2a" });
 		}
 	}

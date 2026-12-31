@@ -17,9 +17,9 @@ export type CoverKind = "crate" | "barrier" | "barrel" | /** three on one pallet
 export interface Cover extends Pos { kind: CoverKind; hp: number; max: number; /** a specimen tank you stand near to */ near?: true; dir?: Dir; fixed?: true; /** what is in it, until somebody opens or breaks it; stash: a lot, and nothing shows that it is there */ loot?: Find[]; stash?: true; /** on fire, for so many turns more */ lit?: number; /** a generator that takes more than it can: turns until it blows up, and how often its wheel has been turned; tried: it has had its chance */ over?: number; hand?: number; tried?: true; /** a fuel tank with a hole: the cells it will still run into, next ones first; none left: it is empty */ leak?: Pos[]; /** bolted down, and nothing left in it to burn */ burnt?: true }
 /** A thick fuel pipe along a wall: the floor cells it runs over, and on which side of them the wall is. Shot, it sprays into the room for a while, once. */
 export interface Pipe { cells: Pos[]; side: 0 | 2 | 6; /** where it was hit, and the turns it still runs */ hole?: Pos; t?: number; /** what comes out burns */ lit?: true }
-export type WorksKind = "wash" | "burner" | "purge" | "spores" | "rain" | "echo" | "mirror" | "gate" | "crane" | "bay";
+export type WorksKind = "wash" | "burner" | "purge" | "spores" | "rain" | "echo" | "mirror" | "gate" | "crane" | "bay" | "fumes";
 /** A room that does something itself (see works.ts). t: the turns until it goes on, or how often it has blown. now: the burst that was on just now */
-export interface Works { kind: WorksKind; room: number; state: "idle" | "warn" | "on" | "rest"; t: number; /** the burner's timer is stuck */ auto?: true; /** the wash has had you */ done?: true; /** its switches: cells of the upper wall */ levers: Pos[]; now?: number; /** who stands in the gate */ through?: number; /** puffballs that have not burst yet, and those that have */ caps?: Pos[]; torn?: Pos[]; /** the room where the echo comes out */ other?: number; /** the gate: its cell, the box beside it, and what you have left in there */ gate?: Pos; box?: Pos; kept?: { weapons: Weapon[]; grenades: Partial<Record<GrenadeId, number>> }; /** the crane: where it lets go, and where the container lies */ mark?: Pos; load?: Pos; /** a hangar: the cells of its upper wall that open to space (bay.ts) */ mouth?: Pos & { w: number }; /** the Overseer has been at its panel; "on": it was he who opened it this time */ his?: "on" | "done" }
+export interface Works { kind: WorksKind; room: number; state: "idle" | "warn" | "on" | "rest"; t: number; /** the burner's timer is stuck */ auto?: true; /** the wash has had you; the fumes have been let off */ done?: true; /** what they guard: they come once it is taken */ prize?: Pos; /** you have got hold of something since the door opened */ held?: true; /** its switches: cells of the upper wall */ levers: Pos[]; now?: number; /** who stands in the gate */ through?: number; /** puffballs that have not burst yet, and those that have */ caps?: Pos[]; torn?: Pos[]; /** the room where the echo comes out */ other?: number; /** the gate: its cell, the box beside it, and what you have left in there */ gate?: Pos; box?: Pos; kept?: { weapons: Weapon[]; grenades: Partial<Record<GrenadeId, number>> }; /** the crane: where it lets go, and where the container lies */ mark?: Pos; load?: Pos; /** a hangar: the cells of its upper wall that open to space (bay.ts) */ mouth?: Pos & { w: number }; /** the Overseer has been at its panel; "on": it was he who opened it this time */ his?: "on" | "done" }
 export type ChairKind = "swivel" | "stool";
 /** What lies about and is in nobody's way. */
 export type RemainsKind = "body" | "husk" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "vent_shut" | "lantern" | "torch";
@@ -67,7 +67,7 @@ export interface Actor extends Pos {
 	/** where it was before its last step; the door it makes for, to come at you from another side; its goal when it decided that */
 	was?: Pos; via?: Pos; went?: Pos;
 	/** turns it stands still, after an EMP or in the cold; frozen: it was the cold. chill: how long it has been in it */
-	stun?: number; frozen?: true; chill?: number;
+	stun?: number; frozen?: true; chill?: number; /** in a vacuum: what it holds on to */ grip?: Pos;
 }
 export interface Place { room: string; deck: number }
 export interface Clue { color: Color; card: Place; door: Place }
@@ -96,12 +96,16 @@ export interface Level {
 export interface Weapon { id: WeaponId; mk: number; ammo: number }
 export interface Player extends Pos {
 	hp: number; maxHp: number; shield: number; maxShield: number; energy: number; maxEnergy: number;
-	weapons: Weapon[]; hand: number; wares: WareId[]; on: WareId | null; cards: Color[]; /** boxes that turn a sentry round */ overrides?: number; grenades?: Partial<Record<GrenadeId, number>>;
+	weapons: Weapon[]; hand: number; wares: WareId[]; /** those that are on */ on: WareId[]; cards: Color[]; /** boxes that turn a sentry round */ overrides?: number; grenades?: Partial<Record<GrenadeId, number>>;
 	moved: boolean; dir: Dir;
 	/** turns since the last hit; turns until the laser gets a charge back */
 	calm: number; calmLaser: number;
 	/** Aegis came on by itself, and goes off by itself; you switched something off, so it stays off for this fight */
 	auto?: boolean; hold?: boolean;
+	/** in a vacuum: what you hold on to */
+	grip?: Pos;
+	/** this turn there was no air where you are */
+	breath?: true;
 }
 export interface Msg { turn: number; text: string; tone: "info" | "good" | "bad" | "warn" }
 export type Ev =

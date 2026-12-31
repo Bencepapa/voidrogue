@@ -103,6 +103,8 @@ function traits(rng: Rng, n: number, dark: number[], hard: Hardness): Traits[] {
 	return out;
 }
 
+/** The laboratories. */
+const FUMES = 4;
 /** The deck with a pit, and the rooms that could have it: not one where you arrive, leave, or fight for a card. */
 const PIT_DECK = 3;
 const pitSlots = (d: DeckPlan) => d.deck !== PIT_DECK ? [] : d.slots.filter(s => s !== d.root && s !== d.pod && s !== d.vault && !d.special.includes(s) && !d.cards.some(c => c.slot === s) && !d.lifts.some(x => x.slot === s));
@@ -128,6 +130,8 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 		const slot = kind === "wash" ? rng.shuffle(some).sort((a, b) => ways(b) - ways(a))[0] : rng.pick(some);
 		names[deck][d.slots.indexOf(slot)] = WORKS[kind].name; (special[deck].works ??= new Map()).set(slot, kind);
 	}
+	// the vault of the laboratories guards its prize itself (unless somebody lives in it)
+	{ const d = station.decks[FUMES], all = names[FUMES]; if (d.vault !== null && station.decks.find(o => o.vault !== null) !== d) { const i = d.slots.indexOf(d.vault), j = all.indexOf(WORKS.fumes.name); if (j >= 0) all[j] = all[i]; all[i] = WORKS.fumes.name; (special[FUMES].works ??= new Map()).set(d.vault, "fumes"); } }
 	// the last room of all: three gates side by side, and one of them boards
 	{ const d = station.decks[HUB]; names[HUB][d.slots.indexOf(d.pod!)] = "Departures"; }
 	const stocks = stock(rng, station, room, hard, known);
@@ -734,6 +738,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	if (engines.length && g.deck) for (const log of special.surge ?? []) page(log, [engines[0], ...rng.shuffle(lived)], engines[0].name);
 	if (g.deck > 4 && rng.next() < 0.6) page(GRID_LOGS[g.deck - 5], rng.shuffle(lived));
 	faceChairs(l);
+	for (const w of l.works ?? []) if (w.kind === "fumes") { const best = l.items.find(i => l.roomAt[idx(l, i.x, i.y)] === w.room && (i.kind === "weapon" || i.kind === "plate")); if (best) w.prize = { x: best.x, y: best.y }; }
 	return l;
 }
 

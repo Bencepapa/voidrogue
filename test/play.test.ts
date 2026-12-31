@@ -7,7 +7,7 @@ import { DIRS, FLOOR, WALL, type Action, type Actor, type Color, type Game, type
 
 function check(g: Game, seed: number) {
 	const p = g.p, l = g.level;
-	assert.ok(p.hp >= 0 && p.hp <= p.maxHp && p.shield >= 0 && p.shield <= p.maxShield + 18 && p.energy >= 0 && p.energy <= p.maxEnergy, `stats, seed ${seed}`);
+	assert.ok(p.hp >= 0 && p.hp <= p.maxHp && p.shield >= 0 && p.shield <= 2 * p.maxShield && p.energy >= 0 && p.energy <= p.maxEnergy, `stats, seed ${seed}`);
 	assert.ok(tile(l, p.x, p.y) !== WALL && !coverAt(l, p.x, p.y), `player inside something, seed ${seed}`);
 	assert.equal(new Set(l.actors.map(a => idx(l, a.x, a.y))).size, l.actors.length, `two enemies on one cell, seed ${seed}`);
 	assert.ok(!l.actors.some(a => !a.down && same(a, p)), `enemy on the player, seed ${seed}`);
@@ -43,13 +43,13 @@ function bot(g: Game): Action {
 			const spot = DIRS.map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy, dx, dy })).find(c => pass(c.x, c.y) && tile(l, c.x, c.y) !== WALL && !l.lifts.some(q => same(q, c)) && canCut(l, p.x, p.y, c.dx, c.dy) && !dodge.some(a => sees(l, a, c)));
 			if (spot) return { type: "move", dx: spot.dx, dy: spot.dy };
 		}
-		if (!p.on && p.wares.includes("aegis") && p.energy > 5) return { type: "ware", id: "aegis" };
+		if (!p.on.length && p.wares.includes("aegis") && p.energy > 5) return { type: "ware", id: "aegis" };
 		const first = (a: Actor) => steps(a, p) - (a.kind === "cantor" || a.kind === "bomb" || a.kind === "mender" || a.kind === "controller" ? 4 : 0), near = foes.filter(a => aim(g, a).ok).sort((a, b) => first(a) - first(b))[0], sg = p.weapons.findIndex(w => w.id === "shotgun"), want = sg > 0 && p.weapons[sg].ammo && near && steps(near, p) <= 3 ? sg : 0;
 		if (p.hand !== want) return { type: "weapon", i: want };
 		if (near) return { type: "fire", ...pos(near) };
 		// (the pistol is empty: with the fists, or a breath for the next round)
 		if (!p.weapons[p.hand].ammo) { const by = foes.find(a => steps(a, p) === 1 && canCut(l, p.x, p.y, a.x - p.x, a.y - p.y) && a.kind !== "turret" && a.kind !== "camera"); return by ? { type: "move", dx: by.x - p.x, dy: by.y - p.y } : { type: "wait" }; }
-	} else if (p.on) return { type: "ware", id: p.on };
+	} else if (p.on.length) return { type: "ware", id: p.on[0] };
 	else if (p.shield < p.maxShield && !g.alarm) return { type: "wait" };
 	// what lies about, then a lock we have the card for, then the lift to a deck with something left to do
 	const want: Pos[] = l.items.filter(i => !(i.kind === "med" && p.hp === p.maxHp) && !(i.kind === "shells" && p.weapons.every(w => w.id !== "shotgun" || w.ammo === 12)) && i.kind !== "cell");
