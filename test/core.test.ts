@@ -1324,3 +1324,15 @@ test("a sentry is something to hold on to; and once Marr is dead nobody comes to
 	const g = trialGame("hangar"), l = g.level, w = l.works![0], p = g.p; l.actors = []; l.cover = []; const s = sill(w)[3]; Object.assign(p, { x: s.x, y: s.y + 4, energy: 20 }); foe(g, "turret", s.x, s.y + 3).state = "off"; w.state = "on"; w.t = 4; const at = [p.x, p.y]; act(g, { type: "wait" }); assert.deepEqual([p.x, p.y], at); assert.ok(p.grip);
 	const h = trialGame("hangar"); h.level.actors = []; h.kills = 8; h.marr = { said: ["dead"], quiet: 0 }; Object.assign(h.p, { x: 9, y: 8 }); look(h); for (let i = 0; i < 80; i++) act(h, { type: "wait" }); assert.ok(!h.level.actors.length); assert.equal(h.over, "");
 });
+test("a leader who is shot at stops leading and fights; those behind him wait and do not go round", () => {
+	// a door with a passage behind it that bends down to a second door
+	const run = (shot: boolean, held: boolean) => {
+		const { g, l, d } = doorway(); g.p.x = 6; g.p.y = 9; g.p.hp = g.p.maxHp = 9999; d.open = 3; for (let y = 5; y < 10; y++) { l.tiles[idx(l, 10, y)] = FLOOR; l.roomAt[idx(l, 10, y)] = -1; } l.tiles[idx(l, 9, 9)] = DOOR; l.doors.push({ x: 9, y: 9, open: 0, lock: null }); look(g);
+		const lead = foe(g, "trooper", 9, 5), next = [foe(g, "trooper", 10, 5), foe(g, "trooper", 10, 6)]; [lead, ...next].forEach((a, i) => { a.state = "hunt"; a.goal = { x: 6, y: 9 }; a.id = [2, 4, 5][i]; a.hp = a.max = 400; });
+		let round = false, fired = -1; for (let i = 0; i < 6; i++) { if (held) { lead.x = 9; lead.y = 5; } if (shot) lead.stung = g.turn; act(g, { type: "wait" }); round ||= next.some(a => !!a.via); if (fired < 0 && g.events.some(e => e.type === "shot")) fired = i; }
+		return { round, fired };
+	};
+	assert.ok(run(false, true).round, "stopped for no reason, they look for another door"); assert.ok(!run(true, true).round, "shot at, they wait for him");
+	assert.equal(run(true, false).fired, 1, "he aims at once, and shoots"); assert.ok(run(false, false).fired !== 1);
+	const g = hall(), a = foe(g, "trooper", 8, 5); a.hp = a.max = 90; act(g, { type: "fire", x: 8, y: 5 }); assert.ok(a.stung !== undefined);
+});

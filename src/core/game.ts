@@ -918,6 +918,7 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 	if (breaks) fallBack(g, a);
 	if (a.dormant && a.hp > 0) start(g, o => o === a || steps(o, a) <= 2);
 	if (a.hp > 0) {
+		if (dmg) a.stung = g.turn;
 		// a turret that was hit turns to where it came from, unless it cools
 		if (a.kind === "turret" ? a.state === "idle" : a.kind !== "camera" && a.state === "idle") { if (a.kind === "turret") a.t = 6; else a.state = "hunt"; a.goal = { x: g.p.x, y: g.p.y }; }
 		return;
@@ -1868,10 +1869,12 @@ const hunting = (a: Actor) => !STILL.has(a.kind) && a.kind !== "cleaner" && a.ki
 const wades = (l: Level, q: Pos) => spilled(l, q) || !!l.pools?.some(o => !o.fire && same(o, q));
 /** Where one alone stops all the others: in a door, right before one, and in a passage. */
 const narrow = (l: Level, q: Pos) => tile(l, q.x, q.y) !== FLOOR || l.roomAt[idx(l, q.x, q.y)] < 0 || SIDES.some(([dx, dy]) => tile(l, q.x + dx, q.y + dy) === DOOR);
+/** Who leads and is shot at stops leading and fights, until nothing has hit him for so many turns. Those behind him wait for it: they do not go round. */
+const FIGHTS = 3, fights = (g: Game, a: Actor) => a.stung !== undefined && g.turn - a.stung <= FIGHTS;
 /** He knows that he is followed: so he does not stop in the door to shoot or bite, but goes in and a step aside. Returns whether he did. */
 function makeWay(g: Game, a: Actor, later = false): boolean {
 	const l = g.level, p = g.p, room = l.roomAt[idx(l, p.x, p.y)];
-	if (room < 0 || !narrow(l, a) || low(l, p.x, p.y) !== low(l, a.x, a.y)) return false;
+	if (fights(g, a) || room < 0 || !narrow(l, a) || low(l, p.x, p.y) !== low(l, a.x, a.y)) return false;
 	if (!l.actors.some(o => o !== a && hunting(o) && steps(o, a) <= 2 && !(sees(l, o, p) && !narrow(l, o)))) return false;
 	const d = flood(l, p, (x, y) => (a.x === x && a.y === y) || canPass(g, a, x, y)), here = d[idx(l, a.x, a.y)];
 	if (here < 0 || here > 8) return false;
@@ -2088,7 +2091,7 @@ function walker(g: Game, a: Actor) {
 		if (ahead) {
 			if (!seesYou && !a.via) a.goal = { ...ahead.goal! };
 			// (some would rather come from another side; each decides it once for the place where you are)
-			if (!seesYou && !a.via && here > 2 && FLANKERS.has(a.kind) && (a.kind !== "trooper" || a.id % 2) && !(a.went && steps(a.went, a.goal) <= 4)) { a.went = { ...a.goal }; const to = flank(g, a, a.goal, here, can); if (to) a.via = { x: to.x, y: to.y }; }
+			if (!seesYou && !a.via && here > 2 && !l.actors.some(o => o !== a && hunting(o) && fights(g, o) && steps(o, a) <= 8 && d[idx(l, o.x, o.y)] >= 0 && d[idx(l, o.x, o.y)] < here) && FLANKERS.has(a.kind) && (a.kind !== "trooper" || a.id % 2) && !(a.went && steps(a.went, a.goal) <= 4)) { a.went = { ...a.goal }; const to = flank(g, a, a.goal, here, can); if (to) a.via = { x: to.x, y: to.y }; }
 			return;
 		}
 		if (!seesYou && steps(a, a.goal) <= 1) { a.state = "idle"; a.goal = null; }

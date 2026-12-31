@@ -71,6 +71,8 @@ export interface Actor extends Pos {
 	/** the shield he wears: what is left of it, what it holds, and when something last hit him. broke: at half his health he fell back into smoke, and for so many turns he still goes */
 	/** a sergeant has one grenade: it is gone */
 	threw?: true;
+	/** the turn in which something last hurt it */
+	stung?: number;
 	/** a stronger one has left what it carried */
 	robbed?: true;
 	/** has found somebody dead, and minds nothing else until you are close */
