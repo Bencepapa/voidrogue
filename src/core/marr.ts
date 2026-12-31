@@ -103,7 +103,7 @@ export const WORDS: { id: string; way: Way; when?: (g: Game) => boolean; lines: 
 		"You have come a long way to leave us. I have watched every step. I do not think that you know where you would go.",
 		"I could have shut every door on this station. Have you asked yourself why I have not? I would like you to come up by yourself.",
 		"I am not angry about the others. They are not either. They have asked me to tell you that it did not hurt for long.",
-		"The lifeboat has one seat. Did you notice? Somebody designed it like that, and nobody thought it was sad.",
+		"There is one shuttle left. The crew always called it the bus. Twenty seats, and you would sit in it alone. Have you thought about which one you would take?",
 		"Soon you will be very tired, and it will be very quiet, and I will still be here. I only want you to remember that I said so.",
 		"It asks after you now. Not I. It. In all these years it has never once asked me for anything.",
 	] },

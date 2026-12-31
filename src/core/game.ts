@@ -160,9 +160,16 @@ function visits(g: Game) {
 	// (a sentry of yours is louder than you)
 	summon(g, squad(g), l.actors.find(a => a.ally && a.state !== "off") ?? g.p);
 }
+/** At most so many at once in the Ship Bay: there is little cover, and it is not over when he falls. */
+const WAVE = 4;
+/** How many who can hurt you are after you and near. */
+const crowd = (g: Game) => g.level.actors.filter(o => ENEMIES[o.kind].dmg && !STILL.has(o.kind) && !o.dormant && !o.down && !o.still && !o.trance && o.state !== "idle" && o.state !== "off" && steps(o, g.p) <= 14).length;
 /** They are called, and three turns later the lift is there: its bell tells. They look for you where you were when they were called. */
 function summon(g: Game, who: ActorKind[], goal: Pos) {
 	const l = g.level, p = g.p;
+	// (in the Ship Bay the next ones wait until most of the last are gone)
+	if (paneOf(l) && l.actors.some(a => a.kind === "overseer" && a.rang) && crowd(g) > 3) return;
+	if (paneOf(l)) who = who.slice(0, WAVE);
 	if (l.coming) { l.coming.who.push(...who); return; }
 	// (this turn counts as well)
 	l.coming = { t: 4, who: [...who], goal: { x: goal.x, y: goal.y } };
@@ -1061,8 +1068,6 @@ export function aim(g: Game, at: Pos): Shot {
 		else { onCover(coverAt(l, at.x, at.y), base); out.mines = l.mines?.filter(m => same(m, at)); }
 	}
 	if (w.id === "laser") out.mines = l.mines?.filter(m => out.cells.some(c => same(c, m)));
-	// (what goes through somebody goes on into the window)
-	{ const big = paneOf(l), end = out.cells.at(-1); if (big && !big.done && big.state === "idle" && w.id === "laser" && end && at.y > g.p.y && sill(big).some(c => same(c, end))) { out.pane = { x: end.x, y: end.y + 1 }; out.self ??= warns(big); } }
 	if (door?.weld && w.id !== "laser") out.door = { d: door, dmg: w.id === "shotgun" ? Math.round(base * (steps(g.p, at) < 2.3 ? 1 : steps(g.p, at) < 4 ? 0.65 : 0.35)) : base };
 	const caps = (l.works ?? []).flatMap(o => o.caps ?? []).filter(q => w.id === "pistol" || w.id === "hands" ? same(q, at) : out.cells.some(c => same(c, q)));
 	if (caps.length) out.caps = caps;
@@ -1509,6 +1514,8 @@ function works(g: Game) {
 function pound(g: Game, d: Door, dmg: number, from: Pos, delay = 0) {
 	const l = g.level;
 	if (!d.weld || !l.doors.includes(d)) return;
+	// (the doors of Flight Control are thicker)
+	{ const w = paneOf(l); if (w && dmg < d.weld && roomDoors(l, w.room).includes(d)) dmg = Math.ceil(dmg / 2); }
 	d.weld -= dmg;
 	// (you hear it from anywhere near, and see it on every door you know)
 	cue(g, "bang", d); g.events.push({ type: "dust", at: { x: d.x, y: d.y }, from: { x: from.x, y: from.y }, hard: true, heavy: true, delay });
@@ -1520,7 +1527,7 @@ function unhinge(l: Level, door: Door, dir: Dir) {
 	l.doors.splice(l.doors.indexOf(door), 1); l.tiles[idx(l, door.x, door.y)] = FLOOR;
 	(l.broken ??= []).push({ x: door.x, y: door.y, dir });
 }
-const blastDoors = (g: Game, at: Pos, near: (q: Pos) => boolean, dmg: number, delay: number) => { const w = paneOf(g.level); if (w && panes(w).some(near)) crack(g, w, at); for (const d of g.level.doors.filter(d => d.weld && near(d))) pound(g, d, dmg, at, delay); };
+const blastDoors = (g: Game, at: Pos, near: (q: Pos) => boolean, dmg: number, delay: number) => { for (const d of g.level.doors.filter(d => d.weld && near(d))) pound(g, d, dmg, at, delay); };
 
 // ---------------------------------------------------------------- the player's turn
 
@@ -1670,7 +1677,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	pickUp(g);
 	trap(g); stir(g);
 	{ const w = l.works?.find(w => w.gate && same(w.gate, p)); if (w && !w.done && !l.terminal.used && armedWith(p)) { say(g, "The gate finds metal on you, and screams.", "bad"); alarm(g); } }
-	if (l.pod && same(p, l.pod)) { g.over = "won"; say(g, "The lifeboat drops away from the station. Behind your eyes somebody whistles.", "good"); }
+	if (l.pod && same(p, l.pod)) { g.over = "won"; say(g, "The shuttle drops away from the station. Behind your eyes somebody whistles.", "good"); }
 	const lift = liftAt(l, p);
 	if (lift) { ride(g, lift); return "no"; } // the other deck starts with your turn
 	return "moved";
@@ -1759,7 +1766,7 @@ function pickUp(g: Game) {
 		if (it.kind === "card") {
 			if (it.color === "white" && l.actors.some(a => a.kind === "overseer")) { say(g, "The white card is bound to the Overseer. It stays here as long as he stands.", "warn"); for (const a of l.actors) if (a.kind === "overseer" && a.state === "idle") { a.state = "hunt"; a.goal = { x: p.x, y: p.y }; } continue; }
 			p.cards.push(it.color);
-			if (it.color === "white" && l.hatches) { const f = g.facts.find(f => f.color === "white"); if (f) f.have = true; say(g, "White card. It opens the hangar of the liner, and that of Marr's own ship.", "good"); const w = paneOf(l); if (w?.body && !w.done) w.t = 2; }
+			if (it.color === "white" && l.hatches) { const f = g.facts.find(f => f.color === "white"); if (f) f.have = true; say(g, "White card. It opens the hangar of the shuttle, and that of Marr's own ship.", "good"); const w = paneOf(l); if (w?.body && !w.done) w.t = 2; }
 			else {
 			const f = g.facts.find(f => f.color === it.color)!, door = f.doors[0];
 			f.have = true;
@@ -1894,10 +1901,12 @@ function alarm(g: Game, at: Pos = g.p) {
 	const l = g.level, room = l.rooms.find(r => r.id === l.roomAt[idx(l, at.x, at.y)]);
 	g.alarm = 20; tally(g).alarms++;
 	g.events.push({ type: "alarm" });
-	say(g, `ALARM! Everything on this deck is on its way to ${room ? room.name : "this place"}.`, "bad");
+	// (the Ship Bay is too big for that: only who is near hears it, and nobody climbs out of a hangar for it)
+	const hears = (a: Actor) => !paneOf(l) || (steps(a, at) <= 14 && !a.trance && !l.rooms[l.roomAt[idx(l, a.x, a.y)]]?.name.startsWith("Hangar"));
+	say(g, `ALARM! ${paneOf(l) ? "Everything near" : "Everything on this deck"} is on its way to ${room ? room.name : "this place"}.`, "bad");
 	const near = l.actors.filter(a => a.dormant && steps(a, at) <= 12).sort((a, b) => steps(a, at) - steps(b, at)).slice(0, 2);
 	start(g, a => near.includes(a));
-	for (const a of l.actors) if (!STILL.has(a.kind) && a.state !== "off") { a.goal = { x: at.x, y: at.y }; if (a.state === "idle") a.state = "hunt"; }
+	for (const a of l.actors) if (!STILL.has(a.kind) && a.state !== "off" && hears(a)) { a.goal = { x: at.x, y: at.y }; if (a.state === "idle") a.state = "hunt"; }
 	if ((l.alarms = (l.alarms ?? 0) + 1) <= [1, 2, 4, 6][g.hard ?? 1]) summon(g, (g.hard ?? 1) > 1 && g.deck ? squad(g) : PATROL[g.deck], at);
 }
 
@@ -2352,18 +2361,20 @@ function flee(g: Game, a: Actor, room?: number) {
 /** The last one between you and the way out. Returns whether his turn is over. */
 function overseer(g: Game, a: Actor, seesYou: boolean): boolean {
 	const l = g.level, p = g.p, level = g.choir ? 4 : g.hard ?? 1, called = a.calls ?? 0, calls = CALLS[level];
-	rouse(g, a); seesYou ||= feels(g, a);
+	rouse(g, a); const cabin = sheltered(g); seesYou = !cabin && (seesYou || feels(g, a));
 	const guard = a.guard, bell = a.rang!;
 	if (guard && guard.n < guard.most && g.turn - guard.hit >= 4) { if (!guard.n) cue(g, "shield", a); guard.n = Math.min(guard.most, guard.n + Math.ceil(guard.most / 4)); }
 	// (he goes and fights at the same time)
 	if (a.broke) { a.broke--; flee(g, a, l.roomAt[idx(l, a.x, a.y)]); fog(g, a, 1, 6); }
-	if (bell.n < RINGS.most[level] && g.turn - bell.at >= RINGS.every[level] && !l.coming && l.actors.filter(o => ENEMIES[o.kind].dmg && !STILL.has(o.kind) && !o.dormant && !o.down).length <= 10) {
+	if (bell.n < RINGS.most[level] && g.turn - bell.at >= RINGS.every[level] && !l.coming && (paneOf(l) ? crowd(g) <= 3 : l.actors.filter(o => ENEMIES[o.kind].dmg && !STILL.has(o.kind) && !o.dormant && !o.down).length <= 10)) {
 		a.rang = { at: g.turn, n: bell.n + 1 }; speak(g, "face", lineOf(g, "backup", BACKUP)); summon(g, company(g), p);
 	}
+	// (in the Ship Bay he comes up to you, and does not shoot from the other end of the room)
+	if (paneOf(l) && !a.broke && !(a.state === "aim" && a.mark)) { if (cabin) return knocks(g, a); a.knocks = 0; if (seesYou && steps(a, p) > 4) nearer(g, a, p); }
 	if (a.state === "aim" && a.mark) {
-		const cells = signal(l, a.mark), at = a.mark;
-		// (he gathers himself for a turn, on Calm for two, and from Nightmare on not at all)
-		if (level > 2) a.state = "hunt"; else { a.state = "cool"; a.t = level ? 0 : 1; }
+		const cells = cabin ? [] : signal(l, a.mark), at = a.mark;
+		// (he gathers himself for a turn, on Calm for two, and from Nightmare on not at all, but in the Ship Bay he is tired)
+		if (level > 2 && !paneOf(l)) a.state = "hunt"; else { a.state = "cool"; a.t = level ? 0 : 1; }
 		delete a.mark;
 		g.events.push({ type: "boom", at, r: 1, delay: 0, hue: "signal" }); cue(g, "hum", a);
 		if (cells.some(c => same(c, p))) hurtPlayer(g, a, nameOf(a), damageOf(a), 1, true); else say(g, "The signal burns where you stood.", "good");
@@ -2385,6 +2396,27 @@ function overseer(g: Game, a: Actor, seesYou: boolean): boolean {
 	if (seesYou) { a.state = "aim"; a.mark = { x: p.x, y: p.y }; a.dir = dirTo(a, p) as Dir; cue(g, "aim", a); return true; }
 	// (on the Ship Bay he does not leave his desks)
 	return g.turn % 2 === 0 || (!!paneOf(l) && l.roomAt[idx(l, p.x, p.y)] !== paneOf(l)!.room);
+}
+/** You are in the glass cabin, and its door is shut: his signal does not go through that glass. */
+function sheltered(g: Game): boolean {
+	const l = g.level, w = paneOf(l); if (!w?.cabin) return false;
+	const d = doorAt(l, w.cabin.x, w.cabin.y); return !!d && !d.open && l.roomAt[idx(l, g.p.x, g.p.y)] === l.roomAt[idx(l, w.cabin.x + 1, w.cabin.y)];
+}
+/** One step toward a place, inside his room. */
+function nearer(g: Game, a: Actor, to: Pos) {
+	const l = g.level, room = l.roomAt[idx(l, a.x, a.y)], q = path(l, a, to, (x, y) => same(to, { x, y }) || (l.roomAt[idx(l, x, y)] === room && !coverAt(l, x, y) && !actorAt(l, x, y)))[0];
+	if (q && !same(q, g.p) && free(g, q.x, q.y) && l.roomAt[idx(l, q.x, q.y)] === room) { a.dir = dirTo(a, q) as Dir; a.x = q.x; a.y = q.y; }
+}
+/** You have locked yourself in: he comes to the door, knocks, and after a while he opens it. */
+const PATIENT = 5;
+function knocks(g: Game, a: Actor): boolean {
+	const l = g.level, c = paneOf(l)!.cabin!, d = doorAt(l, c.x, c.y)!, at = { x: c.x - 1, y: c.y }; a.state = "hunt";
+	if (steps(a, at) > 1) { nearer(g, a, at); return true; }
+	a.dir = dirTo(a, c) as Dir;
+	if (!a.knocks) say(g, "Marr: \"You need not lock the door. I only want to talk.\" He knocks on the glass.", "warn");
+	a.knocks = (a.knocks ?? 0) + 1; cue(g, "bang", d); float(g, d, `OPENS IN ${PATIENT - a.knocks}`, "info");
+	if (a.knocks < PATIENT) return true;
+	a.knocks = 0; if (d.weld) pound(g, d, d.weld, a); else d.open = 3; cue(g, "door", d); say(g, "The door of the cabin slides open.", "bad"); return true;
 }
 /** He has noticed you, or felt it: the alarm of the whole deck, as if a camera had you. */
 function rouse(g: Game, a: Actor) {
@@ -2520,11 +2552,11 @@ export function objective(g: Game): { text: string; color: Color | null; deck: n
 		const w = paneOf(g.level);
 		if (w?.state === "warn") return { text: "The window is breaking. Into the Glass Cabin!", color: null, deck: g.deck };
 		if (g.level.actors.some(a => a.kind === "overseer")) return { text: "Marr has the white card. He is in Flight Control", color: "white", deck: g.deck };
-		if (g.p.cards.includes("white")) return { text: "Two ships: the liner in Hangar 3, or Marr's in Hangar 7", color: "white", deck: g.deck };
+		if (g.p.cards.includes("white")) return { text: "Two ships: the shuttle in Hangar 3, or Marr's in Hangar 7", color: "white", deck: g.deck };
 	}
 	const use = chain.find(f => f.have && f.doors.length), get = chain.find(f => !f.have && f.card);
-	if (!chain.length) return go("The lifeboat is open. Get in", "white", 1);
-	if (use) return go(`${use.color === "white" ? "To the lifeboat! " : ""}Take the ${use.color} card to ${where(g, use.doors[0])}`, use.color, use.doors[0].deck);
+	if (!chain.length) return go("The gate of the shuttle is open. Get in", "white", 1);
+	if (use) return go(`${use.color === "white" ? "To the shuttle! " : ""}Take the ${use.color} card to ${where(g, use.doors[0])}`, use.color, use.doors[0].deck);
 	if (get) return go(`Find the ${get.color} card in ${where(g, get.card!)}`, get.color, get.card!.deck);
 	// nothing certain: look where you have not been, here first
 	const mine = { d: g.deck, ...unseen(g, g.deck) }, been = mine.rooms ? [mine] : [mine, ...DECKS.map((_, d) => d).filter(d => d !== g.deck && g.left[d] >= 0).map(d => ({ d, ...unseen(g, d) }))];

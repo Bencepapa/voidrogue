@@ -47,3 +47,13 @@ For the ships. They are built of simple bodies (boxes, wedges, cylinders); each 
 - **clamp.png**, 256x256: a clamp that holds a ship to the floor, from the side, steel and hatched.
 
 The liners need nothing: they have the hull of the ship in the ending (`public/space/boat.png`).
+
+## Marr's fight after the first try-out (0.9.56)
+
+- Only a shot aimed at the big window cracks it, no blast (he stands beside it: three frags at him broke it).
+- He has three quarters of his health on the Signal Deck, no sentry, no jammer in the room, and gathers himself between two signals on every difficulty. He comes up to four cells.
+- The alarm reaches who is near, not the hangars. Waves of four at most, and the next one only when three or fewer are left.
+- His signal does not go through the shut cabin. He comes to its door, knocks five times, and it opens.
+- Welded doors of the room take half of each blow.
+- `?test=bay` is as on Normal, `?test=bay3` as in a Nightmare station.
+- The ship at the gate is called a shuttle, and by the crew the bus. (In the code it is still `liner`.)

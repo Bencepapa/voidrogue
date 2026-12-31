@@ -12,6 +12,8 @@ import { DOOR, FLOOR, LIFT, WALL, type ActorKind, type Color, type CoverKind, ty
 const W = 18, H = 15, WIDE = 14, TALL = 9;
 /** The Concourse: from the hall beside the liner a lift goes up to Departures, one for each gate; one runs. */
 const CONCOURSE = 1;
+/** How much of his strength on the Signal Deck he has here: this fight goes on after he has fallen. */
+export const TIRED = 0.75;
 /** Where each hangar lies, which way it opens, and on which side its gallery is. */
 const HANGARS: { col: number; row: number; side: 0 | 2 | 6; gallery: "left" | "right"; what: "wreck" | "names" | "liner" | "torn" | "gaping" | "queue" | "marr" }[] = [
 	{ col: 0, row: 0, side: 0, gallery: "left", what: "wreck" }, { col: 1, row: 0, side: 0, gallery: "left", what: "names" }, { col: 2, row: 0, side: 0, gallery: "right", what: "liner" },
@@ -88,7 +90,7 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 	for (const [x, y] of [[1, 0], [2, 1], [3, 1], [2, 2], [8, 1], [13, 2], [12, 2], [13, 0], [0, 4], [1, 6], [13, 3], [12, 5], [6, 8], [10, 9]]) put("crate", X + x, Y + y);
 	for (const [x, y] of [[2, 7], [11, 6], [0, 1], [0, 2], [4, 1], [9, 1], [13, 1], [1, 3], [12, 3], [3, 7], [10, 6], [4, 9]]) put("pallet", X + x, Y + y); put("barrier", X + 5, Y + 6, 4); put("barrier", X + 8, Y + 6, 4); for (const x of [4, 9]) put("pillar", X + x, Y + 4);
 	fill(X + 2, Y + 2, shells, throwing("napalm", 1)); fill(X + 12, Y + 2, cell); fill(X + 10, Y + 9, med);
-	page("leader", X + 1, Y + 8); page("cabin", X + 7, Y + 9); foe("brute", X + 4, Y + 8); foe("robot", X + 2, Y + 5);
+	page("leader", X + 1, Y + 8); page("cabin", X + 7, Y + 9); foe("brute", X + 4, Y + 8); foe("cantor", X + 12, Y + 7); foe("robot", X + 2, Y + 5);
 	// (the freight lift, two by two)
 	freight(l, X + 10, Y, CARGO); l.start = { x: X + 10, y: Y - 2 };
 	const mind = room("Flight Control", W + 2, 2 * H + 3, WIDE, 11);
@@ -97,7 +99,7 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 	for (const x of [3, 4, 7, 8]) { put("desk", mind.x + x, mind.y + 6, 4); l.chairs!.push({ x: mind.x + x, y: mind.y + 7, kind: "swivel", dir: 0 }); } for (const y of [2, 3, 5]) put("bench", mind.x, mind.y + y, 2); for (const y of [2, 3]) put("cabinet", mind.x + 13, mind.y + y, 6); put("generator", mind.x + 12, mind.y + 5); put("plant", mind.x, mind.y + 9);
 	for (const [x, y] of [[5, 5], [10, 2], [6, 9]] as const) lay("papers", mind.x + x, mind.y + y);
 	// (he stands at the big window and looks out; the white card is in his hand)
-	foe("overseer", mind.x + 5, mind.y + 9, 4); foe("cantor", mind.x + 8, mind.y + 8); foe("trooper", mind.x + 2, mind.y + 8);
+	{ const m = foe("overseer", mind.x + 5, mind.y + 9, 4); m.hp = m.max = Math.round(m.max * TIRED); } foe("trooper", mind.x + 2, mind.y + 8);
 	// the big window, and the cabin in the corner: glass all round
 	for (let x = mind.x + 1; x < mind.x + 9; x++) l.glass!.push({ x, y: mind.y + mind.h });
 	const wall = (x: number, y: number) => { l.tiles[y * w + x] = WALL; l.roomAt[y * w + x] = -1; }, cx = mind.x + 10, cy = mind.y + 7;
@@ -107,7 +109,7 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 	door(cx, cy + 2); dig(cabin.x, cabin.y, 3, 3, cabin.id);
 	// (in there the console for all cameras and sentries of the deck: it is worth going in before one has to)
 	l.terminal = { x: cabin.x + 1, y: cabin.y, used: false }; l.chairs!.push({ x: cabin.x + 2, y: cabin.y + 1, kind: "swivel", dir: 6 }); page("laser", cabin.x, cabin.y + 2);
-	foe("camera", X + 3, Y - 1, 4); foe("turret", X + 7, Y + 5, 4); foe("camera", mind.x + 8, mind.y - 1, 4); foe("turret", mind.x + 7, mind.y + 9, 0); foe("camera", HANGARS[1].col * W + 2 + 12, H - 4, 4);
+	foe("camera", X + 3, Y - 1, 4); foe("turret", X + 7, Y + 5, 4); foe("camera", mind.x + 8, mind.y - 1, 4); foe("camera", HANGARS[1].col * W + 2 + 12, H - 4, 4);
 
 	// the ways between them
 	const pass = (cells: Pos[]) => { for (const c of cells) if (l.tiles[c.y * w + c.x] === WALL) dig(c.x, c.y, 1, 1); }, across = (x0: number, x1: number, y: number) => pass(Array.from({ length: x1 - x0 + 1 }, (_, i) => ({ x: x0 + i, y }))), down = (x: number, y0: number, y1: number) => pass(Array.from({ length: y1 - y0 + 1 }, (_, i) => ({ x, y: y0 + i })));

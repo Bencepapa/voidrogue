@@ -73,7 +73,7 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	// (a freight lift is two cells wide, and says it once)
 	for (const x of l.lifts) { const two = (d: number) => l.lifts.some(q => q.y === x.y && q.x === x.x + d && q.to === x.to); if (two(-1) || same(x, p) || (two(1) && p.y === x.y && p.x === x.x + 1)) continue; const [px, py] = at(x.x + (two(1) ? 0.5 : 0), 1, x.y); if (known(x) && py > top + S * 0.3 && py < bottom - S * 0.3) sign(c, px, py, `Lift to ${x.name}`, "#ffc65c", S); }
 	for (const x of l.hatches ?? []) if (!same(x, p)) plate(x, 0.4, x.ship === "marr" ? "Marr's ship" : "Board", "#8fffc1");
-	if (l.pod && !l.gates) plate(l.pod, 1, "Lifeboat", "#ffffff");
+	if (l.pod && !l.gates) plate(l.pod, 1, "Shuttle", "#ffffff");
 	for (const d of l.doors) if (d.lock && known(d) && !(d.wide && l.doors.some(q => q.wide && q.y === d.y && q.x === d.x - 1))) lockMark(c, ...at(d.x + (d.wide ? 0.5 : 0), 0.62, d.y), d.lock, g.p.cards.includes(d.lock) ? S * (1.25 + 0.12 * Math.sin(now / 260)) : S, g.p.cards.includes(d.lock));
 
 	if (g.alarm) { c.fillStyle = `rgb(255 30 30 / ${0.04 + 0.07 * pulse})`; c.fillRect(0, 0, w, h); }

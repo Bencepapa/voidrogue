@@ -1379,3 +1379,11 @@ test("down with the freight lift and back; from the liner up to its gate; and Ma
 	act(g, { type: "wait" }); assert.ok(!signal.actors.some(a => a.kind === "overseer")); assert.ok(!signal.items.some(i => i.kind === "card" && i.color === "white"));
 	const up = bay.lifts.find(x => x.oneway)!; bay.actors = []; Object.assign(g.p, { x: up.x, y: up.y + 2 }); look(g); act(g, { type: "move", dx: 0, dy: -1 }); act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(g.deck, 1); assert.deepEqual([g.p.x, g.p.y], [g.level.pod!.x, g.level.pod!.y + 2]); assert.doesNotThrow(() => objective(g));
 });
+test("Marr in the Ship Bay: no blast cracks the window; he comes up to you; behind the shut glass he cannot reach you, but he knocks, and then the door opens", () => {
+	const { g, l, w, r, m } = control(); g.p.hp = g.p.maxHp = 9000; delete m.guard; m.hp = m.max = 5000; Object.assign(g.p, { x: r.x + 6, y: r.y }); look(g);
+	for (let i = 0; i < 4; i++) act(g, { type: "throw", id: "frag", x: m.x, y: m.y }); assert.equal(w.cracks, undefined); m.stun = 0; l.coming = undefined;
+	for (let i = 0; i < 12; i++) { l.actors = [m]; act(g, { type: "wait" }); } assert.ok(steps(m, g.p) <= 5, `${steps(m, g.p)}`);
+	const c = l.rooms.find(r => r.name === "Glass Cabin")!, d = l.doors.find(d => d.x === w.cabin!.x && d.y === w.cabin!.y)!; Object.assign(g.p, { x: c.x + 2, y: c.y + 1 }); d.open = 0; delete m.mark; m.state = "hunt"; look(g);
+	let shut = 0, was = g.p.hp + g.p.shield; for (let i = 0; i < 40 && !d.open; i++) { l.actors = [m]; act(g, { type: "wait" }); if (!d.open) { shut++; assert.ok(g.p.hp + g.p.shield >= was); was = g.p.hp + g.p.shield; } }
+	assert.ok(d.open, "he opens it"); assert.ok(shut >= 5);
+});

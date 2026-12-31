@@ -4,7 +4,7 @@ A turn-based sci-fi roguelike about cover, sentry turrets and finding your way t
 
 **Play it here: https://bencepapa.github.io/voidrogue/** or take it for Windows and Android from the [releases](https://github.com/Bencepapa/voidrogue/releases).
 
-One station of seven decks, all made when the game starts and joined by lifts that lead both ways. Five coloured locks stand between you and the last lifeboat, each card mostly on another deck than its lock, so the way leads back through known places; an orange card opens vaults on several decks. No card ever lies behind its own lock. Cameras, a console and at least one sentry turret on every deck. Ten kinds of moving enemies, each deck with its own mix (`PACKS` in `text.ts`), swarms and stronger ones among them. Works with keyboard, mouse and touch; the run is saved in the browser after every turn. `?seed=12` starts a fixed station.
+One station of seven decks, all made when the game starts and joined by lifts that lead both ways. Five coloured locks stand between you and the last shuttle, each card mostly on another deck than its lock, so the way leads back through known places; an orange card opens vaults on several decks. No card ever lies behind its own lock. Cameras, a console and at least one sentry turret on every deck. Ten kinds of moving enemies, each deck with its own mix (`PACKS` in `text.ts`), swarms and stronger ones among them. Works with keyboard, mouse and touch; the run is saved in the browser after every turn. `?seed=12` starts a fixed station.
 
 ## Run locally
 
@@ -30,7 +30,7 @@ Both are thin shells round the same `dist/`, with nothing of the game in them.
 ## How it is built
 
 - `src/core/` holds the rules and knows nothing about the screen. The whole game is one JSON object, so saving is `JSON.stringify`, and the same seed and actions always give the same run.
-  - `station.ts`: the plan of the whole station, before a wall is drawn: a tree of decks and lifts, the rooms of each, and on that one graph the locks and cards, laid from the lifeboat back to the first room (an idea of [TraumaRL](https://github.com/Bencepapa/traumaRL), with code of its own).
+  - `station.ts`: the plan of the whole station, before a wall is drawn: a tree of decks and lifts, the rooms of each, and on that one graph the locks and cards, laid from the shuttle back to the first room (an idea of [TraumaRL](https://github.com/Bencepapa/traumaRL), with code of its own).
   - `gen.ts`: what lies where, and the map of every deck drawn from the plan. Guide lines on the floor come from the same graph.
   - `rooms.ts`: the outlines of the rooms (rhombus, cross, L, T, long, with pillars, a ward in two halves, a ring round the core; looking at TraumaRL's vaults helped), how often a deck throws two rooms into one, and the furniture by the name on the door. A new piece needs a line in `PLACE` and `COVER_HP`, a model in `view3d/furniture.ts` and a colour in `render.ts`.
   - `game.ts`: turns, damage, enemies. `aim()` and `hitOnPlayer()` give both the preview and the real result.

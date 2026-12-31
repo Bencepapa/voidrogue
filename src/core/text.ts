@@ -101,7 +101,7 @@ export const CLUE_LOGS: [string, string][] = [
 ];
 /** For the two locks that matter most, and for the vaults. */
 export const WHITE_LOGS: [string, string][] = [
-	["Steward Sorensen", "One lifeboat left, on the Concourse, behind the white lock at {door}. The Overseer keeps the white card in {card}. I have seen the boat from the promenade every day. It is the only thing up here that does not hum."],
+	["Steward Sorensen", "One shuttle left, on the Concourse, behind the white lock at {door}. The Overseer keeps the white card in {card}. We call it the bus. I have seen it from the promenade every day. It is the only thing up here that does not hum."],
 	["Clerk Rosalind", "The last boat is still in its cradle on the Concourse, and the white lock at {door} is all that keeps it there. There is one white card. The Overseer wears it round his neck like a medal, in {card}, and he takes no visitors."],
 	["Rigger Tove", "I looked through the hatch. The boat has fuel, air and one seat. The way in is {door}, and it wants the white card. That is up in {card}, with him. I had the tools in my hand. I went back down again."],
 ];
@@ -114,7 +114,7 @@ export const ORANGE_LOGS: [string, string][] = [
 /** The pages of the Ship Bay, each where it belongs: by the hangar, or the place (see shipbay.ts). */
 export const BAY_LOGS = {
 	wreck: ["Rigger Anselm", "Courier K-06, hauled in from the ice. One pilot, alive. They say weather. Weather does not make a row of holes along the back, as neat as stitching. I know one thing that cuts like that. It hangs on our own roof, and it is meant for rocks."],
-	names: ["Steward Pell", "Shuttle Two, Tuesday night: sixty-one people for forty seats, and they all went. I read out the names until nobody answered. If you are looking for somebody, the list is on the floor there. If you are looking for your own name, we called it three times. I am sorry."],
+	names: ["Steward Pell", "Shuttle Two, Tuesday night: thirty-one people for twenty seats, and they all went. I read out the names until nobody answered. If you are looking for somebody, the list is on the floor there. If you are looking for your own name, we called it three times. I am sorry."],
 	torn: ["Dockhand Bram", "Shuttle Four did not wait for the clamps to open. It took half the floor with it. I stood behind the glass and waved. I do not know why one does that."],
 	gaping: ["Rigger Anselm", "The shutter of five is stuck, open. I have burnt out the panel, so that nobody asks it nicely. Now only the inner door holds, and that one has a small electric brain and no other friends. My good tools are still in there. I can see them from here."],
 	queue: ["Clerk Rosalind", "Seven of them, with suitcases, in line since Thursday. Shuttle Six has gone, I saw it go. I went down and told them. They nodded, all at once, and moved up one step."],

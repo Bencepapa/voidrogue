@@ -55,7 +55,7 @@ export interface Actor extends Pos {
 	/** a stronger one of its kind; the cell it is about to spit at or leap to */
 	elite?: true; mark?: Pos;
 	/** stands and stares until it is touched, shot at, or you come right beside it */
-	trance?: true; /** he stands, and nothing wakes him any more */ still?: true;
+	trance?: true; /** the Overseer at the door of the glass cabin: how often he has knocked */ knocks?: number; /** he stands, and nothing wakes him any more */ still?: true;
 	/** a sentry that works for you */
 	ally?: true;
 	/** the Overseer behind the glass of a hangar: he only comes to its panel, and goes. back: he has been there; from: the door he came by */
