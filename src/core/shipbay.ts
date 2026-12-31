@@ -92,7 +92,6 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 	for (const x of [0, 1, 2, 3, 4, 7, 11, 12]) put("rack", mind.x + x, mind.y, 4); for (const x of [2, 3, 4, 7, 8, 9]) { put("desk", mind.x + x, mind.y + 3, 4); if (x % 5 !== 3) l.chairs!.push({ x: mind.x + x, y: mind.y + 4, kind: "swivel", dir: 0 }); }
 	for (const x of [3, 4, 7, 8]) { put("desk", mind.x + x, mind.y + 6, 4); l.chairs!.push({ x: mind.x + x, y: mind.y + 7, kind: "swivel", dir: 0 }); } for (const y of [2, 3, 5]) put("bench", mind.x, mind.y + y, 2); for (const y of [2, 3]) put("cabinet", mind.x + 13, mind.y + y, 6); put("generator", mind.x + 12, mind.y + 5); put("plant", mind.x, mind.y + 9);
 	for (const [x, y] of [[5, 5], [10, 2], [6, 9]] as const) lay("papers", mind.x + x, mind.y + y); l.items.push({ x: mind.x + 6, y: mind.y + 5, kind: "card", color: "white" });
-	l.terminal = { x: mind.x + 9, y: mind.y, used: false };
 	foe("cantor", mind.x + 5, mind.y + 8); foe("trooper", mind.x + 2, mind.y + 8);
 	// the big window, and the cabin in the corner: glass all round
 	for (let x = mind.x + 1; x < mind.x + 9; x++) l.glass!.push({ x, y: mind.y + mind.h });
@@ -100,6 +99,9 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 	const cabin: Room = { id: l.rooms.length, name: "Glass Cabin", x: cx + 1, y: cy + 1, w: 3, h: 3, zone: 5 }; l.rooms.push(cabin);
 	for (let x = cx; x < cx + 4; x++) { wall(x, cy); l.glass!.push({ x, y: cy }); } for (let y = cy + 1; y < cy + 4; y++) { wall(cx, y); if (y !== cy + 2) l.glass!.push({ x: cx, y }); }
 	door(cx, cy + 2); dig(cabin.x, cabin.y, 3, 3, cabin.id);
+	// (in there the console for all cameras and sentries of the deck: it is worth going in before one has to)
+	l.terminal = { x: cabin.x + 1, y: cabin.y, used: false }; l.chairs!.push({ x: cabin.x + 2, y: cabin.y + 1, kind: "swivel", dir: 6 });
+	foe("camera", X + 10, Y - 1, 4); foe("turret", X + 7, Y + 5, 0); foe("camera", mind.x + 8, mind.y - 1, 4); foe("turret", mind.x + 7, mind.y + 9, 0); foe("camera", HANGARS[1].col * W + 2 + 12, H - 4, 4);
 
 	// the ways between them
 	const pass = (cells: Pos[]) => { for (const c of cells) if (l.tiles[c.y * w + c.x] === WALL) dig(c.x, c.y, 1, 1); }, across = (x0: number, x1: number, y: number) => pass(Array.from({ length: x1 - x0 + 1 }, (_, i) => ({ x: x0 + i, y }))), down = (x: number, y0: number, y1: number) => pass(Array.from({ length: y1 - y0 + 1 }, (_, i) => ({ x, y: y0 + i })));

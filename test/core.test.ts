@@ -1286,9 +1286,10 @@ test("who will strike you next turn is known before: beside you, and a crawler t
 	const h = hall(), c = foe(h, "crawler", 7, 5); c.state = "hunt"; h.hard = 1; assert.ok(!strikes(h, c)); h.hard = 2; assert.ok(strikes(h, c)); const s = h.p.shield; act(h, { type: "wait" }); assert.ok(h.p.shield < s); const t = foe(h, "trooper", 6, 6); t.state = "hunt"; assert.ok(!strikes(h, t));
 });
 test("the Ship Bay: every room can be reached, nothing stands in anything, each hangar has a panel above its floor and a door at its edge", () => {
-	const l = shipBay(3), solid = (x: number, y: number) => l.cover.some(c => c.x === x && c.y === y), taken = new Set<number>();
-	for (const o of [...l.cover, ...l.actors, l.terminal]) { const k = o.y * l.w + o.x; assert.ok(!taken.has(k) && tile(l, o.x, o.y) === FLOOR, `${o.x},${o.y}`); taken.add(k); }
+	const l = shipBay(3), solid = (x: number, y: number) => l.cover.some(c => c.x === x && c.y === y) || l.actors.some(a => a.kind === "turret" && a.x === x && a.y === y), taken = new Set<number>();
+	for (const o of [...l.cover, ...l.actors.filter(a => a.kind !== "camera"), l.terminal]) { const k = o.y * l.w + o.x; assert.ok(!taken.has(k) && tile(l, o.x, o.y) === FLOOR, `${o.x},${o.y}`); taken.add(k); }
 	for (const r of l.rooms) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (l.roomAt[y * l.w + x] === r.id && !solid(x, y) && !(x === l.start.x && y === l.start.y)) assert.ok(path(l, l.start, { x, y }, (a, b) => !solid(a, b)).length, `${r.name} ${x},${y}`);
+	for (const a of l.actors) if (a.kind === "camera") assert.ok(tile(l, a.x, a.y) === WALL && tile(l, a.x, a.y + 1) === FLOOR, `${a.x},${a.y}`); assert.equal(l.rooms[l.roomAt[l.terminal.y * l.w + l.terminal.x]].name, "Glass Cabin");
 	const bays = l.works!.filter(w => w.mouth); assert.equal(bays.length, 7);
 	// (nothing but doors leads out of a hangar: those lock while there is no air)
 	for (const w of bays) l.roomAt.forEach((r, i) => { if (r === w.room) for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const x = i % l.w + dx, y = Math.floor(i / l.w) + dy; assert.ok(l.roomAt[y * l.w + x] === w.room || tile(l, x, y) !== FLOOR, `${l.rooms[w.room].name} ${x},${y}`); } });
