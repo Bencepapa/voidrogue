@@ -31,6 +31,8 @@ export class Title {
 		const k = Math.max(1, Math.floor(Math.min(w * 0.97, h * 1.15) / WIDE)), left = Math.round((w - WIDE * k) / 2), top = Math.round(h * 0.15), mid = top + HIGH * k * 0.48, at = (i: number) => (LETTERS[i][0] + LETTERS[i][1]) / 2, ox = left + at(IMPLANT) * k;
 		// the hum leaves the implant again and again, and each letter it passes jumps
 		const front = (t - WAKE) / 2600 % 1 * WIDE * 1.25, awake = Math.max(0, Math.min(1, (t - WAKE) / 900));
+		// (each wave starts with a thump of the O, and the implant in it flashes)
+		const since = (t - WAKE) / 2600 % 1 * 2600, thump = still || t < WAKE ? 0 : since < 90 ? since / 90 : Math.exp(-(since - 90) / 170);
 		if (awake < 1) {
 			// the flat line, with a beat that grows
 			c.strokeStyle = CYAN; c.lineWidth = 2 * r; c.globalAlpha = 1 - awake; c.beginPath();
@@ -39,15 +41,15 @@ export class Title {
 			c.stroke(); c.globalAlpha = 1;
 		}
 		if (awake && this.name.complete && this.name.naturalWidth) LETTERS.forEach(([from, to], i) => {
-			const far = Math.abs(at(i) - at(IMPLANT)), d = (far - front) / 13, near = still || i === IMPLANT ? 0 : Math.exp(-d * d) * (1 - front / (WIDE * 1.3));
+			const far = Math.abs(at(i) - at(IMPLANT)), d = (far - front) / 13, near = still ? 0 : i === IMPLANT ? thump * 1.3 : Math.exp(-d * d) * (1 - front / (WIDE * 1.3));
 			// (each opens as the first wave gets there)
 			const open = Math.max(0, Math.min(1, (awake * WIDE * 1.5 - far) / (WIDE * 0.25))); if (!open) return;
-			const wide = (to - from) * k * (1 + 0.1 * near), tall = HIGH * k * open * (1 + 0.16 * near), y = mid - tall * 0.48 - Math.round(near * 3) * k;
+			const wide = (to - from) * k * (1 + 0.1 * near), tall = HIGH * k * open * (1 + 0.16 * near), y = mid - tall * 0.48 - (i === IMPLANT ? 0 : Math.round(near * 3) * k);
 			c.drawImage(this.name, from, 0, to - from, HIGH, Math.round(left + at(i) * k - wide / 2), Math.round(y), Math.round(wide), Math.round(tall));
 		});
 		// the implant itself: a few pixels, and its light on what is round it
-		const beat = still ? 0.7 : 0.55 + 0.45 * Math.sin(s * 2.4) ** 2, R = HIGH * k * 0.42, glow = c.createRadialGradient(ox, mid, 0, ox, mid, R);
-		glow.addColorStop(0, "rgb(36 240 255 / .6)"); glow.addColorStop(1, "transparent");
+		const beat = still ? 0.7 : t < WAKE ? 0.55 + 0.45 * Math.sin(s * 2.4) ** 2 : 0.5 + 0.5 * thump, R = HIGH * k * 0.42 * (1 + 0.25 * thump), glow = c.createRadialGradient(ox, mid, 0, ox, mid, R);
+		glow.addColorStop(0, "rgb(36 240 255 / .6)"); glow.addColorStop(1, "rgb(36 240 255 / 0)");
 		c.globalAlpha = Math.min(1, t / 700) * beat; c.fillStyle = glow; c.fillRect(ox - R, mid - R, R * 2, R * 2);
 		c.globalAlpha = Math.min(1, t / 700);
 		const dot = (x: number, y: number, a: number, b: number, color: string) => { c.fillStyle = color; c.fillRect(Math.round(ox + x * k), Math.round(mid + y * k), a * k, b * k); };

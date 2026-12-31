@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, fells, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, knowsWay, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
+import { strikes, act, aim, fells, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, knowsWay, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
 import { COMMON, jets, reflected, WORKS } from "../src/core/works.ts";
 import { trialGame } from "../src/core/trial.ts";
@@ -1267,4 +1267,19 @@ test("the first turn in a camera's light says so once; from Hard on a repair dro
 	act(g, { type: "wait" }); assert.ok(g.alarm > 0); assert.ok(!g.events.some(e => e.type === "cue" && e.what === "seen"));
 	const beside = (hard: 1 | 2 | 3) => { const s = newGame(7, hard), l = s.decks.flatMap(d => d ? [d.level] : []).find(l => l.actors.some(a => a.kind === "overseer"))!, m = l.actors.find(a => a.kind === "overseer")!, room = l.roomAt[m.y * l.w + m.x]; return l.actors.filter(a => a.kind === "mender" && l.roomAt[a.y * l.w + a.x] === room).length; };
 	assert.equal(beside(1), 0); assert.ok(beside(2) >= 1); assert.ok(beside(3) >= 1);
+});
+test("nothing is wasted: what is left of a packet of shells stays, and a stored robot gives its cell", () => {
+	const g = hall(); g.p.weapons.push({ id: "shotgun", mk: 1, ammo: 11 }); g.level.items = [{ kind: "shells", x: 6, y: 5 }]; act(g, { type: "move", dx: 1, dy: 0 });
+	const gun = g.p.weapons.find(w => w.id === "shotgun")!, left = g.level.items[0]; assert.equal(gun.ammo, 12); assert.ok(left.kind === "shells" && left.n === 5); gun.ammo = 3; act(g, { type: "move", dx: -1, dy: 0 }); act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(gun.ammo, 8); assert.equal(g.level.items.length, 0);
+	const h = hall(), r = foe(h, "robot", 6, 5); r.dormant = true; h.p.energy = 1; act(h, { type: "move", dx: 1, dy: 0 }); assert.equal(h.p.shield, 54); assert.ok(h.p.energy > 1); assert.equal(h.level.items.length, 0);
+	const f = hall(), q = foe(f, "robot", 6, 5); q.dormant = true; f.p.shield = 72; act(f, { type: "move", dx: 1, dy: 0 }); assert.deepEqual(f.level.items.map(i => [i.kind, i.x, i.y]), [["cell", 6, 5]]);
+});
+test("a stronger one leaves a cell or a grenade, once; a sergeant his own grenade", () => {
+	const kill = (kind: Actor["kind"], elite: boolean, more: Partial<Actor> = {}) => { const g = hall(), a = foe(g, kind, 8, 5); Object.assign(a, { hp: 1, stun: 9, ...(elite ? { elite: true } : {}), ...more }); g.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; g.p.hand = 0; look(g); act(g, { type: "fire", x: 8, y: 5 }); return g.level.items; };
+	assert.equal(kill("robot", false).length, 0); const [it] = kill("robot", true); assert.ok(it.kind === "cell" || it.kind === "grenade"); assert.equal(kill("robot", true, { robbed: true }).length, 0);
+	assert.deepEqual(kill("trooper", true).map(i => i.kind === "grenade" && i.id), ["frag"]); assert.equal(kill("trooper", true, { threw: true }).length, 1);
+});
+test("who will strike you next turn is known before: beside you, and a crawler two cells off from Hard on", () => {
+	const g = hall(), a = foe(g, "skitter", 6, 5); assert.ok(!strikes(g, a)); a.state = "hunt"; assert.ok(strikes(g, a)); const was = g.p.shield; act(g, { type: "wait" }); assert.ok(g.p.shield < was); a.x = 7; assert.ok(!strikes(g, a));
+	const h = hall(), c = foe(h, "crawler", 7, 5); c.state = "hunt"; h.hard = 1; assert.ok(!strikes(h, c)); h.hard = 2; assert.ok(strikes(h, c)); const s = h.p.shield; act(h, { type: "wait" }); assert.ok(h.p.shield < s); const t = foe(h, "trooper", 6, 6); t.state = "hunt"; assert.ok(!strikes(h, t));
 });

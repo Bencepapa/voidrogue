@@ -1,3 +1,4 @@
+import { paintedAt } from "./named.ts";
 import { TEXTURE_SETS } from "@engine/render/textureSets";
 import { RIM_LIGHT } from "@engine/render/rimLight";
 import { setTextureTuning } from "@engine/render/textureTuning";
@@ -67,6 +68,8 @@ export interface View3D {
 	toCell(g: Game, px: number, py: number): Pos;
 	/** where somebody in a cell is seen */
 	toScreen(p: Pos): Pos;
+	/** what is painted, hung or let in there, by name */
+	painted(g: Game, at: Pos): string[];
 	/** frames a second, draw calls and so on, for the console */
 	readonly stats: object;
 	draw(c: CanvasRenderingContext2D, ratio: number, g: Game, o: Overlay, now: number): void;
@@ -260,6 +263,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 			cut = new Gaze(yawTo(dx, dy), Math.atan2(rise, d), Math.max(16, Math.min(64, 2 * Math.atan(size / (innerWidth < innerHeight ? 0.3 : 0.42) / 2 / d) / RAD)), name);
 		},
 		get stats() { return stats; },
+		painted: (g, at) => paintedAt(g.level, g.deck, at),
 		pace(ms) { figures.pace = ms; },
 		look(s) {
 			rim = s.rim; backlight();

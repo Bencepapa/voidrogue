@@ -1,5 +1,5 @@
 import { HOLDS } from "./core/loot.ts";
-import { RAM, fuseAt, knowsWay, zapped, grateAt, mends, tierOf, epitaph, entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, holds, laserIn, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
+import { bodyIn, cameraSees, SHELLS, strikes, RAM, fuseAt, knowsWay, zapped, grateAt, mends, tierOf, epitaph, entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, holds, laserIn, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { foundOf, knows, SECRETS, TIPS, type Secret } from "./core/secrets.ts";
 import { WARNS } from "./core/bay.ts";
 import { BEAT, CRUSH, grating } from "./core/works.ts";
@@ -217,11 +217,18 @@ function nextGrenade() {
 	takeGrenade(next);
 }
 function takeGrenade(id: GrenadeId) {
-	halt(); throwing = id; aiming = true; craning = false;
+	const was = throwing; halt(); throwing = id; aiming = true; craning = false;
 	// (not everybody knows them by their pictures; only the last choice stays)
 	{ const last = g.msgs.at(-1), text = (id: GrenadeId) => `${GRENADES[id].name} grenade chosen.`; if (last && KINDS.some(k => last.text === text(k))) g.msgs.pop(); g.msgs.push({ turn: g.turn, text: text(id), tone: "info" }); }
-	const t = target ?? targetsOf(id)[0] ?? g.p;
+	const t = (target && !same(target, g.p) || was ? target : null) ?? targetsOf(id)[0] ?? ahead(id);
 	target = { x: t.x, y: t.y }; info(); hud();
+}
+/** Nobody to throw it at: a cell the way you look, just far enough not to reach you. (At your own feet a second tap would set it as a trap.) */
+function ahead(id: GrenadeId): Pos {
+	const l = g.level, p = g.p, safe = id === "emp" ? 4 : 3, [dx, dy] = DIRS[p.dir], all: Pos[] = [];
+	for (let y = p.y - 7; y <= p.y + 7; y++) for (let x = p.x - 7; x <= p.x + 7; x++) if (inside(l, x, y) && !same(p, { x, y }) && tile(l, x, y) !== WALL && toss(g, id, { x, y }).ok) all.push({ x, y });
+	const cost = (c: Pos) => { const d = steps(c, p), off = Math.hypot(c.x - p.x, c.y - p.y); return (d < safe ? 20 * (safe - d) : d - safe) + 3 * (1 - ((c.x - p.x) * dx + (c.y - p.y) * dy) / off / Math.hypot(dx, dy)); };
+	return all.sort((a, b) => cost(a) - cost(b))[0] ?? p;
 }
 const targetsOf = (id: GrenadeId) => threats(g).filter(t => toss(g, id, t).ok).sort((a, b) => steps(a, g.p) - steps(b, g.p));
 function shoot(at: Pos) {
@@ -372,6 +379,7 @@ function info() {
 		box.hidden = false; document.body.classList.add("asked");
 	};
 	const tube = g.explored[at.y * l.w + at.x] || visible(g, at) ? pipeAt(l, at) : undefined;
+	const acid = l.pools?.find(q => !q.fire && same(q, at));
 	const fire = visible(g, at) ? l.pools?.find(q => q.fire && same(q, at)) : undefined;
 	if (craning && !pointed) {
 		const s = hoist(g, at);
@@ -385,7 +393,7 @@ function info() {
 		const calm = ({ mender: "Looks for something to mend", cleaner: "Mops the floor and minds nobody", controller: "Leads the robots near it", cantor: "Jams your flight implant as long as it sees you" } as Partial<Record<Actor["kind"], string>>)[a.kind];
 		// (what it does to you if you stand still, and if you move: that is still yours to choose)
 		const hitIf = (moved: boolean) => { const was = g.p.moved; g.p.moved = moved; const h = hitOnPlayer(g, a, Math.round(damageOf(a) * (a.kind === "brute" && a.state === "aim" ? RAM : 1)), def.reach !== "shot"); g.p.moved = was; return h; };
-		const hit = def.dmg && !a.ally ? hitIf(false) : null, less = hit && def.reach !== "area" && a.kind !== "brute" && a.kind !== "stalker" ? hitIf(true).dmg : 0, state = { idle: a.kind === "cleaner" ? calm! : a.busy ? a.kind === "trooper" || a.kind === "rewired" ? "Stands over the dead, and has not noticed you" : "Feeds, and has not noticed you" : "Has not noticed you", hunt: calm ?? "Hunting you", aim: a.kind === "overseer" ? "The signal burns on the marked cells next turn" : a.kind === "bomb" ? "BEEPING: blows up next turn" : a.kind === "brute" ? "REVVING UP: charges down the marked line next turn" : a.kind === "stalker" && tierOf(g) > 1 ? "CROUCHING: leaps at you next turn" : a.mark ? "AIMING at the marked cell" : "AIMING: shoots next turn", move: "Changing place", cool: a.kind === "overseer" ? "Gathering himself" : a.kind === "brute" ? "Gathering itself" : `Cooling, ${a.t} more turn${a.t === 1 ? "" : "s"}: cannot shoot or turn`, off: a.kind === "camera" ? "Dead. It sees nothing" : a.dormant ? "In store, switched off" : a.kind !== "turret" ? "Switched off" : g.p.overrides && !l.actors.some(o => o.kind === "overseer") ? "Switched off. Walk into it: the override box makes it yours" : "Switched off" }[a.state], leader = leaderOf(g, a);
+		const hit = def.dmg && !a.ally ? hitIf(false) : null, less = hit && def.reach !== "area" && a.kind !== "brute" && a.kind !== "stalker" ? hitIf(true).dmg : 0, state = { idle: a.kind === "cleaner" ? calm! : a.busy ? a.kind === "trooper" || a.kind === "rewired" ? "Stands over the dead, and has not noticed you" : "Feeds, and has not noticed you" : a.kind === "camera" && cameraSees(g, a) ? g.alarm ? "Has you in its light" : "HAS YOU IN ITS LIGHT: alarm next turn" : "Has not noticed you", hunt: calm ?? (strikes(g, a) ? "ABOUT TO STRIKE: hits you next turn" : "Hunting you"), aim: a.kind === "overseer" ? "The signal burns on the marked cells next turn" : a.kind === "bomb" ? "BEEPING: blows up next turn" : a.kind === "brute" ? "REVVING UP: charges down the marked line next turn" : a.kind === "stalker" && tierOf(g) > 1 ? "CROUCHING: leaps at you next turn" : a.mark ? "AIMING at the marked cell" : "AIMING: shoots next turn", move: "Changing place", cool: a.kind === "overseer" ? "Gathering himself" : a.kind === "brute" ? "Gathering itself" : `Cooling, ${a.t} more turn${a.t === 1 ? "" : "s"}: cannot shoot or turn`, off: a.kind === "camera" ? "Dead. It sees nothing" : a.dormant ? "In store, switched off" : a.kind !== "turret" ? "Switched off" : g.p.overrides && !l.actors.some(o => o.kind === "overseer") ? "Switched off. Walk into it: the override box makes it yours" : "Switched off" }[a.state], leader = leaderOf(g, a);
 		const yours = a.ally ? "" : mine && s.ok ? `<p class="hit">You hit ${mine.dmg}${mine.why.length ? ` (${esc(mine.why.join(", "))})` : ""}</p>` : s.blocked ? p(`${nameOf(s.blocked)} is in the way`, "dim") : s.why ? p(s.why, "dim") : "", its = hit ? p(`It hits ${shots}${hit.dmg}${hit.why.length ? ` (${hit.why.join(", ")})` : ""}${less && less < hit.dmg ? `, ${shots}${less} if you move` : ""}`, "in") : "";
 		show(`${a.ally ? "Your sentry" : nameOf(a)}, ${a.hp}/${a.max}${a.guard?.n ? `, shield ${a.guard.n}` : ""}`, p(a.stun ? `Stopped for ${a.stun} more turn${a.stun === 1 ? "" : "s"}` : a.ally ? "Fires at your enemies" : a.kind === "egg" ? a.state === "aim" ? `Hatches in ${a.t}` : "Quiet, as long as no queen calls" : state + (leader ? ". Led by the controller" : ""), "dim") + yours + its,
 			p(FIERCER[a.kind] && tierOf(g) >= FIERCER[a.kind]![0] ? FIERCER[a.kind]![1] : def.help) + (a.kind === "turret" || a.dormant ? told3(a.dormant ? "robot" : "turret") : ""));
@@ -397,9 +405,10 @@ function info() {
 	else if (tube && (aiming || at === pointed || !same(tube.at, at))) show("Fuel pipe", p(tube.pipe.t ? tube.pipe.lit ? `Burns for ${tube.pipe.t} more turn${tube.pipe.t === 1 ? "" : "s"}` : `Runs for ${tube.pipe.t} more turn${tube.pipe.t === 1 ? "" : "s"}` : tube.pipe.hole ? "Dry" : aiming ? "Shoot it to make a hole" : "Full", tube.pipe.t ? "in" : "dim"), p(tube.pipe.hole && !tube.pipe.t ? "Nothing comes out of it any more." : "With a hole in it, it sprays 4 cells into the room for 6 turns. Set fire to that, or use the laser, and it is a jet of flame. If they hit you while you stand before it, they hit the pipe too."));
 	else if (grateAt(l, at) && (aiming || at === pointed)) show("Loose grating", p(aiming ? "A shot brings out what lives behind it, or bends it shut" : "Something may live behind it. Or not", aiming ? "hit" : "dim"), p("Close by, it can burst open whenever you come past."));
 	else if (fire) show("Fire", p(`Burns for ${fire.t} more turn${fire.t === 1 ? "" : "s"}. ${HEAT.live} damage a turn, ${HEAT.besideLive} beside it.`));
+	else if (acid && !it) show("Acid", p(`Stays for ${acid.t} more turn${acid.t === 1 ? "" : "s"}. It burns whoever stands in it.`));
 	else if (l.spills?.some(q => same(q, at)) && !it) show("Fuel on the floor", p("A shot at it, an explosion or a robot that breaks in it sets fire to all of it. Then it burns for 6 turns."));
 	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : it.kind === "grenade" ? `${GRENADES[it.id].name} grenade${it.n > 1 ? ` x${it.n}` : ""}` : { plate: "Bone plating", override: "Override box", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
-		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "grenade" ? GRENADES[it.id].help : it.kind === "cell" ? `Fills your energy, and charges your shield past what it usually holds, up to ${2 * g.p.maxShield}.` : it.kind === "shells" ? "4 shells." : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.kind === "override" ? "Walk into a sentry that is off: it is yours." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`) + (it.kind === "weapon" || it.kind === "ware" || it.kind === "grenade" ? told3(it.id) : it.kind === "override" ? told3("override") : ""));
+		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "grenade" ? GRENADES[it.id].help : it.kind === "cell" ? `Fills your energy, and charges your shield past what it usually holds, up to ${2 * g.p.maxShield}.` : it.kind === "shells" ? `${it.n ?? SHELLS} shells.` : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.kind === "override" ? "Walk into a sentry that is off: it is yours." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`) + (it.kind === "weapon" || it.kind === "ware" || it.kind === "grenade" ? told3(it.id) : it.kind === "override" ? told3("override") : ""));
 	else if (l.fuses?.some(q => same(q, at))) show("Fuse box", p(fuseAt(l, at) ? "One shot, and it lets off its charge" : "Burnt out", fuseAt(l, at) ? "hit" : "dim"), p("14 damage to all in the three by three cells before it, 10 to you. Machines in it stop for 3 turns, and you lose your shield and your energy."));
 	else if (l.works?.some(w => w.mouth && at.y === w.mouth.y && at.x >= w.mouth.x && at.x < w.mouth.x + w.mouth.w)) show("Door to space", p(leverAt(l, l.works.find(w => w.mouth)!.levers[0])!.state === "on" ? "Open" : "Shut", "dim"), p("Its panel is behind the glass, in the room above."));
 	else if (l.glass?.some(q => same(q, at))) show("Glass", p("You see through it. Nobody down there sees you, and no shot goes through.", "dim"));
@@ -415,13 +424,38 @@ function info() {
 	else if (d?.weld) show(`Welded door, ${d.weld}/${WELD}`, p(aim(g, at).weld === "cut" ? "Cut it open with the laser" : "It holds until they have beaten it down", "hit"), p("Most of them need ten turns for it, a loader about five. Those who cannot open doors leave it alone. The laser cuts it open again; you can also shoot it down or strike it."));
 	else if (d && !d.lock && !d.sealed && !d.lift && aiming && g.p.weapons[g.p.hand].id === "laser") show("Door", p(aim(g, at).weld ? "Weld it shut" : aim(g, at).why || "They are in the way", aim(g, at).weld ? "hit" : "dim"), p("A welded door holds most of them for ten turns. It takes one charge."));
 	else if (d?.lock) show(`Locked door`, p(`Needs the ${d.lock} card.`));
+	else if (d && at === pointed && !d.lift) { const body = bodyIn(l, d); show("Door", p(d.sealed ? d.works ? "Shut until this room is done with you" : "Shut by the deck: something alien is in the room" : body ? "A body holds it open" : d.dead ? "Its lock is burnt out" : d.open ? "Open" : "Shut", d.sealed ? "in" : "dim"), p(body ? "It cannot shut. Everybody sees and walks through it, those as well who cannot open doors." : "It opens for you, and for most of those with hands. It shuts by itself.")); }
 	else if (liftAt(l, at)) show(`Lift to ${liftAt(l, at)!.name}`, p(g.left[liftAt(l, at)!.to] < 0 ? "You have not been there." : "It leads both ways."));
 	else if (l.pod && same(at, l.pod)) show("Lifeboat", p("The way out."));
 	else if (at === pointed && l.wrecks?.some(w => same(w.a, at))) { const w = l.wrecks.find(w => same(w.a, at))!; show(`Broken ${nameOf(w.a).toLowerCase()}`, p(w.begun ? `Being put together again, ${w.t} of 3 turns` : "Nothing moves in it", w.begun ? "in" : "dim"), p("A repair drone can put it together again. Stand on it, and it cannot get up.")); }
-	else if (at === pointed && l.remains?.some(q => same(q, at) && lies(q))) { const [name, text] = REMAINS_TEXT[l.remains.findLast(q => same(q, at) && lies(q))!.kind]; show(name, p(text)); }
-	else if (at === pointed && l.marks?.some(q => same(q, at))) { const m = l.marks.findLast(q => same(q, at))!; if (m.kind === "chips") show("Pieces", p(`All that is left of a ${nameOfCover(m.of!)}.`)); else show("Scorch mark", p(m.kind === "burn" ? "Something burnt here." : "Something blew up here.")); }
-	else if (at === pointed && l.chairs?.some(q => same(q, at))) show("Chair", p("In nobody's way: you can walk over it."));
 	else if (same(at, l.terminal)) show("Security console", p(l.terminal.used ? "Burnt out, and the lines behind it." : "Walk into it to overload the lines: every camera and every sentry on this deck burns out.", l.terminal.used ? "dim" : "hit"), l.terminal.used ? "" : p("A sentry that is yours stays on. The others you can make yours afterwards, if you have an override box."));
+	// (and all else that lies, stands or hangs there: at least its name)
+	if (at !== pointed) return;
+	const more = scraps(at).filter(([name], i, all) => all.findIndex(q => q[0] === name) === i && name !== box.querySelector("b")?.textContent);
+	if (box.hidden && more.length) { const [name, text] = more.shift()!; show(name, text ? p(text) : ""); }
+	if (!box.hidden && more.length) box.insertAdjacentHTML("beforeend", p(`Also here: ${more.map(q => q[0][0].toLowerCase() + q[0].slice(1)).join(", ")}`, "dim"));
+}
+/** What lies about in a cell, in the order you would notice it. */
+function scraps(at: Pos): [name: string, text?: string][] {
+	const l = g.level, here = <T extends Pos>(all: T[] | undefined | null) => (all ?? []).filter(q => same(q, at)), turns = (n: number) => `${n} more turn${n === 1 ? "" : "s"}`, floor = tile(l, at.x, at.y) !== WALL;
+	const out: [string, string?][] = [];
+	for (const q of here(l.live)) out.push(["Grenade", `Goes off in ${q.t} turn${q.t === 1 ? "" : "s"}`]);
+	for (const q of here(l.clouds)) out.push(["Smoke", `Nobody sees through it. Stays for ${turns(q.t)}.`]);
+	for (const f of here(l.fallen)) out.push(ENEMIES[f.kind].machine || f.kind === "mender" ? [`Broken ${nameOf(f as unknown as Actor).toLowerCase()}`, "Nothing moves in it."] : [`Dead ${nameOf(f as unknown as Actor).toLowerCase()}`, "This one stays down."]);
+	for (const q of here(l.remains).filter(lies).reverse()) out.push([REMAINS_TEXT[q.kind][0], REMAINS_TEXT[q.kind][1]]);
+	for (const m of here(l.marks).reverse()) out.push(m.kind === "chips" ? ["Pieces", `All that is left of a ${nameOfCover(m.of!)}.`] : m.kind === "burn" ? ["Scorch mark", "Something burnt here."] : ["Crater", "Something blew up here."]);
+	if (here(l.broken).length) out.push(["Torn out door", "Nobody shuts this one any more."]);
+	if (here(l.chairs).length) out.push(["Chair", "In nobody's way: you can walk over it."]);
+	if (here(l.fires).length) out.push(["Fire", "This one does not go out."]);
+	if (here(l.pools).some(q => !q.fire)) out.push(["Acid"]);
+	if (here(l.spills).length) out.push(["Fuel on the floor"]);
+	if (here(l.wet).length) out.push(["Puddle", "Water. It does nothing to you."]);
+	if (here(l.pit?.ladders).length) out.push(["Ladder", "The way down into the pit, and up again."]);
+	else if (l.pit && at.x >= l.pit.x && at.x < l.pit.x + l.pit.w && at.y >= l.pit.y && at.y < l.pit.y + l.pit.h) out.push(["Pit", "Only ladders lead in and out."]);
+	for (const q of here(l.gates)) out.push([`Gate ${q.letter}`, q.state]);
+	if (floor) for (const q of l.stripes) if (q.path.includes(idx(l, at.x, at.y))) out.push([`Painted line to ${q.to}`]);
+	for (const name of view3d?.painted(g, at) ?? []) out.push([name]);
+	return out;
 }
 const CHOIR = "voidrogue.choir", choirOpen = () => kept(CHOIR, false), openChoir = () => { try { localStorage.setItem(CHOIR, "true"); } catch { /* then it is won again */ } };
 /** So many games lost on Normal, and not one won on any difficulty: then there is an easier one. */
@@ -446,7 +480,7 @@ function openHelp() {
 	const have = tips(), found = (Object.keys(SECRETS) as Secret[]).filter(id => kept<string[]>(FOUND, []).includes(id) || knows(g, id)), all = Object.keys(TIPS).length, NAMES: Record<string, string> = { emp: "EMP", turret: "Sentry", override: "Override box" };
 	const of = (id: string) => { const k = id.split(".")[0]; return NAMES[k] ?? k[0].toUpperCase() + k.slice(1); };
 	$("tips-n").textContent = `${have.length} of ${all}`; $("tips").innerHTML = have.map(id => `<li>${esc(TIPS[id])}</li>`).join("") + (have.length < all ? `<li class="dim">Each game you finish, won or lost, brings one more.</li>` : "");
-	$("found-n").textContent = `${found.length} of ${Object.keys(SECRETS).length}`; $("found").innerHTML = found.map(id => `<li><b>${of(id)}</b>: ${esc(SECRETS[id])}</li>`).join("") || `<li class="dim">Nobody tells you these. Try things.</li>`;
+	$("found-n").textContent = `${found.length} of ${Object.keys(SECRETS).length}`; $("found").innerHTML = `<li class="dim">Nobody tells you these. Try things.</li>` + (Object.keys(SECRETS) as Secret[]).map(id => found.includes(id) ? `<li><b>${of(id)}</b>: ${esc(SECRETS[id])}</li>` : `<li class="dim">???</li>`).join("");
 	$<HTMLDialogElement>("help").showModal();
 }
 let outro: import("./outro.ts").Outro | null = null, tolder = "";
@@ -481,6 +515,8 @@ function end() {
 		+ table("Who fell", many(t.fell, k => ENEMIES[k as Actor["kind"]].name)) + table("What it cost", [line("Health lost", t.lost), line("Taken by your shield", t.shield), line("Alarms", t.alarms), ...many(t.by, k => k).slice(0, 8)])
 		+ table("All your games", [line("Games", ever.games), line("Got out", ever.out), ...many(ever.on ?? {}, k => `On ${k}`), line("Kills", ever.kills), ...Object.entries(ever.best).map(([k, n]) => line(`Fewest turns on ${k}`, n))]);
 	{ const id = trial ? "" : newest; $("end-tip").hidden = !id; $("end-tip").innerHTML = id ? `<b>Tip</b> ${esc(TIPS[id])}` : ""; }
+	// (who keeps waiting with Space, or taps on, would be in a new game before he has read a word)
+	shownAt = performance.now(); pressed = false;
 	pageOf("sum"); dlg.classList.toggle("won", won); dlg.classList.remove("told", "named"); dlg.showModal();
 	if (!won) return;
 	sound.theme();
@@ -490,6 +526,10 @@ function end() {
 		const wait = window.setInterval(() => { if (!outro || outro.late) dlg.classList.add("named"); if (!outro || outro.over) { clearInterval(wait); dlg.classList.add("told"); } }, 120);
 	}).catch(() => dlg.classList.add("told"));
 }
+let shownAt = 0, pressed = false;
+// (a key counts only if it went down after that: not one that is still held, nor the next of many)
+$("end").addEventListener("keydown", e => { if (!e.repeat) pressed = performance.now() - shownAt > 1200; }, true);
+$("end").addEventListener("click", e => { if (e.detail ? performance.now() - shownAt > 700 : pressed) return; e.preventDefault(); e.stopPropagation(); }, true);
 $("end").addEventListener("click", e => {
 	const dlg = $("end"), b = (e.target as HTMLElement).closest<HTMLElement>("button[data-page]");
 	if (dlg.classList.contains("won") && !dlg.classList.contains("told")) { outro?.end(); dlg.classList.add("told"); return; }

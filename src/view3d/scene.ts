@@ -71,6 +71,18 @@ function threads(l: Level, all: readonly Pos[], room: number): THREE.BufferGeome
 /** The nearest of the eight ways, and which view of a sheet shows it (front, half front, side, half back, back). */
 const facing = (yaw: number) => ((Math.round(-yaw / (Math.PI / 4)) % 8 + 8) % 8) as Dir, VIEW = [4, 3, 2, 1, 0, 1, 2, 3];
 
+/** The same, but only its outline and a breath of what is in it: how a thing shows through what hides it. */
+const outline = (size: number, paint: (c: CanvasRenderingContext2D) => void) => picture(size, c => {
+	paint(c); const all = c.getImageData(0, 0, size, size), d = all.data, solid = new Uint8Array(size * size), wide = 2;
+	// (not its halo)
+	for (let i = 0; i < solid.length; i++) solid[i] = Number(d[i * 4 + 3] > 200);
+	for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+		const i = y * size + x; let edge = false;
+		if (!solid[i]) for (let v = -wide; v <= wide && !edge; v++) for (let u = -wide; u <= wide; u++) if (x + u >= 0 && x + u < size && y + v >= 0 && y + v < size && solid[i + v * size + u]) { edge = true; break; }
+		if (edge) d.set([190, 234, 255, 255], i * 4); else d[i * 4 + 3] = solid[i] ? 45 : 0;
+	}
+	c.putImageData(all, 0, 0);
+});
 function picture(size: number, paint: (c: CanvasRenderingContext2D) => void) {
 	const canvas = document.createElement("canvas");
 	canvas.width = canvas.height = size;
@@ -397,10 +409,10 @@ export class Things {
 	private sprite(key: string, p: Pos, y: number, size: number, dim: boolean, draw: (c: CanvasRenderingContext2D) => void) {
 		let m = this.kinds.get(key) as THREE.SpriteMaterial | undefined;
 		if (!m) {
-			const made = m = new THREE.SpriteMaterial({ map: picture(128, draw), depthWrite: false, fog: false, toneMapped: false, color: dim ? "#666666" : "#ffffff" }); this.kinds.set(key, made);
+			const paint = key.endsWith("behind") ? outline : picture, made = m = new THREE.SpriteMaterial({ map: paint(128, draw), depthWrite: false, fog: false, toneMapped: false, color: dim ? "#666666" : "#ffffff" }); this.kinds.set(key, made);
 			// (only the thing itself keeps smoke behind it, not the clear square round it nor its halo)
 			const solid = new THREE.SpriteMaterial({ map: made.map, colorWrite: false, alphaTest: 0.5, fog: false }); this.kinds.set(key + "solid", solid);
-			whenDrawn(() => { made.map?.dispose(); solid.map = made.map = picture(128, draw); made.needsUpdate = solid.needsUpdate = true; });
+			whenDrawn(() => { made.map?.dispose(); solid.map = made.map = paint(128, draw); made.needsUpdate = solid.needsUpdate = true; });
 		}
 		const s = new THREE.Sprite(m);
 		s.scale.setScalar(size); s.position.set(p.x, y, p.y); s.userData.up = y + floorAt(this.level!, p);
@@ -438,11 +450,12 @@ export class Things {
 		}
 		for (const i of l.items) if (known(i)) {
 			const dim = !visible(g, i), what = i.kind + ("color" in i ? i.color : "id" in i ? i.id : "") + dim;
-			this.pulse.push(this.sprite(what, i, 0.42, 0.85, dim, c => item(c, i as Item, 0.6)));
-			// (behind a pillar the hidden part shows through it, faintly)
-			if (!this.shaded.has(idx(l, i.x, i.y))) continue;
-			const ghost = this.sprite(what + "behind", i, 0.42, 0.85, dim, c => item(c, i as Item, 0.6)), m = ghost.material as THREE.SpriteMaterial;
-			m.depthFunc = THREE.GreaterDepth; m.depthWrite = false; m.opacity = 0.4; this.pulse.push(ghost);
+			// (behind a crate it lies low, or it would look as if it lay on it. The part that this hides, or a pillar, shows through as an outline)
+			const crate = l.cover.some(c => c.x === i.x && c.y === i.y + 1), up = crate ? 0.2 : 0.42;
+			this.pulse.push(this.sprite(what, i, up, 0.85, dim, c => item(c, i as Item, 0.6)));
+			if (!crate && !this.shaded.has(idx(l, i.x, i.y))) continue;
+			const ghost = this.sprite(what + "behind", i, up, 0.85, dim, c => item(c, i as Item, 0.6)), m = ghost.material as THREE.SpriteMaterial;
+			m.depthFunc = THREE.GreaterDepth; m.depthWrite = false; m.opacity = dim ? 0.45 : 0.75; this.pulse.push(ghost);
 		}
 		if (l.pit) {
 			// a painted rim, so that the edge is seen before you stand at it; open where the ladders are

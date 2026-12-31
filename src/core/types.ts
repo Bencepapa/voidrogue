@@ -43,7 +43,7 @@ export type Find =
 	| { kind: "weapon"; id: WeaponId; mk: number }
 	| { kind: "ware"; id: WareId }
 	| { kind: "grenade"; id: GrenadeId; n: number }
-	| { kind: "plate" } | { kind: "override" } | { kind: "med" } | { kind: "shells" } | { kind: "cell" }
+	| { kind: "plate" } | { kind: "override" } | { kind: "med" } | { kind: "shells"; /** what is left of a packet, if it is not whole */ n?: number } | { kind: "cell" }
 	| { kind: "log"; title: string; text: string; clue: Clue | null };
 
 export type ActorKind = "crawler" | "skitter" | "stalker" | "spitter" | "trooper" | "rewired" | "queen" | "egg" | "cantor" | "controller" | "overseer" | "brute" | "robot" | "bomb" | "mender" | "cleaner" | "turret" | "camera";
@@ -71,6 +71,8 @@ export interface Actor extends Pos {
 	/** the shield he wears: what is left of it, what it holds, and when something last hit him. broke: at half his health he fell back into smoke, and for so many turns he still goes */
 	/** a sergeant has one grenade: it is gone */
 	threw?: true;
+	/** a stronger one has left what it carried */
+	robbed?: true;
 	/** has found somebody dead, and minds nothing else until you are close */
 	busy?: true;
 	guard?: { n: number; most: number; hit: number }; broke?: number;

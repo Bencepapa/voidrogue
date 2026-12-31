@@ -10,7 +10,7 @@ import { cellsIn, BEAT, blown, BURSTS, CRUSH, dropZone, LIES, WINDS, doorsOf as 
 import { boils } from "./water.ts";
 import { bodies, actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, overlooks, paned, path, ray, same, sees, steps, tile } from "./grid.ts";
 import { many, CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, FLANKERS, POUNDS, STILL, WARES, WEAPONS, WELD, WELD_RANGE, WHEELS, WILD } from "./text.ts";
-import { type Mark, type CoverKind, DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Tally, type Trap, type Works } from "./types.ts";
+import { type Mark, type Find, type CoverKind, DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Tally, type Trap, type Works } from "./types.ts";
 
 export const SIGHT = 11, TURRET_RANGE = 9, CAMERA_RANGE = 7, TROOPER_RANGE = 9;
 const TURRET_COOLS = 2, SPIT_RANGE = 7, LEAP_RANGE = 5, HUM_RANGE = 9, ACID = 5, BLAST = 1.5, DOWN = 6;
@@ -877,7 +877,7 @@ const fell = (g: Game, kind: ActorKind) => { const t = tally(g).fell; t[kind] = 
 const NO_BODY: ReadonlySet<ActorKind> = new Set(["egg", "turret", "camera"]), SMALL: ReadonlySet<ActorKind> = new Set(["crawler", "skitter", "bomb", "cleaner"]);
 function lie(l: Level, a: Actor) { if (!NO_BODY.has(a.kind)) l.fallen = [...(l.fallen ?? []).filter(f => f.id !== a.id), { id: a.id, kind: a.kind, x: a.x, y: a.y, dir: a.dir, ...(a.elite ? { elite: true as const } : {}) }].slice(-80); }
 /** A body in a doorway: the door does not shut on it. */
-const bodyIn = (l: Level, d: Pos) => l.fallen?.find(f => same(f, d) && !SMALL.has(f.kind));
+export const bodyIn = (l: Level, d: Pos) => l.fallen?.find(f => same(f, d) && !SMALL.has(f.kind));
 /** What the deck shuts itself pushes a body out of its way, and so do you. */
 function clearWay(l: Level, d: Pos) {
 	for (const f of (l.fallen ?? []).filter(f => same(f, d))) { const to = DIRS.map(([dx, dy]) => ({ x: d.x + dx, y: d.y + dy })).find(c => tile(l, c.x, c.y) === FLOOR && !coverAt(l, c.x, c.y) && !l.fallen!.some(o => same(o, c))) ?? DIRS.map(([dx, dy]) => ({ x: d.x + dx, y: d.y + dy })).find(c => tile(l, c.x, c.y) === FLOOR); if (to) { f.x = to.x; f.y = to.y; } }
@@ -928,6 +928,9 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 		return;
 	}
 	g.level.actors.splice(g.level.actors.indexOf(a), 1); lie(g.level, a);
+	// (the stronger ones leave something: a sergeant his grenade, if he still has it)
+	if (a.elite && !a.robbed && a.kind !== "egg" && a.kind !== "overseer" && (a.kind !== "trooper" || a.threw)) { const it: Find = withRng(g, r => r.next() < 0.5 ? { kind: "cell" } : { kind: "grenade", id: r.pick<GrenadeId>(["frag", "frag", "emp", "smoke"]), n: 1 }); g.level.items.push({ x: a.x, y: a.y, ...it }); if (visible(g, a)) say(g, `The ${called(a)} leaves something behind.`, "good"); }
+	if (a.elite) a.robbed = true;
 	if (a.kind === "trooper" && a.elite && !a.threw) { a.threw = true; g.level.items.push({ x: a.x, y: a.y, kind: "grenade", id: "frag", n: 1 }); if (visible(g, a)) say(g, "He never threw his grenade. It rolls out of his hand.", "good"); }
 	if (a.kind === "brute") { drain(g, a); fog(g, a, 1, 4); } else if (a.kind === "spitter") leakAcid(g, a);
 	// (what it jammed you with goes off with it: a small EMP, for those right beside it)
@@ -1441,6 +1444,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		if (foe.dormant) {
 			l.actors.splice(l.actors.indexOf(foe), 1); cue(g, "off", foe); float(g, foe, "OFF", "info");
 			say(g, "You pull the robot's cell. This one stays off.", "good"); discover(g, "robot.cell");
+			if (!charge(g)) { l.items.push({ x: foe.x, y: foe.y, kind: "cell" }); say(g, "Your shield holds no more. You put the cell on the floor.", "info"); }
 			return "used";
 		}
 		if (foe.kind === "turret" && foe.state !== "off" && behind(foe, p)) {
@@ -1596,6 +1600,14 @@ function trap(g: Game) {
 	}
 }
 const gain = (p: Game["p"], id: GrenadeId, n: number) => { (p.grenades ??= {})[id] = (p.grenades[id] ?? 0) + n; };
+/** Shells in a whole packet. */
+export const SHELLS = 6;
+/** A power cell, used up. No: your shield holds no more. */
+function charge(g: Game): boolean {
+	const p = g.p, full = 2 * p.maxShield; if (p.shield >= full) return false;
+	p.shield = Math.min(full, Math.max(p.shield, p.maxShield) + p.maxShield / 2); p.energy = p.maxEnergy; float(g, p, "OVERCHARGED", "info");
+	say(g, `Power cell: energy full, and the shield charged to ${p.shield}. What is over ${p.maxShield} does not come back once it is shot away.`, "good"); return true;
+}
 function pickUp(g: Game) {
 	const l = g.level, p = g.p;
 	for (const it of l.items.filter(i => same(i, p))) {
@@ -1631,11 +1643,9 @@ function pickUp(g: Game) {
 		} else if (it.kind === "shells") {
 			const w = p.weapons.find(w => w.id === "shotgun");
 			if (!w || w.ammo === WEAPONS.shotgun.max) left = w ? "The shotgun is full. The shells stay here." : "Shells, but no shotgun yet. They stay here.";
-			else { const n = Math.min(6, WEAPONS.shotgun.max - w.ammo); w.ammo += n; say(g, `Shells +${n}.`, "good"); }
+			else { const has = it.n ?? SHELLS, n = Math.min(has, WEAPONS.shotgun.max - w.ammo); w.ammo += n; if (n < has) { it.n = has - n; left = `Shells +${n}. The shotgun is full, ${has - n} stay here.`; } else say(g, `Shells +${n}.`, "good"); }
 		} else if (it.kind === "cell") {
-			const full = 2 * p.maxShield, more = p.maxShield / 2;
-			if (p.shield >= full) left = "Your shield holds no more. The power cell stays here.";
-			else { p.shield = Math.min(full, Math.max(p.shield, p.maxShield) + more); p.energy = p.maxEnergy; float(g, p, "OVERCHARGED", "info"); say(g, `Power cell: energy full, and the shield charged to ${p.shield}. What is over ${p.maxShield} does not come back once it is shot away.`, "good"); }
+			if (!charge(g)) left = "Your shield holds no more. The power cell stays here.";
 		} else {
 			g.logs.push({ title: it.title, text: it.text, deck: l.name, at: g.turn });
 			if (it.clue) { const f = g.facts.find(f => f.color === it.clue!.color)!; f.card = it.clue.card; noteDoor(g, it.clue.color, it.clue.door); }
@@ -1719,7 +1729,7 @@ function endTurn(g: Game) {
 	overhead(g);
 }
 
-const cameraSees = (g: Game, a: Actor) => Math.hypot(a.x - g.p.x, a.y - g.p.y) <= rangeOf(g.level, a) && inCone(a, a.dir, g.p, CAMERA_ARC) && sees(g.level, a, g.p);
+export const cameraSees = (g: Game, a: Actor) => Math.hypot(a.x - g.p.x, a.y - g.p.y) <= rangeOf(g.level, a) && inCone(a, a.dir, g.p, CAMERA_ARC) && sees(g.level, a, g.p);
 function camera(g: Game, a: Actor) {
 	if (a.state === "off") return;
 	if (cameraSees(g, a)) {
@@ -2168,6 +2178,14 @@ function bull(g: Game, a: Actor, seesYou: boolean): boolean {
 	if (!way.some(c => same(c, p))) return false;
 	a.state = "aim"; a.mark = { x: p.x, y: p.y }; a.dir = dirTo(a, p) as Dir; float(g, a, "REVS UP", "info"); cue(g, "notice", a, a.kind);
 	return true;
+}
+/** Will it strike you with its hands in its next turn, if you stay where you are? (Its figure shows it: actors.ts.) */
+export function strikes(g: Game, a: Actor): boolean {
+	const l = g.level, p = g.p;
+	if (ENEMIES[a.kind].reach !== "melee" || a.ally || a.down || a.dormant || a.trance || a.stun || a.reels || a.busy || a.state !== "hunt" || g.over) return false;
+	const reach = (q: Pos) => steps(q, p) === 1 && canCut(l, q.x, q.y, p.x - q.x, p.y - q.y);
+	// (from Hard on a crawler takes a step first)
+	return reach(a) || a.kind === "crawler" && tierOf(g) >= HARDER && steps(a, p) === 2 && DIRS.some(([dx, dy]) => { const q = { x: a.x + dx, y: a.y + dy }; return free(g, q.x, q.y) && canCut(l, a.x, a.y, dx, dy) && reach(q); });
 }
 /** One step away from you, if there is one. */
 function flee(g: Game, a: Actor, room?: number) {
