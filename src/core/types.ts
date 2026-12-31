@@ -132,7 +132,7 @@ export type Ev =
 	| { type: "alarm" } | { type: "deck" }
 	/** only to be heard */
 	| { type: "cue"; what: Cue; at: Pos; kind?: ActorKind };
-export type Cue = "door" | "pickup" | "card" | "log" | "page" | "call" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally" | "set" | "burn" | "leak" | "voice" | "tannoy" | "bell" | "weld" | "bang" | "splash" | "klaxon" | "gas" | "switch" | "pop" | "rain" | "echo" | "freeze" | "shatter";
+export type Cue = "door" | "seen" | "pickup" | "card" | "log" | "page" | "call" | "unlock" | "locked" | "strike" | "bite" | "notice" | "aim" | "beep" | "scratch" | "vent" | "off" | "shield" | "roll" | "wake" | "hum" | "console" | "mend" | "rustle" | "seal" | "shriek" | "ally" | "set" | "burn" | "leak" | "voice" | "tannoy" | "bell" | "weld" | "bang" | "splash" | "klaxon" | "gas" | "switch" | "pop" | "rain" | "echo" | "freeze" | "shatter";
 export type Hardness = 0 | 1 | 2 | 3;
 /** What is told at the end. */
 export interface Tally { steps: number; shots: Partial<Record<WeaponId, number>>; thrown: number; dealt: number; lost: number; shield: number; by: Record<string, number>; fell: Partial<Record<ActorKind, number>>; alarms: number; welds: number; picked: number; decks: number[]; /** seconds at the game */ time: number }

@@ -746,27 +746,27 @@ export function toss(g: Game, id: GrenadeId, at: Pos): Shot {
 	else if (inIt(g.p) && id !== "smoke") out.self = id === "emp" ? "no shield" : `-${hitOnPlayer(g, at, FRAG[Math.round(Math.hypot(g.p.x - at.x, g.p.y - at.y))] ?? 0).dmg} you`;
 	return out;
 }
-/** What an EMP does to all within three cells, through walls: an EMP grenade, or a transformer that bursts. */
-function shortOut(g: Game, at: Pos, delay: number, what: string) {
+/** What an EMP does to all within three cells, through walls: an EMP grenade, or a transformer that bursts. (The charge of a jammer reaches one cell.) */
+function shortOut(g: Game, at: Pos, delay: number, what: string, r = 3) {
 	const l = g.level, p = g.p;
 	let n = 0;
-	for (const a of [...l.actors]) if (steps(a, at) <= 3) {
+	for (const a of [...l.actors]) if (steps(a, at) <= r) {
 		if (a.down) { if (visible(g, a)) discover(g, "emp.down"); hurtActor(g, a, 1, delay + 60); continue; }
 		const turns = stunOf(a);
 		if (!turns) continue;
 		if (HUSKS.has(a.kind) && visible(g, a)) discover(g, "emp.husks");
 		n++; stop(g, a, turns, delay + 60);
 	}
-	const doors = shorts(l, at);
-	for (const w of l.works ?? []) if (w.gate && steps(w.gate, at) <= 3) { if (!w.done && visible(g, w.gate)) discover(g, "emp.gate"); w.done = true; }
+	const doors = shorts(l, at).filter(d => steps(d, at) <= r);
+	for (const w of l.works ?? []) if (w.gate && steps(w.gate, at) <= r) { if (!w.done && visible(g, w.gate)) discover(g, "emp.gate"); w.done = true; }
 	for (const d of doors) {
 		if (d.lock) { const f = g.facts.find(f => f.color === d.lock)!; f.doors = f.doors.filter(q => q.deck !== g.deck); }
 		delete d.sealed; delete d.works; d.lock = null; d.dead = true; d.open = 3; cue(g, "unlock", d); g.events.push({ type: "float", at: { x: d.x, y: d.y }, text: "OPEN", tone: "info", delay: delay + 60, hold: 1600 });
 	}
 	if (doors.some(d => g.explored[idx(l, d.x, d.y)])) discover(g, "emp.locks");
 	if (doors.length) say(g, `The ${what} burns out ${doors.length > 1 ? `${doors.length} locks. The doors slide` : "a lock. The door slides"} open.`, "good");
-	if (n || !doors.length) say(g, n ? `The ${what} stops ${n === 1 ? "one of them" : `${n} of them`}.` : `The ${what} goes off. Nothing here cares.`, n ? "good" : "info");
-	if (steps(p, at) <= 3) { dead(p); g.half = false; float(g, p, "SHIELD DOWN", "hurt", delay + 120); say(g, "It goes through your flight implant too: no shield, no energy.", "bad"); }
+	if (n || !doors.length && r > 1) say(g, n ? `The ${what} stops ${n === 1 ? "one of them" : `${n} of them`}.` : `The ${what} goes off. Nothing here cares.`, n ? "good" : "info");
+	if (steps(p, at) <= r) { dead(p); g.half = false; float(g, p, "SHIELD DOWN", "hurt", delay + 120); say(g, "It goes through your flight implant too: no shield, no energy.", "bad"); }
 }
 /** All that lies in one place goes off at once; what it sets off nearby follows. */
 function burst(g: Game, at: Pos, ids: GrenadeId[], delay: number) {
@@ -929,7 +929,9 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 	}
 	g.level.actors.splice(g.level.actors.indexOf(a), 1); lie(g.level, a);
 	if (a.kind === "trooper" && a.elite && !a.threw) { a.threw = true; g.level.items.push({ x: a.x, y: a.y, kind: "grenade", id: "frag", n: 1 }); if (visible(g, a)) say(g, "He never threw his grenade. It rolls out of his hand.", "good"); }
-	if (a.kind === "brute") drain(g, a); else if (a.kind === "spitter") leakAcid(g, a);
+	if (a.kind === "brute") { drain(g, a); fog(g, a, 1, 4); } else if (a.kind === "spitter") leakAcid(g, a);
+	// (what it jammed you with goes off with it: a small EMP, for those right beside it)
+	else if (a.kind === "cantor") { g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: 1, delay: delay + 60, hue: "emp" }); shortOut(g, a, delay + 60, "jammer's charge", 1); }
 	else if ((ENEMIES[a.kind].machine || a.kind === "mender" || a.kind === "turret") && light(g, a, delay + 80) && visible(g, a)) say(g, `Sparks fly from the broken ${called(a)}.`, "warn");
 	if (a.kind !== "egg" && !a.again) { g.kills++; fell(g, a.kind); }
 	if (REBUILT.has(a.kind) && !a.again && (g.hard ?? 1) > 1) (g.level.wrecks ??= []).push({ a, t: 0 });
@@ -1721,7 +1723,7 @@ const cameraSees = (g: Game, a: Actor) => Math.hypot(a.x - g.p.x, a.y - g.p.y) <
 function camera(g: Game, a: Actor) {
 	if (a.state === "off") return;
 	if (cameraSees(g, a)) {
-		if (++g.suspicion === 1 && tierOf(g) < ATONCE) { float(g, a, "?", "info"); say(g, "A camera has you in its light. Move!", "warn"); }
+		if (++g.suspicion === 1 && tierOf(g) < ATONCE) { float(g, a, "?", "info"); cue(g, "seen", a); say(g, "A camera has you in its light. Move!", "warn"); }
 		else if (!g.alarm) alarm(g);
 		else g.alarm = Math.max(g.alarm, 15);
 		return; // it stays on you

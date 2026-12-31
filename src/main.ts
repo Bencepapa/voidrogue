@@ -105,8 +105,8 @@ function step(a: Action): boolean {
 	// (on the way somewhere not at every step: at its end, and whenever you leave the page)
 	if (!walking.length || g.over || g.deck !== deck || ++unsaved > 9) save();
 	if (g.over) setTimeout(end, g.over === "won" ? 2800 : 900);
-	// walking stops for a foe that comes into sight (from Hard on not for a camera: that would give it away), for harm, for what scratches behind a wall, and for something to read
-	return used && !g.over && g.p.hp + g.p.shield >= hp && now.every(t => seen.has(t.id) || (t.kind === "camera" && (g.hard ?? 1) > 1)) && g.logs.length === logs && !g.events.some(e => e.type === "cue" && (e.what === "scratch" || e.what === "bell" || e.what === "beep" || e.what === "klaxon" || e.what === "pop"));
+	// walking stops for a foe that comes into sight (from Hard on not for a camera, which would give it away, but always when its light first falls on you), for harm, for what scratches behind a wall, and for something to read
+	return used && !g.over && g.p.hp + g.p.shield >= hp && now.every(t => seen.has(t.id) || (t.kind === "camera" && (g.hard ?? 1) > 1)) && g.logs.length === logs && !g.events.some(e => e.type === "alarm" || e.type === "cue" && (e.what === "scratch" || e.what === "seen" || e.what === "beep" || e.what === "klaxon" || e.what === "pop"));
 }
 /** How long a step takes, in ms: a short way is walked, a longer one run, and to a lift you fly. The others move at the same pace. */
 const WALK = 380, FIGHT = 240, RUN = 150, FLY = 75, SHORT = 5, HASTE = [1.6, 1.25, 1, 0.75, 0.5];
@@ -135,7 +135,7 @@ function walk() {
 		if (goal === null || g.over) return;
 		if (g.deck !== deck) onward(goal);
 		// a lock that opens or a medkit left lying is no reason to stop on a long way; a log, a foe or a hit is
-		else if (!same(g.p, was) && g.logs.length === logs && !threats(g).length && g.p.hp + g.p.shield >= health) { bound = goal; timer = window.setTimeout(() => travel(goal), 75); }
+		else if (!same(g.p, was) && !g.suspicion && !g.events.some(e => e.type === "alarm") && g.logs.length === logs && !threats(g).length && g.p.hp + g.p.shield >= health) { bound = goal; timer = window.setTimeout(() => travel(goal), 75); }
 	}
 }
 /** After a ride: to the next lift, unless somebody is waiting here. */

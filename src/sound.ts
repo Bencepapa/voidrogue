@@ -159,6 +159,7 @@ export class Synth {
 			// (the same note as at the end of your own ride)
 			case "bell": this.tone(out, t, 0.7, 0.4, "sine", 880, 878); break;
 			case "wake": for (const f of [110, 113, 164]) this.tone(out, t, 1.6, 0.2, "sawtooth", f, f * 0.55, 0.25, [5, 6]); this.hiss(out, t, 1.2, 0.2, "bandpass", 500, 260, 3, 0.4); break;
+			case "seen": for (const d of [0, 0.1]) this.tone(out, t + d, 0.06, 0.16, "sine", 1320 - 330 * Number(d > 0)); break;
 			case "notice":
 				if (kind === "cantor") this.play("hum", out, t);
 				else if (kind && BEASTS.includes(kind)) { const f = kind === "crawler" ? 1500 : kind === "stalker" ? 420 : 820; this.tone(out, t, 0.32, 0.2, "sawtooth", f * r, f * 0.45, 0.02, [f * 0.25, 37]); this.hiss(out, t, 0.3, 0.2, "bandpass", f * 2.2, f, 3, 0.03); }

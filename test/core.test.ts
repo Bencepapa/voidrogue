@@ -1256,3 +1256,15 @@ test("that a sentry has a cable at its back and a robot in store a cell stands n
 	const g = hall(), gun = makeActor(50, "turret", { x: 6, y: 5 }, 2), bot = makeActor(51, "robot", { x: 5, y: 6 }, 4); bot.dormant = true; g.level.actors = [gun, bot]; look(g);
 	act(g, { type: "move", dx: 1, dy: 0 }); assert.equal(gun.state, "off"); assert.ok(knows(g, "turret.back")); act(g, { type: "move", dx: 0, dy: 1 }); assert.ok(knows(g, "robot.cell")); assert.equal(foundOf(g, "robot").length, 1);
 });
+test("a jammer's charge stops what stands right beside it and takes your shield there; a broken loader smokes", () => {
+	const kill = (x: number) => { const g = hall(), j = foe(g, "cantor", x, 5), r = foe(g, "robot", x + 1, 4), far = foe(g, "robot", x + 3, 5); j.id = 5; r.id = 6; far.id = 7; j.hp = 1; r.stun = far.stun = 2; g.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; g.p.hand = 0; look(g); act(g, { type: "fire", x, y: 5 }); assert.ok(!g.level.actors.includes(j)); return { g, r, far }; };
+	const a = kill(9); assert.ok(a.r.stun! >= 5); assert.ok((a.far.stun ?? 0) < 2); assert.ok(a.g.p.shield > 0);
+	const b = kill(6); assert.equal(b.g.p.shield, 0);
+	const g = hall(), l = foe(g, "brute", 9, 5); l.hp = 1; l.stun = 9; g.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; g.p.hand = 0; look(g); act(g, { type: "fire", x: 9, y: 5 }); assert.ok(g.level.clouds!.some(c => c.x === 9 && c.y === 5));
+});
+test("the first turn in a camera's light says so once; from Hard on a repair drone keeps Marr company", () => {
+	const g = hall(), c = foe(g, "camera", 9, 5); g.hard = 3; act(g, { type: "wait" }); assert.equal(g.suspicion, 1); assert.ok(g.events.some(e => e.type === "cue" && e.what === "seen")); assert.equal(g.alarm, 0); assert.ok(c);
+	act(g, { type: "wait" }); assert.ok(g.alarm > 0); assert.ok(!g.events.some(e => e.type === "cue" && e.what === "seen"));
+	const beside = (hard: 1 | 2 | 3) => { const s = newGame(7, hard), l = s.decks.flatMap(d => d ? [d.level] : []).find(l => l.actors.some(a => a.kind === "overseer"))!, m = l.actors.find(a => a.kind === "overseer")!, room = l.roomAt[m.y * l.w + m.x]; return l.actors.filter(a => a.kind === "mender" && l.roomAt[a.y * l.w + a.x] === room).length; };
+	assert.equal(beside(1), 0); assert.ok(beside(2) >= 1); assert.ok(beside(3) >= 1);
+});

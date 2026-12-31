@@ -485,7 +485,7 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 		let roll = rng.next() * some.reduce((n, [w]) => n + w, 0);
 		settle(r, some.find(([w]) => (roll -= w) < 0)?.[1] ?? []);
 	});
-	if (throne) enemy("overseer", claim(throne), 4);
+	if (throne) { enemy("overseer", claim(throne), 4); if (hard > 1) enemy("mender", claim(throne), 4); }
 	for (const r of guarded) if (deck > 1 && r !== throne) enemy(g.deck === 5 ? "mender" : "trooper", claim(r), rng.int(8) as Dir);
 
 	// cover last: a piece that would close off anything is taken away again
