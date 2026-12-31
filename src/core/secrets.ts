@@ -5,7 +5,6 @@ import type { Game } from "./types.ts";
  * about the thing, for this game and all later ones (see `found` in Game, and main.ts).
  */
 export const SECRETS = {
-	"pistol.through": "It goes on through whoever it hits: Mk II through one, Mk III through two, each time for half.",
 	"shotgun.cover": "It does double damage to cover.",
 	"shotgun.push": "It throws whoever stands beside you back a step, and he loses his turn. Not the big ones.",
 	"laser.weld": "Aimed at a door within four cells, it welds it shut, or cuts it open again.",
@@ -47,7 +46,7 @@ export const HINTS: [who: string, text: string, /** the secret, if it is one of 
 	["Porter Anselm", "They come out of the duct one after the other, and always through the same hole. So I stopped waiting beside it with a pipe. I set fire to the floor in front of it, and went to bed.", "napalm.vent"],
 	["Night watch Pell", "On Tuesday a steam pipe burst right in front of the camera. Eleven people walked past it, and the alarm stayed quiet. I counted them again on their way back.", "smoke.eyes"],
 	["Porter Anselm", "There was a puddle in front of the boiler, and then the oil beside it caught fire. For half a minute I could not see my own hands. The camera could not see them either, and they had two crates of peaches in them.", ""],
-	["Guard Lomax", "The better pistols are not better because they are louder. I shot at the man in front, and the man behind him sat down as well. If you can wait until they stand in line, wait.", "pistol.through"],
+	["Guard Lomax", "Every sergeant was issued one grenade, and they still know what it is for. They do not throw it while you run. They wait until you have made yourself comfortable, count to three, and roll it round the corner.", ""],
 	["Welder Sanna", "I tried the cutting laser on the shiny wall, to see how clean it cuts. It does not cut it at all. I have half an eyebrow left, and a new respect for polish.", "laser.mirror"],
 	["Stoker Reyes", "A bullet makes a hole in a fuel tank, and you can stand there and watch it run out. Then somebody tried it with a laser. We do not have that tank any more, or that wall.", "laser.tank"],
 	["Guard Ferreira", "It stood so close that I could smell it. So I did not aim, I just fired the shotgun. It sat down two steps away and looked surprised. That second is the reason why I can write this. The big ones do not sit down.", "shotgun.push"],
@@ -63,3 +62,23 @@ export const HINTS: [who: string, text: string, /** the secret, if it is one of 
 	["Orderly Vance", "The one in the corridor had been dead since noon. At two he was back on his feet and holding the door open for me. I said thank you. It is hard to get out of the habit.", ""],
 	["Stoker Reyes", "A sentry has a cable at the back of its neck, and no eyes there. Walk round it, slowly, and pull. It is the only thing on this station that goes quietly.", "turret.back"],
 ];
+
+/** Tips: one more after each game, won or lost, in another order for everybody (main.ts). */
+export const TIPS: Record<string, string> = {
+	sentry: "A sentry sees only what is in its red cone. It aims, fires, then cools and cannot turn. The only safe place is behind it.",
+	camera: "Two turns in the light of a camera raise the alarm, and everybody comes to where you stood. Be gone by then.",
+	console: "Somewhere on each deck is a console. Overload it, and the cameras and sentries burn out, all at once.",
+	doors: "Beasts cannot open doors. Husks and robots can, and loaders break them.",
+	gold: "A gold ring is a stronger one of its kind.",
+	fuel: "Fuel on the floor burns all at once, and you with it if you stand in it.",
+	search: "Furniture may hold something. From close by you see it glint. Walk into it, or break it.",
+	trap: "Choose a grenade and tap yourself twice: it stays on the floor as a trap.",
+	marr: "A purple frame is the Overseer. What he says may be true, a lie or a threat.",
+	away: "A deck stays as you left it. But if you stay away for long, somebody new moves in.",
+	orange: "The orange card opens vaults on several decks. You can get out without them, but not as well armed.",
+	rest: "Hold Wait, or the space bar, to rest until your shield and energy are back. You stop as soon as something happens.",
+	corner: "Do not sit in one place for long when there is a sergeant about. From Hard on he has a grenade for that.",
+	both: "Aegis and Surge can run together, as long as the energy lasts. Switching them takes no turn.",
+	body: "A body in a doorway keeps the door open. That works for you as well as for them.",
+	barrel: "A single barrel can be pushed: walk into it.",
+};

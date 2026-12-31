@@ -53,14 +53,14 @@
 		</ul>
 		<h2>Controls</h2>
 		<ul class="by-touch">
-			<li><b>Tap</b> a place to walk there, or an enemy to aim. Tap it again to fire. Tap yourself to wait.</li>
+			<li><b>Tap</b> a place to walk there, or an enemy to aim. Tap it again to fire. Tap yourself to wait. Hold <b>Wait</b> to rest until your shield is back.</li>
 			<li><b>Hold a finger</b> on anything to read what it is, on the buttons below as well.</li>
 			<li><b>Aim</b> lets you pick any cell. The weapon in your hand does the same, and puts it away again. A grenade is aimed like a weapon.</li>
 			<li>Drag to look around, pinch to zoom, two fingers up or down to tilt.</li>
 		</ul>
 		<table class="by-mouse keys">
 			<tr><th>Walk</th><td>click, arrow keys, <kbd>WASD</kbd> or number pad</td></tr>
-			<tr><th>Wait</th><td><kbd>Space</kbd></td></tr>
+			<tr><th>Wait</th><td><kbd>Space</kbd>, held down: rest until your shield is back</td></tr>
 			<tr><th>Shoot</th><td>click an enemy, or <kbd>F</kbd> to aim, <kbd>Tab</kbd> for the next one, <kbd>F</kbd> to fire, <kbd>Esc</kbd> to stop</td></tr>
 			<tr><th>Weapons</th><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (switching takes a turn)</td></tr>
 			<tr><th>Wetware</th><td><kbd>Q</kbd> <kbd>E</kbd> (takes no turn)</td></tr>
@@ -70,22 +70,14 @@
 			<tr><th>Camera</th><td>drag with the left or middle button to look around, with the right one to tilt, wheel to zoom, <kbd>C</kbd> back to you</td></tr>
 			<tr><th>Settings</th><td><kbd>O</kbd></td></tr>
 		</table>
-		<details>
-			<summary>Tips</summary>
-			<ul>
-				<li><b>Sentry turrets</b> see only their red cone. They aim for a turn, fire, then cool and cannot turn. The only safe place is behind them.</li>
-				<li><b>Cameras</b> sweep the floor. Two turns in the light raise the alarm, and everybody comes to where you stood: be gone by then. Shoot them, or find the console: overload it, and all cameras and sentries of the deck burn out.</li>
-				<li><b>Beasts</b> cannot open doors. Husks and robots can, loaders break them. A <b>gold ring</b> is a stronger one.</li>
-				<li><b>Fire</b> does 15 a turn to all that lives. <b>Fuel</b> on the floor burns all at once, and you with it if you stand in it.</li>
-				<li><b>Furniture</b> may hold something: from close by you see it glint. Walk into it, or break it.</li>
-				<li>Aim a <b>grenade</b> at yourself, and you set it on the floor as a trap.</li>
-				<li>A <b>purple frame</b> is the Overseer. What he says may be true, a lie or a threat.</li>
-				<li><b>Ask</b>: <span class="by-touch">hold a finger on anything</span><span class="by-mouse">right-click anything</span> to read what is known about it. The rest is in the pages of the crew, or for you to find out. What you have found out stays with you in later games.</li>
-				<li><b>Lifts</b> lead both ways, and a deck stays as you left it. If you stay away for long, somebody new may move in.</li>
-				<li>The <b>orange card</b> opens vaults on several decks. You can get out without them, but not as well armed.</li>
-				<li>The <b>crew log</b> shows how the decks hang together, and a plan of each one you have been on. Discs are locks, dashed cards are where a card should be. Tap a deck to see its plan and to go there, and a card to read what you know about it.</li>
-			</ul>
-		</details>
+		<h2>Good to know</h2>
+		<ul>
+			<li><b>Ask</b>: <span class="by-touch">hold a finger on anything</span><span class="by-mouse">right-click anything</span> to read what is known about it. The rest is in the pages of the crew, or for you to find out.</li>
+			<li><b>Lifts</b> lead both ways.</li>
+			<li>The <b>crew log</b> shows how the decks hang together, and a plan of each one you have been on. Discs are locks, dashed cards are where a card should be. Tap a deck to see its plan and to go there, and a card to read what you know about it.</li>
+		</ul>
+		<details><summary>Tips <small id="tips-n"></small></summary><ul id="tips"></ul></details>
+		<details><summary>Found out by yourself <small id="found-n"></small></summary><ul id="found"></ul></details>
 		<p class="dim">The game saves itself after every turn.</p>
 		<form method="dialog"><button>Close</button></form>
 	</dialog>
@@ -121,7 +113,7 @@
 		<canvas id="outro" aria-hidden="true"></canvas><div id="end-name" aria-hidden="true">Voidrogue</div>
 		<section class="card">
 			<h1 id="end-title" tabindex="-1"></h1>
-			<div class="page" data-for="sum"><p id="end-text"></p><div id="end-few"></div><p id="end-ever"></p><p id="end-new" hidden>New difficulty unlocked: <b id="end-which"></b></p>
+			<div class="page" data-for="sum"><p id="end-text"></p><div id="end-few"></div><p id="end-ever"></p><p id="end-tip" hidden></p><p id="end-new" hidden>New difficulty unlocked: <b id="end-which"></b></p>
 				<div class="buttons"><button type="button" data-page="stats">Statistics<small>all the numbers</small></button><button type="button" data-page="logs">Logs<small id="end-logs-n"></small></button><button type="button" id="end-look">Look round<small>what you have seen</small></button></div>
 				<form method="dialog"><button value="menu">Main menu</button><button id="end-again" value="again" class="main" autofocus>Try again</button></form></div>
 			<div class="page" data-for="stats"><div id="end-stats"></div><button type="button" data-page="sum">Back</button></div>

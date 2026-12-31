@@ -106,7 +106,7 @@ const settingsFor = ({ dark }: Level, deck: number, eyes: boolean) => dark ? flo
 const made = new Map<string, Record<string, unknown>>();
 function wanted(l: Level, deck: number, eyes: boolean, outlines: boolean, fisheye: number, glow: boolean, nightmare: boolean, sharp: number, mirror: boolean, relief: boolean) {
 	const shine = glow && !!l.dark, black = nightmare && !!l.dark, key = [black, !!l.dark, floorOf(deck), eyes, outlines, fisheye, shine, sharp, mirror, relief].join();
-	return made.get(key) ?? made.set(key, { ...settingsFor(l, deck, eyes), enemyScanner: outlines, fisheye: eyes ? 0 : fisheye * 0.12, ...(sharp < 3 ? { pixelRatioCap: [0.75, 1][sharp - 1] } : {}), ...(mirror ? {} : { roomMaterialReflections: false }), ...(relief ? {} : FLAT), ...(black ? { ambientIntensity: 0.2, headlampColor: "#8fb0ff" } : {}), ...(shine ? { bloom: true, deviceBloom: true, playerBloom: 1, glowStrength: 0.9, glowThreshold: 0.75 } : {}) }).get(key)!;
+	return made.get(key) ?? made.set(key, { ...settingsFor(l, deck, eyes), enemyScanner: outlines, fisheye: eyes ? 0 : fisheye * 0.12, ...(sharp < 3 ? { pixelRatioCap: [0.75, 1][sharp - 1] } : {}), ...(mirror ? {} : { roomMaterialReflections: false, reflectionMode: "off" as const }), ...(relief ? {} : FLAT), ...(black ? { ambientIntensity: 0.2, headlampColor: "#8fb0ff" } : {}), ...(shine ? { bloom: true, deviceBloom: true, playerBloom: 1, glowStrength: 0.9, glowThreshold: 0.75 } : {}) }).get(key)!;
 }
 /** Walls and floors without bumps of their own, thousands of triangles each: from above their shading alone shows the same. */
 const FLAT = { wallProfile: "flat" as const, displacementScale: 0, normalMaps: 1 };

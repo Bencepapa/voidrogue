@@ -1,6 +1,6 @@
 import { HOLDS } from "./core/loot.ts";
 import { RAM, fuseAt, knowsWay, zapped, grateAt, mends, tierOf, epitaph, entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, holds, laserIn, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
-import { foundOf, knows } from "./core/secrets.ts";
+import { foundOf, knows, SECRETS, TIPS, type Secret } from "./core/secrets.ts";
 import { WARNS } from "./core/bay.ts";
 import { BEAT, CRUSH, grating } from "./core/works.ts";
 import { COLOR_HEX, faceChairs } from "./core/gen.ts";
@@ -35,7 +35,8 @@ function load(): Game | null { try { const g = JSON.parse(localStorage.getItem(S
 let playing = false;
 /** `?test`: a deck to try everything on. It touches nothing that is stored of real games. */
 const trial = new URLSearchParams(location.search).has("test");
-function save() { if (!playing || trial) return; try { if (g.over) localStorage.removeItem(SAVE); else localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* private window: play on without a save */ } }
+let unsaved = 0; addEventListener("pagehide", () => { if (unsaved) save(); }); document.addEventListener("visibilitychange", () => { if (document.hidden && unsaved) save(); });
+function save() { unsaved = 0; if (!playing || trial) return; try { if (g.over) localStorage.removeItem(SAVE); else localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* private window: play on without a save */ } }
 const asked = Number(new URLSearchParams(location.search).get("seed")), known = () => new Set([...kept<string[]>(KNOWN, []), ...kept<string[]>(FOUND, []).map(id => "found:" + id)]), fresh = () => trial ? trialGame(new URLSearchParams(location.search).get("test") ?? "") : newGame(Math.floor(Math.random() * 1e9) + 1, Math.min(3, set.hard) as Hardness, known(), set.hard === 4);
 
 let zoom = small.matches ? 30 : 40, pan: Pos = { x: 0, y: 0 }, hover: Pos | null = null, aiming = false, target: Pos | null = null, route: Pos[] = [], walking: Pos[] = [], timer = 0;
@@ -101,7 +102,8 @@ function step(a: Action): boolean {
 	if (aiming && !throwing && !craning && target && !(visible(g, target) && (standing(target) || coverAt(g.level, target.x, target.y)))) stopAim();
 	hud();
 	info();
-	save();
+	// (on the way somewhere not at every step: at its end, and whenever you leave the page)
+	if (!walking.length || g.over || g.deck !== deck || ++unsaved > 9) save();
 	if (g.over) setTimeout(end, g.over === "won" ? 2800 : 900);
 	// walking stops for a foe that comes into sight (from Hard on not for a camera: that would give it away), for harm, for what scratches behind a wall, and for something to read
 	return used && !g.over && g.p.hp + g.p.shield >= hp && now.every(t => seen.has(t.id) || (t.kind === "camera" && (g.hard ?? 1) > 1)) && g.logs.length === logs && !g.events.some(e => e.type === "cue" && (e.what === "scratch" || e.what === "bell" || e.what === "beep" || e.what === "klaxon" || e.what === "pop"));
@@ -112,7 +114,16 @@ let pace = RUN;
 const strides = (way: number, deck: number | null) => { pace = deck !== null ? FLY : way > SHORT ? RUN * HASTE[set.pace - 1] : (threats(g).some(t => t.kind !== "camera") ? FIGHT : WALK) * HASTE[set.pace - 1]; };
 /** The hero is outside of what the panels leave free. */
 function lost() { const v = view(); return Math.abs(pan.x) > (innerWidth - v.left - v.right) / 2 - zoom || Math.abs(pan.y) > (innerHeight - v.top - v.bottom) / 2 - zoom; }
-function halt() { clearTimeout(timer); walking = []; route = []; bound = null; pace = RUN; }
+/** Waits until shield, energy and laser are full again, and stops as soon as anything happens: whatever stops a walk, and any touch. */
+let resting = false;
+function rest(n = 0) {
+	const p = g.p, laser = p.weapons.find(w => w.id === "laser"), foe = () => g.alarm > 0 || !!g.level.live || danger(g).some(q => same(q, g.p)) || threats(g).some(t => t.kind !== "camera"), full = () => p.shield >= p.maxShield && p.energy >= p.maxEnergy && (!laser || laser.ammo >= holds(laser));
+	halt(); if (g.over || aiming) return;
+	// (with nothing to wait for it is one turn, like a short press)
+	const on = step({ type: "wait" }); if (!on || foe() || full() || n > 80) return;
+	resting = true; timer = window.setTimeout(() => rest(n + 1), 90);
+}
+function halt() { resting = false; clearTimeout(timer); walking = []; route = []; bound = null; pace = RUN; if (unsaved) { save(); log(); } }
 function walk() {
 	const n = walking.shift();
 	if (!n) return halt();
@@ -274,16 +285,17 @@ function hud() {
 	}).join("");
 	fitMsgs(g.msgs.filter(m => m.turn >= newest).length);
 	document.body.classList.toggle("surging", p.on.includes("surge") && !g.over); sound.slow(p.on.includes("surge") && !g.over);
-	const surge = surgeHelps(g), active = document.activeElement?.id, key = (k: string | number) => small.matches ? "" : `<kbd>${k}</kbd>`, self = !!throwing && !!target && same(target, p), charging = (w: { id: string }) => w.id === "laser" && !!p.calmLaser;
+	const surge = surgeHelps(g), active = document.activeElement?.id, key = (k: string | number) => small.matches ? "" : `<kbd>${k}</kbd>`, charging = (w: { id: string }) => w.id === "laser" && !!p.calmLaser;
 	// the first row: weapons left, wetware right. The second: grenades left; what to do right. The last place is Wait's, unless something better can be done here (Space and a tap on yourself wait as well)
-	const last = throwing ? `<button id="trap" title="It stays at your feet, sleeps while you are beside it, and goes off under whoever comes next.">${key("T")}Set trap</button>` : aiming ? `<button id="wait">${key("Esc")}Cancel</button>`
+	const last = aiming ? `<button id="wait">${key("Esc")}Cancel</button>`
 		: craneAt(g) ? `<button id="crane" ${craneAt(g)!.state === "idle" ? "" : "disabled"}>${key("R")}Crane</button>` : on ? `<button id="ride" title="To ${esc(on.name)}">${key("R")}Lift</button>` : `<button id="wait">${key("Space")}Wait</button>`;
 	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}" class="gun${holds(w) && !w.ammo ? " empty" : ""}" aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${small.matches ? label(w).replace(" Mk", "") : label(w)}<small>${holds(w) && small.matches ? "" : `${weaponDamage(w)} dmg`}${holds(w) ? `${small.matches ? "" : ", "}${w.ammo}/${holds(w)}` : ""}${charging(w) && !small.matches ? ` (+1 in ${laserIn(g)})` : ""}</small></button>`).join("")
 		+ p.wares.map(id => `<button id="${id}" class="ware${id === "surge" && surge ? " now" : ""}" aria-pressed="${p.on.includes(id)}" title="${esc(WARES[id].help)}">${key(id === "aegis" ? "Q" : "E")}${WARES[id].name}<small>${p.on.includes(id) ? "on" : id === "aegis" && !p.hold ? "auto" : "off"}</small></button>`).join("")
 		+ KINDS.map(id => p.grenades?.[id] ? `<button id="t-${id}" class="nade" aria-pressed="${throwing === id}" aria-label="${GRENADES[id].name}, ${p.grenades[id]}" title="${GRENADES[id].name}: ${esc(GRENADES[id].help)}"><i style="${iconStyle(id, small.matches ? 22 : 30)}"></i><b>${p.grenades[id]}</b></button>` : "").join("")
-		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}" ${self ? "disabled" : ""}>${key("F")}<span id="verb">${verb()}</span></button>${last}`;
+		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}">${key("F")}<span id="verb">${verb()}</span></button>${last}`;
 	if (active) document.getElementById(active)?.focus();
-	log();
+	// (the plan beside the picture: every fourth step will do on the way)
+	if (!walking.length || g.turn % 4 === 0) log();
 }
 /** No line is ever cut through: older ones go first, and if all that is new is still too much it stands over the picture. */
 function fitMsgs(fresh: number) {
@@ -337,10 +349,9 @@ const SIDES8 = (at: Pos) => DIRS.map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy
 const lies = (q: { kind: string }) => set.blood || q.kind !== "blood";
 const grated = (at: Pos) => g.level.works?.find(w => w.kind === "burner" && grating(g.level, w).some(q => same(q, at)));
 /** What the button does to what is aimed at. */
-const verb = () => craning ? "Drop" : throwing ? "Throw" : !aiming ? "Aim" : { weld: "Weld", cut: "Cut", none: "Fire" }[(target && aim(g, target).weld) || "none"];
+const verb = () => craning ? "Drop" : throwing ? target && same(target, g.p) ? "Set trap" : "Throw" : !aiming ? "Aim" : { weld: "Weld", cut: "Cut", none: "Fire" }[(target && aim(g, target).weld) || "none"];
 function info() {
 	const word = document.getElementById("verb"); if (word && word.textContent !== verb()) word.textContent = verb();
-	{ const b = document.getElementById("aim") as HTMLButtonElement | null; if (b) b.disabled = !!throwing && !!target && same(target, g.p); }
 	const at = pointed ?? (aiming ? target : hover), l = g.level, box = $("info");
 	box.hidden = true; document.body.classList.remove("asked");
 	const p = (text: string, cls = "") => `<p class="${cls}">${esc(text)}</p>`;
@@ -349,7 +360,7 @@ function info() {
 	if (askedOf) {
 		const w = /^w\d$/.test(askedOf) ? g.p.weapons[Number(askedOf[1])] : undefined, of = askedOf.replace(/^t-/, "") as GrenadeId, ware = askedOf === "aegis" || askedOf === "surge" ? askedOf : undefined;
 		const text = w ? `<b>${esc(label(w))}</b>${p(`${weaponDamage(w)} damage${holds(w) ? `, ${w.ammo} of ${holds(w)} left` : ""}`, "dim")}${p(WEAPONS[w.id].help)}${told3(w.id)}` : ware ? `<b>${WARES[ware].name}</b>${p(WARES[ware].help)}${told3(ware)}`
-			: askedOf === "trap" ? `<b>Trap</b>${p(TRAP_HELP)}${told3("trap")}` : GRENADES[of] ? `<b>${GRENADES[of].name} grenade</b>${p(`${g.p.grenades?.[of] ?? 0} left`, "dim")}${p(GRENADES[of].help)}${told3(of)}` : "";
+			: GRENADES[of] ? `<b>${GRENADES[of].name} grenade</b>${p(`${g.p.grenades?.[of] ?? 0} left`, "dim")}${p(GRENADES[of].help)}${told3(of)}${p(`Tap yourself to set it as a trap. ${TRAP_HELP}`, "dim")}${told3("trap")}` : "";
 		if (text) { box.innerHTML = text; box.hidden = false; document.body.classList.add("asked"); return; }
 	}
 	if (!at || !inside(l, at.x, at.y) || !g.explored[idx(l, at.x, at.y)]) return;
@@ -419,6 +430,25 @@ const CALM = "voidrogue.calm", PATIENCE = 10, calmOpen = () => kept(CALM, false)
 const EVER = "voidrogue.ever";
 /** All games on this device: how many, and how many times you got out, by difficulty. */
 interface Ever { games: number; out: number; best: Record<string, number>; kills: number; /** how many on each difficulty */ on?: Record<string, number> }
+/** The tips he has so far, in the order they came. Who has played before there was an order gets one for each of his games. */
+const TOLD = "voidrogue.tips"; let newest = "";
+function tips(): string[] {
+	const have = kept<string[] | null>(TOLD, null); if (have) return have.filter(id => id in TIPS);
+	const all = Object.keys(TIPS).sort(() => Math.random() - 0.5).slice(0, kept<Ever>(EVER, { games: 0, out: 0, best: {}, kills: 0 }).games); try { localStorage.setItem(TOLD, JSON.stringify(all)); } catch { /* private window */ } return all;
+}
+/** One more, or "" when he has them all. */
+function nextTip(): string {
+	const have = tips(), left = Object.keys(TIPS).filter(id => !have.includes(id)), id = left[Math.floor(Math.random() * left.length)] ?? "";
+	if (id) try { localStorage.setItem(TOLD, JSON.stringify([...have, id])); } catch { /* private window */ } return id;
+}
+/** The help, with what he has been told and what he has found out himself. */
+function openHelp() {
+	const have = tips(), found = (Object.keys(SECRETS) as Secret[]).filter(id => kept<string[]>(FOUND, []).includes(id) || knows(g, id)), all = Object.keys(TIPS).length, NAMES: Record<string, string> = { emp: "EMP", turret: "Sentry", override: "Override box" };
+	const of = (id: string) => { const k = id.split(".")[0]; return NAMES[k] ?? k[0].toUpperCase() + k.slice(1); };
+	$("tips-n").textContent = `${have.length} of ${all}`; $("tips").innerHTML = have.map(id => `<li>${esc(TIPS[id])}</li>`).join("") + (have.length < all ? `<li class="dim">Each game you finish, won or lost, brings one more.</li>` : "");
+	$("found-n").textContent = `${found.length} of ${Object.keys(SECRETS).length}`; $("found").innerHTML = found.map(id => `<li><b>${of(id)}</b>: ${esc(SECRETS[id])}</li>`).join("") || `<li class="dim">Nobody tells you these. Try things.</li>`;
+	$<HTMLDialogElement>("help").showModal();
+}
 let outro: import("./outro.ts").Outro | null = null, tolder = "";
 const pageOf = (id: string) => { $("end").dataset.page = id; $("end").querySelector(".card")!.scrollTop = 0; };
 const clock = (s: number) => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min` : `${Math.max(1, Math.round(s / 60))} min`, level = () => g.choir ? "Choir" : HARD[g.hard ?? 1];
@@ -436,6 +466,7 @@ function end() {
 		tolder = id; ever.games++; ever.kills += g.kills;
 		if (won) { ever.out++; const was = ever.best[level()]; if (!was || g.turn < was) ever.best[level()] = g.turn; }
 		if (!trial && !ever.out && ever.on.Normal >= PATIENCE && !calmOpen()) { openCalm(); $("end-which").textContent = "Calm"; $("end-new").hidden = false; }
+		if (!trial) newest = nextTip();
 		if (!trial) try { localStorage.setItem(EVER, JSON.stringify(ever)); } catch { /* private window */ }
 	}
 	const tiles = [[g.turn, "turns"], [clock(t.time), "at the game"], [g.kills, g.kills === 1 ? "kill" : "kills"], [`${g.left.filter((n, d) => n >= 0 || d === g.deck).length}/${DECKS.length}`, "decks"]];
@@ -449,6 +480,7 @@ function end() {
 		+ table("What you did", [line("Damage dealt", t.dealt), ...many(t.shots, k => k === "hands" ? "Blows struck" : `${WEAPONS[k as "pistol"].name} fired`), line("Grenades thrown and set", t.thrown), line("Doors welded and cut", t.welds), line("Generators saved", g.saved ?? 0), line("Things picked up", t.picked), line("Logs found", g.logs.filter(e => !e.way).length), line("Cards found", g.facts.filter(f => f.have || f.opened).length)])
 		+ table("Who fell", many(t.fell, k => ENEMIES[k as Actor["kind"]].name)) + table("What it cost", [line("Health lost", t.lost), line("Taken by your shield", t.shield), line("Alarms", t.alarms), ...many(t.by, k => k).slice(0, 8)])
 		+ table("All your games", [line("Games", ever.games), line("Got out", ever.out), ...many(ever.on ?? {}, k => `On ${k}`), line("Kills", ever.kills), ...Object.entries(ever.best).map(([k, n]) => line(`Fewest turns on ${k}`, n))]);
+	{ const id = trial ? "" : newest; $("end-tip").hidden = !id; $("end-tip").innerHTML = id ? `<b>Tip</b> ${esc(TIPS[id])}` : ""; }
 	pageOf("sum"); dlg.classList.toggle("won", won); dlg.classList.remove("told", "named"); dlg.showModal();
 	if (!won) return;
 	sound.theme();
@@ -485,6 +517,8 @@ const MOVES: Record<string, [number, number]> = {
 const ZOOMS = { min: 18, max: 150 };
 /** `free`: held by two fingers it may go past its ends for as long (see `settle`), but not so far off that the deck is out of the camera's reach. */
 const setZoom = (z: number, free = false) => { const was = zoom; zoom = free ? Math.max(Math.min(ZOOMS.min, Math.max(9, innerHeight / 55)), Math.min(320, z)) : Math.max(ZOOMS.min, Math.min(ZOOMS.max, Math.round(z))); pan = { x: pan.x * zoom / was, y: pan.y * zoom / was }; };
+// (one rest for each time the key is held down)
+let rested = false; addEventListener("keyup", () => { rested = false; });
 addEventListener("keydown", e => {
 	if (filming()) { if (!e.repeat) view3d!.skip(); return e.preventDefault(); }
 	if (document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -496,14 +530,14 @@ addEventListener("keydown", e => {
 	else if (e.code === "KeyF" || (e.code === "Enter" && aiming)) press("aim");
 	else if (e.code === "Tab" && aiming) nextTarget();
 	else if (e.code === "Escape") { pointed = null; allOfIt = false; halt(); stopAim(); hud(); }
-	else if (e.code === "Space" || e.code === "Period" || e.code === "Numpad5") press("wait");
+	else if (e.code === "Space" || e.code === "Period" || e.code === "Numpad5") { if (!e.repeat) press("wait"); else if (!resting && !rested && !aiming) { rested = true; rest(); } }
 	else if (e.code === "KeyQ") press("aegis");
 	else if (e.code === "KeyE") press("surge");
 	else if (e.code === "KeyR") press("ride");
 	else if (e.code === "KeyG") press("toss");
 	else if (e.code === "KeyT" && throwing) press("trap");
 	else if (e.code === "KeyL") { document.body.classList.toggle("log"); log(); }
-	else if (e.code === "KeyH" || e.key === "?") $<HTMLDialogElement>("help").showModal();
+	else if (e.code === "KeyH" || e.key === "?") openHelp();
 	else if (e.code === "KeyI") change({ details: !set.details });
 	else if (e.code === "KeyO") options();
 	else if (e.code === "KeyC") home = true;
@@ -514,10 +548,11 @@ addEventListener("keydown", e => {
 });
 // (a click leaves the keys with the game: Space would press the same button again)
 addEventListener("click", e => { if (e.detail && !document.querySelector("dialog[open]")) (document.activeElement as HTMLElement | null)?.blur(); });
+addEventListener("pointerup", () => { if (!document.querySelector("dialog[open]")) (document.activeElement as HTMLElement | null)?.blur(); });
 function press(id: string) {
 	halt(); askedOf = "";
 	if (g.over) return;
-	if (id === "aim") { if (throwing && target && same(target, g.p)) return; if (aiming && target) shoot(target); else startAim(); }
+	if (id === "aim") { if (aiming && target) shoot(target); else startAim(); }
 	else if (id.startsWith("t-")) { const kind = id.slice(2) as GrenadeId; if (throwing === kind) stopAim(); else if (g.p.grenades?.[kind]) takeGrenade(kind); }
 	else if (id === "toss") { if (throwing || carried().length) nextGrenade(); }
 	else if (id === "wait") { if (aiming) { stopAim(); hud(); } else step({ type: "wait" }); }
@@ -539,9 +574,11 @@ let holding = 0, held = false;
 $("slots").addEventListener("pointerdown", e => {
 	const id = (e.target as HTMLElement).closest("button")?.id ?? ""; clearTimeout(holding); held = false;
 	if (askedOf) { askedOf = ""; info(); }
+	// (Wait held down is a rest)
+	if (id === "wait" && !aiming && e.button !== 2) { holding = window.setTimeout(() => { held = true; rest(); }, 420); return; }
 	if (e.pointerType === "mouse" ? e.button === 2 : true) holding = window.setTimeout(() => { held = true; askedOf = id; info(); }, e.pointerType === "mouse" ? 0 : 420);
 });
-for (const type of ["pointerup", "pointercancel", "pointerleave"]) $("slots").addEventListener(type, e => { if ((e as PointerEvent).pointerType !== "mouse") clearTimeout(holding); });
+for (const type of ["pointerup", "pointercancel", "pointerleave"]) $("slots").addEventListener(type, e => { if ((e as PointerEvent).pointerType !== "mouse" || type === "pointerup") clearTimeout(holding); });
 $("slots").addEventListener("contextmenu", e => e.preventDefault());
 $("slots").addEventListener("click", e => { if (held) { held = false; return; } const b = (e.target as HTMLElement).closest("button"); if (b) press(b.id); });
 $("decks").addEventListener("click", e => {
@@ -572,7 +609,7 @@ $("logs").addEventListener("click", e => {
 });
 $("b-log").onclick = () => { shown = null; document.body.classList.toggle("log"); log(); };
 $("b-in").onclick = () => setZoom(zoom * 1.2); $("b-out").onclick = () => setZoom(zoom / 1.2);
-$("b-help").onclick = () => $<HTMLDialogElement>("help").showModal();
+$("b-help").onclick = () => openHelp();
 $("b-home").onclick = () => { home = true; };
 $("info").addEventListener("click", e => { if ((e.target as HTMLElement).closest("#more")) change({ details: !set.details }); });
 
@@ -605,7 +642,7 @@ form.addEventListener("input", () => {
 $("b-set").onclick = options;
 // (while you tilt the camera the panel lets the picture through)
 for (const [name, on] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false]] as const) (field("tilt") as HTMLInputElement).addEventListener(name, () => $("settings").classList.toggle("peek", on));
-$("o-help").onclick = () => { $<HTMLDialogElement>("settings").close(); $<HTMLDialogElement>("help").showModal(); };
+$("o-help").onclick = () => { $<HTMLDialogElement>("settings").close(); openHelp(); };
 $("o-menu").onclick = () => { $<HTMLDialogElement>("settings").close(); menu(); };
 $<HTMLDialogElement>("end").addEventListener("close", e => { const d = e.target as HTMLDialogElement; outro?.stop(); outro = null; if (d.returnValue === "look") { d.returnValue = ""; return; } if (d.returnValue === "menu") menu(); else restart(); d.returnValue = ""; });
 
@@ -626,7 +663,7 @@ function menu() {
 function play() { playing = true; view3d?.look(shownAs()); title.close(); sky.stop(); sound.turnDone(g, false); hud(); save(); void load3d(); }
 title.addEventListener("cancel", e => { e.preventDefault(); if (title.dataset.view !== "main") turnTo("main"); });
 $("t-go").onclick = play;
-$("t-new").onclick = () => turnTo("new"); $("t-credits").onclick = () => turnTo("credits"); $("t-set").onclick = options; $("t-help").onclick = () => $<HTMLDialogElement>("help").showModal();
+$("t-new").onclick = () => turnTo("new"); $("t-credits").onclick = () => turnTo("credits"); $("t-set").onclick = options; $("t-help").onclick = () => openHelp();
 for (const b of title.querySelectorAll<HTMLElement>(".back")) b.onclick = () => turnTo("main");
 $("t-start").addEventListener("submit", e => {
 	e.preventDefault();
@@ -735,7 +772,7 @@ canvas.addEventListener("pointerup", e => {
 	if (g.over) return;
 	const at = cellAt(e), l = g.level, foe = inside(l, at.x, at.y) && visible(g, at) ? standing(at) : undefined;
 	document.body.classList.remove("log");
-	if (walking.length) return halt();
+	if (walking.length || resting) return halt();
 	if (!inside(l, at.x, at.y)) return;
 	if (aiming) { if (same(at, g.p) && !throwing && !craning) stopAim(); else if (target && same(target, at)) shoot(at); else { target = at; info(); } hud(); }
 	else if (foe && !byHand(foe)) { if (e.pointerType === "mouse") shoot(foe); else startAim(foe); }

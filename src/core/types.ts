@@ -69,6 +69,8 @@ export interface Actor extends Pos {
 	/** how often the Overseer has called for help in his room; the alarm he gave when he saw you: when he last sent the lift, and how often */
 	calls?: number; rang?: { at: number; n: number };
 	/** the shield he wears: what is left of it, what it holds, and when something last hit him. broke: at half his health he fell back into smoke, and for so many turns he still goes */
+	/** a sergeant has one grenade: it is gone */
+	threw?: true;
 	/** has found somebody dead, and minds nothing else until you are close */
 	busy?: true;
 	guard?: { n: number; most: number; hit: number }; broke?: number;
@@ -95,6 +97,7 @@ export interface Level {
 	/** smoke of a grenade, cell by cell */ clouds?: (Pos & { t: number })[]; mines?: Mine[];
 	/** what you can walk over */ chairs?: (Pos & { kind: ChairKind; dir: Dir })[]; remains?: Remains[]; traps?: Trap[];
 	/** those that fell here, and lie here */ fallen?: Fallen[]; /** what fire and force have left on the floor */ marks?: Mark[];
+	/** grenades of theirs that lie there: turns until they go off */ live?: (Pos & { t: number })[];
 	works?: Works[];
 	/** puddles (water.ts) */ wet?: (Pos & { size: number; seed: number })[];
 	/** the room where the crew had its party, by number: the lamps are out there, and a ball of mirrors turns */ disco?: number;
@@ -138,7 +141,7 @@ export interface Game {
 	/** the other decks as you left them (null: the one you are on), and when that was (-1: never seen) */
 	decks: ({ level: Level; explored: number[] } | null)[]; left: number[]; p: Player; facts: Fact[]; logs: { title: string; text: string; deck: string; /** not found but heard: the Overseer, and by which way */ way?: "head" | "speaker" | "face"; /** you have marked it */ star?: true; /** the turn it was found */ at?: number }[];
 	explored: number[]; vis: number[]; alarm: number; suspicion: number; half: boolean; nextId: number;
-	/** you have fired in this turn */ fired?: boolean;
+	/** you have fired in this turn */ fired?: boolean; /** where you have dug yourself in, and for how many turns they have known it */ sat?: Pos & { n: number };
 	/** beyond a nightmare (hard is 3 then): the troopers get up again as well, most decks are dark, and he leaves you no peace */ choir?: true;
 	/** the cold is in your joints: the next step is a slow one */ chill?: boolean; /** counted for the end */ tally?: Tally; /** what you know of each card, as you have last looked at it */ noted?: Record<string, string>; /** lines of his from your earlier games: he says others first */ heard?: string[]; /** secrets you have come upon, in this game or an earlier one (secrets.ts) */ found?: string[];
 	msgs: Msg[]; events: Ev[]; over: "" | "dead" | "won"; killer: string; /** the hit you died of: by whom, as it stands in a sentence, what you still had, and what it did */ last?: { who: string; hp: number; shield: number; dmg: number }; kills: number; /** generators shut down by hand */ saved?: number; /** the Overseer: what he has said and done, how long he keeps quiet, and what he is about to do */ marr?: { said: string[]; quiet: number; /** what he will keep to himself in this game has been drawn */ drawn?: true; /** the lines you have heard */ lines?: string[]; now?: { deed: "help" | "offer"; t: number; room: number; still: number } }; /** 0 calm, 1 normal, 2 hard, 3 nightmare */ hard?: Hardness;

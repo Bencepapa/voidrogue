@@ -361,6 +361,7 @@ export function danger(g: Game): { x: number; y: number; acid: boolean; fire?: b
 	// (his mark burns on the floor, whether or not you see him)
 	for (const a of l.actors) if (a.kind === "overseer" && a.state === "aim" && a.mark && !visible(g, a)) out.push(...signal(l, a.mark).map(q => ({ ...q, acid: false })));
 	for (const q of worksNext(l)) if (g.explored[idx(l, q.x, q.y)]) out.push({ ...q, acid: false });
+	for (const q of l.live ?? []) if (q.t === 1 && g.explored[idx(l, q.x, q.y)]) for (const c of around(l, q, 1)) if (clear(l, q, c)) out.push({ ...c, acid: false });
 	// (what blows up on the next turn)
 	for (const c of l.cover) if ((c.over === 1 || c.lit === 1) && BLASTS[c.kind] && c.leak?.length !== 0) for (const q of around(l, c, 2)) if (Math.hypot(q.x - c.x, q.y - c.y) <= 2.3 && clear(l, c, q)) out.push({ ...q, acid: false });
 	return out;
@@ -590,6 +591,11 @@ export function flow(l: Level, c: Pos): Pos[] {
 }
 /** A loader runs on what it carries. It is all pipes and pistons and gives no spark of its own, so the fuel lies there until something else lights it. */
 const LOADER_CELLS = 5;
+/** What a spitter had in it. */
+function leakAcid(g: Game, a: Actor) {
+	const l = g.level, wet = [{ x: a.x, y: a.y }, ...withRng(g, r => r.shuffle(DIRS.map(([dx, dy]) => ({ x: a.x + dx, y: a.y + dy })))).slice(0, a.elite ? 5 : 3)].filter(q => tile(l, q.x, q.y) === FLOOR && !coverAt(l, q.x, q.y) && !l.pools?.some(o => same(o, q)));
+	l.pools = [...(l.pools ?? []), ...wet.map((q, i) => ({ ...q, t: i ? 4 : 6 }))]; if (wet.length && visible(g, a)) say(g, "Acid runs out of the dead spitter.", "warn");
+}
 function drain(g: Game, a: Pos) {
 	const l = g.level, floor = (q: Pos) => tile(l, q.x, q.y) === FLOOR && !coverAt(l, q.x, q.y), wet = [{ x: a.x, y: a.y }, ...flow(l, a)].filter((q, i, all) => floor(q) && !spilled(l, q) && all.findIndex(o => same(o, q)) === i).slice(0, LOADER_CELLS);
 	// (where it burns already, that burns as well)
@@ -922,7 +928,8 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 		return;
 	}
 	g.level.actors.splice(g.level.actors.indexOf(a), 1); lie(g.level, a);
-	if (a.kind === "brute") drain(g, a);
+	if (a.kind === "trooper" && a.elite && !a.threw) { a.threw = true; g.level.items.push({ x: a.x, y: a.y, kind: "grenade", id: "frag", n: 1 }); if (visible(g, a)) say(g, "He never threw his grenade. It rolls out of his hand.", "good"); }
+	if (a.kind === "brute") drain(g, a); else if (a.kind === "spitter") leakAcid(g, a);
 	else if ((ENEMIES[a.kind].machine || a.kind === "mender" || a.kind === "turret") && light(g, a, delay + 80) && visible(g, a)) say(g, `Sparks fly from the broken ${called(a)}.`, "warn");
 	if (a.kind !== "egg" && !a.again) { g.kills++; fell(g, a.kind); }
 	if (REBUILT.has(a.kind) && !a.again && (g.hard ?? 1) > 1) (g.level.wrecks ??= []).push({ a, t: 0 });
@@ -1025,14 +1032,13 @@ export function aim(g: Game, at: Pos): Shot {
 		if (steps(g.p, at) > def.range) return { ...out, why: "Too far" };
 		out.cells = line(g.p, at).slice(1);
 		const a = who(at.x, at.y);
-		// (the first one in the way takes all of it. A better pistol goes on through him, for half, and the best through two)
-		const way = w.id !== "pistol" ? [at] : a?.kind === "camera" ? line(g.p, at).slice(1) : ray(l, g.p, at, def.range).filter(c => visible(g, c)), deep = low(l, at.x, at.y); let left = w.id === "pistol" ? w.mk : 1, power = base, passed = false;
+		// (the first one in the way takes all of it)
+		const way = w.id !== "pistol" ? [at] : a?.kind === "camera" ? line(g.p, at).slice(1) : ray(l, g.p, at, def.range).filter(c => visible(g, c)), deep = low(l, at.x, at.y); let passed = false;
 		if (w.id === "pistol" && (a || bodies(l, g.p, at).length)) for (const c of way) {
 			const b = who(c.x, c.y), it = same(c, at); if (it) passed = true;
 			if (!b || (!it && (b.down || b.kind === "cleaner" || b.kind === "egg" || b.kind === "camera" || b.ally || (b.kind === "turret" && b.state === "off") || (low(l, c.x, c.y) && !deep)))) continue;
-			const h = hitOnActor(g, b, power); if (power < base) h.why.push("through another"); out.hits.push({ a: b, ...h }); onCover(h.cover, coverCost(power));
-			power /= 2;
-			if (!--left) { if (!passed && a) out.blocked = b; out.cells = out.cells.slice(0, Math.max(1, out.cells.findIndex(q => same(q, c)) + 1 || out.cells.length)); break; }
+			const h = hitOnActor(g, b, base); out.hits.push({ a: b, ...h }); onCover(h.cover, coverCost(base));
+			{ if (!passed && a) out.blocked = b; out.cells = out.cells.slice(0, Math.max(1, out.cells.findIndex(q => same(q, c)) + 1 || out.cells.length)); break; }
 		}
 		else if (a) { const h = hitOnActor(g, a, base); out.hits.push({ a, ...h }); onCover(h.cover, coverCost(base)); }
 		else { onCover(coverAt(l, at.x, at.y), base); out.mines = l.mines?.filter(m => same(m, at)); }
@@ -1079,7 +1085,6 @@ function fire(g: Game, at: Pos): boolean {
 	}
 	if (w.id === "shotgun") for (const { a } of s.hits) shove(g, a);
 	for (const c of s.covers) { if (!s.hits.some(h => h.cover === c.c)) chips(g, c.c, g.p, 90, w.id === "shotgun"); damageCover(g, c.c, c.dmg, 90, w.id !== "laser"); }
-	if (w.id === "pistol" && s.hits.length > 1) discover(g, "pistol.through");
 	if (w.id === "shotgun" && s.covers.some(c => !l0.cover.includes(c.c))) discover(g, "shotgun.cover");
 	if (w.id === "laser") { if (s.weld) discover(g, "laser.weld"); if ((s.path?.length ?? 0) > 2) discover(g, "laser.mirror"); if (s.covers.some(c => c.c.kind === "fueltank" && !l0.cover.includes(c.c))) discover(g, "laser.tank"); }
 	if (s.mines?.length) discover(g, "trap.shot");
@@ -1242,7 +1247,7 @@ function bay(g: Game, w: Works) {
 	const here = (q: Pos) => airless(l, w, q), full = (c: Pos) => !!actorAt(l, c.x, c.y) || same(c, p), order = <T extends Pos>(all: T[]) => all.filter(here).sort((a, b) => Math.min(...sill(w).map(c => steps(c, a))) - Math.min(...sill(w).map(c => steps(c, b))));
 	const gone = (from: Pos, to: Pos, more: object) => g.events.push({ type: "gone", at: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, delay: 0, ...more });
 	// nothing burns out there, and nothing stays wet
-	for (const key of ["pools", "clouds", "spills", "mines"] as const) if (l[key]) (l[key] as Pos[]) = (l[key] as Pos[]).filter(q => !here(q));
+	for (const key of ["pools", "clouds", "spills", "mines", "live"] as const) if (l[key]) (l[key] as Pos[]) = (l[key] as Pos[]).filter(q => !here(q));
 	for (const c of l.cover) if (here(c)) delete c.lit;
 	for (const c of l.cover.filter(c => LOOSE.has(c.kind) && here(c))) { l.cover.splice(l.cover.indexOf(c), 1); gone(c, mid, { of: c.kind }); }
 	if (l.fallen) l.fallen = l.fallen.filter(f => !here(f));
@@ -1472,14 +1477,14 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		if (l.terminal.used) { say(g, "The console is burnt out."); return "no"; }
 		l.terminal.used = true;
 		// (burnt out, they smoke for a while. A sentry that is yours has its own box, and hears nothing of it)
-		const n = { camera: 0, turret: 0 };
-		for (const a of l.actors) if ((a.kind === "camera" || a.kind === "turret") && a.state !== "off" && !a.ally) {
+		const n = { camera: 0, turret: 0 }, hisRoom = l.actors.filter(a => a.kind === "overseer" && !a.visit).map(a => l.roomAt[idx(l, a.x, a.y)]), his = (a: Actor) => a.kind === "turret" && hisRoom.includes(l.roomAt[idx(l, a.x, a.y)]), held = l.actors.filter(a => his(a) && a.state !== "off" && !a.ally).length;
+		for (const a of l.actors) if ((a.kind === "camera" || a.kind === "turret") && a.state !== "off" && !a.ally && !his(a)) {
 			a.state = "off"; a.t = 0; a.goal = null; delete a.stun; n[a.kind]++; const q = drawnAt(a); (l.smoulder ??= []).push({ x: q.x, y: q.y, up: a.kind === "camera" ? 0.85 : 0.5, t: SMOULDERS + a.id % 4 });
 			if (visible(g, a)) { float(g, a, "OFF", "info"); g.events.push({ type: "boom", at: q, r: 0, delay: 60, hue: "emp" }); }
 		}
 		g.suspicion = 0; cue(g, "console", to);
 		const some = [n.camera ? `${n.camera} camera${n.camera > 1 ? "s" : ""}` : "", n.turret ? `${n.turret} sentr${n.turret > 1 ? "ies" : "y"}` : ""].filter(Boolean).join(" and ");
-		say(g, `You overload the lines of this deck. ${some ? `${some[0].toUpperCase()}${some.slice(1)} burn${n.camera + n.turret > 1 ? "" : "s"} out.` : "Nothing was left on them."}`, "good");
+		say(g, `You overload the lines of this deck. ${some ? `${some[0].toUpperCase()}${some.slice(1)} burn${n.camera + n.turret > 1 ? "" : "s"} out.` : "Nothing was left on them."}${held ? ` ${held > 1 ? `${held} sentries do` : "One sentry does"} not answer: somebody else holds ${held > 1 ? "them" : "it"}.` : ""}`, "good");
 		return "used";
 	}
 	const cover = coverAt(l, to.x, to.y);
@@ -1644,6 +1649,7 @@ function endTurn(g: Game) {
 	const l = g.level, p = g.p;
 	g.turn++; tally(g).decks[g.deck]++;
 	if (g.over === "") blaze(g);
+	fuses(g);
 	boil(g);
 	runOut(g);
 	if (l.pools) {
@@ -1672,10 +1678,10 @@ function endTurn(g: Game) {
 		else if (a.kind === "turret") (a.ally ? ally : turret)(g, a);
 		else if (a.kind === "egg") egg(g, a);
 		else {
-			// (a crawler is quick: it goes two cells, but does not bite at the end of them)
+			// (a crawler is quick: it goes two cells, but does not bite at the end of them. From Hard on it goes one and bites)
 			const quick = a.kind === "crawler" && a.state === "hunt" && (g.hard ?? 1) > 0 && steps(a, p) > 1;
 			walker(g, a);
-			if (quick && l.actors.includes(a) && g.over === "" && steps(a, p) > 1) { tread(g, a); if (l.actors.includes(a) && burns(l, a.x, a.y)) scorch(g, a); if (l.actors.includes(a)) walker(g, a); }
+			if (quick && l.actors.includes(a) && g.over === "" && (steps(a, p) > 1 || tierOf(g) >= HARDER)) { tread(g, a); if (l.actors.includes(a) && burns(l, a.x, a.y)) scorch(g, a); if (l.actors.includes(a)) walker(g, a); }
 		}
 		tread(g, a);
 	}
@@ -1861,6 +1867,34 @@ function flank(g: Game, a: Actor, goal: Pos, here: number, can: (x: number, y: n
 const unlit = (g: Game) => !!g.level.dark && g.hard !== 3 && !litAt(g.level, g.p);
 /** From how far somebody who is busy with the dead notices you. */
 const BUSY = 4;
+/** You have sat in one place for three turns: a sergeant throws his grenade there. He need not see you, he can bounce it round a corner; but not through a shut door. */
+const SAT = 3, LOB = { from: 3, way: 9, fuse: 2, dmg: 30 };
+function lob(g: Game, a: Actor, seesYou: boolean): boolean {
+	const l = g.level, p = g.p, to = seesYou || !a.goal ? { x: p.x, y: p.y } : { x: a.goal.x, y: a.goal.y };
+	if ((g.sat?.n ?? 0) < SAT || steps(to, p) > 1 || steps(a, to) < LOB.from || tile(l, to.x, to.y) === WALL || coverAt(l, to.x, to.y)) return false;
+	if (l.actors.some(o => o !== a && !o.ally && !o.down && o.state !== "off" && steps(o, to) <= 1)) return false;
+	const way = path(l, a, to, (x, y) => tile(l, x, y) !== WALL && !(doorAt(l, x, y) && !doorAt(l, x, y)!.open)); if (!way.length || way.length > LOB.way) return false;
+	a.threw = true; a.state = "hunt"; a.t = 0; a.dir = dirTo(a, way[0]) as Dir; (l.live ??= []).push({ ...to, t: LOB.fuse });
+	const turn = clear(l, a, to) ? undefined : way.find(q => clear(l, q, to)), from = { x: a.x, y: a.y };
+	if (turn) g.events.push({ type: "toss", id: "frag", from, to: { x: turn.x, y: turn.y }, delay: 0 }, { type: "toss", id: "frag", from: { x: turn.x, y: turn.y }, to, delay: 260 }); else g.events.push({ type: "toss", id: "frag", from, to, delay: 0 });
+	cue(g, "beep", to); say(g, turn ? "A grenade bounces round the corner! Two turns." : "The sergeant throws a grenade! Two turns.", "bad"); return true;
+}
+/** The grenades of theirs that lie about. */
+function fuses(g: Game) {
+	const l = g.level, p = g.p;
+	for (const q of [...l.live ?? []]) {
+		if (--q.t > 0) { cue(g, "beep", q); continue; }
+		l.live = l.live!.filter(o => o !== q); const near = (o: Pos) => steps(o, q) <= 1 && clear(l, q, o);
+		g.events.push({ type: "boom", at: { x: q.x, y: q.y }, r: 1, delay: 0 }); mark(l, q, "crater", 1.3); noise(g, q, GRENADES.frag.noise);
+		if (near(p) && g.over === "") hurtPlayer(g, q, "The sergeant's grenade", LOB.dmg, 1, true); else say(g, "The grenade goes off where you sat.", "good");
+		for (const a of l.actors.filter(near)) if (l.actors.includes(a)) hurtActor(g, a, LOB.dmg, 60);
+		for (const c of l.cover.filter(near)) damageCover(g, c, 40, 120);
+		burstPipes(g, near, 100); blastDoors(g, q, near, 25, 100);
+	}
+	if (!l.live?.length) delete l.live;
+	const s = g.sat, known = l.actors.some(a => hunting(a) && steps(a, p) <= 12);
+	g.sat = { ...(s && steps(s, p) <= 1 ? { x: s.x, y: s.y, n: known ? s.n + 1 : 0 } : { x: p.x, y: p.y, n: 0 }) };
+}
 function walker(g: Game, a: Actor) {
 	if (a.busy && a.state !== "idle") delete a.busy;
 	const l = g.level, p = g.p, dist = Math.hypot(a.x - p.x, a.y - p.y), seesYou = dist <= sightOf(l) - 1 && sees(l, a, p) && !(a.state === "idle" && unlit(g) && dist > DARK_SIGHT[g.hard ?? 1] + 0.5) && !(a.busy && dist > BUSY + 0.5), def = ENEMIES[a.kind];
@@ -1956,6 +1990,7 @@ function walker(g: Game, a: Actor) {
 		hurtPlayer(g, a, nameOf(a), damageOf(a), 1, true);
 		return;
 	}
+	if (a.kind === "trooper" && a.elite && !a.threw && tierOf(g) >= HARDER && lob(g, a, seesYou)) return;
 	if (a.kind === "trooper") {
 		const fires = () => { g.events.push({ type: "shot", from: { x: a.x, y: a.y }, to: { x: p.x, y: p.y }, by: "bullet", delay: 0 }); hurtPlayer(g, a, nameOf(a), damageOf(a)); a.state = "move"; };
 		if (a.state === "aim") {
@@ -2278,12 +2313,18 @@ export function knowsWay(g: Game, deck: number): boolean {
 export function unseen(g: Game, deck: number): { rooms: number; lifts: Lift[] } {
 	const here = deck === g.deck, l = levelOf(g, deck), explored = here ? g.explored : g.decks[deck]!.explored;
 	if (!here && g.left[deck] < 0) return { rooms: 0, lifts: [] };
+	// (nothing changes on a deck while you are away: only what your cards would open there, and which decks you have been on)
+	const key = `${g.left.join()}|${g.p.cards.join()}|${g.deck}`, was = here ? undefined : seenOnce.get(l); if (was?.key === key) return was.is;
+	const is = count(); if (!here) seenOnce.set(l, { key, is }); return is;
+	function count() {
 	const d = flood(l, l.start, (x, y) => tile(l, x, y) !== WALL && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!)));
 	return {
 		rooms: l.rooms.filter(r => d[idx(l, r.x + (r.w >> 1), r.y + (r.h >> 1))] >= 0 && !explored[idx(l, r.x + (r.w >> 1), r.y + (r.h >> 1))]).length,
 		lifts: l.lifts.filter(x => d[idx(l, x.x, x.y)] >= 0 && x.to !== g.deck && g.left[x.to] < 0),
 	};
+	}
 }
+const seenOnce = new WeakMap<Level, { key: string; is: { rooms: number; lifts: Lift[] } }>();
 
 /** The one thing to do next, for the top of the screen, and the deck to do it on. */
 /** When Surge would help most: they are many, your cell is about to be hit, or you had better get out of here. */
@@ -2303,7 +2344,7 @@ export function objective(g: Game): { text: string; color: Color | null; deck: n
 	if (use) return go(`${use.color === "white" ? "To the lifeboat! " : ""}Take the ${use.color} card to ${where(g, use.doors[0])}`, use.color, use.doors[0].deck);
 	if (get) return go(`Find the ${get.color} card in ${where(g, get.card!)}`, get.color, get.card!.deck);
 	// nothing certain: look where you have not been, here first
-	const been = DECKS.map((_, d) => d).filter(d => d === g.deck || g.left[d] >= 0).sort((a, b) => Number(b === g.deck) - Number(a === g.deck)).map(d => ({ d, ...unseen(g, d) }));
+	const mine = { d: g.deck, ...unseen(g, g.deck) }, been = mine.rooms ? [mine] : [mine, ...DECKS.map((_, d) => d).filter(d => d !== g.deck && g.left[d] >= 0).map(d => ({ d, ...unseen(g, d) }))];
 	const door = chain.find(f => f.doors.length && !f.have), why = door ? `Find the ${door.color} card for ${where(g, door.doors[0])}` : "Find a way off this station", color = door?.color ?? null;
 	// (this deck first, then new ones, then what was left behind)
 	const more = [been.find(b => b.rooms && b.d === g.deck), been.find(b => b.lifts.length), been.find(b => b.rooms)].find(b => b);

@@ -479,6 +479,7 @@ export class Things {
 			this.at(l.terminal, 0.02).add(o);
 		}
 		for (const m of l.mines ?? []) if (known(m)) m.ids.slice(0, 4).forEach((id, i, all) => { this.sprite("grenade " + id, { x: m.x + (i - (all.length - 1) / 2) * 0.24, y: m.y }, 0.24, 0.55, false, c => item(c, { kind: "grenade", id, n: 1, x: 0, y: 0 }, 0)); });
+		for (const q of l.live ?? []) if (known(q)) this.sprite("grenade frag", q, 0.24, 0.55, false, c => item(c, { kind: "grenade", id: "frag", n: 1, x: 0, y: 0 }, 0));
 		// what burns for a while (the fires that stay are the engine's), and doors the deck has shut
 		const deep = (q: Pos) => floorAt(l, q);
 		this.water.set(l.cover.filter(c => c.kind === "fountain" && visible(g, c)).map(c => ({ x: c.x, y: c.y, up: 0.02 + floorAt(l, c) })), l.dark ? 0.35 : 0.85);
@@ -642,6 +643,7 @@ export class Things {
 		for (const d of l.doors) if (d.lock && g.explored[idx(l, d.x, d.y)]) cell(d, COLOR_HEX[d.lock], 0.75);
 		for (const q of o.route) cell(q, "#ffffff", 0.7, 0.3);
 		for (const m of l.mines ?? []) for (let y = m.y - 1; y <= m.y + 1; y++) for (let x = m.x - 1; x <= m.x + 1; x++) if (tile(l, x, y) !== WALL && g.explored[idx(l, x, y)]) cell({ x, y }, armed(g, m) ? "#ffc65c" : "#8d9ab0", 0.22);
+		for (const m of l.live ?? []) if (m.t > 1) for (let y = m.y - 1; y <= m.y + 1; y++) for (let x = m.x - 1; x <= m.x + 1; x++) if (tile(l, x, y) !== WALL && g.explored[idx(l, x, y)]) cell({ x, y }, "#ff7a28", 0.4);
 		if (o.shot?.ok) for (const q of o.shot.cells) cell(q, "#ffd23d", 0.4);
 		// (where fuel would run)
 		if (o.shot?.ok) for (const q of o.shot.wet ?? []) cell(q, "#ffa21a", 0.5, 0.8);

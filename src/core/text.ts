@@ -25,7 +25,7 @@ export const GRENADES: Record<GrenadeId, { name: string; noise: number; pick: st
 export const TRAP_HELP = "At your feet it is a trap. It sleeps while you stand beside it. Step away, and it goes off when an enemy comes beside it. You never set it off by walking, but the blast hurts you too.";
 export const WARES: Record<WareId, { name: string; drain: number; pick: string; help: string }> = {
 	aegis: { name: "Aegis", drain: 1, pick: "Your shield holds twice as long. It switches itself on.", help: "Hits drain only half as much shield. Uses 1 energy a turn. It switches itself on at the first hit, and off after the fight." },
-	surge: { name: "Surge", drain: 2, pick: "You act twice each turn, as long as your energy lasts.", help: "You act twice each turn. Uses 2 energy a turn." },
+	surge: { name: "Surge", drain: 3, pick: "You act twice each turn, as long as your energy lasts.", help: "You act twice each turn. Uses 3 energy a turn." },
 };
 export interface Foe {
 	name: string; /** what a stronger one is called */ elite: string; hp: number; dmg: number; shots: number;
@@ -57,6 +57,7 @@ export const ENEMIES: Record<ActorKind, Foe> = {
 };
 /** What is different about them from a difficulty on (2 hard, 4 the choir), in place of the help above. */
 export const FIERCER: Partial<Record<ActorKind, [from: number, help: string]>> = {
+	crawler: [2, "Goes two cells a turn, or one and then bites: two cells away is not safe. Weak alone, but they come five at a time. Cannot open doors. Shoot them before they are there, best with the shotgun."],
 	spitter: [2, "Spits as soon as it sees you, then keeps its distance for two turns. Cover does not help. Step out of the acid, and catch it before it spits again."],
 	stalker: [2, "Crouches for one turn, then leaps at you, over cover too. One step aside is not enough: shoot it, shut a door, or be two steps away."],
 	trooper: [4, "A crew member the implant kept walking. Shoots as soon as it sees you. Uses cover and opens doors."],

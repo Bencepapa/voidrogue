@@ -59,7 +59,7 @@ test("wetware does what its text says", () => {
 	g.p.on = ["surge"]; assert.equal(hitOnPlayer(g, from, 20).dmg, 10);
 	g.p.wares = ["aegis", "surge"]; g.p.on = [];
 	act(g, { type: "ware", id: "surge" });
-	act(g, { type: "wait" }); assert.equal(g.turn, 0); act(g, { type: "wait" }); assert.equal(g.turn, 1); assert.equal(g.p.energy, 18);
+	act(g, { type: "wait" }); assert.equal(g.turn, 0); act(g, { type: "wait" }); assert.equal(g.turn, 1); assert.equal(g.p.energy, 17);
 	act(g, { type: "ware", id: "surge" });
 	act(g, { type: "ware", id: "aegis" }); foe(g, "skitter", 6, 5).state = "hunt";
 	act(g, { type: "wait" }); assert.equal(g.p.shield, 30, "11 damage costs 6 shield");
@@ -505,6 +505,8 @@ test("a crawler goes two cells a turn, and bites only when it was beside you", (
 	const g = hall(), a = hunting(foe(g, "crawler", 12, 5)); act(g, { type: "wait" }); assert.equal(a.x, 10); act(g, { type: "wait" }); act(g, { type: "wait" }); assert.equal(a.x, 6); assert.equal(g.p.shield, 36);
 	act(g, { type: "wait" }); assert.ok(g.p.shield < 36);
 	const c = hall(); c.hard = 0; const b = hunting(foe(c, "crawler", 12, 5)); act(c, { type: "wait" }); assert.equal(b.x, 11);
+	// from Hard on: one step, and it bites; after two it does not
+	const h = hall(); h.hard = 2; const d = hunting(foe(h, "crawler", 8, 5)); act(h, { type: "wait" }); assert.equal(d.x, 6); assert.equal(h.p.shield, 36); d.x = 7; act(h, { type: "wait" }); assert.equal(d.x, 6); assert.ok(h.p.shield < 36);
 });
 test("hard: they keep coming, a shot camera brings somebody, the shield waits longer; packs are mixed, and in a nightmare some are from below", () => {
 	const come = [0, 0, 0, 0], far = [0, 0, 0, 0], mixed = [0, 0, 0, 0], own = PACKS.map(p => new Set(p.flatMap(([, who]) => who)));
@@ -1044,11 +1046,11 @@ test("a turret is cover whether it is on or not, and whoever stands in the way t
 	assert.equal(hitOnPlayer(g, s, 20).dmg, 20);
 	// one of his own before him: half for you, the other half for that one
 	const b = foe(g, "rewired", 5, 4); b.id = 803; b.hp = b.max = 60; b.stun = 99; assert.equal(hitOnPlayer(g, s, 20).dmg, 10); assert.equal(hitOnPlayer(g, s, 20, true).dmg, 20);
-	// the plain pistol stops in him, a better one goes on through him, the best through two
+	// the pistol stops in him, however good it is: only the laser goes on
 	const c = foe(g, "rewired", 7, 4); c.id = 804; for (const q of [s, c]) { q.hp = q.max = 60; q.stun = 99; } g.p.hand = 0; const w = g.p.weapons[0]; assert.equal(w.id, "pistol"); w.mk = 1;
 	const hits = () => aim(g, s).hits.map(h => [h.a.id, h.dmg]); assert.deepEqual(hits(), [[803, 10]]); assert.equal(aim(g, s).blocked, b);
-	w.mk = 2; assert.deepEqual(hits(), [[803, 15], [804, 8]]); w.mk = 3; assert.deepEqual(hits(), [[803, 20], [804, 10], [802, 5]]); assert.equal(aim(g, s).blocked, undefined);
-	act(g, { type: "fire", x: 8, y: 4 }); assert.deepEqual([b.hp, c.hp, s.hp], [40, 50, 55]);
+	w.mk = 2; assert.deepEqual(hits(), [[803, 15]]); w.mk = 3; assert.deepEqual(hits(), [[803, 20]]);
+	act(g, { type: "fire", x: 8, y: 4 }); assert.deepEqual([b.hp, c.hp, s.hp], [40, 60, 60]);
 	// he shoots through the others
 	for (const q of [b, c]) q.stun = 99; delete s.stun; s.state = "aim"; const was = b.hp + c.hp; act(g, { type: "wait" }); assert.ok(b.hp + c.hp < was);
 });
@@ -1150,8 +1152,8 @@ test("a hangar: seen through the glass, not shot at; its door empties it, and on
 
 test("both wetwares run at once, for the energy of both; Surge goes first when it runs out", () => {
 	const g = hall(), p = g.p; p.wares = ["aegis", "surge"]; act(g, { type: "ware", id: "surge" }); act(g, { type: "ware", id: "aegis" }); assert.deepEqual([...p.on].sort(), ["aegis", "surge"]);
-	act(g, { type: "wait" }); act(g, { type: "wait" }); assert.equal(g.turn, 1); assert.equal(p.energy, 17);
-	p.energy = 5; act(g, { type: "wait" }); act(g, { type: "wait" }); assert.equal(p.energy, 2); assert.deepEqual(p.on, ["aegis"]);
+	act(g, { type: "wait" }); act(g, { type: "wait" }); assert.equal(g.turn, 1); assert.equal(p.energy, 16);
+	p.energy = 7; act(g, { type: "wait" }); act(g, { type: "wait" }); assert.equal(p.energy, 3); assert.deepEqual(p.on, ["aegis"]);
 	const h = hall(); h.p.wares = ["aegis", "surge"]; h.p.on = ["surge"]; foe(h, "skitter", 6, 5).state = "hunt"; for (let i = 0; i < 12 && h.p.on.length < 2; i++) act(h, { type: "wait" }); assert.ok(h.p.on.includes("aegis"), "it comes on by itself beside Surge");
 });
 test("the shield holds 30, and 20 from Hard on; power cells charge it to twice that, half of it each", () => {
@@ -1210,6 +1212,22 @@ test("come back later, and those who moved in stand round the dead; they notice 
 	}
 	console.log(`husks ${husks}, beasts ${beasts}`); assert.ok(husks > 5 && beasts > 0);
 	const g = hall(), a = foe(g, "crawler", 14, 5); a.busy = true; act(g, { type: "wait" }); act(g, { type: "wait" }); assert.equal(a.state, "idle"); g.p.x = 11; act(g, { type: "wait" }); act(g, { type: "wait" }); assert.notEqual(a.state, "idle"); assert.ok(!a.busy);
+});
+
+test("a sergeant throws his grenade at who sits still from Hard on, round a corner too; you have two turns; he drops it if he dies first", () => {
+	const at = (hard: 1 | 2, x = 12, y = 5) => { const g = hall(), a = foe(g, "trooper", x, y); g.hard = hard; Object.assign(a, { elite: true, state: "hunt", hp: 900, max: 900, goal: { x: 5, y: 5 } }); g.p.hp = g.p.maxHp = 900; g.p.shield = g.p.maxShield = 0; return { g, a }; };
+	{ const { g } = at(1); for (let i = 0; i < 12; i++) act(g, { type: "wait" }); assert.ok(!g.level.live && !g.level.marks, "not on Normal"); }
+	const { g, a } = at(2); let n = 0; while (!g.level.live && n++ < 12) act(g, { type: "wait" }); assert.ok(g.level.live && n >= 3 && n < 8, `${n}`); assert.ok(a.threw); assert.equal(danger(g).length, 0); a.stun = 99;
+	act(g, { type: "move", dx: 0, dy: 1 }); assert.equal(danger(g).length, 9); const hp = g.p.hp; act(g, { type: "move", dx: 0, dy: 1 }); assert.equal(g.p.hp, hp, "two steps are enough"); assert.ok(!g.level.live && g.level.marks!.some(m => m.kind === "crater"));
+	const s = at(2); n = 0; while (!s.g.level.live && n++ < 12) act(s.g, { type: "wait" }); s.a.stun = 99; const was = s.g.p.hp; act(s.g, { type: "wait" }); act(s.g, { type: "wait" }); assert.equal(was - s.g.p.hp, 30);
+	// a wall between, and a way round it
+	const c = at(2, 9, 7); for (let y = 1; y < 8; y++) c.g.level.tiles[y * 20 + 7] = WALL; look(c.g); n = 0; assert.ok(!sees(c.g.level, c.a, c.g.p)); c.g.sat = { x: 5, y: 5, n: 9 }; act(c.g, { type: "wait" }); assert.ok(c.g.level.live, "round the corner"); assert.equal(c.g.events.filter(e => e.type === "toss").length, 2);
+	const d = at(1); d.a.hp = 1; act(d.g, { type: "fire", x: d.a.x, y: d.a.y }); assert.ok(d.g.level.items.some(i => i.kind === "grenade" && i.id === "frag"));
+});
+test("acid runs out of a dead spitter; the console has no hold on the sentries beside the Overseer", () => {
+	const g = hall(), a = foe(g, "spitter", 8, 5); a.hp = 1; act(g, { type: "fire", x: 8, y: 5 }); assert.ok(g.level.pools!.filter(q => !q.fire).length >= 2);
+	const h = hall(), m = foe(h, "overseer", 15, 5), t = foe(h, "turret", 14, 8); m.stun = t.stun = 99; h.level.terminal = { x: 5, y: 4, used: false }; act(h, { type: "move", dx: 0, dy: -1 }); assert.notEqual(t.state, "off"); assert.ok(h.msgs.some(q => /does not answer/.test(q.text)));
+	h.level.actors = [t]; h.level.terminal.used = false; act(h, { type: "move", dx: 0, dy: -1 }); assert.equal(t.state, "off");
 });
 
 test("the console burns out all cameras and sentries of the deck but yours; an override box takes one of them", () => {
