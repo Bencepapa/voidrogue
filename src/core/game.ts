@@ -1223,7 +1223,7 @@ function douse(g: Game, cells: Pos[], what: string, you: number, wild: number, f
 const COMES = 0.2;
 function stalks(g: Game, w: Works) {
 	const l = g.level, p = g.p, panel = w.levers[0], at = { x: panel.x, y: panel.y + 1 }, room = l.roomAt[idx(l, at.x, at.y)];
-	if (w.his || l.roomAt[idx(l, p.x, p.y)] !== w.room || g.alarm || g.kills < 3 || l.actors.some(a => a.kind === "overseer")) return;
+	if (w.his || g.marr?.said.includes("dead") || l.roomAt[idx(l, p.x, p.y)] !== w.room || g.alarm || g.kills < 3 || l.actors.some(a => a.kind === "overseer")) return;
 	// (sooner once you are alone in there)
 	const others = l.actors.some(a => a.kind !== "brute" && !a.down && a.state !== "off" && !a.ally && l.roomAt[idx(l, a.x, a.y)] === w.room);
 	const from = roomDoors(l, room).find(d => !roomDoors(l, w.room).includes(d) && !d.lock && !actorAt(l, d.x, d.y) && !visible(g, d)) ?? roomDoors(l, room).find(d => !roomDoors(l, w.room).includes(d) && !d.lock && !actorAt(l, d.x, d.y));

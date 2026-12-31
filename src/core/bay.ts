@@ -25,7 +25,9 @@ export const airless = (l: Level, w: Works, q: Pos): boolean => l.roomAt[idx(l, 
 /** Is there no air at that place? */
 export const breathless = (l: Level, q: Pos): boolean => !!l.works?.some(w => w.mouth && w.state === "on" && airless(l, w, q));
 /** What he who is there gets hold of: something heavy beside him, anywhere on the side of the opening. */
-export const grip = (l: Level, w: Works, q: Pos): Cover | undefined => nearer(l, w, q).map(c => coverAt(l, c.x, c.y)).find(holds);
+export const grip = (l: Level, w: Works, q: Pos): Cover | undefined => nearer(l, w, q).map(c => coverAt(l, c.x, c.y) ?? bolted(l, c)).find(holds);
+/** (a sentry is screwed to the floor, whether it is on or not) */
+const bolted = (l: Level, q: Pos): Cover | undefined => l.actors.some(a => a.kind === "turret" && same(a, q)) ? { x: q.x, y: q.y, kind: "sentry", hp: 1, max: 1, fixed: true } : undefined;
 const holds = (c: Cover | undefined) => !!c && !LOOSE.has(c.kind);
 const nearer = (l: Level, w: Works, q: Pos): Pos[] => { const here = toGo(w, q); return DIRS.map(([dx, dy]) => ({ x: q.x + dx, y: q.y + dy })).filter(c => tile(l, c.x, c.y) !== WALL && toGo(w, c) < here - 1e-6).sort((a, b) => toGo(w, a) - toGo(w, b)); };
 /** The way out: the next cell nearer to the opening ("out" at its end). Null: something heavy stands in the way, and he who is behind it stays. */

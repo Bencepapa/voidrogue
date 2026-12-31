@@ -1319,3 +1319,7 @@ test("what lies in the crates of a hangar is still there when the air has gone",
 	const g = trialGame("bay"), l = g.level, w = l.works!.find(w => w.kind === "bay" && !w.card && !w.gaping)!, mine = () => l.cover.filter(c => c.loot && l.roomAt[c.y * l.w + c.x] === w.room).length, n = mine(), q = w.levers[0]; assert.ok(n >= 2); assert.ok(l.works!.filter(w => !w.card).every(w => l.cover.some(c => c.loot && l.roomAt[c.y * l.w + c.x] === w.room)));
 	l.actors = []; const r = l.rooms[w.room]; l.items.push({ x: r.x + 4, y: r.y + 2, kind: "med" }); const loose = l.items.length; Object.assign(g.p, { x: q.x, y: q.y + 1 }); act(g, { type: "move", dx: 0, dy: -1 }); for (let i = 0; i < 9; i++) act(g, { type: "wait" }); assert.equal(mine(), n); assert.equal(l.items.length, loose - 1);
 });
+test("a sentry is something to hold on to; and once Marr is dead nobody comes to the panel", () => {
+	const g = trialGame("hangar"), l = g.level, w = l.works![0], p = g.p; l.actors = []; l.cover = []; const s = sill(w)[3]; Object.assign(p, { x: s.x, y: s.y + 4, energy: 20 }); foe(g, "turret", s.x, s.y + 3).state = "off"; w.state = "on"; w.t = 4; const at = [p.x, p.y]; act(g, { type: "wait" }); assert.deepEqual([p.x, p.y], at); assert.ok(p.grip);
+	const h = trialGame("hangar"); h.level.actors = []; h.kills = 8; h.marr = { said: ["dead"], quiet: 0 }; Object.assign(h.p, { x: 9, y: 8 }); look(h); for (let i = 0; i < 80; i++) act(h, { type: "wait" }); assert.ok(!h.level.actors.length); assert.equal(h.over, "");
+});
