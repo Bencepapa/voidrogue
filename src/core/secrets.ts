@@ -26,6 +26,7 @@ export const SECRETS = {
 	"surge.move": "With Surge on, moving halves what hits you. Without it, it takes off a quarter.",
 	"turret.back": "One strike from behind pulls its cable, and it is off for good.",
 	"robot.cell": "One in store has a cell you can pull from beside it. It never wakes up again.",
+	"furniture.search": "It may hold something, and then it glints. Walk into it, or break it.",
 	"override.siren": "The siren of a sentry you have turned calls everything on the deck to it.",
 } as const;
 export type Secret = keyof typeof SECRETS;

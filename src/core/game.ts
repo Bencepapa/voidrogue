@@ -495,7 +495,7 @@ function stir(g: Game) {
 function spill(g: Game, c: Cover) {
 	const { loot } = c, l = g.level;
 	if (!loot) return;
-	delete c.loot; delete c.stash;
+	delete c.loot; delete c.stash; discover(g, "furniture.search");
 	const to = roundabout(l, c, q => !same(q, g.p) && !same(q, l.terminal) && !l.items.some(i => same(i, q)) && tile(l, q.x, q.y) === FLOOR, loot.length);
 	loot.forEach((f, i) => { const q = to[i % Math.max(1, to.length)] ?? g.p; l.items.push({ ...f, x: q.x, y: q.y }); });
 	if (visible(g, c)) say(g, loot.length > 3 ? `The ${nameOfCover(c.kind)} is full to the top. Somebody has kept all this for you.` : `Something falls out of the ${nameOfCover(c.kind)}.`, "good");
