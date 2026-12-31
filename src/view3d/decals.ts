@@ -1,4 +1,5 @@
-import { low, tile } from "../core/grid.ts";
+import { sill } from "../core/bay.ts";
+import { low, pitAt, tile } from "../core/grid.ts";
 import { PILLARS } from "../core/rooms.ts";
 import { DIRS, FLOOR, WALL, type Level, type Pos } from "../core/types.ts";
 import { cellsIn, grating, jets, roomOf } from "../core/works.ts";
@@ -85,6 +86,15 @@ function hangDecals(l: Level, deck: number): object[] {
 	// where the fuel is kept (drawn at half size; between two cells, if it is an even number of them)
 	for (const q of l.pads ?? []) { const [a, b] = [Math.min(q.w, q.h), Math.max(q.w, q.h)], decal = `vr_pad${b}${a}`, [w, h] = SIZE[decal]; for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) used.add(`floor${x},${y}`); out.push({ decal, x: q.x + (q.w >> 1), y: q.y + (q.h >> 1), surface: "floor", px: Math.round((q.w % 2 ? 128 : 0) - w / 2), py: Math.round((q.h % 2 ? 128 : 0) - h / 2), scale: 2, rotation: q.h > q.w ? 90 : 0, opacity: 0.8 }); }
 	for (const w of l.works ?? []) if (w.kind === "burner") { const r = roomOf(l, w), [a, b] = SIZE.vr_burner; for (const c of cellsIn(l, r)) used.add(`floor${c.x},${c.y}`); out.push({ decal: "vr_burner", x: r.x + (r.w >> 1), y: r.y + (r.h >> 1), surface: "floor", px: Math.round(128 - a / 2), py: Math.round(128 - b / 2), scale: 2, rotation: 0, opacity: 1 }); }
+	// (a hangar is dirty where ships have stood: under their middle and under their stern. By the walls only, so that nothing else of the deck moves)
+	for (const w of l.works ?? []) if (w.mouth) {
+		const q = sill(w)[0], p = pitAt(l, q.x, q.y); if (!p) continue;
+		const side = w.mouth.side ?? 0, mine = (l.berths ?? []).filter(b => l.roomAt[Math.round(b.y) * l.w + Math.round(b.x)] === w.room), mids = mine.length ? mine : [{ x: p.x + (p.w - 1) / 2, y: p.y + (p.h - 1) / 2 }];
+		for (const [n, m] of mids.entries()) for (const [k, [back, off, size]] of ([[-0.6, 0.3, 3.6], [0.7, -0.5, 2.4], [2.9, 0.2, 4.2], [3.2, 1.1, 2]] as const).entries()) {
+			const [dx, dy] = side === 6 ? [back, off] : side === 2 ? [-back, -off] : [off, back], x = Math.round(m.x + dx), y = Math.round(m.y + dy);
+			if (tile(l, x, y) === FLOOR) out.push({ decal: "oil", x, y, surface: "floor", px: Math.round(128 + (m.x + dx - x) * 256 - SIZE.oil[0] / 2), py: Math.round(128 + (m.y + dy - y) * 256 - SIZE.oil[1] / 2), scale: size, rotation: (n * 97 + k * 71 + w.room * 53) % 360, opacity: 1 });
+		}
+	}
 	for (const x of l.lifts) if (tile(l, x.x, x.y + 2) === FLOOR) put("hazard_stripes", { x: x.x, y: x.y + 2 }, "floor", 0.82, 1.5, 0, 0.85);
 	// what happened here has left its marks on the walls near by
 	for (const r of l.remains ?? []) {
