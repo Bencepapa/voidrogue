@@ -9,8 +9,8 @@ import { AIRLESS, airless, DRIFT, grip, HEAVY, LOOSE, OPEN, pull as pullOut, REF
 import { cellsIn, BEAT, blown, BURSTS, CRUSH, dropZone, LIES, WINDS, doorsOf as roomDoors, coldRooms, GASSED, grating, isCold, LEAVE, reflected, REST, roomOf, worksIn, worksNext } from "./works.ts";
 import { boils } from "./water.ts";
 import { bodies, actorAt, canCut, clear, coverAt, coverFor, dirTo, doorAt, flood, idx, inCone, inside, line, low, opaque, overEdge, overlooks, paned, path, ray, same, sees, steps, tile } from "./grid.ts";
-import { many, CALLS, DECKS, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, FLANKERS, POUNDS, STILL, WARES, WEAPONS, WELD, WELD_RANGE, WHEELS, WILD } from "./text.ts";
-import { type Mark, type Find, type CoverKind, DIRS, DOOR, FLOOR, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Tally, type Trap, type Works } from "./types.ts";
+import { many, CALLS, DECKS, SHIP_BAY, ELITE, ENEMIES, GRENADES, HEEDLESS, PACKS, PATROL, FLANKERS, POUNDS, STILL, WARES, WEAPONS, WELD, WELD_RANGE, WHEELS, WILD } from "./text.ts";
+import { type Mark, type Find, type CoverKind, DIRS, DOOR, FLOOR, LIFT, WALL, type Action, type Actor, type ActorKind, type Color, type Cover, type Cue, type Dir, type Door, type Fact, type Game, type GrenadeId, type Hardness, type Level, type Lift, type Mine, type Msg, type Pipe, type Place, type Player, type Pos, type Weapon , type Tally, type Trap, type Works } from "./types.ts";
 
 export const SIGHT = 11, TURRET_RANGE = 9, CAMERA_RANGE = 7, TROOPER_RANGE = 9;
 const TURRET_COOLS = 2, SPIT_RANGE = 7, LEAP_RANGE = 5, HUM_RANGE = 9, ACID = 5, BLAST = 1.5, DOWN = 6;
@@ -78,7 +78,7 @@ export function enterDeck(g: Game, deck: number) {
 	const next = g.decks[deck]!, from = g.deck, first = g.left[deck] < 0, away = g.turn - g.left[deck];
 	if (g.level) { g.decks[from] = { level: g.level, explored: g.explored }; g.left[from] = g.turn; }
 	g.decks[deck] = null; g.deck = deck; g.level = next.level; g.explored = next.explored;
-	const l = g.level, p = g.p, at = l.lifts.find(x => x.to === from) ?? l.start;
+	const l = g.level, p = g.p, at = l.lifts.find(x => x.to === from) ?? (l.pod && from === SHIP_BAY ? { x: l.pod.x, y: l.pod.y + 2 } : l.start); // (up from the liner: before its gate)
 	Object.assign(p, { x: at.x, y: at.y, moved: false });
 	g.alarm = g.suspicion = 0; g.half = false;
 	openLift(l, at);
@@ -98,7 +98,9 @@ export function enterDeck(g: Game, deck: number) {
 }
 /** The door in front of a lift. */
 export const liftDoor = (at: Pos): Pos => ({ x: at.x, y: at.y + 1 });
-function openLift(l: Level, at: Pos) { const d = doorAt(l, at.x, at.y + 1); if (d?.lift) d.open = 3; }
+function openLift(l: Level, at: Pos) { const d = doorAt(l, at.x, at.y + 1); if (d?.lift) for (const q of leaves(l, d)) q.open = 3; }
+/** A freight lift has two doors, and they do everything together. */
+const leaves = (l: Level, d: Door) => d.wide ? l.doors.filter(q => q.wide && q.y === d.y && Math.abs(q.x - d.x) <= 1) : [d];
 
 /** Somebody dead whom you know of, out of your sight, and the free cells round him, the nearest first. mourn: a husk, if there is one. */
 function wake(g: Game, n: number, mourn: boolean): { dead: Pos; round: Pos[] } | null {
@@ -142,7 +144,7 @@ function arrive(g: Game, kinds: ActorKind[], goal: Pos): number {
 	// (who can open doors goes first, the others come through behind)
 	for (const kind of [...kinds].sort((a, b) => +!!ENEMIES[b].opens - +!!ENEMIES[a].opens)) {
 		// (the Ship Bay has no lift of theirs: they come out of the rooms round it)
-		const at = paneOf(l) ? l.rooms.filter(r => r.name.startsWith("Observation")).map(r => ({ x: r.x + 6, y: r.y + 1 })).sort((a, b) => steps(a, goal) - steps(b, goal)).flatMap(q => [0, 1, 2, 3].map(k => ({ x: q.x + k, y: q.y }))).find(c => free(g, c.x, c.y) && steps(c, g.p) > 7 && !visible(g, c)) : [l.start, ...l.lifts].flatMap(s => liftAt(l, s) ? [{ x: s.x, y: s.y }, ...[2, 3].flatMap(k => [0, -1, 1].map(dx => ({ x: s.x + dx, y: s.y + k })))] : [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: s.x + dx, y: s.y + dy }))).find(c => inside(l, c.x, c.y) && free(g, c.x, c.y) && steps(c, g.p) > 5 && !visible(g, c));
+		const at = paneOf(l) ? l.rooms.filter(r => r.name.startsWith("Observation")).map(r => ({ x: r.x + 6, y: r.y + 1 })).sort((a, b) => steps(a, goal) - steps(b, goal)).flatMap(q => [0, 1, 2, 3].map(k => ({ x: q.x + k, y: q.y }))).find(c => free(g, c.x, c.y) && steps(c, g.p) > 7 && !visible(g, c)) : [l.start, ...l.lifts.filter(x => !doorAt(l, x.x, x.y + 1)?.lock)].flatMap(s => liftAt(l, s) ? [{ x: s.x, y: s.y }, ...[2, 3].flatMap(k => [0, -1, 1].map(dx => ({ x: s.x + dx, y: s.y + k })))] : [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: s.x + dx, y: s.y + dy }))).find(c => inside(l, c.x, c.y) && free(g, c.x, c.y) && steps(c, g.p) > 5 && !visible(g, c));
 		if (at) { add(g, kind, at, { x: goal.x, y: goal.y }); openLift(l, at); n++; }
 	}
 	return n;
@@ -321,11 +323,12 @@ export function look(g: Game) {
 		if (inside(l, x, y) && opaque(l, x, y) && DIRS.some(([dx, dy]) => inside(l, x + dx, y + dy) && g.vis[idx(l, x + dx, y + dy)] === 1)) g.vis[idx(l, x, y)] = 2;
 	g.vis.forEach((v, i) => { if (v) g.explored[i] = 1; });
 	// (the sign over the door tells what is behind it)
-	for (const x of [...l.lifts, ...(l.pod ? [l.pod] : [])]) if (g.explored[idx(l, x.x, x.y + 1)]) g.explored[idx(l, x.x, x.y)] = 1;
+	for (const x of [...l.lifts, ...(l.pod ? [l.pod] : [])]) if (g.explored[idx(l, x.x, x.y + 1)]) { g.explored[idx(l, x.x, x.y)] = 1; if (tile(l, x.x, x.y - 1) === LIFT) g.explored[idx(l, x.x, x.y - 1)] = 1; }
 	for (const d of l.doors) if (d.lock && g.vis[idx(l, d.x, d.y)])
-		noteDoor(g, d.lock, { room: l.rooms.find(r => d.x >= r.x - 1 && d.x <= r.x + r.w && d.y >= r.y - 1 && d.y <= r.y + r.h)?.name ?? "a corridor", deck: g.deck });
+		noteDoor(g, d.lock, { room: doorRoom(l, d), deck: g.deck });
 }
-/** No deck has two locks of one colour, so the deck tells whether we know this one. */
+const doorRoom = (l: Level, d: Pos) => l.rooms.find(r => d.x >= r.x - 1 && d.x <= r.x + r.w && d.y >= r.y - 1 && d.y <= r.y + r.h)?.name ?? "a corridor";
+/** No deck has two locks of one colour (but the Cargo Hold, see goDown), so the deck tells whether we know this one. */
 function noteDoor(g: Game, color: Color, at: Place) {
 	const f = g.facts.find(f => f.color === color)!;
 	if (!f.doors.some(d => d.deck === at.deck) && levelOf(g, at.deck).doors.some(d => d.lock === color)) f.doors.push(at);
@@ -949,6 +952,7 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 	say(g, `${nameOf(a)} destroyed.`, "good");
 	if (a.kind === "camera" && a.state !== "off" && (g.hard ?? 1) > 1) { say(g, "Its picture went dead. Somebody is coming up to look.", "warn"); summon(g, PATROL[g.deck], g.p); }
 	if (a.kind === "overseer") {
+		elsewhere(g);
 		// what kept them on their feet is gone
 		if (paneOf(g.level)) { downed(g, a); return; }
 		const husks = g.level.actors.filter(o => o.kind === "trooper" || o.kind === "rewired" || o.kind === "diver");
@@ -1331,6 +1335,10 @@ function crack(g: Game, w: Works, at: Pos) {
 	float(g, q, w.cracks > 1 ? "NEARLY THROUGH" : "CRACKS", "hurt");
 	say(g, w.cracks > 1 ? "The cracks run from one end of the window to the other. Once more, and it is gone, and the air with it." : "A crack runs across the big window. Behind it there is nothing.", "bad");
 }
+/** He is where you meet him, on the Signal Deck or in the Ship Bay: once he has fallen in one place he is not in the other either, nor is his card. */
+function elsewhere(g: Game) {
+	for (const d of g.decks) if (d) { d.level.actors = d.level.actors.filter(a => a.kind !== "overseer"); d.level.items = d.level.items.filter(i => i.kind !== "card" || i.color !== "white"); }
+}
 /** Marr falls at his desks. It is not over: the implant is not dead. */
 function downed(g: Game, a: Actor) {
 	const l = g.level, w = paneOf(l)!;
@@ -1380,9 +1388,9 @@ function pane(g: Game, w: Works) {
 		bolt(g, w.room, true);
 		const marr = l.actors.find(a => a.kind === "overseer" && here(a)), out = here(p) || (l.roomAt[idx(l, p.x, p.y)] === l.roomAt[idx(l, w.cabin!.x + 1, w.cabin!.y)] && !(cabin?.sealed || cabin?.weld));
 		if (out && g.over === "") {
-			g.over = "dead"; if (marr) g.both = true; g.killer = "The broken window of the control room"; g.last = { who: "The broken window of the control room", hp: p.hp, shield: p.shield, dmg: p.hp + p.shield };
+			g.over = "dead"; if (marr) g.both = true; g.killer = "The broken window of Flight Control"; g.last = { who: "The broken window of Flight Control", hp: p.hp, shield: p.shield, dmg: p.hp + p.shield };
 			gone(p, mid, { id: 0 }); say(g, marr ? "The window goes, and takes both of you." : "The window goes, and you with it. It is very quiet.", "bad");
-		} else say(g, "The window is gone. Everything in the control room gets up and leaves.", "warn");
+		} else say(g, "The window is gone. Everything in the room gets up and leaves.", "warn");
 	}
 	if (w.state === "on") {
 		w.now = OPEN - w.t; cue(g, "gas", mid);
@@ -1401,7 +1409,7 @@ function pane(g: Game, w: Works) {
 				if (to === "out") {
 					l.actors.splice(l.actors.indexOf(a), 1); gone(from, mid, { id: a.id, of: a.kind });
 					// (the card is all that stays of him)
-					if (a.kind === "overseer") { g.kills++; fell(g, a.kind); downed(g, a); w.body = undefined; say(g, "Marr goes out through his own window.", "good"); }
+					if (a.kind === "overseer") { g.kills++; fell(g, a.kind); elsewhere(g); downed(g, a); w.body = undefined; say(g, "Marr goes out through his own window.", "good"); }
 					else if (a.kind === "revenant") say(g, "Marr does not reach for anything. He only turns his head to you, as far as it still goes, and is gone.", "info");
 					else if (!a.ally && a.kind !== "cleaner" && a.kind !== "egg") { g.kills++; fell(g, a.kind); }
 					break;
@@ -1414,7 +1422,7 @@ function pane(g: Game, w: Works) {
 		return;
 	}
 	if (--w.t > 1) cue(g, "gas", mid);
-	if (w.t <= 0) { w.state = "idle"; w.done = true; bolt(g, w.room, false); say(g, "The doors of the control room unlock.", "good"); if (!g.over && g.marr?.said.includes("dead")) say(g, AFTER); }
+	if (w.t <= 0) { w.state = "idle"; w.done = true; bolt(g, w.room, false); say(g, "The doors of Flight Control unlock.", "good"); if (!g.over && g.marr?.said.includes("dead")) say(g, AFTER); }
 }
 /** The vault with a spring under its best piece: once that is taken there is just the time to walk out, or four turns behind a shut door in what the tanks hold. */
 function fumes(g: Game, w: Works) {
@@ -1610,7 +1618,10 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 		}
 		say(g, `The ${door.lock} card opens the lock.`, "good"); cue(g, "unlock", to);
 		// the orange card opens every vault, the others one lock each
-		f.opened = door.lock !== "orange"; f.doors = f.doors.filter(d => d.deck !== g.deck); door.lock = null;
+		// (and that of the freight lift is one too many: the other violet one is still there)
+		if (!door.wide) f.opened = door.lock !== "orange";
+		f.doors = f.doors.filter(d => d.deck !== g.deck); for (const q of leaves(l, door)) q.lock = null;
+		if (door.wide) { const other = l.doors.find(d => d.lock === f.color && g.explored[idx(l, d.x, d.y)]); if (other) noteDoor(g, f.color, { room: doorRoom(l, other), deck: g.deck }); }
 	}
 	if (same(l.terminal, to)) {
 		if (l.terminal.used) { say(g, "The console is burnt out."); return "no"; }
@@ -1647,7 +1658,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	} else if (cover?.loot) { spill(g, cover); return "used"; }
 	else if (cover && HOLDS.has(cover.kind)) { say(g, `You look into the ${nameOfCover(cover.kind)}: nothing that would help you. It is good cover.`); return "no"; }
 	else if (cover) { say(g, `A ${nameOfCover(cover.kind)} is in the way. ${cover.kind === "pillar" ? "It holds the ceiling up: good cover." : cover.fixed ? "It is bolted down: good cover." : "Shoot it, or use it as cover."}`); return "no"; }
-	if (door) { if (!door.open) cue(g, "door", to); door.open = 3; delete door.held; }
+	if (door) { if (!door.open) cue(g, "door", to); for (const q of leaves(l, door)) q.open = 3; delete door.held; }
 	if (wades(l, to)) cue(g, "splash", to);
 	if (spilled(l, to) && !spilled(l, p)) say(g, "You stand in fuel. One shot at you, and it burns.", "warn");
 	// (the cleaning robot makes room: you change places)
@@ -2459,15 +2470,15 @@ export const where = (g: Game, at: Place) => at.deck === g.deck ? at.room : `${a
 
 /** The lift to take first on the way to another deck. (The decks form a tree: there is one way.) */
 export function liftTo(g: Game, deck: number): Lift | undefined {
-	const leads = (to: number, from: number): boolean => to === deck || levelOf(g, to).lifts.some(x => x.to !== from && leads(x.to, to));
-	return deck === g.deck ? undefined : g.level.lifts.find(x => leads(x.to, g.deck));
+	const leads = (to: number, from: number): boolean => to === deck || levelOf(g, to).lifts.some(x => x.to !== from && !x.oneway && leads(x.to, to));
+	return deck === g.deck ? undefined : g.level.lifts.find(x => !x.oneway && leads(x.to, g.deck));
 }
 
 /** Whether you have seen the whole way to a deck, and can walk it with the cards you have. */
 export function knowsWay(g: Game, deck: number): boolean {
 	for (let at = g.deck, from: Pos = g.p, n = 0; at !== deck; n++) {
-		const l = levelOf(g, at), seen = at === g.deck ? g.explored : g.decks[at]!.explored, leads = (to: number, back: number): boolean => to === deck || levelOf(g, to).lifts.some(x => x.to !== back && leads(x.to, to));
-		const x = l.lifts.find(x => leads(x.to, at)); if (!x || !seen[idx(l, x.x, x.y)] || n > DECKS.length) return false;
+		const l = levelOf(g, at), seen = at === g.deck ? g.explored : g.decks[at]!.explored, leads = (to: number, back: number): boolean => to === deck || levelOf(g, to).lifts.some(x => x.to !== back && !x.oneway && leads(x.to, to));
+		const x = l.lifts.find(x => !x.oneway && leads(x.to, at)); if (!x || !seen[idx(l, x.x, x.y)] || n > DECKS.length) return false;
 		const d = flood(l, from, (x, y) => tile(l, x, y) !== WALL && !!seen[idx(l, x, y)] && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!)));
 		if (d[idx(l, x.x, x.y)] < 0) return false;
 		const next = x.to; if (next !== deck && g.left[next] < 0) return false;
@@ -2508,6 +2519,7 @@ export function objective(g: Game): { text: string; color: Color | null; deck: n
 	if (g.level.hatches) {
 		const w = paneOf(g.level);
 		if (w?.state === "warn") return { text: "The window is breaking. Into the Glass Cabin!", color: null, deck: g.deck };
+		if (g.level.actors.some(a => a.kind === "overseer")) return { text: "Marr has the white card. He is in Flight Control", color: "white", deck: g.deck };
 		if (g.p.cards.includes("white")) return { text: "Two ships: the liner in Hangar 3, or Marr's in Hangar 7", color: "white", deck: g.deck };
 	}
 	const use = chain.find(f => f.have && f.doors.length), get = chain.find(f => !f.have && f.card);

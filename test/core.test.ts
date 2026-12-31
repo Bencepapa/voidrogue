@@ -2,7 +2,7 @@ import { shipBay } from "../src/core/shipbay.ts";
 import { breathless, shutter, sill } from "../src/core/bay.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { strikes, act, aim, fells, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, knowsWay, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
+import { enterDeck, strikes, act, aim, fells, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, knowsWay, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
 import { COMMON, jets, reflected, WORKS } from "../src/core/works.ts";
 import { trialGame } from "../src/core/trial.ts";
@@ -1342,7 +1342,7 @@ const control = () => { const g = trialGame("bay"), l = g.level, w = l.works!.fi
 const go = (g: ReturnType<typeof trialGame>, to: { x: number; y: number }, most = 40) => { for (let i = 0; i < most && !g.over && !(g.p.x === to.x && g.p.y === to.y); i++) { const l = g.level, q = path(l, g.p, to, (x, y) => tile(l, x, y) !== WALL && !l.cover.some(c => c.x === x && c.y === y) && !l.actors.some(a => a.x === x && a.y === y))[0]; if (!q) break; act(g, { type: "move", dx: (q.x - g.p.x) as 0, dy: (q.y - g.p.y) as 0 }); } };
 test("Marr falls at his desks: the husks stand still, the card lies there; once you have it he gets up, nothing hurts him, and in the cabin you see him go", () => {
 	const { g, l, w, m } = control(), husk = foe(g, "trooper", l.rooms[w.room].x + 1, l.rooms[w.room].y + 1); husk.id = 700; husk.state = "hunt";
-	assert.equal(l.rooms[l.roomAt[m.y * l.w + m.x]].name, "Control Room"); assert.ok(!l.items.some(i => i.kind === "card"));
+	assert.equal(l.rooms[l.roomAt[m.y * l.w + m.x]].name, "Flight Control"); assert.ok(!l.items.some(i => i.kind === "card"));
 	delete m.guard; m.hp = 1; m.stun = 9; act(g, { type: "throw", id: "frag", x: m.x, y: m.y - 1 }); act(g, { type: "wait" });
 	assert.ok(!l.actors.includes(m)); assert.ok(husk.still); const card = l.items.find(i => i.kind === "card")!; assert.ok(card); const at = [husk.x, husk.y]; assert.equal(w.state, "idle");
 	const cracked = w.cracks ?? 0; go(g, { x: g.p.x, y: g.p.y }); go(g, card); assert.ok(g.p.cards.includes("white")); assert.deepEqual([husk.x, husk.y], at); assert.ok(cracked <= 1);
@@ -1359,4 +1359,23 @@ test("who does not reach the cabin goes with the window; and if it is shot out w
 	assert.equal(aim(b.g, q).self, "it cracks the window"); for (const n of [1, 2]) { act(b.g, { type: "fire", ...q }); assert.equal(b.w.cracks, n); assert.equal(b.g.over, ""); } act(b.g, { type: "fire", ...q }); assert.equal(b.g.over, "dead"); assert.ok(b.g.both);
 	// (from outside the room: he goes, and the card stays)
 	const c = control(); Object.assign(c.g.p, { x: c.g.level.start.x, y: c.g.level.start.y }); c.w.cracks = 2; c.w.state = "warn"; c.w.t = 1; for (let i = 0; i < 14; i++) act(c.g, { type: "wait" }); assert.ok(c.w.done); assert.ok(!c.l.actors.some(a => a.kind === "overseer" || a.kind === "revenant")); assert.ok(c.l.items.some(i => i.kind === "card")); assert.equal(c.g.over, "");
+});
+test("from Nightmare on the Cargo Hold has a freight lift behind a violet lock, two by two, down to the Ship Bay; its liner lies at the gate that boards", () => {
+	for (let seed = 1; seed <= 24; seed++) {
+		const { levels, station } = makeStation(makeRng(seed * 31), 3), l = levels[3], bay = levels[7], down = l.lifts.filter(x => x.to === 7); assert.equal(levels.length, 8); assert.equal(down.length, 2, `seed ${seed}`);
+		const doors = l.doors.filter(d => d.wide); assert.equal(doors.length, 2); for (const d of doors) { assert.equal(d.lock, "violet"); assert.equal(tile(l, d.x, d.y - 2), 3); }
+		// (every violet card can be had without it, and the room it is in can be reached with that card)
+		const solid = (x: number, y: number) => tile(l, x, y) === WALL || l.cover.some(c => c.fixed && c.x === x && c.y === y) || ["white", "orange"].includes(l.doors.find(d => d.x === x && d.y === y)?.lock ?? ""); assert.ok(path(l, l.start, down[0], (x, y) => !solid(x, y)).length, `seed ${seed}`);
+		assert.equal(bay.gates!.findIndex(q => q.state === "BOARDING"), levels[1].gates!.findIndex(q => q.state === "BOARDING")); assert.equal(station.decks.length, 7);
+	}
+	assert.equal(makeStation(makeRng(31), 2).levels.length, 7);
+});
+test("down with the freight lift and back; from the liner up to its gate; and Marr falls only once", () => {
+	const g = newGame(5, 3), l = g.decks[3]!.level; enterDeck(g, 3); g.p.hp = g.p.maxHp = 1e6; const x = l.lifts.find(x => x.to === 7)!, at = { x: x.x, y: x.y + 2 }; l.actors = []; Object.assign(g.p, at); look(g);
+	assert.equal(act(g, { type: "move", dx: 0, dy: -1 }), false); assert.equal(g.deck, 3); g.p.cards.push("violet"); act(g, { type: "move", dx: 0, dy: -1 }); assert.ok(l.doors.filter(d => d.wide).every(d => !d.lock && d.open)); assert.ok(!g.facts.find(f => f.color === "violet")!.opened);
+	act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(g.deck, 7); assert.equal(g.level.name, "Ship Bay"); assert.ok(g.level.lifts.some(q => q.x === g.p.x && q.y === g.p.y)); assert.ok(knowsWay(g, 3)); assert.equal(liftTo(g, 1)?.to, 3);
+	for (let i = 0; i < 80; i++) act(g, i % 9 ? { type: "wait" } : { type: "move", dx: 0, dy: 1 }); assert.equal(g.over, "");
+	const signal = g.decks[6]!.level, bay = g.level; assert.ok(signal.actors.some(a => a.kind === "overseer")); const m = bay.actors.find(a => a.kind === "overseer")!, w = bay.works!.find(w => w.kind === "pane")!, r = bay.rooms[w.room]; bay.actors = [m]; delete m.guard; m.hp = 1; m.stun = 9; Object.assign(g.p, { x: r.x + 5, y: r.y + 5 }); look(g); act(g, { type: "throw", id: "frag", x: m.x, y: m.y }); if (bay.actors.includes(m)) { g.p.grenades = { frag: 9 }; act(g, { type: "throw", id: "frag", x: m.x, y: m.y - 1 }); }
+	act(g, { type: "wait" }); assert.ok(!signal.actors.some(a => a.kind === "overseer")); assert.ok(!signal.items.some(i => i.kind === "card" && i.color === "white"));
+	const up = bay.lifts.find(x => x.oneway)!; bay.actors = []; Object.assign(g.p, { x: up.x, y: up.y + 2 }); look(g); act(g, { type: "move", dx: 0, dy: -1 }); act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(g.deck, 1); assert.deepEqual([g.p.x, g.p.y], [g.level.pod!.x, g.level.pod!.y + 2]); assert.doesNotThrow(() => objective(g));
 });

@@ -64,7 +64,7 @@ export const BLASTS: Partial<Record<CoverKind, { foes: number; you: number; fire
 /** How often a bigger room of each deck has pillars that hold its ceiling up, and how often they stand half in the walls of a room (or passage). */
 export const PILLARS: { free: number; walls: number }[] = [
 	/* Quarantine */ { free: 0, walls: 0.3 }, /* Concourse */ { free: 0.85, walls: 0.5 }, /* Hydroponics */ { free: 0, walls: 0 }, /* Cargo Hold */ { free: 0.7, walls: 0.9 },
-	/* Laboratories */ { free: 0, walls: 0 }, /* Reactor */ { free: 0.35, walls: 1 }, /* Signal Deck */ { free: 0.6, walls: 0 },
+	/* Laboratories */ { free: 0, walls: 0 }, /* Reactor */ { free: 0.35, walls: 1 }, /* Signal Deck */ { free: 0.6, walls: 0 }, /* Ship Bay */ { free: 0, walls: 0.9 },
 ];
 /** What catches fire. (What has fuel or gas in it, see BLASTS, does as well, and blows up a turn later.) */
 export const BURNS: ReadonlySet<CoverKind> = new Set(["crate", "pallet", "bed", "bunk", "table", "desk", "seat", "counter", "cabinet", "shelf", "planter", "plant", "bench", "rack"]);

@@ -9,7 +9,8 @@ import { wetOf } from "./water.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
 import { windows } from "./lamps.ts";
 import { fresher, refresh } from "./pages.ts";
-import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, MARR, SURGE_LOGS, MARR_GUARD, NEST_LOG, OVERRIDE_LOG, many, PACKS, SINCE, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, ORANGE_LOGS, WHITE_LOGS } from "./text.ts";
+import { goDown, shipBay } from "./shipbay.ts";
+import { CARGO, CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, MARR, SURGE_LOGS, MARR_GUARD, NEST_LOG, OVERRIDE_LOG, many, PACKS, SINCE, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, ORANGE_LOGS, WHITE_LOGS } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room, type Works, type WorksKind } from "./types.ts";
 
 export interface Rng { next(): number; int(n: number): number; pick<T>(a: readonly T[]): T; shuffle<T>(a: readonly T[]): T[]; state(): number }
@@ -143,6 +144,15 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	if (known.size) refresh(rng, levels, known);
 	if (choir) levels.forEach((l, d) => { if (d) infest(rng, l); for (const a of l.actors) if (a.kind === "overseer") { a.hp = a.max = Math.round(ENEMIES.overseer.hp * MARR[4]); a.guard = { n: MARR_GUARD[4], most: MARR_GUARD[4], hit: -99 }; } });
 	levels.forEach((l, d) => { const wet = wetOf(l, d); if (wet.length) l.wet = wet; });
+	// a second way to the end, for those who have seen the first: the gate that boards in Departures is the one the liner lies at
+	if (hard === 3) {
+		const l = levels[CARGO], d = station.decks[CARGO], vault = d.vault === null ? null : names[CARGO][d.slots.indexOf(d.vault)];
+		if (goDown(rng, l, vault)) {
+			const bay = shipBay(3, Math.max(0, levels[HUB].gates!.findIndex(q => q.state === "BOARDING")));
+			if (choir) for (const a of bay.actors) if (a.kind === "overseer") { a.hp = a.max = Math.round(ENEMIES.overseer.hp * MARR[4]); a.guard = { n: MARR_GUARD[4], most: MARR_GUARD[4], hit: -99 }; }
+			levels.push(bay);
+		}
+	}
 	return { station, levels };
 }
 /** One kitchen in twenty had a party, and nobody has turned the ball off: bottles, puddles (air.ts), and what they wrote about it. By numbers of the deck's own, so that nothing else of the station changes. */

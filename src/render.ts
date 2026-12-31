@@ -6,7 +6,7 @@ import { idx, tile } from "./core/grid.ts";
 import { WALL, type Actor, type Color, type Ev, type Game, type GrenadeId, type Item, type Pos } from "./core/types.ts";
 
 /** How each deck shows on the small map. */
-const EDGE = ["#6d8fb3", "#a8946c", "#6fa58f", "#8d94a2", "#6aa9b8", "#b57a69", "#9284bf"];
+const EDGE = ["#6d8fb3", "#a8946c", "#6fa58f", "#8d94a2", "#6aa9b8", "#b57a69", "#9284bf", "#a5708c"];
 export const FLOATS = { hurt: "#ff5a6a", shield: "#7fe6ee", block: "#ffffff", hit: "#ffe08a", info: "#ffffff" };
 export const SHOTS: Record<Extract<Ev, { type: "shot" }>["by"], string> = { hands: "#ffffff", pistol: "#fff0b0", shotgun: "#ffd27a", laser: "#ff5cf0", enemy: "#ff2436", bullet: "#ff8a3c", acid: "#a8f04a", ally: "#62c4ff" };
 const GLOW = "#ffe9a8";
@@ -108,7 +108,7 @@ export function drawPlan(canvas: HTMLCanvasElement, g: Game, deck: number, show:
 	for (const i of l.items) if (i.kind !== "card") dot(i, "#d9d2a0", -2);
 	// (the name of a lift's deck beside it, small)
 	c.font = "600 17px system-ui, sans-serif"; c.textBaseline = "middle"; c.lineWidth = 4; c.strokeStyle = "#05070b";
-	for (const x of l.lifts) if (known(x)) { const t = x.name, w = c.measureText(t).width, tx = Math.max(4, Math.min(canvas.width - w - 4, (x.x + 0.5) * s - w / 2)), ty = Math.max(10, x.y * s - 12); c.textAlign = "left"; c.strokeText(t, tx, ty); c.fillStyle = "#ffc65c"; c.fillText(t, tx, ty); }
+	for (const x of l.lifts) if (known(x) && !l.lifts.some(q => q.y === x.y && q.x === x.x - 1 && q.to === x.to)) { const t = x.name, w = c.measureText(t).width, tx = Math.max(4, Math.min(canvas.width - w - 4, (x.x + 0.5) * s - w / 2)), ty = Math.max(10, x.y * s - 12); c.textAlign = "left"; c.strokeText(t, tx, ty); c.fillStyle = "#ffc65c"; c.fillText(t, tx, ty); }
 	const ring = (x: number, y: number, color: Color) => { if (show !== color) return; c.strokeStyle = COLOR_HEX[color]; c.lineWidth = 3; c.beginPath(); c.arc(x, y, 30, 0, 7); c.stroke(); };
 	for (const f of g.facts) {
 		// a lock: a disc, with a keyhole if you have its card. A card you have not got: its own shape, pale, in the room where it should be

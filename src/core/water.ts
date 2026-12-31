@@ -5,7 +5,7 @@ import { FLOOR, type Level, type Pos } from "./types.ts";
 /** Water on the floor. It mirrors the lamps, and beside a fire it boils away and leaves steam (see `boil` in game.ts). */
 export interface Puddle extends Pos { size: number; seed: number }
 /** How many on each deck. */
-const PUDDLES = [2, 1, 4, 1, 1, 4, 0];
+const PUDDLES = [2, 1, 4, 1, 1, 4, 0, 0];
 /** Where a deck is wet: not on the painted lines, not beside what has burned for ages, and best where a lamp shows in it, which is a cell nearer to you than the lamp. */
 export function wetOf(l: Level, deck: number): Puddle[] {
 	const next = chances(l), lines = new Set(l.stripes.flatMap(s => s.path)), out: Puddle[] = [], all: Pos[] = [];

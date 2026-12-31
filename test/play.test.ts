@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, backOf, danger, levelOf, newGame, threats, visible } from "../src/core/game.ts";
+import { enterDeck, act, aim, backOf, danger, levelOf, newGame, threats, visible } from "../src/core/game.ts";
 import { makeRng } from "../src/core/gen.ts";
 import { canCut, coverAt, doorAt, flood, idx, inCone, path, same, sees, steps, tile } from "../src/core/grid.ts";
 import { DIRS, FLOOR, WALL, type Action, type Actor, type Color, type Game, type Level, type Pos } from "../src/core/types.ts";
@@ -9,7 +9,7 @@ function check(g: Game, seed: number) {
 	const p = g.p, l = g.level;
 	assert.ok(p.hp >= 0 && p.hp <= p.maxHp && p.shield >= 0 && p.shield <= 2 * p.maxShield && p.energy >= 0 && p.energy <= p.maxEnergy, `stats, seed ${seed}`);
 	assert.ok(tile(l, p.x, p.y) !== WALL && !coverAt(l, p.x, p.y), `player inside something, seed ${seed}`);
-	assert.equal(new Set(l.actors.map(a => idx(l, a.x, a.y))).size, l.actors.length, `two enemies on one cell, seed ${seed}`);
+	const up = l.actors.filter(a => !a.down); assert.equal(new Set(up.map(a => idx(l, a.x, a.y))).size, up.length, `two enemies on one cell, seed ${seed}`);
 	assert.ok(!l.actors.some(a => !a.down && same(a, p)), `enemy on the player, seed ${seed}`);
 }
 const GAMES = Number(process.env.GAMES ?? 16), HARD = Number(process.env.HARD ?? 0) as 0 | 1 | 2, g0 = newGame(1);
@@ -19,6 +19,18 @@ test("random play breaks nothing", () => {
 		for (let i = 0; i < 400 && !g.over; i++) {
 			const [dx, dy] = r.pick(DIRS), t = threats(g), roll = r.next();
 			act(g, t.length && roll < 0.4 ? { type: "fire", ...pos(r.pick(t)) } : roll < 0.43 ? { type: "throw", id: r.pick(["frag", "emp", "smoke"]), x: g.p.x + r.int(7) - 3, y: g.p.y + r.int(7) - 3 } : roll < 0.45 ? { type: "weapon", i: r.int(3) } : roll < 0.5 ? { type: "ware", id: r.pick(["aegis", "surge"]) } : { type: "move", dx, dy });
+			if (!g.over) check(g, seed);
+		}
+	}
+});
+test("random play in the Ship Bay breaks nothing", () => {
+	for (let seed = 1; seed <= 24; seed++) {
+		const g = newGame(seed, 3, undefined, seed % 4 === 0), r = makeRng(seed); enterDeck(g, 7); g.p.hp = g.p.maxHp = 900; g.p.grenades = { frag: 9, emp: 9, smoke: 9 }; g.p.cards.push("white", "violet"); g.p.weapons.push({ id: "shotgun", mk: 1, ammo: 99 }, { id: "laser", mk: 1, ammo: 2 });
+		// (every other time beside the big window)
+		if (seed % 2) { const w = g.level.works!.find(w => w.kind === "pane")!, q = g.level.rooms[w.room]; Object.assign(g.p, { x: q.x + 9, y: q.y + 4 }); }
+		for (let i = 0; i < 300 && !g.over; i++) {
+			const [dx, dy] = r.pick(DIRS), t = threats(g), roll = r.next();
+			act(g, t.length && roll < 0.4 ? { type: "fire", ...pos(r.pick(t)) } : roll < 0.45 ? { type: "throw", id: r.pick(["frag", "emp", "smoke"]), x: g.p.x + r.int(7) - 3, y: g.p.y + r.int(7) - 3 } : roll < 0.47 ? { type: "weapon", i: r.int(3) } : { type: "move", dx, dy });
 			if (!g.over) check(g, seed);
 		}
 	}

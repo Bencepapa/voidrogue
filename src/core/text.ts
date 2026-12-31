@@ -1,6 +1,8 @@
 import type { ActorKind, GrenadeId, RemainsKind, WareId, WeaponId } from "./types.ts";
 
-export const DECKS = ["Quarantine", "Concourse", "Hydroponics", "Cargo Hold", "Laboratories", "Reactor", "Signal Deck"];
+export const DECKS = ["Quarantine", "Concourse", "Hydroponics", "Cargo Hold", "Laboratories", "Reactor", "Signal Deck", "Ship Bay"];
+/** Only from Nightmare on, below the Cargo Hold: a second way to the end. It has a plan of its own (shipbay.ts), not one of the station's (station.ts). */
+export const SHIP_BAY = 7, CARGO = 3;
 export const ROOMS = [
 	["Ward A", "Ward B", "Scan Room", "Dispensary", "Cold Store", "Nurse Post", "Theatre 2", "Laundry", "Waiting Hall", "Records", "Isolation", "Staff Mess"],
 	["Arrivals", "Ticket Hall", "Promenade", "Tea House", "Lost Property", "Chapel", "Barber", "Security Desk", "Baggage", "Fountain Court", "Small Bank", "Night Kiosk"],
@@ -78,6 +80,7 @@ export const PACKS: [number, ActorKind[]][][] = [
 	/* Laboratories */ [[2.5, ["stalker"]], [2, many("crawler", 5)], [1.5, many("skitter", 3)], [1, ["spitter"]], [1.5, ["trooper", "trooper"]], [1.5, ["rewired", "rewired"]], [1, []]],
 	/* Reactor */ [[3, ["robot", "mender"]], [2, ["robot", "robot"]], [1.5, ["brute", "mender"]], [1.5, many("bomb", 3)], [2, ["controller", "robot", "robot"]], [1, many("crawler", 4)], [1, []]],
 	/* Signal Deck */ [[3, ["trooper", "cantor", "trooper"]], [1.5, many("trooper", 3)], [1.5, ["controller", "robot", "robot"]], [2, ["cantor", "rewired", "rewired"]], [1, ["stalker"]], [1.5, many("crawler", 5)], [1, ["brute"]], [1, []]],
+	/* Ship Bay */ [[2, ["trooper", "trooper"]], [2, ["diver", "trooper"]], [1.5, ["rewired", "rewired"]], [1.5, ["robot", "robot"]], [1, many("skitter", 3)]],
 ];
 /** What a welded door stands, and what each of them does to it in a turn. Those who cannot open doors leave it alone. (Most take ten turns, a loader about five.) */
 export const WELD = 60, WELD_RANGE = 4;
@@ -85,7 +88,7 @@ export const POUNDS: Partial<Record<ActorKind, number>> = { trooper: 6, rewired:
 /** Who goes round to another door when the way is full of his own, instead of waiting behind them. */
 export const FLANKERS: ReadonlySet<ActorKind> = new Set(["skitter", "stalker", "trooper"]);
 /** Who comes up in the lifts when a camera raises the alarm. */
-export const PATROL: ActorKind[][] = [["trooper", "skitter"], ["trooper", "skitter"], ["trooper", "skitter"], ["robot", "bomb"], ["trooper", "skitter"], ["robot", "bomb"], ["trooper", "robot"]];
+export const PATROL: ActorKind[][] = [["trooper", "skitter"], ["trooper", "skitter"], ["trooper", "skitter"], ["robot", "bomb"], ["trooper", "skitter"], ["robot", "bomb"], ["trooper", "robot"], ["trooper", "diver"]];
 
 /** {card} and {door} are places, {c} the colour. Each one becomes a card in the crew log. */
 export const CLUE_LOGS: [string, string][] = [
@@ -119,7 +122,8 @@ export const BAY_LOGS = {
 	relay: ["Overseer Marr", "Two years at Relay Four. Then a courier came, by mistake, with somebody else's post. The pilot gave me the second seat and the blanket, and talked all the way home, so that I should not have to. I never asked the name. I have asked now. It stands in the papers of K-06."],
 	laser: ["Radio Officer Sunniva", "Tuesday, 04:12: the meteor laser fires, one burst. The radar has no record of a rock. At 04:14 somebody switches off the laser, the radar and the dust sweeper, from the Overseer's desk. Put your ear to the wall. That knocking is sand, and it is only sand so far."],
 	leader: ["Guard Lomax", "I have watched them come through this hall in single file. One goes in front, and the others look at his back and at nothing else. The first one always dies, and the others still follow: whoever is next is the first now. Not one of them has ever asked to go last."],
-	cabin: ["Radio Officer Sunniva", "The glass cabin in the control room is for the day when the big window goes. Glass twice as thick, a door that locks by itself, air of its own. Go in, and wait until the shutters are down. We practise it every month. Nobody has asked yet about those who are still at their desks."],
+	cabin: ["Radio Officer Sunniva", "The glass cabin in Flight Control is for the day when the big window goes. Glass twice as thick, a door that locks by itself, air of its own. Go in, and wait until the shutters are down. We practise it every month. Nobody has asked yet about those who are still at their desks."],
+	lift: ["Quartermaster Lund", "The freight lift to the Ship Bay has had a violet lock since Tuesday. Nothing comes up from there any more, no bills and no swearing. At night it goes down by itself, empty, and after an hour it comes back up, empty, and somebody has swept it."],
 	liner: undefined,
 } satisfies Record<string, [string, string] | undefined>;
 export const STORY_LOGS: [string, string][][] = [

@@ -588,7 +588,7 @@ export class Things {
 			// a lit bar over the door and one down each side
 			const o = this.at({ x: x.x, y: x.y + 1 }), m = this.glow(x === l.pod ? "#ffffff" : "#ffc65c");
 			this.part(o, this.box, m, [0.86, 0.05, 0.05], [0, 0.97, 0.5]);
-			for (const s of [-0.47, 0.47]) this.part(o, this.box, m, [0.035, 0.9, 0.05], [s, 0.5, 0.5]);
+			for (const s of [-0.47, 0.47]) if (!l.lifts.some(q => q.y === x.y && q.x === x.x + Math.sign(s))) this.part(o, this.box, m, [0.035, 0.9, 0.05], [s, 0.5, 0.5]);
 		}
 		for (const x of l.lifts) if (known(x)) this.disc("lift" + !visible(g, x), x, !visible(g, x), c => lift(c, "#ffc65c", 1, 0));
 		if (l.pod && known(l.pod)) this.disc("pod" + !visible(g, l.pod), l.pod, !visible(g, l.pod), c => lift(c, "#ffffff", 1, 0));

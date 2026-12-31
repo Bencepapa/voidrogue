@@ -20,6 +20,7 @@ const LOOKS: { light: string; star: string; window: string; strip: boolean; text
 	/* Laboratories: a cold white */ { light: "#cfe2ff", star: "#b4ccff", window: "medwindow1", strip: true, textures: { wall: "labwall1", floor: "labfloor1", ...MED } },
 	/* Reactor: embers */ { light: "#ffb88a", star: "#c4bcff", window: "window1", strip: true, textures: { sky: "starfield" } },
 	/* Signal Deck: screens at night */ { light: "#b8ccff", star: "#c4bcff", window: "window1", strip: true, textures: { wall: "bridgewall3", floor: "floor1", sky: "starfield" } },
+	/* Ship Bay: the cold white of big halls */ { light: "#e4ecff", star: "#c4bcff", window: "window1", strip: true, textures: { wall: "wall5", floor: "floor2", sky: "starfield" } },
 ];
 const LIGHT_STEP = 4;
 /** (the engine's shape of a door type) */

@@ -17,9 +17,9 @@ const SIZE: Record<string, readonly [number, number]> = {
 	oil: [90, 98], patch_plate: [72, 73], poster_planet: [72, 101], poster_home: [72, 101], notice_board: [90, 78], scorch: [110, 108], polaroids: [90, 80],
 };
 /** The big word of each deck, and what else hangs on its walls. */
-const WORDS = ["vr_quarantine", "vr_arrivals", "vr_hydro", "vr_cargo", "vr_labs", "vr_reactor", "vr_signal"];
-const SIGNS = [["text_medical", "vr_authorized", "notice_board", "warning"], ["poster_planet", "poster_home", "notice_board", "vr_authorized"], ["warning", "notice_board", "patch_plate"], ["vr_loaders", "warning", "text_danger", "patch_plate"], ["vr_noopen", "vr_authorized", "warning", "text_danger"], ["vr_hot", "text_engine", "text_danger", "warning", "patch_plate"], ["vr_keepout", "vr_authorized", "patch_plate", "warning"]];
-const SCRAWLS = [["vr_days", "vr_hums"], ["vr_smile", "vr_home", "vr_days"], ["vr_nine", "vr_hums", "vr_smile"], ["vr_nine", "vr_days", "vr_back"], ["vr_back", "vr_nine", "vr_wake"], ["vr_listen", "vr_home", "vr_wake"], ["vr_nobody", "vr_listen", "vr_wake"]];
+const WORDS = ["vr_quarantine", "vr_arrivals", "vr_hydro", "vr_cargo", "vr_labs", "vr_reactor", "vr_signal", "vr_ships"];
+const SIGNS = [["text_medical", "vr_authorized", "notice_board", "warning"], ["poster_planet", "poster_home", "notice_board", "vr_authorized"], ["warning", "notice_board", "patch_plate"], ["vr_loaders", "warning", "text_danger", "patch_plate"], ["vr_noopen", "vr_authorized", "warning", "text_danger"], ["vr_hot", "text_engine", "text_danger", "warning", "patch_plate"], ["vr_keepout", "vr_authorized", "patch_plate", "warning"], ["vr_keepout", "warning", "text_danger", "patch_plate"]];
+const SCRAWLS = [["vr_days", "vr_hums"], ["vr_smile", "vr_home", "vr_days"], ["vr_nine", "vr_hums", "vr_smile"], ["vr_nine", "vr_days", "vr_back"], ["vr_back", "vr_nine", "vr_wake"], ["vr_listen", "vr_home", "vr_wake"], ["vr_nobody", "vr_listen", "vr_wake"], ["vr_home", "vr_nobody", "vr_back"]];
 
 /** Thought out once for a deck: what is shot, torn out or carried away later must not move the signs. */
 function once<T>(make: (l: Level, deck: number) => T): (l: Level, deck?: number) => T {
@@ -48,7 +48,7 @@ function free(l: Level): { floor: Pos[]; wall: Record<Side, Pos[]> } {
 	return { floor, wall: { N: wall.N.filter(bare(0)), E: wall.E.filter(bare(2)), W: wall.W.filter(bare(6)) } };
 }
 /** Gratings that breathe out smoke: how many in the floor and in the walls of each deck. */
-const GRATES = [[2, 1], [2, 1], [2, 2], [3, 2], [3, 2], [6, 5], [2, 1]];
+const GRATES = [[2, 1], [2, 1], [2, 2], [3, 2], [3, 2], [6, 5], [2, 1], [3, 2]];
 export const grates = once(growGrates), decals = once(hangDecals), posts = once((l: Level, deck: number) => standPosts(l, deck).filter(p => {
 	// (their tops are black, as what lies behind a wall is: not in a hangar, whose walls stand out against that, nor where one looks over the wall)
 	const room = l.roomAt[p.y * l.w + p.x]; return !l.works?.some(w => w.kind === "bay" && w.room === room) && !l.glass?.some(q => Math.abs(q.y - p.y) <= 1);

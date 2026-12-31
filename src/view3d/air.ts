@@ -16,7 +16,7 @@ export const screenLights = (l: Level) => l.cover.filter(c => c.kind === "desk" 
 
 export interface Mood { /** light falls in through the windows as shafts */ shafts: boolean; /** 0 to 1: how the dust in them drifts in clouds */ swirl: number; dust: number; /** the colour of the painted stripes on walls and doors, in degrees; null: as painted (see PAINTED) */ hue: number | null }
 /** In what colour the stripes on the walls and doors of each deck are painted, in degrees; and the others that a station may have instead: yellow, green, blue, violet, red. */
-export const PAINTED = [148, 206, 206, 358, 148, 358, 218], LIVERIES = [48, 130, 212, 280, 358];
+export const PAINTED = [148, 206, 206, 358, 148, 358, 218, 358], LIVERIES = [48, 130, 212, 280, 358];
 /** Drawn for each deck of each station anew. */
 export function mood(l: Level, deck: number): Mood {
 	const next = chances(l), hues = [null, ...LIVERIES.filter(h => Math.abs(((h - PAINTED[deck] + 540) % 360) - 180) > 40)];
@@ -43,7 +43,7 @@ function shafts(l: Level, deck: number, m: Mood) {
 
 const FOG = new Set(["Mist Hall", "Cold Store", "Cold Freight", "Fume Hall", "Coolant Pumps", "Waste Lock", "Autoclave", "Morgue", "Tissue Bank"]), LEAVES = new Set(["Orchard", "Apiary", "Drying Loft", "Seed Vault", "Fountain Court"]);
 /** Failing lamps: how many on each deck. */
-const SPARKS = [1, 0, 0, 1, 0, 1, 2];
+const SPARKS = [1, 0, 0, 1, 0, 1, 2, 1];
 
 export interface Lamp extends Pos { color: string; pos?: number[]; effect?: "flicker" | "spark" | "pulse"; /** which of the deck's lamps it is: the engine times its flicker by that */ nth?: number }
 /** All lamps of the deck, the plain ones too. */
@@ -74,7 +74,7 @@ export function haze(l: Level, deck: number): { color: string; at: Float32Array;
 /** Where steam and smoke come out, how, and for how long at a time (`on` seconds of `every`; none: always). */
 export interface Outlet extends Pos { up: number; blow: [number, number, number]; density: number; size: number; life: number; opacity: number; color: string; every?: number; on?: number }
 /** What is in the pipes of each deck: more of the first than of the others. */
-const FUMES = [["#e4ebf2", "#c9d6e6"], ["#e9e4da", "#b9b2a8"], ["#d6eed8", "#eef6ee", "#b8d6a0"], ["#8f8a86", "#d9d2c6", "#5f5c5c"], ["#e6e2f4", "#cfe6ee", "#d8c8f0"], ["#c8a78c", "#efe4d6", "#6b625c", "#d8b070"], ["#cfd4e6", "#e8e8ee"]];
+const FUMES = [["#e4ebf2", "#c9d6e6"], ["#e9e4da", "#b9b2a8"], ["#d6eed8", "#eef6ee", "#b8d6a0"], ["#8f8a86", "#d9d2c6", "#5f5c5c"], ["#e6e2f4", "#cfe6ee", "#d8c8f0"], ["#c8a78c", "#efe4d6", "#6b625c", "#d8b070"], ["#cfd4e6", "#e8e8ee"], ["#dfe6f2", "#b9bfca"]];
 /** Gratings in floor and walls, and the generators of the reactor. Many are dry, some breathe, a few blow hard: out of a wall as far as two cells. */
 export function outlets(l: Level, deck: number): Outlet[] {
 	const out: Outlet[] = [];

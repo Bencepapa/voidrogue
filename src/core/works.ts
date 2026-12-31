@@ -27,7 +27,7 @@ export const WORKS: Record<WorksKind, { name: string; decks: number[]; odds: num
 	gate: { name: "Security Gate", decks: [1], odds: 0.65, sizes: [[9, 5], [9, 6], [9, 7]], log: ["Guard Lomax", "The gate in {room} still works, and it still does not care who you are. A weapon, and it screams for twenty turns, yours or a robot's. So do not let them run after you through it. Put everything into the box beside it, and take it out again on the other side. The box opens both ways."] },
 	crane: { name: "Loading Hall", decks: [3], odds: 0.75, sizes: [[9, 7], [9, 8], [10, 7]], log: ["Dockhand Bram", "The crane in {room} still has a container on its hook, and the hook does not hold. Stand at one of the two panels, say where, and one turn later eleven tons are there. Look at the shadow. They do not look at it. You have to think where they will be by then, not where they are."] },
 	bay: { name: "Hangar", decks: [], odds: 0, sizes: [], log: ["Dockhand Bram", "Look through the glass before you open {room}. What is not bolted down goes out, and it does not come back. The loaders stay. They have magnets in their feet. We have not."] },
-	pane: { name: "Control Room", decks: [], odds: 0, sizes: [], log: ["", ""] },
+	pane: { name: "Flight Control", decks: [], odds: 0, sizes: [], log: ["", ""] },
 	fumes: { name: "Fume Hall", decks: [], odds: 0, sizes: [[6, 5], [7, 5], [5, 6]], log: ["Dr. Halloran", "Somebody keeps helping himself in {room}, orange lock or not. So the best piece in there now lies on a plate with a spring under it. Lift it, and the pumps start and the door goes shut. It is not murder. There is time to leave, for whoever does not stop to admire it."] },
 };
 /** Those that a station may have, by chance. */

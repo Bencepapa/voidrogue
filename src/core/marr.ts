@@ -148,6 +148,11 @@ export const WORDS: { id: string; way: Way; when?: (g: Game) => boolean; lines: 
 		"Everybody, please stand up straight. We have a visitor. And stop humming for a moment. No? No. Of course not.",
 		"You are nearly here. Wipe your feet, if you would. It is not my floor, but I have grown fond of it.",
 	] },
+	{ id: "bay", way: "speaker", when: g => g.deck === 7, lines: [
+		"Ship Bay, good evening. I used to meet people here, with tomatoes. Now everybody stays, and I had almost forgotten the way.",
+		"If you are looking for a ship: they were all so full of people who wanted to be somewhere else. I kept mine. I do not know what for.",
+		"Mind the doors with the yellow stripes. Behind them it is very quiet, but not in the way that you like.",
+	] },
 	{ id: "wheel", way: "speaker", when: g => !!g.saved, lines: [
 		"Somebody has shut down one of my generators, by hand. How thorough. I have not needed them for days, but it was kind of you to worry.",
 		"I hear that the pilot can turn a wheel. We have eleven more, if you are looking for work.",
@@ -178,6 +183,7 @@ export const HUMS = [
 	"The hum pauses when you stop to think. It is waiting for an answer.",
 	"Down here the reactor and the hum behind your eyes keep the same time.",
 	"The hum is no longer behind your eyes. It is the whole room.",
+	"The hum is thin down here, with something behind it. It sounds like sand against a wall.",
 ];
 /** What he says when you meet. */
 export const MEETING = [

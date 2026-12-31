@@ -1,4 +1,4 @@
-import { shipBay } from "./shipbay.ts";
+import { CARGO, SHIP_BAY } from "./text.ts";
 import { makeActor, makeLevel, makeRng, party } from "./gen.ts";
 import { enterDeck, holds, newGame } from "./game.ts";
 import { near, SLOTS, type DeckPlan } from "./station.ts";
@@ -55,9 +55,9 @@ export function hangarLevel(): Level {
 }
 /** Strong, with everything in his hands, and the whole deck on the map. */
 export function trialGame(which = ""): Game {
-	const bay = which === "bay", hangar = which === "hangar" || bay, deck = hangar ? 3 : DECK, g = newGame(7, 1), level = bay ? shipBay(3, Math.floor(Math.random() * 3)) : hangar ? hangarLevel() : trialLevel(); g.decks[deck] = { level, explored: new Array(level.w * level.h).fill(hangar ? 0 : 1) }; g.msgs = [];
+	const bay = which === "bay", hangar = which === "hangar" || bay, deck = bay ? SHIP_BAY : hangar ? CARGO : DECK, g = newGame(bay ? 1 + Math.floor(Math.random() * 99) : 7, bay ? 3 : 1), level = bay ? g.decks[SHIP_BAY]!.level : hangar ? hangarLevel() : trialLevel(); g.decks[deck] = { level, explored: new Array(level.w * level.h).fill(hangar ? 0 : 1) }; g.msgs = [];
 	enterDeck(g, deck);
-	if (bay) { const f = g.facts.find(f => f.color === "white")!; f.card = { room: "Control Room", deck }; f.doors = [{ room: "Hangar 3", deck }, { room: "Hangar 7", deck }]; }
+	if (bay) { const f = g.facts.find(f => f.color === "white")!; g.hard = 1; f.card = { room: "Flight Control", deck }; f.doors = [{ room: "Hangar 3", deck }, { room: "Hangar 7", deck }]; }
 	const p = g.p; p.hp = p.maxHp = 500; p.wares = ["aegis", "surge"]; p.grenades = { frag: 30, emp: 30, smoke: 30, napalm: 30 };
 	p.weapons = [{ id: "pistol", mk: 3, ammo: 0 }, { id: "shotgun", mk: 2, ammo: 0 }, { id: "laser", mk: 2, ammo: 0 }]; for (const w of p.weapons) w.ammo = w.id === "shotgun" ? 99 : holds(w);
 	g.msgs.push({ turn: g.turn, text: bay ? "Test deck: the Ship Bay as it is so far. Nothing is saved." : hangar ? "Test deck: a hangar. Its panel is under the glass in the room above it. Nothing is saved." : "Test deck: every special room is here, and nothing is saved.", tone: "good" });

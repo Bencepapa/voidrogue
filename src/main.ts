@@ -328,11 +328,13 @@ function log() {
 		+ (f ? `<div class="fact" style="--c:${COLOR_HEX[f.color]}"><p>${f.opened ? "Its lock is open." : f.have ? "You have this card." : f.card ? `It should be in <b>${esc(where(g, f.card))}</b>.` : "You do not know where it is."}</p>${f.opened ? "" : `<p>${f.doors.length ? `${vault ? "It opens vaults" : "Its lock"}${vault ? " by" : " is by"} ${doors(f)}.` : vault ? "It opens vaults. You have not found one yet." : "You have not found its lock yet."}</p>`}</div>` : "");
 	// the station from the side: who hangs under whom by a lift. Below it the plan of one deck
 	const know = (d: number) => d === g.deck || g.left[d] >= 0, open = shown ?? g.deck, boxes: string[] = [];
-	const box = (d: number, from: number, row: number, col: number) => {
+	const used = new Set<string>(), box = (d: number, from: number, row: number, col: number) => {
+		// (the Cargo Hold may have two below it)
+		while (col && used.has(`${row}/${col}`)) row++; used.add(`${row}/${col}`);
 		const marks = g.facts.filter(f => !f.opened).map(f => `${f.doors.some(p => p.deck === d) ? `<i class="lock${f.have ? " can" : ""}" style="--c:${COLOR_HEX[f.color]}" title="${COLOR_NAME[f.color]} lock">${GLYPH[f.color]}</i>` : ""}${!f.have && f.card?.deck === d ? `<i class="miss" style="--c:${COLOR_HEX[f.color]}" title="${COLOR_NAME[f.color]} card">${GLYPH[f.color]}</i>` : ""}`).join("");
 		boxes.push(`<button data-show="${d}" class="${d === g.deck ? "here" : know(d) ? "" : "new"}" style="grid-area:${row}/${col ? col : "1/auto/span 3"}" aria-pressed="${d === open && know(d)}" ${d === g.deck ? 'aria-current="location"' : ""} ${know(d) ? "" : "disabled"}>${esc(DECKS[d])}${marks ? `<em>${marks}</em>` : ""}</button>`);
 		if (!know(d)) return;
-		const o = levelOf(g, d), seen = d === g.deck ? g.explored : g.decks[d]!.explored, down = o.lifts.filter(x => x.to !== from).sort((a, b) => a.x - b.x);
+		const o = levelOf(g, d), seen = d === g.deck ? g.explored : g.decks[d]!.explored, down = o.lifts.filter((x, i, all) => x.to !== from && !x.oneway && all.findIndex(q => q.to === x.to) === i).sort((a, b) => a.x - b.x);
 		down.forEach((x, i) => { if (know(x.to) || seen[idx(o, x.x, x.y)]) box(x.to, d, row + 1, d === 0 ? 0 : col || i + 1); });
 	};
 	box(0, -1, 1, 0);
@@ -509,7 +511,7 @@ function end() {
 		if (!trial) newest = nextTip();
 		if (!trial) try { localStorage.setItem(EVER, JSON.stringify(ever)); } catch { /* private window */ }
 	}
-	const tiles = [[g.turn, "turns"], [clock(t.time), "at the game"], [g.kills, g.kills === 1 ? "kill" : "kills"], [`${g.left.filter((n, d) => n >= 0 || d === g.deck).length}/${DECKS.length}`, "decks"]];
+	const tiles = [[g.turn, "turns"], [clock(t.time), "at the game"], [g.kills, g.kills === 1 ? "kill" : "kills"], [`${g.left.filter((n, d) => n >= 0 || d === g.deck).length}/${g.decks.length}`, "decks"]];
 	$("end-few").innerHTML = tiles.map(([n, what]) => `<div><b>${n}</b>${what}</div>`).join("");
 	$("end-ever").textContent = `Difficulty: ${level()}. Station ${g.seed}. ${ever.games === 1 ? "Your first game" : `Game ${ever.games}, ${ever.out ? `out ${ever.out} time${ever.out > 1 ? "s" : ""}` : "not out yet"}`}${ever.best[level()] ? `, best on ${level()} in ${ever.best[level()]} turns` : ""}.`;
 	$("end-logs-n").textContent = `${g.logs.filter(e => !e.way).length} found`; $("end-logs").innerHTML = pagesOf(); $("end-look").hidden = won;
