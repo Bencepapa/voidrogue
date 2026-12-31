@@ -27,9 +27,11 @@ function once<T>(make: (l: Level, deck: number) => T): (l: Level, deck?: number)
 }
 export interface Post { prop: string; x: number; y: number; at: string; offset?: [number, number]; /** on which sides the wall is: what would stand in it is cut off (ribs.ts) */ cut?: [number, number] }
 export interface Grate extends Pos { side: Side | "floor" }
+/** All cover of the deck, also what has been broken since (its marks tell): what hangs and is painted here must not move when a game is loaded. */
+const furnished = (l: Level): (Pos & { kind?: string })[] => [...l.cover.filter(c => c.kind !== "container"), ...(l.marks ?? []).filter(m => m.of).map(m => ({ x: m.x, y: m.y, kind: m.of }))];
 /** Floor cells with a plain piece of wall on one side, with nothing on it or in front of it yet. */
 function free(l: Level): { floor: Pos[]; wall: Record<Side, Pos[]> } {
-	const taken = new Set([...l.cover, ...l.items, ...(l.remains ?? []), ...l.doors, ...(l.broken ?? []), l.terminal, ...l.lifts, ...(l.chairs ?? []), l.start, ...(l.gates ?? []).flatMap(q => [-1, 0, 1].map(k => ({ x: q.x + k, y: q.y + 1 }))), ...(l.fuses ?? []).map(q => ({ x: q.x, y: q.y + 1 })), ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w), ...(w.kind === "burner" ? grating(l, w) : [])])].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
+	const taken = new Set([...furnished(l).filter(c => c.kind !== "barrel"), ...(l.remains ?? []), ...l.doors, ...(l.broken ?? []), l.terminal, ...l.lifts, ...(l.chairs ?? []), l.start, ...(l.gates ?? []).flatMap(q => [-1, 0, 1].map(k => ({ x: q.x + k, y: q.y + 1 }))), ...(l.fuses ?? []).map(q => ({ x: q.x, y: q.y + 1 })), ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w), ...(w.kind === "burner" ? grating(l, w) : [])])].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
 	const floor: Pos[] = [], wall: Record<Side, Pos[]> = { N: [], E: [], W: [] };
 	for (let y = 1; y < l.h - 1; y++) for (let x = 1; x < l.w - 1; x++) {
 		const k = y * l.w + x;
@@ -78,7 +80,7 @@ function hangDecals(l: Level, deck: number): object[] {
 	for (let i = 0; i < 6; i++) { const d = pick(SIGNS[deck]); hang(d, d.startsWith("vr_") || d.startsWith("text") ? 1 : 0, 0.58, d.startsWith("vr_") ? 1.15 : 1.9); }
 	for (let i = 0; i < 2; i++) hang(pick(SCRAWLS[deck]), 1, 0.5, 1.1, next() * 8 - 4);
 	// the number of the deck, on the floor where you come in
-	const near = floor.filter(c => Math.hypot(c.x - l.start.x, c.y - l.start.y) < 7 && !lines.has(c.y * l.w + c.x) && DIRS.every(([dx, dy]) => tile(l, c.x + dx, c.y + dy) === FLOOR && !l.cover.some(q => q.x === c.x + dx && q.y === c.y + dy)));
+	const still = furnished(l).filter(c => c.kind !== "barrel"), near = floor.filter(c => Math.hypot(c.x - l.start.x, c.y - l.start.y) < 7 && !lines.has(c.y * l.w + c.x) && DIRS.every(([dx, dy]) => tile(l, c.x + dx, c.y + dy) === FLOOR && !still.some(q => q.x === c.x + dx && q.y === c.y + dy)));
 	if (near.length) put("vr_deck" + deck, pick(near), "floor", 0.5, 1.1, 0, 0.7);
 	// where the fuel is kept (drawn at half size; between two cells, if it is an even number of them)
 	for (const q of l.pads ?? []) { const [a, b] = [Math.min(q.w, q.h), Math.max(q.w, q.h)], decal = `vr_pad${b}${a}`, [w, h] = SIZE[decal]; for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) used.add(`floor${x},${y}`); out.push({ decal, x: q.x + (q.w >> 1), y: q.y + (q.h >> 1), surface: "floor", px: Math.round((q.w % 2 ? 128 : 0) - w / 2), py: Math.round((q.h % 2 ? 128 : 0) - h / 2), scale: 2, rotation: q.h > q.w ? 90 : 0, opacity: 0.8 }); }
@@ -86,6 +88,7 @@ function hangDecals(l: Level, deck: number): object[] {
 	for (const x of l.lifts) if (tile(l, x.x, x.y + 2) === FLOOR) put("hazard_stripes", { x: x.x, y: x.y + 2 }, "floor", 0.82, 1.5, 0, 0.85);
 	// what happened here has left its marks on the walls near by
 	for (const r of l.remains ?? []) {
+		if (r.kind === "scorch" && l.marks?.some(m => m.of && m.x === r.x && m.y === r.y)) continue;
 		const what = r.kind === "casings" || r.kind === "gun" ? "bullet_holes" : r.kind === "bones" ? "claw_marks" : r.kind === "scorch" ? "scorch" : null;
 		if (!what) continue;
 		for (const s of ["N", "E", "W"] as const) for (const c of wall[s]) if (Math.max(Math.abs(c.x - r.x), Math.abs(c.y - r.y)) <= 2 && !used.has(`${s}${c.x},${c.y}`) && next() < 0.4) put(what, c, s, 0.3 + next() * 0.4, 1.3 + next() * 0.7, next() * 50 - 25);
@@ -99,7 +102,7 @@ function standPosts(l: Level, deck: number): Post[] {
 	const out: Post[] = l.cover.filter(c => c.kind === "pillar").map(c => ({ prop: "post", x: c.x, y: c.y, at: "center" })), much = PILLARS[deck].walls;
 	if (!much) return out;
 	// (not at the low walls inside a room: it would stand up behind them, cut in half)
-	const lows = new Set(pillars(l).map(c => c.y * l.w + c.x)), wall = (x: number, y: number) => tile(l, x, y) === WALL && !lows.has(y * l.w + x), busy = new Set([...l.doors, ...(l.pipes ?? []).flatMap(q => q.cells), ...(l.broken ?? []), ...l.lifts, ...l.cover, l.terminal, ...(l.gates ?? []).flatMap(q => [-1, 0, 1].map(k => ({ x: q.x + k, y: q.y + 1 }))), ...(l.fuses ?? []).map(q => ({ x: q.x, y: q.y + 1 })), ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w)]), ...(l.chairs ?? []), ...(l.remains ?? []).filter(q => q.kind.startsWith("vent"))].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
+	const lows = new Set(pillars(l).map(c => c.y * l.w + c.x)), wall = (x: number, y: number) => tile(l, x, y) === WALL && !lows.has(y * l.w + x), busy = new Set([...l.doors, ...(l.pipes ?? []).flatMap(q => q.cells), ...(l.broken ?? []), ...l.lifts, ...furnished(l), l.terminal, ...(l.gates ?? []).flatMap(q => [-1, 0, 1].map(k => ({ x: q.x + k, y: q.y + 1 }))), ...(l.fuses ?? []).map(q => ({ x: q.x, y: q.y + 1 })), ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w)]), ...(l.chairs ?? []), ...(l.remains ?? []).filter(q => q.kind.startsWith("vent"))].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
 	// (nothing stands before a sign; the long ones reach over their neighbours)
 	const signs = new Set((decals(l, deck) as { decal: string; x: number; y: number; surface: string }[]).filter(d => d.surface !== "floor").flatMap(d => [-1, 0, 1].map(k => d.surface === "N" ? `N${d.x + k},${d.y}` : `${d.surface}${d.x},${d.y + k}`)));
 	const plain = (x: number, y: number) => tile(l, x, y) === FLOOR && !low(l, x, y) && !busy.has(y * l.w + x) && !glass.has(y * l.w + x);

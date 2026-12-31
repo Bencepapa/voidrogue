@@ -25,7 +25,7 @@ export type ChairKind = "swivel" | "stool";
 export type RemainsKind = "body" | "husk" | "bones" | "blood" | "gun" | "casings" | "debris" | "scorch" | "papers" | "glass" | "bottle" | "implant" | "vent" | "vent_open" | "vent_shut" | "lantern" | "torch";
 /** Somebody who fell in the game (`remains` are those who were dead before). */
 export interface Fallen extends Pos { id: number; kind: ActorKind; dir: Dir; elite?: true }
-/** crater: something blew up; burn: something burnt down; chips: what is left of a thing (`of`) that was shot to pieces. size: in cells */
+/** crater: something blew up; burn: something burnt down; chips: what is left of a thing that was shot to pieces. of: the cover that stood there. size: in cells */
 export interface Mark extends Pos { kind: "crater" | "burn" | "chips"; size: number; of?: CoverKind }
 export interface Remains extends Pos { kind: RemainsKind; dir: Dir }
 /** Something waits behind the gratings of a room until you come near a place. heard: you have been in the room */

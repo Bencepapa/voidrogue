@@ -460,9 +460,9 @@ function damageCover(g: Game, c: Cover, dmg: number, delay = 0, bullet = false) 
 	l.cover.splice(l.cover.indexOf(c), 1);
 	spill(g, c);
 	const blast = c.leak?.length === 0 ? undefined : BLASTS[c.kind];
-	if (c.kind === "rack") { mark(l, c, "crater", 1.2); discharge(g, c, delay); }
-	else if (c.kind === "transformer") { mark(l, c, "crater", 2.2); overload(g, c, delay); }
-	else if (blast) explode(g, c, delay, nameOfCover(c.kind), c.kind === "barrels" ? 3.3 : 2.3, blast.foes, blast.you, blast.fire);
+	if (c.kind === "rack") { mark(l, c, "crater", 1.2, c.kind); discharge(g, c, delay); }
+	else if (c.kind === "transformer") { mark(l, c, "crater", 2.2, c.kind); overload(g, c, delay); }
+	else if (blast) explode(g, c, delay, nameOfCover(c.kind), c.kind === "barrels" ? 3.3 : 2.3, blast.foes, blast.you, blast.fire), mark(l, c, "crater", 1, c.kind);
 	else if (c.kind === "tank") {
 		mark(l, c, "chips", 1.2, "tank");
 		// (where they stand in rows, a few of them at a time and not half the room)
@@ -685,7 +685,7 @@ function blaze(g: Game) {
 		delete c.lit;
 		if (BLASTS[c.kind]) { damageCover(g, c, 999); continue; }
 		if (c.fixed) { c.burnt = true; continue; }
-		l.cover.splice(l.cover.indexOf(c), 1); mark(l, c, "burn", BIG.has(c.kind) ? 2.1 : 1.7);
+		l.cover.splice(l.cover.indexOf(c), 1); mark(l, c, "burn", BIG.has(c.kind) ? 2.1 : 1.7, c.kind);
 		if (!l.remains?.some(q => same(q, c))) (l.remains ??= []).push({ x: c.x, y: c.y, kind: "scorch", dir: 4 });
 		if (visible(g, c)) say(g, `The ${nameOfCover(c.kind)} has burnt down.`);
 	}
@@ -879,7 +879,7 @@ function clearWay(l: Level, d: Pos) {
 /** What stays on the floor. */
 function mark(l: Level, at: Pos, kind: Mark["kind"], size: number, of?: CoverKind) {
 	const was = l.marks?.find(m => m.kind === kind && same(m, at));
-	if (was) was.size = Math.max(was.size, size); else if (tile(l, at.x, at.y) !== WALL) l.marks = [...l.marks ?? [], { x: at.x, y: at.y, kind, size, ...(of ? { of } : {}) }].slice(-120);
+	if (was) { was.size = Math.max(was.size, size); if (of) was.of = of; } else if (tile(l, at.x, at.y) !== WALL) l.marks = [...l.marks ?? [], { x: at.x, y: at.y, kind, size, ...(of ? { of } : {}) }].slice(-120);
 }
 /** Smoke round somebody, as from a grenade. */
 function fog(g: Game, at: Pos, r: number, t: number) {

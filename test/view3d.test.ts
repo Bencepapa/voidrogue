@@ -179,3 +179,11 @@ test("a pillar in a wall is cut where the wall begins", async () => {
 	assert.ok(Math.abs(half.b.max.x) < 1e-6 && Math.abs(half.b.min.x + 0.2) < 1e-6 && Math.abs(half.area - (0.4 + 0.2 * 2 + 0.08 * 2)) < 1e-6, `${half.area}`);
 	assert.ok(Math.abs(corner.b.min.x) < 1e-6 && Math.abs(corner.b.min.z) < 1e-6 && Math.abs(corner.area - (0.2 * 2 + 0.04 * 2)) < 1e-6, `${corner.area}`);
 });
+
+test("signs and pillars stay where they are when a game is loaded in which furniture was broken and things were taken", () => {
+	for (let seed = 1; seed <= 6; seed++) for (const deck of [0, 2, 4]) {
+		const g = newGame(seed), l = structuredClone(deck ? g.decks[deck]!.level : g.level), was = [decals(l, deck), posts(l, deck).filter(p => p.prop === "rib")], after = structuredClone(l);
+		after.marks = after.cover.filter(c => c.kind !== "pillar" && !c.fixed).map(c => ({ x: c.x, y: c.y, kind: "chips" as const, size: 1, of: c.kind })); after.cover = after.cover.filter(c => c.kind === "pillar" || c.fixed); after.items = [];
+		assert.deepEqual([decals(after, deck), posts(after, deck).filter(p => p.prop === "rib")], was, `${seed}/${deck}`);
+	}
+});
