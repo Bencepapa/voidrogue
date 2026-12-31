@@ -54,8 +54,24 @@ export function hangarLevel(): Level {
 	([["trooper", 7, 9], ["trooper", 11, 6], ["rewired", 10, 10], ["rewired", 12, 11], ["rewired", 8, 8], ["crawler", 14, 7], ["crawler", 6, 11], ["robot", 13, 5], ["brute", 12, 9]] as [ActorKind, number, number][]).forEach(([kind, x, y], i) => l.actors.push(makeActor(900 + i, kind, { x, y }, 4)));
 	return l;
 }
+const SIGNAL = 6;
+/** A Nightmare station near its end: you step out of the lift on the Signal Deck with what one can have by then, and only the white card is missing. The decks behind you are known, empty and searched. */
+function lateGame(seed: number): Game {
+	const g = newGame(seed || 1 + Math.floor(Math.random() * 1e6), 3), p = g.p; g.msgs = [];
+	enterDeck(g, SIGNAL);
+	for (let d = 0; d < SIGNAL; d++) {
+		const { level: l, explored } = g.decks[d]!; explored.fill(1); g.left[d] = g.turn;
+		l.actors = l.actors.filter(a => a.kind === "camera" || a.kind === "turret"); l.items = l.items.filter(i => i.kind === "log"); for (const q of l.doors) if (q.lock !== "white" && !q.wide) q.lock = null;
+	}
+	for (const f of g.facts) if (f.color !== "white") { f.have = f.opened = true; p.cards.push(f.color); }
+	p.hp = p.maxHp = 70; p.shield = p.maxShield; p.energy = p.maxEnergy; p.wares = ["aegis", "surge"]; p.grenades = { frag: 4, emp: 3, smoke: 3, napalm: 2 };
+	p.weapons = (["pistol", "shotgun", "laser"] as const).map(id => ({ id, mk: id === "pistol" ? 3 : 2, ammo: 0 })); for (const w of p.weapons) w.ammo = holds(w);
+	g.msgs.push({ turn: g.turn, text: `Test: the end of a Nightmare station, number ${g.seed}. You have everything but the white card. Nothing is saved.`, tone: "good" });
+	return g;
+}
 /** Strong, with everything in his hands, and the whole deck on the map. */
-export function trialGame(which = ""): Game {
+export function trialGame(which = "", seed = 0): Game {
+	if (which === "signal") return lateGame(seed);
 	// (`bay` as on Normal, `bay3` as it is in a station)
 	const real = which === "bay3", bay = which === "bay" || real, hangar = which === "hangar" || bay, deck = bay ? SHIP_BAY : hangar ? CARGO : DECK, g = newGame(bay ? 1 + Math.floor(Math.random() * 99) : 7, bay ? 3 : 1), level = bay ? real ? g.decks[SHIP_BAY]!.level : shipBay(1, g.decks[SHIP_BAY]!.level.gates!.findIndex(q => q.state === "BOARDING")) : hangar ? hangarLevel() : trialLevel(); g.decks[deck] = { level, explored: new Array(level.w * level.h).fill(hangar ? 0 : 1) }; g.msgs = [];
 	enterDeck(g, deck);

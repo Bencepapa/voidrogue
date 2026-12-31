@@ -1391,3 +1391,11 @@ test("from the glass cabin you see who stands right before its shut door, and no
 	const { g, l, w, m } = control(), d = l.doors.find(d => d.x === w.cabin!.x && d.y === w.cabin!.y)!; m.stun = 99; Object.assign(m, { x: d.x - 1, y: d.y }); Object.assign(g.p, { x: d.x + 1, y: d.y }); d.open = 0; g.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; g.p.hand = 0; look(g);
 	assert.ok(visible(g, m)); assert.ok(!aim(g, m).ok); assert.ok(!sees(l, m, g.p));
 });
+test("the late game to try out: the Signal Deck on Nightmare with everything but the white card, and the way down to the Ship Bay is open to you", () => {
+	for (let seed = 1; seed <= 12; seed++) {
+		const g = trialGame("signal", seed), p = g.p; assert.equal(g.seed, seed); assert.equal(g.hard, 3); assert.equal(g.level.name, "Signal Deck"); assert.deepEqual([p.hp, p.maxHp, p.shield], [70, 70, p.maxShield]); assert.ok(p.weapons.every(w => w.mk === (w.id === "pistol" ? 3 : 2))); assert.ok(!p.cards.includes("white") && p.cards.includes("violet") && p.cards.includes("orange"));
+		assert.ok(g.level.actors.some(a => a.kind === "overseer")); assert.ok(knowsWay(g, 3) || g.level.doors.some(d => d.lock)); objective(g); for (let i = 0; i < 20; i++) act(g, { type: "wait" });
+		// (and the freight lift takes that card)
+		enterDeck(g, 3); const l = g.level, x = l.lifts.find(x => x.to === 7)!; Object.assign(p, { x: x.x, y: x.y + 2, hp: 1e5 }); look(g); act(g, { type: "move", dx: 0, dy: -1 }); act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(g.deck, 7);
+	}
+});

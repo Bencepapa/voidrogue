@@ -37,7 +37,7 @@ let playing = false;
 const trial = new URLSearchParams(location.search).has("test");
 let unsaved = 0; addEventListener("pagehide", () => { if (unsaved) save(); }); document.addEventListener("visibilitychange", () => { if (document.hidden && unsaved) save(); });
 function save() { unsaved = 0; if (!playing || trial) return; try { if (g.over) localStorage.removeItem(SAVE); else localStorage.setItem(SAVE, JSON.stringify(g)); } catch { /* private window: play on without a save */ } }
-const asked = Number(new URLSearchParams(location.search).get("seed")), known = () => new Set([...kept<string[]>(KNOWN, []), ...kept<string[]>(FOUND, []).map(id => "found:" + id)]), fresh = () => trial ? trialGame(new URLSearchParams(location.search).get("test") ?? "") : newGame(Math.floor(Math.random() * 1e9) + 1, Math.min(3, set.hard) as Hardness, known(), set.hard === 4);
+const asked = Number(new URLSearchParams(location.search).get("seed")), known = () => new Set([...kept<string[]>(KNOWN, []), ...kept<string[]>(FOUND, []).map(id => "found:" + id)]), fresh = () => trial ? trialGame(new URLSearchParams(location.search).get("test") ?? "", asked) : newGame(Math.floor(Math.random() * 1e9) + 1, Math.min(3, set.hard) as Hardness, known(), set.hard === 4);
 
 let zoom = small.matches ? 30 : 40, pan: Pos = { x: 0, y: 0 }, hover: Pos | null = null, aiming = false, target: Pos | null = null, route: Pos[] = [], walking: Pos[] = [], timer = 0;
 /** the camera is on its way back to the hero */
