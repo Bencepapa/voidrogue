@@ -1290,6 +1290,8 @@ test("the Ship Bay: every room can be reached, nothing stands in anything, each 
 	for (const o of [...l.cover, ...l.actors, l.terminal]) { const k = o.y * l.w + o.x; assert.ok(!taken.has(k) && tile(l, o.x, o.y) === FLOOR, `${o.x},${o.y}`); taken.add(k); }
 	for (const r of l.rooms) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (l.roomAt[y * l.w + x] === r.id && !solid(x, y) && !(x === l.start.x && y === l.start.y)) assert.ok(path(l, l.start, { x, y }, (a, b) => !solid(a, b)).length, `${r.name} ${x},${y}`);
 	const bays = l.works!.filter(w => w.mouth); assert.equal(bays.length, 7);
+	// (nothing but doors leads out of a hangar: those lock while there is no air)
+	for (const w of bays) l.roomAt.forEach((r, i) => { if (r === w.room) for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const x = i % l.w + dx, y = Math.floor(i / l.w) + dy; assert.ok(l.roomAt[y * l.w + x] === w.room || tile(l, x, y) !== FLOOR, `${l.rooms[w.room].name} ${x},${y}`); } });
 	for (const w of bays) { for (const q of sill(w)) { assert.equal(l.roomAt[q.y * l.w + q.x], w.room); assert.ok(low(l, q.x, q.y)); } for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) if (shutter(w, { x, y })) assert.equal(tile(l, x, y), WALL); const at = w.levers[0]; assert.ok(!low(l, at.x, at.y + 1) && tile(l, at.x, at.y + 1) === FLOOR); }
 });
 test("a door in the side wall pulls to its side; a husk in a space suit stays where it is, and a long fight there breaks nothing", () => {
@@ -1304,4 +1306,12 @@ test("the jammed hangar has no wind and no air; Marr's ship and the liner want t
 	const ours = l.works!.filter(w => w.card); assert.equal(ours.length, 2); for (const w of ours) { const d = l.doors.filter(d => d.lock === "white" && (l.roomAt[(d.y - 1) * l.w + d.x] === w.room)); assert.equal(d.length, 1); }
 	for (const w of l.works!) { const q = w.levers[0]; Object.assign(g.p, { x: q.x, y: q.y + 1, hp: 500 }); w.state === "idle" && act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(w.state, w.gaping ? "on" : w.card ? "idle" : "warn", l.rooms[w.room].name); }
 	g.p.cards.push("white"); { const w = ours[0], q = w.levers[0]; Object.assign(g.p, { x: q.x, y: q.y + 1 }); act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(w.state, "warn"); }
+});
+test("a loader that has a corner between you and itself takes a step to where it has a run at you; what runs out of one in the pit stays in the pit", () => {
+	const g = hall(), l = g.level; l.cover = [{ x: 8, y: 5, kind: "pillar", hp: 1, max: 1, fixed: true }]; const b = hunting(foe(g, "brute", 11, 5)); g.p.hp = 900; act(g, { type: "wait" }); assert.notEqual(b.y, 5); assert.equal(b.state, "hunt"); act(g, { type: "wait" }); assert.equal(b.state, "aim");
+	const h = hall(); h.level.pit = { x: 8, y: 3, w: 4, h: 4, ladders: [] }; const c = foe(h, "brute", 8, 6); c.hp = 1; c.stun = 9; h.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; h.p.hand = 0; look(h); act(h, { type: "fire", x: 8, y: 6 }); assert.ok(!h.level.actors.includes(c)); assert.ok(h.level.spills!.length >= 3 && h.level.spills!.every(q => low(h.level, q.x, q.y)));
+});
+test("one liner at one of three places, a lift from its gate, and a hatch in each ship that ends the game", () => {
+	for (const berth of [0, 1, 2]) { const l = shipBay(3, berth); assert.equal(l.ships!.filter(s => s.kind === "liner").length, 1); assert.equal(l.ships!.find(s => s.kind === "liner")!.x, l.berths![berth].x); assert.equal(l.gates!.findIndex(q => q.state === "BOARDING"), berth); assert.equal(l.lifts[0].x, l.gates![berth].x); }
+	for (const ship of ["marr", "liner"] as const) { const g = trialGame("bay"), q = g.level.hatches!.find(q => q.ship === ship)!; g.level.actors = []; Object.assign(g.p, { x: q.x, y: q.y }); act(g, { type: "lift" }); assert.equal(g.over, "won"); assert.equal(g.ship, ship); }
 });

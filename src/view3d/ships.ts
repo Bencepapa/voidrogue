@@ -57,6 +57,19 @@ export class Ships {
 			if (this.game) this.show();
 		}
 	}
+	/** The places of the liners: a painted line round each, and the letter of its gate. */
+	private places(l: Level) {
+		for (const b of l.berths ?? []) {
+			const name = "berth" + b.letter; let m = this.skins.get(name);
+			if (!m) {
+				const c = document.createElement("canvas"); c.width = 192; c.height = 512; const d = c.getContext("2d")!; d.strokeStyle = d.fillStyle = "#e0a92e"; d.lineWidth = 8; d.strokeRect(12, 12, 168, 488); for (let i = 0; i < 9; i++) d.fillRect(20 + i * 18, 388, 9, 14); d.textAlign = "center"; d.textBaseline = "middle"; d.font = "700 96px Oxanium, system-ui, sans-serif"; d.fillText(b.letter, 96, 452);
+				const map = new THREE.CanvasTexture(c), flat = new THREE.DataTexture(Uint8Array.from([128, 128, 255, 255]), 1, 1); flat.needsUpdate = true; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; this.maps.set(name, map); this.maps.set(name + "flat", flat);
+				m = new THREE.MeshStandardMaterial({ map, transparent: true, opacity: 0.85, depthWrite: false, roughness: 0.8, emissive: "#ffffff", emissiveMap: map, emissiveIntensity: 0.12 }); this.light(m, flat); this.skins.set(name, m);
+			}
+			const o = new THREE.Group(), plate = new THREE.Mesh(this.sheet, m); plate.scale.set(3, 8.4, 1); plate.rotation.x = -Math.PI / 2; o.add(plate); o.position.set(b.x, -deepOf(l) + 0.03, b.y + 0.7); o.visible = false; this.root.add(o);
+			this.made.push({ o, cells: [-3, 0, 3].flatMap(y => [Math.floor(b.x), Math.ceil(b.x)].map(x => Math.round(b.y + y) * l.w + x)) });
+		}
+	}
 	/** What held a ship to the floor: a plate on both sides of a block of steel. */
 	private clamps(l: Level) {
 		for (const c of l.cover) if (c.kind === "clamp") {
@@ -69,7 +82,7 @@ export class Ships {
 	private cube = new THREE.BoxGeometry(1, 1, 1); private sheet = new THREE.PlaneGeometry(1, 1);
 	sync(g: Game) {
 		const l = g.level;
-		if (l.tiles !== this.level) { this.level = l.tiles; this.root.clear(); this.made = []; this.clamps(l); if (l.ships?.length) void this.build(l).catch(() => { /* without its paintings there is no ship: its cells still say what it is */ }); }
+		if (l.tiles !== this.level) { this.level = l.tiles; this.root.clear(); this.made = []; this.clamps(l); this.places(l); if (l.ships?.length) void this.build(l).catch(() => { /* without its paintings there is no ship: its cells still say what it is */ }); }
 		this.game = g; this.show();
 	}
 	private game: Game | null = null;

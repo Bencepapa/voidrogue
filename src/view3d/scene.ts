@@ -578,6 +578,7 @@ export class Things {
 		}
 		for (const x of l.lifts) if (known(x)) this.disc("lift" + !visible(g, x), x, !visible(g, x), c => lift(c, "#ffc65c", 1, 0));
 		if (l.pod && known(l.pod)) this.disc("pod" + !visible(g, l.pod), l.pod, !visible(g, l.pod), c => lift(c, "#ffffff", 1, 0));
+		for (const x of l.hatches ?? []) if (known(x)) this.disc("hatch" + !visible(g, x), x, !visible(g, x), c => lift(c, "#8fffc1", -1, 0));
 		this.guides(g);
 	}
 

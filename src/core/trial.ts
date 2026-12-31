@@ -55,7 +55,7 @@ export function hangarLevel(): Level {
 }
 /** Strong, with everything in his hands, and the whole deck on the map. */
 export function trialGame(which = ""): Game {
-	const bay = which === "bay", hangar = which === "hangar" || bay, deck = hangar ? 3 : DECK, g = newGame(7, 1), level = bay ? shipBay() : hangar ? hangarLevel() : trialLevel(); g.decks[deck] = { level, explored: new Array(level.w * level.h).fill(hangar ? 0 : 1) }; g.msgs = [];
+	const bay = which === "bay", hangar = which === "hangar" || bay, deck = hangar ? 3 : DECK, g = newGame(7, 1), level = bay ? shipBay(3, Math.floor(Math.random() * 3)) : hangar ? hangarLevel() : trialLevel(); g.decks[deck] = { level, explored: new Array(level.w * level.h).fill(hangar ? 0 : 1) }; g.msgs = [];
 	enterDeck(g, deck);
 	if (bay) { const f = g.facts.find(f => f.color === "white")!; f.card = { room: "Control Room", deck }; f.doors = [{ room: "Hangar 3", deck }, { room: "Hangar 7", deck }]; }
 	const p = g.p; p.hp = p.maxHp = 500; p.wares = ["aegis", "surge"]; p.grenades = { frag: 30, emp: 30, smoke: 30, napalm: 30 };

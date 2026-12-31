@@ -580,10 +580,12 @@ function light(g: Game, at: Pos, delay = 0): boolean {
 }
 const TANK_CELLS = 8, TANK_RUNS = 2, PIPE_TURNS = 6;
 /** Where a tank will run out: round it, a little more to the front. Always the same, so that you can be shown it before. */
+/** Out of the pit nothing runs: it only falls in. */
+const uphill = (l: Level, from: Pos, to: Pos) => low(l, from.x, from.y) && !low(l, to.x, to.y);
 export function flow(l: Level, c: Pos): Pos[] {
 	const out: Pos[] = [], dry = (q: Pos) => tile(l, q.x, q.y) === FLOOR && !coverAt(l, q.x, q.y) && !spilled(l, q) && !out.some(o => same(o, q)), far = (q: Pos) => Math.hypot(q.x - c.x, q.y - c.y - 0.8);
 	while (out.length < TANK_CELLS) {
-		const next = [c, ...out, ...(l.spills ?? []).filter(q => steps(q, c) < 4 && clear(l, c, q))].flatMap(q => SIDES.map(([dx, dy]) => ({ x: q.x + dx, y: q.y + dy }))).filter(dry).sort((a, b) => far(a) - far(b) || a.x - b.x)[0];
+		const next = [c, ...out, ...(l.spills ?? []).filter(q => steps(q, c) < 4 && clear(l, c, q))].flatMap(q => SIDES.map(([dx, dy]) => ({ x: q.x + dx, y: q.y + dy })).filter(o => !uphill(l, q, o))).filter(dry).sort((a, b) => far(a) - far(b) || a.x - b.x)[0];
 		if (!next) break;
 		out.push(next);
 	}
@@ -593,7 +595,7 @@ export function flow(l: Level, c: Pos): Pos[] {
 const LOADER_CELLS = 5;
 /** What a spitter had in it. */
 function leakAcid(g: Game, a: Actor) {
-	const l = g.level, wet = [{ x: a.x, y: a.y }, ...withRng(g, r => r.shuffle(DIRS.map(([dx, dy]) => ({ x: a.x + dx, y: a.y + dy })))).slice(0, a.elite ? 5 : 3)].filter(q => tile(l, q.x, q.y) === FLOOR && !coverAt(l, q.x, q.y) && !l.pools?.some(o => same(o, q)));
+	const l = g.level, wet = [{ x: a.x, y: a.y }, ...withRng(g, r => r.shuffle(DIRS.map(([dx, dy]) => ({ x: a.x + dx, y: a.y + dy })))).slice(0, a.elite ? 5 : 3)].filter(q => tile(l, q.x, q.y) === FLOOR && !uphill(l, a, q) && !coverAt(l, q.x, q.y) && !l.pools?.some(o => same(o, q)));
 	l.pools = [...(l.pools ?? []), ...wet.map((q, i) => ({ ...q, t: i ? 4 : 6 }))]; if (wet.length && visible(g, a)) say(g, "Acid runs out of the dead spitter.", "warn");
 }
 function drain(g: Game, a: Pos) {
@@ -1259,7 +1261,7 @@ function bay(g: Game, w: Works) {
 		return;
 	}
 	if (w.state === "idle") { stalks(g, w); return; }
-	if (w.state === "rest") { if (--w.t <= 0) { w.state = "idle"; bolt(g, w.room, false); if (seen) say(g, "The air is back in the hangar. The doors unlock.", "good"); } return; }
+	if (w.state === "rest") { if (--w.t > 1) cue(g, "gas", mid); if (w.t <= 0) { w.state = "idle"; bolt(g, w.room, false); if (seen) say(g, "The air is back in the hangar. The doors unlock.", "good"); } return; }
 	if (w.state === "warn") {
 		if (w.his === "on") bolt(g, w.room, true);
 		if (--w.t > 0) { cue(g, "klaxon", mid); if (g.explored[idx(l, mid.x, mid.y)]) float(g, mid, `OPENS IN ${w.t}`, "info"); if (inside_) say(g, `The door to space opens in ${w.t}. ${w.his === "on" ? "He has locked the inner door: stand behind something heavy!" : "Get out, or stand behind something heavy!"}${pullOut(l, w, p, () => false) === null ? " Here you can hold on." : ""}`, "bad"); return; }
@@ -1300,7 +1302,7 @@ function bay(g: Game, w: Works) {
 		const at = grip(l, w, p); if (at) { p.grip = { x: at.x, y: at.y }; if (!w.held) { w.held = true; say(g, `You hold on to the ${nameOfCover(at.kind).toLowerCase()}.`, "good"); } }
 		hold(g, w.t === OPEN, w.t > 1);
 	}
-	if (--w.t <= 0) { w.state = "rest"; w.t = REFILLS; cue(g, "bang", mid); if (seen) say(g, "The door shuts. The air comes back slowly."); if (w.his === "on") { w.his = "done"; if (here(p)) speak(g, "head", lineOf(g, "held", HELD)); } }
+	if (--w.t <= 0) { w.state = "rest"; w.t = REFILLS; delete p.grip; for (const a of l.actors) delete a.grip; cue(g, "bang", mid); if (seen) say(g, "The door shuts. The air comes back slowly."); if (w.his === "on") { w.his = "done"; if (here(p)) speak(g, "head", lineOf(g, "held", HELD)); } }
 }
 /** The vault with a spring under its best piece: once that is taken there is just the time to walk out, or four turns behind a shut door in what the tanks hold. */
 function fumes(g: Game, w: Works) {
@@ -1406,7 +1408,9 @@ export function act(g: Game, a: Action): boolean {
 	g.events = [];
 	if (g.over) return false;
 	const p = g.p;
-	if (a.type === "lift") { const x = liftAt(g.level, p); if (x) ride(g, x); return false; }
+	if (a.type === "lift") {
+		const hatch = g.level.hatches?.find(q => same(q, p)); if (hatch) { g.over = "won"; g.ship = hatch.ship; say(g, hatch.ship === "marr" ? "The hatch shuts behind you without a sound." : "The hatch shuts. Somewhere under you the clamps let go.", "good"); return true; }
+		const x = liftAt(g.level, p); if (x) ride(g, x); return false; }
 	let used = false, moved = false;
 	if (a.type === "move") { const r = move(g, a.dx, a.dy); used = r !== "no"; moved = r === "moved"; }
 	else if (a.type === "wait") used = true;
@@ -2190,8 +2194,13 @@ function bull(g: Game, a: Actor, seesYou: boolean): boolean {
 	}
 	if (a.t > 0) { if (seesYou) a.t--; return false; }
 	if (!seesYou || steps(a, p) < 2 || steps(a, p) > RUSH) return false;
-	const way = rush(l, a, p);
-	if (!way.some(c => same(c, p))) return false;
+	const hits = (q: Pos) => rush(l, q, p).some(c => same(c, p));
+	if (!hits(a)) {
+		// (a corner in the way, or a pillar: a step to where it has a run at you, if there is one beside it. It is in no hurry for anything else)
+		const to = DIRS.map(([dx, dy]) => ({ x: a.x + dx, y: a.y + dy, dx, dy })).filter(c => free(g, c.x, c.y) && canCut(l, a.x, a.y, c.dx, c.dy) && canPass(g, a, c.x, c.y) && steps(c, p) >= 2 && steps(c, p) <= RUSH && sees(l, c, p) && !burns(l, c.x, c.y) && hits(c)).sort((b, c) => Math.hypot(b.x - p.x, b.y - p.y) - Math.hypot(c.x - p.x, c.y - p.y))[0];
+		if (!to) return false;
+		a.dir = dirTo(a, to) as Dir; go(g, a, to); return true;
+	}
 	a.state = "aim"; a.mark = { x: p.x, y: p.y }; a.dir = dirTo(a, p) as Dir; float(g, a, "REVS UP", "info"); cue(g, "notice", a, a.kind);
 	return true;
 }

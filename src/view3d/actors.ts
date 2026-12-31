@@ -122,7 +122,8 @@ export class Figures {
 		this.swept = []; const bays = g.level.works?.filter(w => w.mouth && w.state === "on") ?? [];
 		if (bays.length) for (const f of [...this.known.values()]) if (f.diedAt !== null && f.id !== PLAYER && f.id < BODIES && bays.some(w => airless(g.level, w, f.cell)) && !g.level.actors.some(a => a.id === f.id)) { this.known.delete(f.id); this.swept.push({ sheet: plain(f.type), at: f.cell }); }
 		if (fresh) for (const e of g.events) if (e.type === "float" && (e.tone === "hit" || e.tone === "hurt")) { const f = at(e.at); if (f) this.known.set(f.id, { ...f, hitAt: now + e.delay }); }
-		this.set(PLAYER, g.over === "dead" && !this.bloody ? "hero_fallen" : `hero_${g.p.weapons[g.p.hand].id}${this.aiming ? "_aim" : ""}`, g.p, this.aiming && this.mark && !same(this.mark, g.p) ? dirTo(g.p, this.mark) as Dir : g.p.dir, false);
+		this.set(PLAYER, g.over === "dead" && !this.bloody ? "hero_fallen" : // (who holds on does it with both hands)
+			`hero_${g.p.grip ? "hands" : g.p.weapons[g.p.hand].id}${this.aiming && !g.p.grip ? "_aim" : ""}`, g.p, this.aiming && this.mark && !same(this.mark, g.p) ? dirTo(g.p, this.mark) as Dir : g.p.dir, false);
 		this.holdOn(PLAYER, g.p, g.p.grip, g.level);
 		const alive = new Set([PLAYER]), dark = new Set<number>();
 		for (const a of g.level.actors) {
