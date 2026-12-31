@@ -1,14 +1,16 @@
 {
   "name": "voidrogue",
   "private": true,
-  "version": "0.9.37",
+  "version": "0.9.38",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3200",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "node --test test/*.test.ts",
-    "check": "tsc && npm test"
+    "check": "tsc && npm test",
+    "check:quick": "tsc && node --test test/core.test.ts test/cut.test.ts test/sound.test.ts test/view3d.test.ts",
+    "test:long": "node --test test/play.test.ts test/rooms.test.ts test/stations*.test.ts"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

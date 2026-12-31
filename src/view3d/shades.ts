@@ -4,7 +4,7 @@ import { WALL, type Level } from "../core/types.ts";
 import { floorAt } from "./level.ts";
 
 /** How dark it is at the foot of the leaf, how far that reaches to each side of it, and how long a leaf takes to be gone (the engine's DOOR_OPEN_MS). */
-const DARK = 0.88, REACH = 0.62, OPENS = 400;
+const DARK = 0.58, REACH = 0.62, OPENS = 400;
 
 /** The shadow a shut door has on the floor: straight along the leaf and from post to post, softer away from it. It goes as the door opens. */
 export class Shades {

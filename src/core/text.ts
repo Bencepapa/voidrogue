@@ -45,7 +45,7 @@ export const ENEMIES: Record<ActorKind, Foe> = {
 	queen: { name: "Queen", elite: "Old queen", hp: 75, dmg: 17, shots: 1, reach: "melee", slow: true, help: "Slow and strong. When she sees you, every egg within 5 cells of her begins to hatch. Break the eggs first, or fight her away from them." },
 	egg: { name: "Egg", elite: "Egg", hp: 6, dmg: 0, shots: 0, reach: "none", help: "Harmless, until a queen within 5 cells calls. Then a crawler comes out of it." },
 	cantor: { name: "Jammer", elite: "Heavy jammer", hp: 24, dmg: 0, shots: 0, reach: "none", opens: true, machine: true, help: "A machine with an antenna on its back. While it sees you it jams your flight implant: your energy drains, your shield does not come back, and the others near know where you are. Shoot it first." },
-	overseer: { name: "Overseer Marr", elite: "Overseer Marr", hp: 120, dmg: 24, shots: 1, reach: "area", opens: true, help: "He marks your cell and the four beside it, and a turn later the signal burns there: step off diagonally. Then he gathers himself for a turn, but not on Nightmare. When he sees you he gives the alarm, and he keeps sending the lift for more. Grenades do only half to him. The white card is bound to him. When he falls, every husk on the deck falls with him." },
+	overseer: { name: "Overseer Marr", elite: "Overseer Marr", hp: 120, dmg: 24, shots: 1, reach: "area", opens: true, help: "He marks your cell and the four beside it, and a turn later the signal burns there: step off diagonally. Then he gathers himself for a turn, but not on Nightmare. When he sees you he gives the alarm, and he keeps sending the lift for more. His shield comes back once nothing has hit him for four turns; an EMP takes it off. Grenades do only half to him. The white card is bound to him. When he falls, every husk on the deck falls with him." },
 	brute: { name: "Loader brute", elite: "Siege loader", hp: 70, dmg: 50, shots: 1, reach: "melee", opens: true, slow: true, machine: true, help: "Charges like a bull: for one turn it shows the line, then it runs up to ten cells and flattens all in its way, its own side too. Step off the line, then shoot while it gathers itself. It never gets out of a pit." },
 	controller: { name: "Controller", elite: "Prime controller", hp: 28, dmg: 0, shots: 0, reach: "none", opens: true, machine: true, help: "Unarmed, but it thinks for the others: robots within 5 cells of it fire without a pause, sentries cool a turn less, and robots in store start up, one a turn. The blue lines show whom it leads. Shoot it first." },
 	robot: { name: "Security robot", elite: "Riot robot", hp: 40, dmg: 9, shots: 2, reach: "shot", opens: true, slow: true, machine: true, help: "Aims, fires twice, then cools for a turn. Slow, and does not look for cover." },
@@ -175,6 +175,8 @@ export const CALLS: [ActorKind[], ActorKind[]][] = [
 ];
 /** What he can take, in times of his health on Normal, by the same. */
 export const MARR = [1, 1, 1, 1.875, 2.5];
+/** What his shield holds. */
+export const MARR_GUARD = [20, 30, 40, 50, 60];
 /** Those with wheels wait round the pit, the others in it. */
 export const PIT_PACKS: ActorKind[][] = [["brute", ...many("crawler", 3)], ["robot", "trooper"], ["trooper", "trooper"], ["robot", "robot"]];
 export const PIT_ROOM = "Crane Pit";

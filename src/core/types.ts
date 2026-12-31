@@ -64,6 +64,8 @@ export interface Actor extends Pos {
 	feign?: true;
 	/** how often the Overseer has called for help in his room; the alarm he gave when he saw you: when he last sent the lift, and how often */
 	calls?: number; rang?: { at: number; n: number };
+	/** the shield he wears: what is left of it, what it holds, and when something last hit him. broke: at half his health he fell back into smoke, and for so many turns he still goes */
+	guard?: { n: number; most: number; hit: number }; broke?: number;
 	/** where it was before its last step; the door it makes for, to come at you from another side; its goal when it decided that */
 	was?: Pos; via?: Pos; went?: Pos;
 	/** turns it stands still, after an EMP or in the cold; frozen: it was the cold. chill: how long it has been in it */

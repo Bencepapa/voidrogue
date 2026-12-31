@@ -339,6 +339,8 @@ export function danger(g: Game): { x: number; y: number; acid: boolean; fire?: b
 		else if (a.mark && !(a.kind === "stalker" && tierOf(g) >= HARDER)) out.push({ x: a.mark.x, y: a.mark.y, acid: false });
 		else if (a.kind === "bomb") for (const [dx, dy] of [[0, 0], ...DIRS]) if (tile(l, a.x + dx, a.y + dy) !== WALL) out.push({ x: a.x + dx, y: a.y + dy, acid: false });
 	}
+	// (his mark burns on the floor, whether or not you see him)
+	for (const a of l.actors) if (a.kind === "overseer" && a.state === "aim" && a.mark && !visible(g, a)) out.push(...signal(l, a.mark).map(q => ({ ...q, acid: false })));
 	for (const q of worksNext(l)) if (g.explored[idx(l, q.x, q.y)]) out.push({ ...q, acid: false });
 	// (what blows up on the next turn)
 	for (const c of l.cover) if ((c.over === 1 || c.lit === 1) && BLASTS[c.kind] && c.leak?.length !== 0) for (const q of around(l, c, 2)) if (Math.hypot(q.x - c.x, q.y - c.y) <= 2.3 && clear(l, c, q)) out.push({ ...q, acid: false });
@@ -686,6 +688,7 @@ function fragHit(l: Level, at: Pos, to: Pos | Actor, n: number): { dmg: number; 
 const stunOf = (a: Actor) => a.dormant || a.kind === "egg" || a.state === "off" ? 0 : ENEMIES[a.kind].machine || a.kind === "mender" || a.kind === "turret" || a.kind === "camera" ? STUN : HUSKS.has(a.kind) ? STAGGER : 0;
 function stop(g: Game, a: Actor, turns: number, delay: number) {
 	a.stun = Math.max(a.stun ?? 0, turns + 1); delete a.mark;
+	if (a.guard) { a.guard.n = 0; a.guard.hit = g.turn; }
 	if (a.state === "aim") { a.state = a.kind === "turret" ? "idle" : "hunt"; a.t = 0; }
 	float(g, a, "STOPPED", "info", delay);
 }
@@ -844,9 +847,33 @@ export const behind = (a: Actor, at: Pos) => inCone(a, (a.dir + 4) % 8, at, Math
 /** The counts for the end; an old game begins to count when it is loaded. */
 export const tally = (g: Game): Tally => g.tally ??= { steps: 0, shots: {}, thrown: 0, dealt: 0, lost: 0, shield: 0, by: {}, fell: {}, alarms: 0, welds: 0, picked: 0, decks: DECKS.map(() => 0), time: 0 };
 const fell = (g: Game, kind: ActorKind) => { const t = tally(g).fell; t[kind] = (t[kind] ?? 0) + 1; };
+/** Smoke round somebody, as from a grenade. */
+function fog(g: Game, at: Pos, r: number, t: number) {
+	const l = g.level, cells = around(l, at, r).filter(c => Math.hypot(c.x - at.x, c.y - at.y) <= r + 0.3 && clear(l, at, c));
+	l.clouds = [...(l.clouds ?? []).filter(o => o.t > t || !cells.some(c => same(c, o))), ...cells.filter(c => !l.clouds?.some(o => o.t > t && same(o, c))).map(c => ({ ...c, t }))]; cue(g, "gas", at);
+}
+/** At half his health the Overseer lets smoke out, sends for more, and backs away in it with a full shield. He himself sees through it. */
+const BACKS = 5;
+function fallBack(g: Game, a: Actor) {
+	a.broke = BACKS; a.guard!.n = a.guard!.most; a.state = "hunt"; a.t = 0; a.goal = { x: g.p.x, y: g.p.y }; delete a.mark; fog(g, a, 2, 8);
+	say(g, "Smoke pours out of the floor round Marr, and his shield is back.", "warn"); say(g, "Marr: \"You cannot see me. But they see you. So I see you.\"", "bad");
+	summon(g, company(g), g.p);
+}
+/** Through his husks he knows where you are: smoke does not hide you from him any more, nor do walls, as long as one of them has you in sight. */
+const feels = (g: Game, a: Actor) => a.broke !== undefined && (clear(g.level, a, g.p) || g.level.actors.some(o => (o.kind === "trooper" || o.kind === "rewired") && !o.down && !o.ally && !o.trance && o.state !== "idle" && o.state !== "off" && steps(o, g.p) < sightOf(g.level) && sees(g.level, o, g.p)));
+/** Would it end somebody? */
+export const fells = (a: Actor, dmg: number) => dmg >= a.hp + (a.guard?.n ?? 0) && !(a.guard && a.broke === undefined);
 function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
+	const w = a.guard; let breaks = false;
+	if (w) {
+		const took = Math.min(w.n, dmg), half = Math.floor(a.max / 2); w.hit = g.turn;
+		if (took) { w.n -= took; dmg -= took; float(g, a, `-${took}`, "shield", delay); if (!w.n && visible(g, a)) say(g, "Marr's shield is down.", "good"); }
+		// (whatever it was that hit him: at half he gets away once)
+		if (a.broke === undefined && a.hp - dmg <= half) { dmg = Math.max(0, a.hp - half); breaks = true; }
+	}
 	tally(g).dealt += Math.max(0, Math.min(a.hp, dmg)); a.hp -= dmg;
-	float(g, a, `-${dmg}`, "hit", delay);
+	if (dmg || !w) float(g, a, `-${dmg}`, "hit", delay);
+	if (breaks) fallBack(g, a);
 	if (a.dormant && a.hp > 0) start(g, o => o === a || steps(o, a) <= 2);
 	if (a.hp > 0) {
 		// a turret that was hit turns to where it came from, unless it cools
@@ -854,7 +881,7 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 		return;
 	}
 	if ((a.kind === "rewired" || (g.choir && a.kind === "trooper")) && !a.again) {
-		// (it looks as dead as the others: nothing on the screen tells)
+		// (it looks as dead as the others, but for a small light at its neck: necks.ts)
 		Object.assign(a, { again: true, down: DOWN + withRng(g, r => r.int(4)), state: "off", hp: 1, goal: null });
 		delete a.mark; g.kills++; fell(g, a.kind);
 		g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: 0, delay, hue: "flesh" }); say(g, `${nameOf(a)} falls.`, "good");
@@ -1153,7 +1180,7 @@ function stalks(g: Game, w: Works) {
 	const from = roomDoors(l, room).find(d => !roomDoors(l, w.room).includes(d) && !d.lock && !actorAt(l, d.x, d.y) && !visible(g, d)) ?? roomDoors(l, room).find(d => !roomDoors(l, w.room).includes(d) && !d.lock && !actorAt(l, d.x, d.y));
 	if (!from || actorAt(l, at.x, at.y) || coverAt(l, at.x, at.y) || !path(l, from, at, (x, y) => !coverAt(l, x, y)).length) return;
 	if (!cellsIn(l, l.rooms[w.room]).some(c => !coverAt(l, c.x, c.y) && pullOut(l, w, c, () => false) === null) || withRng(g, r => r.next()) >= (others ? COMES / 4 : COMES)) return;
-	const a = makeActor(g.nextId++, "overseer", from, 0, false, g.hard); a.visit = { from: { x: from.x, y: from.y } }; from.open = 3; l.actors.push(a); w.his = "done"; cue(g, "door", from);
+	const a = makeActor(g.nextId++, "overseer", from, 0, false, g.hard); a.visit = { from: { x: from.x, y: from.y } }; delete a.guard; from.open = 3; l.actors.push(a); w.his = "done"; cue(g, "door", from);
 }
 /** His way to the panel and back, two cells a turn. Whoever comes up to him finds nobody. */
 function visit(g: Game, a: Actor) {
@@ -2066,16 +2093,19 @@ function bull(g: Game, a: Actor, seesYou: boolean): boolean {
 	return true;
 }
 /** One step away from you, if there is one. */
-function flee(g: Game, a: Actor) {
+function flee(g: Game, a: Actor, room?: number) {
 	const l = g.level, far = (c: Pos) => Math.hypot(c.x - g.p.x, c.y - g.p.y);
-	const to = DIRS.map(([dx, dy]) => ({ x: a.x + dx, y: a.y + dy, dx, dy })).filter(c => free(g, c.x, c.y) && tile(l, c.x, c.y) === FLOOR && canCut(l, a.x, a.y, c.dx, c.dy)).sort((b, c) => far(c) - far(b))[0];
+	const to = DIRS.map(([dx, dy]) => ({ x: a.x + dx, y: a.y + dy, dx, dy })).filter(c => free(g, c.x, c.y) && tile(l, c.x, c.y) === FLOOR && canCut(l, a.x, a.y, c.dx, c.dy) && (room === undefined || l.roomAt[idx(l, c.x, c.y)] === room)).sort((b, c) => far(c) - far(b))[0];
 	if (to && far(to) > far(a)) { a.x = to.x; a.y = to.y; }
 }
 /** The last one between you and the way out. Returns whether his turn is over. */
 function overseer(g: Game, a: Actor, seesYou: boolean): boolean {
 	const l = g.level, p = g.p, level = g.choir ? 4 : g.hard ?? 1, called = a.calls ?? 0, calls = CALLS[level];
-	rouse(g, a);
-	const bell = a.rang!;
+	rouse(g, a); seesYou ||= feels(g, a);
+	const guard = a.guard, bell = a.rang!;
+	if (guard && guard.n < guard.most && g.turn - guard.hit >= 4) { if (!guard.n) cue(g, "shield", a); guard.n = Math.min(guard.most, guard.n + Math.ceil(guard.most / 4)); }
+	// (he goes and fights at the same time)
+	if (a.broke) { a.broke--; flee(g, a, l.roomAt[idx(l, a.x, a.y)]); fog(g, a, 1, 6); }
 	if (bell.n < RINGS.most[level] && g.turn - bell.at >= RINGS.every[level] && !l.coming && l.actors.filter(o => ENEMIES[o.kind].dmg && !STILL.has(o.kind) && !o.dormant && !o.down).length <= 10) {
 		a.rang = { at: g.turn, n: bell.n + 1 }; speak(g, "face", lineOf(g, "backup", BACKUP)); summon(g, company(g), p);
 	}

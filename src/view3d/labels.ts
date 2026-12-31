@@ -1,4 +1,4 @@
-import { drawnAt, armed, threats, visible } from "../core/game.ts";
+import { drawnAt, armed, threats, visible, fells } from "../core/game.ts";
 import { coverFor, idx, same } from "../core/grid.ts";
 import { BLASTS } from "../core/rooms.ts";
 import type { Cover, Game, Pos } from "../core/types.ts";
@@ -31,6 +31,7 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	}
 	const bar = (q: Pos, up: number, part: number, color: string) => { const [x, y] = at(q.x, up, q.y); c.fillStyle = "#000b"; c.fillRect(x - T * 0.38, y, T * 0.76, T * 0.09); c.fillStyle = color; c.fillRect(x - T * 0.38, y, T * 0.76 * part, T * 0.09); };
 	for (const a of l.actors) if (a.hp < a.max && !a.down && visible(g, a)) bar(drawnAt(a), 1.15, a.hp / a.max, "#ff5a3c");
+	for (const a of l.actors) if (a.guard?.n && a.state !== "idle" && visible(g, a)) bar(drawnAt(a), 1.25, a.guard.n / a.guard.most, "#5fe3f2");
 	for (const a of threats(g)) if (stateOf(a)) tag(c, ...at(a.x, 1.1, a.y), stateOf(a), a.state === "cool" || a.stun ? "#8dc8ff" : "#ff8a70", T * 0.85);
 	// (the red cells round it: this is why)
 	for (const q of l.cover) if (BLASTS[q.kind] && (q.lit || (q.over && q.over <= 3)) && q.leak?.length !== 0 && visible(g, q)) { const n = q.lit || q.over!; tag(c, ...at(q.x, 1.05, q.y), n > 1 ? `blows up in ${n}` : "blows up next turn", "#ff8a70", T * 0.85); }
@@ -45,7 +46,7 @@ export function drawLabels(c: CanvasRenderingContext2D, T: number, [top, bottom]
 	for (const a of threats(g)) if (ENEMIES[a.kind].reach === "shot") { const q = coverFor(l, a, p); if (q) shields.add(q); }
 	for (const q of shields) { const [x, y] = at(q.x, 0.65, q.y); c.save(); c.translate(x, y); c.scale(T, T); shieldMark(c); c.restore(); }
 
-	if (o.shot?.ok) for (const { a, dmg, note } of o.shot.hits) if (!a.down || (o.at && same(a, o.at))) tag(c, ...at(drawnAt(a).x, 1.35, drawnAt(a).y), note ?? `-${dmg}${dmg >= a.hp ? " kill" : ""}`, "#ffdd55", T);
+	if (o.shot?.ok) for (const { a, dmg, note } of o.shot.hits) if (!a.down || (o.at && same(a, o.at))) tag(c, ...at(drawnAt(a).x, 1.35, drawnAt(a).y), note ?? `-${dmg}${fells(a, dmg) ? " kill" : ""}`, "#ffdd55", T);
 	// the way the laser would take between the mirrors, corner by corner
 	if (o.shot?.ok && o.shot.path) {
 		const all = o.shot.path; c.strokeStyle = SHOTS.laser; c.globalAlpha = 0.65 + 0.3 * pulse; c.lineWidth = Math.max(2, T * 0.06); c.setLineDash([T * 0.22, T * 0.14]); c.lineDashOffset = -now / 25;

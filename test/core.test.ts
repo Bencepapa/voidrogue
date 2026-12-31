@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { act, aim, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, knowsWay, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
+import { act, aim, fells, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, knowsWay, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
 import { makeActor, makeRng, makeStation, mix } from "../src/core/gen.ts";
 import { COMMON, jets, reflected, WORKS } from "../src/core/works.ts";
 import { trialGame } from "../src/core/trial.ts";
@@ -1174,6 +1174,18 @@ test("the vault of the laboratories: take the prize and there is just time to le
 		}
 	}
 	console.log(`${n} of 24 stations have it`); assert.ok(n > 3);
+});
+
+test("the Overseer wears a shield that comes back; at half his health he falls back into smoke, and still finds you", () => {
+	const marr = () => { const g = hall(), m = foe(g, "overseer", 12, 5); Object.assign(m, { hp: 120, max: 120, state: "hunt", guard: { n: 30, most: 30, hit: -99 }, rang: { at: 0, n: 99 } }); g.p.hp = g.p.maxHp = 9000; return { g, m }; };
+	{ const { g, m } = marr(); m.guard!.n = 5; m.guard!.hit = g.turn; for (let i = 0; i < 3; i++) act(g, { type: "wait" }); assert.equal(m.guard!.n, 5); for (let i = 0; i < 6; i++) act(g, { type: "wait" }); assert.equal(m.guard!.n, 30); act(g, { type: "wait" }); give(g, 1); act(g, { type: "throw", id: "emp", x: 12, y: 5 }); assert.equal(m.guard!.n, 0); }
+	const { g, m } = marr(); give(g, 9); assert.ok(!fells(m, 900));
+	for (let i = 0; i < 6 && m.broke === undefined; i++) { m.x = 12; act(g, { type: "throw", id: "frag", x: 12, y: 5 }); }
+	assert.equal(m.hp, 60, "no more than half at once"); assert.equal(m.guard!.n, 30); assert.ok(g.level.coming || g.level.actors.length > 1, "more are on their way");
+	g.level.actors = [m]; delete g.level.coming; const from = m.x, was = g.p.shield + g.p.hp; for (let i = 0; i < 4; i++) act(g, { type: "wait" }); g.level.actors = [m]; look(g);
+	assert.ok(m.x > from, "he backs away"); assert.ok(!sees(g.level, g.p, m), "in smoke"); assert.ok(g.p.shield + g.p.hp < was, "and burns you all the same");
+	for (let i = 0; i < 8 && !m.mark; i++) act(g, { type: "wait" }); assert.equal(danger(g).filter(q => !q.acid && !q.fire).length, 5, "the mark shows");
+	m.guard!.n = 0; assert.ok(fells(m, 60));
 });
 
 test("the console burns out all cameras and sentries of the deck but yours; an override box takes one of them", () => {

@@ -32,6 +32,7 @@ import { BayDoor } from "./bay.ts";
 import { DoorLamps } from "./doorlamps.ts";
 import { Shades } from "./shades.ts";
 import { Struck } from "./struck.ts";
+import { Necks } from "./necks.ts";
 import { Spray } from "./spray.ts";
 import { Tiles } from "./tiles.ts";
 import { Crane } from "./crane.ts";
@@ -163,7 +164,7 @@ export class Things {
 
 	private scene: THREE.Scene;
 	private tiles: Tiles;
-	private hits: Struck;
+	private hits: Struck; private necks: Necks;
 	private light: Light;
 
 	constructor(scene: THREE.Scene, light: Light, smoke: MakeSmoke) {
@@ -192,7 +193,7 @@ export class Things {
 			paint: c => this.paint(c), glow: c => this.glow(c), lit: (m, relief) => this.light(m, 1, relief),
 			picture: e => { const kind = e.id === 0 ? "hero_hands1" : e.id && sheetFor(e.of as Actor["kind"]); return kind ? this.thrown(kind) : null; },
 		});
-		this.root.add(this.bay.root, this.doorLamps.group, this.shades.mesh, this.fire.points, this.water.points, this.spray.points, this.rain.lines, this.dust.points, this.blasts.group); scene.add(this.root); this.tiles = new Tiles(scene); this.hits = new Struck(scene, 0);
+		this.root.add(this.bay.root, this.doorLamps.group, this.shades.mesh, this.fire.points, this.water.points, this.spray.points, this.rain.lines, this.dust.points, this.blasts.group); scene.add(this.root); this.tiles = new Tiles(scene); this.necks = new Necks(scene); this.hits = new Struck(scene, 0);
 		this.root.add(this.kit());
 	}
 	/**
@@ -424,7 +425,7 @@ export class Things {
 		(l.broken ?? []).forEach((b, i) => { if (known(b)) this.debris(l, b, i); });
 		for (const [id, cone] of this.cones) if (l.actors.some(a => a.id === id)) cone.look(g.explored); else { this.root.remove(cone.root); cone.dispose(); this.cones.delete(id); }
 		for (const o of this.props) if (o.parent) this.gone(o); else this.props.delete(o);
-		this.shades.sync(l); this.doorLamps.sync(g); this.bay.sync(g); this.glass(g); this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g); this.acid.sync(g); this.haze.sync(g); this.screens.sync(g); this.disco.sync(g); this.hits.sync(g);
+		this.shades.sync(l); this.doorLamps.sync(g); this.bay.sync(g); this.glass(g); this.furniture.sync(g); this.puddles.sync(g); this.spills.sync(g); this.acid.sync(g); this.haze.sync(g); this.screens.sync(g); this.disco.sync(g); this.hits.sync(g); this.necks.sync(g);
 		if (g.events !== this.seenEvents) { this.seenEvents = g.events; this.salvos.clear(); for (const e of g.events) if (e.type === "cue" && e.what === "bang") this.struck.set(idx(l, e.at.x, e.at.y), gameClock.now()); for (const e of g.events) if (e.type === "shot" && (e.by === "bullet" || e.by === "ally")) { const a = l.actors.find(a => a.kind === "turret" && same(a, e.from)); if (a) this.salvos.set(a.id, [...this.salvos.get(a.id) ?? [], performance.now() + e.delay]); } for (const e of g.events) if (e.type === "dust" && visible(g, e.at)) this.dust.strike(e.at, e.from, floorAt(l, e.at), e.of ?? "wall", !!e.heavy, l.dark ? 0.55 : 0.9, performance.now() + e.delay); for (const e of g.events) if (e.type === "boom" && e.hue !== "smoke" && visible(g, e.at)) this.blasts.go(e.at, floorAt(l, e.at), e.r, e.hue === "flesh" ? "flesh" : e.hue ? "emp" : e.r ? "fire" : "small", performance.now() + e.delay); }
 		for (const c of this.red.get(l.tiles) ?? this.red.set(l.tiles, redLamps(l)).get(l.tiles)!) if (known(c)) { const o = this.at(c); this.part(o, this.box, this.bright("#2b323b"), [0.3, 0.12, 0.05], [0, 0.84, -0.47]); this.part(o, this.box, visible(g, c) ? this.glow("#ff3826") : this.bright("#5a1812"), [0.22, 0.07, 0.06], [0, 0.84, -0.44]); }
 		for (const w of this.panes.get(l.tiles) ?? this.panes.set(l.tiles, windows(l)).get(l.tiles)!) if (w.cells.some(known)) this.outside(w, g.deck, w.cells.some(c => visible(g, c)));
@@ -615,7 +616,7 @@ export class Things {
 		this.cells.visible = this.rings.visible = this.through.visible = !film; this.puddles.frame(now); this.spills.frame(now);
 		// (a lamp that is out for a moment does not dazzle either: the engine's own count, so both go together)
 		for (const { s, effect, seed } of this.flares) { const k = Math.min(1.15, lightLevel(effect, seed, gameClock.now() / 1000)); s.visible = k > 0.12; s.scale.set(4.2 * k, 0.8 * Math.sqrt(k), 1); }
-		 this.acid.frame(now); this.haze.frame(now); this.disco.frame(now); this.hits.frame();
+		 this.acid.frame(now); this.haze.frame(now); this.disco.frame(now); this.hits.frame(); this.necks.frame();
 		const l = g.level, m = new THREE.Matrix4(), color = new THREE.Color();
 		let n = 0;
 		const cell = (p: Pos, hex: string, strength: number, size = 0.96) => {
@@ -677,7 +678,7 @@ export class Things {
 	}
 
 	dispose() {
-		this.shades.dispose(); this.doorLamps.dispose(); this.bay.dispose(); this.hits.dispose(); this.tiles.dispose(); this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.crane.dispose(); this.water.dispose(); this.spray.dispose(); this.rain.dispose();
+		this.shades.dispose(); this.doorLamps.dispose(); this.bay.dispose(); this.hits.dispose(); this.necks.dispose(); this.tiles.dispose(); this.scene.remove(this.root); this.fire.dispose(); this.fumes.dispose(); this.crane.dispose(); this.water.dispose(); this.spray.dispose(); this.rain.dispose();
 		this.lines.dispose(); this.furniture.dispose(); this.puddles.dispose(); this.spills.dispose(); this.acid.dispose(); this.haze.dispose(); this.screens.dispose(); this.disco.dispose(); this.dust.dispose(); this.blasts.dispose(); this.heat.dispose(); this.ribs.dispose(); this.caps.geometry.dispose();
 		for (const cone of this.cones.values()) cone.dispose();
 		for (const m of [...this.kinds.values(), ...this.lit.values()]) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); }

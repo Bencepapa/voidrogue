@@ -9,7 +9,7 @@ import { wetOf } from "./water.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
 import { windows } from "./lamps.ts";
 import { fresher, refresh } from "./pages.ts";
-import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, MARR, SURGE_LOGS, NEST_LOG, OVERRIDE_LOG, many, PACKS, SINCE, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, ORANGE_LOGS, WHITE_LOGS } from "./text.ts";
+import { CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, MARR, SURGE_LOGS, MARR_GUARD, NEST_LOG, OVERRIDE_LOG, many, PACKS, SINCE, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, ORANGE_LOGS, WHITE_LOGS } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room, type Works, type WorksKind } from "./types.ts";
 
 export interface Rng { next(): number; int(n: number): number; pick<T>(a: readonly T[]): T; shuffle<T>(a: readonly T[]): T[]; state(): number }
@@ -51,7 +51,7 @@ export function mix(rng: Rng, pack: ActorKind[], deck: number, hard: Hardness): 
 export function makeActor(id: number, kind: ActorKind, at: Pos, dir: Dir, elite = false, hard: Hardness = 1): Actor {
 	// (a crawler always falls to one shot. A camera takes more than one, where it matters)
 	const tough = kind === "camera" ? hard > 1 ? 3 : 1 : kind === "overseer" ? MARR[hard] : hard === 3 && kind !== "crawler" && kind !== "egg" && kind !== "bomb" ? 1.25 : 1, hp = Math.round(ENEMIES[kind].hp * (elite ? ELITE.hp : 1) * tough);
-	return { id, kind, x: at.x, y: at.y, hp, max: hp, dir, home: dir, state: "idle", t: 0, goal: null, ...(elite ? { elite: true as const } : {}) };
+	return { id, kind, x: at.x, y: at.y, hp, max: hp, dir, home: dir, state: "idle", t: 0, goal: null, ...(elite ? { elite: true as const } : {}), ...(kind === "overseer" ? { guard: { n: MARR_GUARD[hard], most: MARR_GUARD[hard], hit: -99 } } : {}) };
 }
 
 /** A scene besides the deck's own, and which of its logs goes with it. */
@@ -141,7 +141,7 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	for (const d of dark) darken(rng, levels[d]);
 	party(levels);
 	if (known.size) refresh(rng, levels, known);
-	if (choir) levels.forEach((l, d) => { if (d) infest(rng, l); for (const a of l.actors) if (a.kind === "overseer") a.hp = a.max = Math.round(ENEMIES.overseer.hp * MARR[4]); });
+	if (choir) levels.forEach((l, d) => { if (d) infest(rng, l); for (const a of l.actors) if (a.kind === "overseer") { a.hp = a.max = Math.round(ENEMIES.overseer.hp * MARR[4]); a.guard = { n: MARR_GUARD[4], most: MARR_GUARD[4], hit: -99 }; } });
 	levels.forEach((l, d) => { const wet = wetOf(l, d); if (wet.length) l.wet = wet; });
 	return { station, levels };
 }
