@@ -1290,7 +1290,7 @@ test("the Ship Bay: every room can be reached, nothing stands in anything, each 
 	for (const o of [...l.cover, ...l.actors.filter(a => a.kind !== "camera"), l.terminal]) { const k = o.y * l.w + o.x; assert.ok(!taken.has(k) && tile(l, o.x, o.y) === FLOOR, `${o.x},${o.y}`); taken.add(k); }
 	for (const r of l.rooms) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (l.roomAt[y * l.w + x] === r.id && !solid(x, y) && !(x === l.start.x && y === l.start.y)) assert.ok(path(l, l.start, { x, y }, (a, b) => !solid(a, b)).length, `${r.name} ${x},${y}`);
 	for (const a of l.actors) if (a.kind === "camera") assert.ok(tile(l, a.x, a.y) === WALL && tile(l, a.x, a.y + 1) === FLOOR, `${a.x},${a.y}`); assert.equal(l.rooms[l.roomAt[l.terminal.y * l.w + l.terminal.x]].name, "Glass Cabin");
-	const bays = l.works!.filter(w => w.mouth); assert.equal(bays.length, 7);
+	const bays = l.works!.filter(w => w.kind === "bay"); assert.equal(bays.length, 7);
 	// (nothing but doors leads out of a hangar: those lock while there is no air)
 	for (const w of bays) l.roomAt.forEach((r, i) => { if (r === w.room) for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const x = i % l.w + dx, y = Math.floor(i / l.w) + dy; assert.ok(l.roomAt[y * l.w + x] === w.room || tile(l, x, y) !== FLOOR, `${l.rooms[w.room].name} ${x},${y}`); } });
 	for (const w of bays) { for (const q of sill(w)) { assert.equal(l.roomAt[q.y * l.w + q.x], w.room); assert.ok(low(l, q.x, q.y)); } for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) if (shutter(w, { x, y })) assert.equal(tile(l, x, y), WALL); const at = w.levers[0]; assert.ok(!low(l, at.x, at.y + 1) && tile(l, at.x, at.y + 1) === FLOOR); }
@@ -1305,7 +1305,7 @@ test("the jammed hangar has no wind and no air; Marr's ship and the liner want t
 	const g = trialGame("bay"), l = g.level, w = l.works!.find(w => w.gaping)!, r = l.rooms[w.room]; l.actors = []; const at = { x: r.x + 6, y: r.y + 1 }; Object.assign(g.p, at, { energy: 5, shield: 0 }); assert.ok(breathless(l, g.p)); const hp = g.p.hp;
 	act(g, { type: "wait" }); assert.deepEqual([g.p.x, g.p.y, g.p.energy, g.p.hp], [at.x, at.y, 1, hp]); act(g, { type: "wait" }); assert.equal(g.p.hp, hp - 25); assert.deepEqual([g.p.x, g.p.y], [at.x, at.y]);
 	const ours = l.works!.filter(w => w.card); assert.equal(ours.length, 2); for (const w of ours) { const d = l.doors.filter(d => d.lock === "white" && (l.roomAt[(d.y - 1) * l.w + d.x] === w.room)); assert.equal(d.length, 1); }
-	for (const w of l.works!) { const q = w.levers[0]; Object.assign(g.p, { x: q.x, y: q.y + 1, hp: 500 }); w.state === "idle" && act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(w.state, w.gaping ? "on" : w.card ? "idle" : "warn", l.rooms[w.room].name); }
+	for (const w of l.works!.filter(w => w.kind === "bay")) { const q = w.levers[0]; Object.assign(g.p, { x: q.x, y: q.y + 1, hp: 500 }); w.state === "idle" && act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(w.state, w.gaping ? "on" : w.card ? "idle" : "warn", l.rooms[w.room].name); }
 	g.p.cards.push("white"); { const w = ours[0], q = w.levers[0]; Object.assign(g.p, { x: q.x, y: q.y + 1 }); act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(w.state, "warn"); }
 });
 test("a loader that has a corner between you and itself takes a step to where it has a run at you; what runs out of one in the pit stays in the pit", () => {
@@ -1317,7 +1317,7 @@ test("one liner at one of three places, a lift from its gate, and a hatch in eac
 	for (const ship of ["marr", "liner"] as const) { const g = trialGame("bay"), q = g.level.hatches!.find(q => q.ship === ship)!; g.level.actors = []; Object.assign(g.p, { x: q.x, y: q.y }); act(g, { type: "lift" }); assert.equal(g.over, "won"); assert.equal(g.ship, ship); }
 });
 test("what lies in the crates of a hangar is still there when the air has gone", () => {
-	const g = trialGame("bay"), l = g.level, w = l.works!.find(w => w.kind === "bay" && !w.card && !w.gaping)!, mine = () => l.cover.filter(c => c.loot && l.roomAt[c.y * l.w + c.x] === w.room).length, n = mine(), q = w.levers[0]; assert.ok(n >= 2); assert.ok(l.works!.filter(w => !w.card).every(w => l.cover.some(c => c.loot && l.roomAt[c.y * l.w + c.x] === w.room)));
+	const g = trialGame("bay"), l = g.level, w = l.works!.find(w => w.kind === "bay" && !w.card && !w.gaping)!, mine = () => l.cover.filter(c => c.loot && l.roomAt[c.y * l.w + c.x] === w.room).length, n = mine(), q = w.levers[0]; assert.ok(n >= 2); assert.ok(l.works!.filter(w => w.kind === "bay" && !w.card).every(w => l.cover.some(c => c.loot && l.roomAt[c.y * l.w + c.x] === w.room)));
 	l.actors = []; const r = l.rooms[w.room]; l.items.push({ x: r.x + 4, y: r.y + 2, kind: "med" }); const loose = l.items.length; Object.assign(g.p, { x: q.x, y: q.y + 1 }); act(g, { type: "move", dx: 0, dy: -1 }); for (let i = 0; i < 9; i++) act(g, { type: "wait" }); assert.equal(mine(), n); assert.equal(l.items.length, loose - 1);
 });
 test("a sentry is something to hold on to; and once Marr is dead nobody comes to the panel", () => {
@@ -1335,4 +1335,28 @@ test("a leader who is shot at stops leading and fights; those behind him wait an
 	assert.ok(run(false, true).round, "stopped for no reason, they look for another door"); assert.ok(!run(true, true).round, "shot at, they wait for him");
 	assert.equal(run(true, false).fired, 1, "he aims at once, and shoots"); assert.ok(run(false, false).fired !== 1);
 	const g = hall(), a = foe(g, "trooper", 8, 5); a.hp = a.max = 90; act(g, { type: "fire", x: 8, y: 5 }); assert.ok(a.stung !== undefined);
+});
+
+/** Marr's control room without anybody else in it, and you somewhere in there. */
+const control = () => { const g = trialGame("bay"), l = g.level, w = l.works!.find(w => w.kind === "pane")!, r = l.rooms[w.room], m = l.actors.find(a => a.kind === "overseer")!; l.actors = [m]; g.hard = 1; Object.assign(g.p, { x: r.x + 5, y: r.y + 5, hp: 500 }); look(g); return { g, l, w, r, m }; };
+const go = (g: ReturnType<typeof trialGame>, to: { x: number; y: number }, most = 40) => { for (let i = 0; i < most && !g.over && !(g.p.x === to.x && g.p.y === to.y); i++) { const l = g.level, q = path(l, g.p, to, (x, y) => tile(l, x, y) !== WALL && !l.cover.some(c => c.x === x && c.y === y) && !l.actors.some(a => a.x === x && a.y === y))[0]; if (!q) break; act(g, { type: "move", dx: (q.x - g.p.x) as 0, dy: (q.y - g.p.y) as 0 }); } };
+test("Marr falls at his desks: the husks stand still, the card lies there; once you have it he gets up, nothing hurts him, and in the cabin you see him go", () => {
+	const { g, l, w, m } = control(), husk = foe(g, "trooper", l.rooms[w.room].x + 1, l.rooms[w.room].y + 1); husk.id = 700; husk.state = "hunt";
+	assert.equal(l.rooms[l.roomAt[m.y * l.w + m.x]].name, "Control Room"); assert.ok(!l.items.some(i => i.kind === "card"));
+	delete m.guard; m.hp = 1; m.stun = 9; act(g, { type: "throw", id: "frag", x: m.x, y: m.y - 1 }); act(g, { type: "wait" });
+	assert.ok(!l.actors.includes(m)); assert.ok(husk.still); const card = l.items.find(i => i.kind === "card")!; assert.ok(card); const at = [husk.x, husk.y]; assert.equal(w.state, "idle");
+	const cracked = w.cracks ?? 0; go(g, { x: g.p.x, y: g.p.y }); go(g, card); assert.ok(g.p.cards.includes("white")); assert.deepEqual([husk.x, husk.y], at); assert.ok(cracked <= 1);
+	const cabin = l.rooms.find(r => r.name === "Glass Cabin")!, safe = { x: cabin.x + 1, y: cabin.y + 1 };
+	for (let i = 0; i < 6 && w.state === "idle"; i++) go(g, safe, 1); assert.equal(w.state, "warn"); const he = l.actors.find(a => a.kind === "revenant")!; assert.ok(he); assert.ok(l.doors.some(d => d.sealed)); assert.ok(!l.doors.find(d => d.x === w.cabin!.x && d.y === w.cabin!.y)!.sealed);
+	go(g, safe); assert.deepEqual([g.p.x, g.p.y], [safe.x, safe.y]); assert.equal(g.over, "");
+	for (let i = 0; i < 30 && !w.done; i++) act(g, { type: "wait" });
+	assert.ok(w.done); assert.equal(g.over, ""); assert.ok(!l.actors.includes(he) && !l.actors.includes(husk)); assert.ok(!l.doors.some(d => d.works && d.y > 31)); assert.ok(g.p.hp > 440);
+	for (const ship of [l.hatches![0], l.hatches![1]]) { const f = structuredClone(g); go(f, ship, 200); assert.deepEqual([f.p.x, f.p.y], [ship.x, ship.y]); act(f, { type: "lift" }); assert.equal(f.over, "won"); }
+});
+test("who does not reach the cabin goes with the window; and if it is shot out while Marr stands, both of you do", () => {
+	const a = control(); a.l.actors = []; a.w.state = "warn"; a.w.t = 2; act(a.g, { type: "wait" }); assert.equal(a.g.over, ""); act(a.g, { type: "wait" }); assert.equal(a.g.over, "dead"); assert.ok(!a.g.both);
+	const b = control(); b.m.stun = 99; const q = { x: b.r.x + 6, y: b.r.y + b.r.h }; Object.assign(b.g.p, { x: q.x, y: q.y - 2 }); b.g.p.weapons = [{ id: "pistol", mk: 1, ammo: 20 }]; b.g.p.hand = 0; look(b.g);
+	assert.equal(aim(b.g, q).self, "it cracks the window"); for (const n of [1, 2]) { act(b.g, { type: "fire", ...q }); assert.equal(b.w.cracks, n); assert.equal(b.g.over, ""); } act(b.g, { type: "fire", ...q }); assert.equal(b.g.over, "dead"); assert.ok(b.g.both);
+	// (from outside the room: he goes, and the card stays)
+	const c = control(); Object.assign(c.g.p, { x: c.g.level.start.x, y: c.g.level.start.y }); c.w.cracks = 2; c.w.state = "warn"; c.w.t = 1; for (let i = 0; i < 14; i++) act(c.g, { type: "wait" }); assert.ok(c.w.done); assert.ok(!c.l.actors.some(a => a.kind === "overseer" || a.kind === "revenant")); assert.ok(c.l.items.some(i => i.kind === "card")); assert.equal(c.g.over, "");
 });

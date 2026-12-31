@@ -8,6 +8,10 @@ import { deepOf } from "./level.ts";
 
 /** How high the opening is over the deck, how long the shutter takes, how long somebody flies to it and is seen beyond it (ms). */
 const TALL = 1.62, HIGH = TALL, ROLLS = 900, FLIES = 420, FADES = 4600, STREAKS = 220;
+/** how high space lies before the big window */
+const OUTSIDE = 1.02;
+/** Is its opening open? The big window has no shutter down until there is no glass. */
+const stands = (w: Works) => w.kind === "pane" ? !w.done && w.state !== "rest" : w.state === "on";
 type Gone = Extract<Ev, { type: "gone" }>;
 interface Flier { o: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; at: number; spin: number; size: number }
 export interface Parts { paint(color: string): THREE.Material; glow(color: string): THREE.Material; lit(m: THREE.MeshStandardMaterial, relief: THREE.Texture): void; /** a picture of what flies; null: a piece of scrap */ picture(e: Gone): THREE.Object3D | null }
@@ -80,20 +84,23 @@ class BayDoor {
 	}
 	private part(m: THREE.Material, size: [number, number, number], at: [number, number, number], flat = false) { const o = new THREE.Mesh(flat ? this.sheet : this.box, m); o.scale.set(...size); o.position.set(...at); this.built.add(o); return o; }
 	private build(l: Level, w: Works) {
-		this.built.clear(); this.lamps = []; this.work = w; const { x, y, w: wide, side } = w.mouth!, deep = deepOf(l), mid = 0, z = 0, HIGH = this.high = side ? 0.98 : TALL, tall = HIGH + deep, steel = this.parts.paint("#4c5663"), yellow = this.parts.paint("#e0a92e"); this.deep = deep;
-		this.root.position.set(side ? x + (side === 6 ? 0.5 : -0.5) : x + (wide - 1) / 2, 0, side ? y + (wide - 1) / 2 : y + 0.5); this.root.rotation.y = side === 6 ? Math.PI / 2 : side === 2 ? -Math.PI / 2 : 0; this.root.updateMatrixWorld(true);
+		this.built.clear(); this.lamps = []; this.work = w; const { x, y, w: wide, side } = w.mouth!, big = side === 4, deep = big ? 0 : deepOf(l), mid = 0, z = 0, HIGH = this.high = side ? 0.98 : TALL, tall = HIGH + deep, steel = this.parts.paint("#4c5663"), yellow = this.parts.paint("#e0a92e"); this.deep = deep;
+		this.root.position.set(side && !big ? x + (side === 6 ? 0.5 : -0.5) : x + (wide - 1) / 2, 0, big ? y - 0.5 : side ? y + (wide - 1) / 2 : y + 0.5); this.root.rotation.y = big ? Math.PI : side === 6 ? Math.PI / 2 : side === 2 ? -Math.PI / 2 : 0; this.root.updateMatrixWorld(true);
 		const back = this.root.matrixWorld.clone().invert(); this.beams.material.uniforms.back.value.copy(back); this.space.uniforms.back.value.copy(back);
 		// (its floor, in those directions)
-		const q = pitAt(l, x + (side === 6 ? 1 : side === 2 ? -1 : 0), y + (side ? 0 : 1)) ?? l.rooms[w.room], one = this.root.worldToLocal(new THREE.Vector3(q.x - 0.5, 0, q.y - 0.5)), two = this.root.worldToLocal(new THREE.Vector3(q.x + q.w - 0.5, 0, q.y + q.h - 0.5)), r = { x: Math.min(one.x, two.x), y: Math.min(one.z, two.z), w: Math.abs(one.x - two.x), h: Math.abs(one.z - two.z) };
-		this.part(this.space, [wide, tall, 1], [mid, HIGH - tall / 2, z + 0.03], true);
-		this.shutter = this.part(this.metal, [wide, tall, 1], [mid, HIGH - tall / 2, z + 0.06], true); this.map.repeat.set(wide / 2.6, 1); this.relief.repeat.copy(this.map.repeat);
-		for (const s of [-1, 1]) { this.part(steel, [0.34, tall + 0.2, 0.2], [mid + s * (wide / 2 + 0.12), HIGH - tall / 2 + 0.05, z + 0.09]); this.part(this.post, [0.34, tall, 1], [mid + s * (wide / 2 + 0.12), HIGH - tall / 2, z + 0.196], true); this.part(yellow, [0.03, tall, 0.2], [mid + s * (wide / 2 - 0.05), HIGH - tall / 2, z + 0.09]); }
-		this.part(steel, [wide + 0.3, 0.24, 0.3], [mid, HIGH + 0.1, z + 0.13]); this.part(yellow, [wide, 0.04, 0.32], [mid, HIGH - 0.03, z + 0.13]);
-		for (const s of [-0.4, 0, 0.4]) this.lamps.push(this.part(this.off, [0.2, 0.08, 0.06], [mid + s * wide, HIGH + 0.1, z + 0.3]) as THREE.Mesh);
+		const q = pitAt(l, x + (side === 6 ? 1 : side === 2 ? -1 : 0), y + (big ? -1 : side ? 0 : 1)) ?? l.rooms[w.room], one = this.root.worldToLocal(new THREE.Vector3(q.x - 0.5, 0, q.y - 0.5)), two = this.root.worldToLocal(new THREE.Vector3(q.x + q.w - 0.5, 0, q.y + q.h - 0.5)), r = { x: Math.min(one.x, two.x), y: Math.min(one.z, two.z), w: Math.abs(one.x - two.x), h: Math.abs(one.z - two.z) };
+		// (the big window: its shutter hangs where the glass was, and space lies before it, where you look from)
+		if (big) { const o = this.part(this.space, [wide + 40, 24, 1], [mid, OUTSIDE, -13.7], true); o.rotation.x = -Math.PI / 2; }
+		else this.part(this.space, [wide, tall, 1], [mid, HIGH - tall / 2, z + 0.03], true);
+		this.metal.side = big ? THREE.DoubleSide : THREE.FrontSide;
+		this.shutter = this.part(this.metal, [wide, tall, 1], [mid, HIGH - tall / 2, big ? -0.5 : z + 0.06], true); this.map.repeat.set(wide / 2.6, 1); this.relief.repeat.copy(this.map.repeat);
+		if (!big) for (const s of [-1, 1]) { this.part(steel, [0.34, tall + 0.2, 0.2], [mid + s * (wide / 2 + 0.12), HIGH - tall / 2 + 0.05, z + 0.09]); this.part(this.post, [0.34, tall, 1], [mid + s * (wide / 2 + 0.12), HIGH - tall / 2, z + 0.196], true); this.part(yellow, [0.03, tall, 0.2], [mid + s * (wide / 2 - 0.05), HIGH - tall / 2, z + 0.09]); }
+		if (!big) this.part(steel, [wide + 0.3, 0.24, 0.3], [mid, HIGH + 0.1, z + 0.13]); if (!big) this.part(yellow, [wide, 0.04, 0.32], [mid, HIGH - 0.03, z + 0.13]);
+		for (const s of [-0.4, 0, 0.4]) this.lamps.push(this.part(this.off, [0.2, 0.08, 0.06], [mid + s * wide, HIGH + (big ? 0.06 : 0.1), big ? -0.5 : z + 0.3]) as THREE.Mesh);
 		this.shines = [-0.4, 0, 0.4].map(s => ({ x: mid + s * wide, y: HIGH - 0.1, z: z + 0.75 }));
 		this.beams.scale.set(r.w, r.h, 1); this.beams.position.set(r.x + r.w / 2, -deep + 0.05, r.y + r.h / 2); this.beams.material.uniforms.mouth.value.set(mid, z, 0, wide);
 		const u = this.wind.material.uniforms; u.room.value.set(r.x + 0.5, r.y + 0.5, r.x + r.w - 0.5, r.y + r.h - 0.5); u.mouth.value.set(mid, z, 0, wide); u.low.value = -deep;
-		this.k = w.state === "on" ? 1 : 0;
+		this.k = stands(w) ? 1 : 0;
 	}
 	/** Is that place in this hangar? */
 	owns(q: Pos) { const l = this.tiles, w = this.work; return !!l && !!w && l.roomAt[q.y * l.w + q.x] === w.room; }
@@ -106,7 +113,7 @@ class BayDoor {
 		this.work = w; const here = !w.gaping && airless(l, w, g.p), at = sill(w)[w.mouth!.w >> 1];
 		this.root.visible = here || visible(g, at) || !!g.explored[at.y * l.w + at.x]; this.blows = w.state === "on" && !w.gaping && (here || visible(g, at)) ? (w.t >= OPEN - 3 ? 1 : 0.45) : 0;
 		if (g.events !== this.seen) {
-			this.seen = g.events; const low = -deepOf(l);
+			this.seen = g.events; const low = w.kind === "pane" ? 0 : -deepOf(l);
 			for (const e of g.events) if (e.type === "gone" && e.delay >= 0 && w.state !== "idle" && !w.gaping && airless(l, w, e.at)) {
 				const o = this.parts.picture(e) ?? this.scrap(), from = this.local(e.at, low + 0.1), to = this.local(e.to, 0), i = this.fliers.length;
 				this.flying.add(o); o.visible = false; this.fliers.push({ o, from, to: new THREE.Vector3(to.x + 0.2 * Math.sin(i * 2.1), low + 0.7 + 0.5 * Math.abs(Math.sin(i * 1.3)), 0.12), at: performance.now() + 60 * (i % 7), spin: (i % 2 ? 1 : -1) * (1.2 + (i % 3) * 0.7), size: o.scale.x });
@@ -121,11 +128,11 @@ class BayDoor {
 	private scrap() { const o = new THREE.Mesh(this.box, this.parts.paint("#7b8490")); o.scale.setScalar(0.2); return o; }
 	frame(now: number) {
 		const w = this.work, dt = Math.min(60, now - this.last); this.last = now; if (!w || !this.shutter) return;
-		const to = w.state === "on" ? 1 : 0; if (this.k !== to) this.k = to ? Math.min(1, this.k + dt / ROLLS) : Math.max(0, this.k - dt / ROLLS);
+		const to = stands(w) ? 1 : 0; if (this.k !== to) this.k = to ? Math.min(1, this.k + dt / ROLLS) : Math.max(0, this.k - dt / ROLLS);
 		// (it rolls up: what is left of it is its lower part)
 		const { w: wide } = w.mouth!, HIGH = this.high, tall = HIGH + this.deep, e = this.k * this.k * (3 - 2 * this.k), left = Math.max(0.001, 1 - e); this.shutter.visible = left > 0.01; this.shutter.scale.set(wide, tall * left, 1); this.shutter.position.y = HIGH - tall * left / 2; this.map.repeat.y = this.relief.repeat.y = left;
 		// (one after the other, and real light with them: the engine's lamps, the nearest eight)
-		const warn = this.root.visible && !w.gaping && (w.state === "warn" || w.state === "on"), b = this.beams.material.uniforms, day = this.k * this.k * (3 - 2 * this.k);
+		const warn = this.root.visible && !w.gaping && (w.state === "warn" || w.state === "on"), b = this.beams.material.uniforms, day = w.kind === "pane" ? 0 : this.k * this.k * (3 - 2 * this.k);
 		this.lamps.forEach((o, i) => { o.material = warn && (now / 260 + i) % 3 < 1.5 ? this.red : this.off; });
 		const out = (x: number, y: number, z: number) => { const v = this.root.localToWorld(new THREE.Vector3(x, y, z)); return { x: v.x, y: v.y, z: v.z }; };
 		b.time.value = now / 1000 % 3600; b.warn.value += ((warn ? 1 : 0) - b.warn.value) * Math.min(1, dt / 200); b.day.value = this.root.visible ? day : 0; this.beams.visible = !this.far && (b.warn.value > 0.02 || day > 0);

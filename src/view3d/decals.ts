@@ -51,7 +51,7 @@ function free(l: Level): { floor: Pos[]; wall: Record<Side, Pos[]> } {
 const GRATES = [[2, 1], [2, 1], [2, 2], [3, 2], [3, 2], [6, 5], [2, 1]];
 export const grates = once(growGrates), decals = once(hangDecals), posts = once((l: Level, deck: number) => standPosts(l, deck).filter(p => {
 	// (their tops are black, as what lies behind a wall is: not in a hangar, whose walls stand out against that, nor where one looks over the wall)
-	const room = l.roomAt[p.y * l.w + p.x]; return !l.works?.some(w => w.mouth && w.room === room) && !l.glass?.some(q => Math.abs(q.y - p.y) <= 1);
+	const room = l.roomAt[p.y * l.w + p.x]; return !l.works?.some(w => w.kind === "bay" && w.room === room) && !l.glass?.some(q => Math.abs(q.y - p.y) <= 1);
 }));
 function growGrates(l: Level, deck: number): Grate[] {
 	const next = chances(l), { floor, wall } = free(l), out: Grate[] = [], lines = new Set(l.stripes.flatMap(s => s.path));
@@ -87,7 +87,7 @@ function hangDecals(l: Level, deck: number): object[] {
 	for (const q of l.pads ?? []) { const [a, b] = [Math.min(q.w, q.h), Math.max(q.w, q.h)], decal = `vr_pad${b}${a}`, [w, h] = SIZE[decal]; for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) used.add(`floor${x},${y}`); out.push({ decal, x: q.x + (q.w >> 1), y: q.y + (q.h >> 1), surface: "floor", px: Math.round((q.w % 2 ? 128 : 0) - w / 2), py: Math.round((q.h % 2 ? 128 : 0) - h / 2), scale: 2, rotation: q.h > q.w ? 90 : 0, opacity: 0.8 }); }
 	for (const w of l.works ?? []) if (w.kind === "burner") { const r = roomOf(l, w), [a, b] = SIZE.vr_burner; for (const c of cellsIn(l, r)) used.add(`floor${c.x},${c.y}`); out.push({ decal: "vr_burner", x: r.x + (r.w >> 1), y: r.y + (r.h >> 1), surface: "floor", px: Math.round(128 - a / 2), py: Math.round(128 - b / 2), scale: 2, rotation: 0, opacity: 1 }); }
 	// (a hangar is dirty where ships have stood: under their middle and under their stern. By the walls only, so that nothing else of the deck moves)
-	for (const w of l.works ?? []) if (w.mouth) {
+	for (const w of l.works ?? []) if (w.kind === "bay" && w.mouth) {
 		const q = sill(w)[0], p = pitAt(l, q.x, q.y); if (!p) continue;
 		const side = w.mouth.side ?? 0, mine = (l.berths ?? []).filter(b => l.roomAt[Math.round(b.y) * l.w + Math.round(b.x)] === w.room), mids = mine.length ? mine : [{ x: p.x + (p.w - 1) / 2, y: p.y + (p.h - 1) / 2 }];
 		for (const [n, m] of mids.entries()) for (const [k, [back, off, size]] of ([[-0.6, 0.3, 3.6], [0.7, -0.5, 2.4], [2.9, 0.2, 4.2], [3.2, 1.1, 2]] as const).entries()) {

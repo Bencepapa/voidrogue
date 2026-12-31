@@ -211,5 +211,13 @@ export const HELD = [
 	"You held on. I held on too, once. For two years, to a chair.",
 	"Still there? I do not know whom I am more sorry for. Mind the cold, please.",
 ];
+/** On the Ship Bay he has time for a few words more. */
+export const LAST = [
+	"That is enough. You need not stop. I only wanted that nobody has to be alone. I never found out how else one does it.",
+	"Oh. It is so quiet on this side. I had forgotten. I only wanted that nobody has to sit there alone. Take the card, and leave a light on.",
+	"I am not angry. I asked them all, you know, one after the other. Nobody wanted to be alone. I only wanted that nobody has to be.",
+];
+/** More of them, where no lift goes. */
+export const BAY_COMES = "Somewhere a door opens, and then another. They are here.";
 /** Without him the signal is still there. */
 export const AFTER = "For the first time since you woke it is quiet. Then somebody behind your eyes whistles the first half of a tune, and stops, as if it were a question. It is not Marr.";

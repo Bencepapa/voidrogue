@@ -28,6 +28,7 @@ import { caps, Ribs } from "./ribs.ts";
 import { Disco } from "./disco.ts";
 import { Screens } from "./screens.ts";
 import { sheetFor } from "./actors.ts";
+import { shutter } from "../core/bay.ts";
 import { BayDoors } from "./bay.ts";
 import { Ships } from "./ships.ts";
 import { DoorLamps } from "./doorlamps.ts";
@@ -368,10 +369,23 @@ export class Things {
 		const steel = this.paint("#56616e"), top = 0.98, mine = (x: number, y: number) => l.glass!.some(q => q.x === x && q.y === y);
 		for (const q of l.glass) if (known(q)) {
 			const o = this.at(q), along = mine(q.x - 1, q.y) || mine(q.x + 1, q.y); if (!along) o.rotation.y = Math.PI / 2;
+			// (the big window: cracks run over it, then it is a hole)
+			const big = l.works?.find(w => w.kind === "pane" && shutter(w, q)); if (big && (big.done || big.state === "on" || big.state === "rest")) { this.part(o, this.box, steel, [1, 0.05, 0.09], [0, top, 0]); continue; }
+			if (big?.cracks) { const c = this.part(o, this.sheet, this.cracks(big.cracks, q.x), [1, top - SILL, 1], [0, (top + SILL) / 2, 0.012]); c.renderOrder = 6; }
 			const pane = this.part(o, this.sheet, m, [1, top - SILL, 1], [0, (top + SILL) / 2, 0]); pane.renderOrder = 5;
 			for (const k of [0, 1]) { const s = this.part(o, this.sheet, shine, [0.05 + 0.06 * k, top - SILL, 1], [-0.22 + 0.15 * k + 0.2 * ((q.x * 7 + q.y) % 3 - 1), (top + SILL) / 2, 0.004]); s.renderOrder = 5; }
 			this.part(o, this.box, steel, [1, 0.05, 0.09], [0, top, 0]); this.part(o, this.box, steel, [0.05, top - SILL, 0.07], [-0.5, (top + SILL) / 2, 0]); this.part(o, this.box, steel, [0.05, top - SILL, 0.07], [0.5, (top + SILL) / 2, 0]);
 		}
+	}
+	/** What runs over a pane that has been hit: more, and wider, each time. */
+	private cracks(n: number, x: number): THREE.Material {
+		const key = `cracks${n}${x % 4}`, was = this.kinds.get(key); if (was) return was;
+		const o = document.createElement("canvas"); o.width = o.height = 128; const c = o.getContext("2d")!; let s = (x % 4) * 97 + 13; const next = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; next();
+		c.strokeStyle = "#eaf8ff"; c.lineCap = "round";
+		// (from pane to pane at the same height, and rays from there)
+		const run = (a: number, b: number, d: number, e: number, w: number) => { c.lineWidth = w; c.beginPath(); c.moveTo(a, b); for (let i = 1; i < 6; i++) c.lineTo(a + (d - a) * i / 6 + (next() - 0.5) * 16, b + (e - b) * i / 6 + (next() - 0.5) * 16); c.lineTo(d, e); c.stroke(); };
+		run(0, 64, 128, 64, 2 + n); for (let i = 0; i < n * n * 2 + 1; i++) { const a = 20 + next() * 88; run(a, 60 + next() * 8, a + (next() - 0.5) * 120, next() < 0.5 ? 0 : 128, 1.5 + n * 0.5 * next()); }
+		const t = new THREE.CanvasTexture(o); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.55 + 0.15 * n, depthWrite: false, side: THREE.DoubleSide }); this.kinds.set(key, m); return m;
 	}
 	private outside(pane: Window, deck: number, now: boolean) {
 		const { cells, side } = pane, [dx, dy] = DIRS[side], [, low, high] = glassOf(deck), m = this.sky(deck, now, mood(this.level!, deck).shafts);

@@ -14,7 +14,7 @@ interface Look { size?: number; color?: string; floor?: boolean }
 const SHEETS: Partial<Record<Actor["kind"], [sheet: string, look: Look]>> = {
 	crawler: ["crawler1", {}], skitter: ["skitter1", {}], stalker: ["stalker1", {}], spitter: ["spitter1", {}],
 	trooper: ["trooper1", {}], cantor: ["jammer1", {}], rewired: ["rewired1", {}], queen: ["queen1", {}], overseer: ["overseer1", {}], controller: ["controller1", {}],
-	brute: ["brute1", {}], robot: ["guard1", {}], bomb: ["charge1", {}], mender: ["mender1", {}], cleaner: ["cleaner1", {}], diver: ["husk_suit1", {}],
+	brute: ["brute1", {}], robot: ["guard1", {}], bomb: ["charge1", {}], mender: ["mender1", {}], cleaner: ["cleaner1", {}], diver: ["husk_suit1", {}], revenant: ["overseer_husk1", {}],
 };
 const lookOf = (a: Actor, look: Look): Look => a.elite ? { ...look, size: (look.size ?? 1) * 1.25, color: look.color ?? "#ff9c80" } : look;
 // the enemies drawn for this game (art/gen/actors, put together by tools/actors.py): ten rows each. The second type of each stands there
@@ -45,7 +45,7 @@ ACTOR_TYPES.hero_fallen ??= { ...ACTOR_TYPES.hero_pistol, ...LYING, sheet: "hero
 /** The sheet of a kind. */
 export const sheetFor = (kind: Actor["kind"]) => SHEETS[kind]?.[0];
 /** The pictures of all who are on a deck, and of the hero: fetched before anybody is seen. */
-export const sheetsOf = (l: Level): string[] => [...HERO.map(w => `hero_${w}1`), "hero_fallen1", "crew_fallen1", ...new Set([...l.actors.flatMap(a => SHEETS[a.kind]?.[0] ?? []), ...l.works?.some(w => w.mouth) ? ["overseer1"] : []])];
+export const sheetsOf = (l: Level): string[] => [...HERO.map(w => `hero_${w}1`), "hero_fallen1", "crew_fallen1", ...new Set([...l.actors.flatMap(a => SHEETS[a.kind]?.[0] ?? []), ...l.works?.some(w => w.mouth) ? ["overseer1"] : [], ...l.works?.some(w => w.kind === "pane") ? ["overseer_husk1"] : []])];
 // (in the air, as long as the leap lasts)
 ACTOR_TYPES.stalker1_leap ??= { ...ACTOR_TYPES.stalker1, walkRows: [4] };
 /** The sheet of a figure, whatever it is doing. */

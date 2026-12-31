@@ -1,7 +1,7 @@
 import type { Rng } from "./gen.ts";
 import { LORE, MARR_LOGS, TRAP_LOGS } from "./scenes.ts";
 import { HINTS } from "./secrets.ts";
-import { CLEANER_LOGS, CLUE_LOGS, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, ORANGE_LOGS, OVERRIDE_LOG, STORY_LOGS, SURGE_LOGS, WHITE_LOGS } from "./text.ts";
+import { CLEANER_LOGS, CLUE_LOGS, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, BAY_LOGS, ORANGE_LOGS, OVERRIDE_LOG, STORY_LOGS, SURGE_LOGS, WHITE_LOGS } from "./text.ts";
 import type { Level } from "./types.ts";
 
 /**
@@ -12,7 +12,7 @@ import type { Level } from "./types.ts";
 type Page = readonly [who: string, text: string, ...rest: unknown[]];
 /** those that are left out more often once they are known */
 const GENERAL: Record<string, readonly Page[]> = {
-	lore: LORE, trap: TRAP_LOGS, marr: MARR_LOGS, hint: HINTS, story: STORY_LOGS.flat(), fuel: FUEL_LOGS, mop: CLEANER_LOGS, surge: SURGE_LOGS, grate: GRATE_LOGS, grid: GRID_LOGS, box: [OVERRIDE_LOG],
+	lore: LORE, trap: TRAP_LOGS, marr: MARR_LOGS, hint: HINTS, story: STORY_LOGS.flat(), bay: Object.values(BAY_LOGS).filter(q => q !== undefined), fuel: FUEL_LOGS, mop: CLEANER_LOGS, surge: SURGE_LOGS, grate: GRATE_LOGS, grid: GRID_LOGS, box: [OVERRIDE_LOG],
 };
 /** those of which there is always one: rather another than the same again */
 const SURE: Record<string, readonly Page[]> = { clue: CLUE_LOGS, orange: ORANGE_LOGS, white: WHITE_LOGS };

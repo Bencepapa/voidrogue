@@ -43,7 +43,7 @@ const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
  */
 export function heights(l: Level): number[] {
 	return l.rooms.map(r => {
-		{ const w = l.works?.find(w => w.mouth && w.room === r.id); if (w) return w.mouth!.side ? 1 : 2; }
+		{ const w = l.works?.find(w => w.kind === "bay" && w.mouth && w.room === r.id); if (w) return w.mouth!.side ? 1 : 2; }
 		const want = HALLS.has(r.name) ? 2 : 1;
 		let most = want;
 		const low = new Set(inner(l).map(p => p.y * l.w + p.x));
@@ -140,7 +140,7 @@ export function slants(l: Level): { x: number; y: number; at: string }[] {
 }
 
 /** A hangar lies in the dark, and the room above it is lit: one looks down from the light. */
-const hall = (l: Level, p: Pos) => { const at = l.roomAt[p.y * l.w + p.x]; for (const w of l.works ?? []) if (w.mouth) { if (at === w.room) return { intensity: 0.22 }; if (at === l.roomAt[(w.levers[0].y + 1) * l.w + w.levers[0].x]) return { intensity: 1.25 }; } return {}; };
+const hall = (l: Level, p: Pos) => { const at = l.roomAt[p.y * l.w + p.x]; for (const w of l.works ?? []) if (w.kind === "bay") { if (at === w.room) return { intensity: 0.22 }; if (at === l.roomAt[(w.levers[0].y + 1) * l.w + w.levers[0].x]) return { intensity: 1.25 }; } return {}; };
 export function toMapFile(l: Level, deck: number, heat = false) {
 	const high = heights(l), low = new Map(inner(l).map(p => { const by = DIRS.map(([dx, dy]) => high[l.roomAt[(p.y + dy) * l.w + p.x + dx]]).find(h => h); return [p.y * l.w + p.x, by ?? 1]; }));
 	// (glass stands on a low wall; to the engine there is only that)

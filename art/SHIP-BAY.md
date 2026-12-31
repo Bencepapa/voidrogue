@@ -12,14 +12,15 @@ An eighth deck, from Nightmare on. It takes the place of the Signal Deck for tho
 - **Vacuum:** `src/core/bay.ts`. Loaders stay. A husk in a space suit with magnetic boots stays as well (new, or a recoloured trooper), and there should be stronger, recoloured ones of the old kinds.
 - **Story:** Kestrel knew, and sent for the crate. Marr knew that they were coming; the big meteor laser fired once at something the radar has no record of, and then both systems were switched off, the dust sweeper too. Since then grit knocks on the outer walls. The pilot had once flown Marr home from Relay Four.
 - **Marr here:** first fight in the control room. He falls, the husks stand still, he says that he only wanted nobody to be alone. The white card falls out of his hand. Pick it up, take two or three steps, and he gets up again: he does not speak any more (husks do not), cannot be hurt, and is slow. His own sheet: the head tipped to one side. The glass gives way: a countdown, to be spent on getting into the glass cabin and shutting it. From there you see the vacuum take everything.
-- **The glass shot out early:** it cracks in three steps, with a warning. Without him in the room: game over. With him in it: the third ending, neither of you gets away.
+- **The glass shot out early:** it cracks in three steps, with a warning. Without him in the room: game over. With him in it: the third ending, neither of you gets away. Broken from outside: he goes, the card stays, and nobody gets up again.
 - **The white card** opens both, as the orange one opens all vaults. The choice is which ship you get into, at the green mark beside it: Marr's ship, with crate 4471 on board (you take it home, as Kestrel asked), or a liner (the crate stays; if you opened the door of his hangar before, it is gone for good).
 
 ## Still to do
 
 - The freight lift, its place in the station from Nightmare on, and the violet lock.
-- Marr in the control room, his second form, the glass, the cabin, the endings; the white card and its two ships.
-- Logs and signs of the deck, its own music and light, space to be seen behind the window of the control room.
+- Its own music and light.
+
+Done since: Marr in the control room, his second form, the window (`pane` in `src/core/game.ts`), the cabin, the third ending, the pages of the deck (`BAY_LOGS`), space behind the window. His reinforcements come out of the observation rooms, as no lift of theirs goes here.
 
 ## Sheets (all there)
 

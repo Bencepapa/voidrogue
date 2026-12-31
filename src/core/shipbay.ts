@@ -1,7 +1,7 @@
 import { makeActor } from "./gen.ts";
 import { pitsOf } from "./grid.ts";
 import { COVER_HP } from "./rooms.ts";
-import { DECKS } from "./text.ts";
+import { BAY_LOGS, DECKS } from "./text.ts";
 import { DOOR, FLOOR, LIFT, WALL, type ActorKind, type Color, type CoverKind, type Dir, type Find, type Hardness, type Level, type Pit, type Pos, type RemainsKind, type Room, type Works } from "./types.ts";
 
 /**
@@ -32,6 +32,7 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 	const lay = (kind: RemainsKind, x: number, y: number, dir: Dir = 4) => l.remains!.push({ kind, x, y, dir });
 	/** What was left in a crate. It is heavy: it stays, and all that is in it, when the door to space takes the rest. */
 	const fill = (x: number, y: number, ...loot: Find[]) => { l.cover.find(c => c.x === x && c.y === y)!.loot = loot; };
+	const page = (id: keyof typeof BAY_LOGS, x: number, y: number) => { const q = BAY_LOGS[id]; if (q) l.items.push({ x, y, kind: "log", title: q[0], text: q[1], clue: null }); };
 	const cell: Find = { kind: "cell" }, med: Find = { kind: "med" }, shells: Find = { kind: "shells" }, plate: Find = { kind: "plate" }, throwing = (id: "frag" | "emp" | "smoke" | "napalm", n: number): Find => ({ kind: "grenade", id, n });
 	/** A ship, and the cells it takes: `wide` of them, `long` minus one the other way. */
 	const ship = (kind: "wreck" | "marr" | "liner", x: number, y: number, dir: 0 | 2 | 6, long: number, wide: number) => {
@@ -79,6 +80,7 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 			for (const [x, y] of [[3, 3], [5, 5], [7, 3]]) put("crate", ...at(x, y)); fill(...at(3, 3), med); fill(...at(5, 5), throwing("smoke", 2)); fill(...at(7, 3), cell); for (const x of [2, 4, 6]) lay("papers", ...at(x, 5)); put("clamp", ...at(10, 2)); put("clamp", ...at(10, 6));
 		} else { ship("marr", cx, cy, side as 2 | 6, 8, 2); (l.hatches ??= []).push({ x: Math.round(cx), y: cy + 2, ship: "marr" }); for (const [x, y] of [[1, 1], [1, 7]]) put("plant", ...at(x, y)); foe("diver", ...at(1, 4), 4, true); foe("turret", ...at(10, 1), 4); }
 		// the room behind the glass
+		page(what, panel - 2, seen.y + 1); if (what === "marr") page("relay", ...at(3, 1));
 		put("desk", panel + 3, seen.y + 2, 0); l.chairs!.push({ x: panel + 3, y: seen.y + 1, kind: "swivel", dir: 4 }); put("cabinet", seen.x + (left ? 13 : 0), seen.y, left ? 6 : 2);
 	});
 
@@ -86,21 +88,23 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 	for (const [x, y] of [[1, 0], [2, 1], [3, 1], [2, 2], [10, 1], [11, 1], [11, 2], [12, 0], [0, 4], [1, 6], [13, 3], [12, 5], [6, 8], [10, 9]]) put("crate", X + x, Y + y);
 	for (const [x, y] of [[2, 7], [11, 6], [0, 1], [0, 2], [4, 1], [9, 1], [13, 1], [1, 3], [12, 3], [3, 7], [10, 6], [4, 9]]) put("pallet", X + x, Y + y); put("barrier", X + 5, Y + 6, 4); put("barrier", X + 8, Y + 6, 4); for (const x of [4, 9]) put("pillar", X + x, Y + 4);
 	fill(X + 2, Y + 2, shells, throwing("napalm", 1)); fill(X + 11, Y + 2, cell); fill(X + 10, Y + 9, med);
-	foe("brute", X + 11, Y + 8); foe("robot", X + 3, Y + 5);
+	page("leader", X + 1, Y + 8); page("cabin", X + 7, Y + 9); foe("brute", X + 11, Y + 8); foe("robot", X + 3, Y + 5);
 	const mind = room("Control Room", W + 2, 2 * H + 3, WIDE, 11);
 	// (two rows of desks that look at the big window, and along the walls all that hums)
 	for (const x of [0, 1, 2, 3, 4, 7, 11, 12]) put("rack", mind.x + x, mind.y, 4); for (const x of [2, 3, 4, 7, 8, 9]) { put("desk", mind.x + x, mind.y + 3, 4); if (x % 5 !== 3) l.chairs!.push({ x: mind.x + x, y: mind.y + 4, kind: "swivel", dir: 0 }); }
 	for (const x of [3, 4, 7, 8]) { put("desk", mind.x + x, mind.y + 6, 4); l.chairs!.push({ x: mind.x + x, y: mind.y + 7, kind: "swivel", dir: 0 }); } for (const y of [2, 3, 5]) put("bench", mind.x, mind.y + y, 2); for (const y of [2, 3]) put("cabinet", mind.x + 13, mind.y + y, 6); put("generator", mind.x + 12, mind.y + 5); put("plant", mind.x, mind.y + 9);
-	for (const [x, y] of [[5, 5], [10, 2], [6, 9]] as const) lay("papers", mind.x + x, mind.y + y); l.items.push({ x: mind.x + 6, y: mind.y + 5, kind: "card", color: "white" });
-	foe("cantor", mind.x + 5, mind.y + 8); foe("trooper", mind.x + 2, mind.y + 8);
+	for (const [x, y] of [[5, 5], [10, 2], [6, 9]] as const) lay("papers", mind.x + x, mind.y + y);
+	// (he stands at the big window and looks out; the white card is in his hand)
+	foe("overseer", mind.x + 5, mind.y + 9, 4); foe("cantor", mind.x + 8, mind.y + 8); foe("trooper", mind.x + 2, mind.y + 8);
 	// the big window, and the cabin in the corner: glass all round
 	for (let x = mind.x + 1; x < mind.x + 9; x++) l.glass!.push({ x, y: mind.y + mind.h });
 	const wall = (x: number, y: number) => { l.tiles[y * w + x] = WALL; l.roomAt[y * w + x] = -1; }, cx = mind.x + 10, cy = mind.y + 7;
 	const cabin: Room = { id: l.rooms.length, name: "Glass Cabin", x: cx + 1, y: cy + 1, w: 3, h: 3, zone: 5 }; l.rooms.push(cabin);
 	for (let x = cx; x < cx + 4; x++) { wall(x, cy); l.glass!.push({ x, y: cy }); } for (let y = cy + 1; y < cy + 4; y++) { wall(cx, y); if (y !== cy + 2) l.glass!.push({ x: cx, y }); }
+	l.works!.push({ kind: "pane", room: mind.id, state: "idle", t: 0, levers: [], mouth: { x: mind.x + 1, y: mind.y + mind.h, w: 8, side: 4 }, cabin: { x: cx, y: cy + 2 } });
 	door(cx, cy + 2); dig(cabin.x, cabin.y, 3, 3, cabin.id);
 	// (in there the console for all cameras and sentries of the deck: it is worth going in before one has to)
-	l.terminal = { x: cabin.x + 1, y: cabin.y, used: false }; l.chairs!.push({ x: cabin.x + 2, y: cabin.y + 1, kind: "swivel", dir: 6 });
+	l.terminal = { x: cabin.x + 1, y: cabin.y, used: false }; l.chairs!.push({ x: cabin.x + 2, y: cabin.y + 1, kind: "swivel", dir: 6 }); page("laser", cabin.x, cabin.y + 2);
 	foe("camera", X + 10, Y - 1, 4); foe("turret", X + 7, Y + 5, 0); foe("camera", mind.x + 8, mind.y - 1, 4); foe("turret", mind.x + 7, mind.y + 9, 0); foe("camera", HANGARS[1].col * W + 2 + 12, H - 4, 4);
 
 	// the ways between them
@@ -116,6 +120,6 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 }
 /** The same deck, so many rows farther down: the lift stands above its highest wall. */
 function sunk(l: Level, n: number): Level {
-	const all: Pos[] = [...l.rooms, ...l.doors, ...l.cover, ...l.items, ...l.actors, ...l.chairs!, ...l.remains!, ...l.glass!, ...l.ships!, ...l.lifts, ...l.hatches ?? [], ...l.berths ?? [], ...l.gates ?? [], ...pitsOf(l).flatMap(p => [p, ...p.ladders]), ...l.works!.flatMap(w => [...w.levers, w.mouth!]), l.terminal, l.start];
+	const all: Pos[] = [...l.rooms, ...l.doors, ...l.cover, ...l.items, ...l.actors, ...l.chairs!, ...l.remains!, ...l.glass!, ...l.ships!, ...l.lifts, ...l.hatches ?? [], ...l.berths ?? [], ...l.gates ?? [], ...pitsOf(l).flatMap(p => [p, ...p.ladders]), ...l.works!.flatMap(w => [...w.levers, w.mouth!, ...w.cabin ? [w.cabin] : []]), l.terminal, l.start];
 	for (const q of new Set(all)) q.y += n; l.h += n; l.tiles = [...new Array(l.w * n).fill(WALL), ...l.tiles]; l.roomAt = [...new Array(l.w * n).fill(-1), ...l.roomAt]; return l;
 }
