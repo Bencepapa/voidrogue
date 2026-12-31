@@ -3,7 +3,7 @@ import { insulationFactor, wetSend } from "@engine/audio/roomMix";
 import { muffle, pathField, pathTo, portalDirection, behindness, wallsBetween, type PathField } from "@engine/audio/soundField";
 import { stereoPan } from "@engine/audio/stereo";
 import type { Acoustics } from "@engine/game/acousticZones";
-import { doorAt, inside, tile } from "./core/grid.ts";
+import { doorAt, inside, pitsOf, tile } from "./core/grid.ts";
 import { HALLS } from "./core/rooms.ts";
 import { DOOR, WALL, type Level, type Pos } from "./core/types.ts";
 
@@ -50,7 +50,7 @@ export function ringOf(l: Level, at: Pos): Acoustics {
 	if (!all) known.set(l.tiles, all = new Map());
 	let cells = all.get(id);
 	if (cells === undefined) { cells = 0; if (id >= 0) l.roomAt.forEach((r, i) => { if (r === id && l.tiles[i] !== WALL) cells!++; }); all.set(id, cells); }
-	const area = Math.max(cells, open(l, at)), tall = HALLS.has(l.rooms.find(r => r.id === id)?.name ?? ""), pit = !!l.pit && id >= 0 && l.roomAt[l.pit.y * l.w + l.pit.x] === id;
+	const area = Math.max(cells, open(l, at)), tall = HALLS.has(l.rooms.find(r => r.id === id)?.name ?? ""), pit = id >= 0 && pitsOf(l).some(q => l.roomAt[q.y * l.w + q.x] === id);
 	const out: Acoustics = pit ? RINGS.pit : tall ? RINGS.high : area >= 75 ? RINGS.hall : area >= 38 ? RINGS.big : id < 0 ? RINGS.corridor : RINGS.small;
 	// (smoke swallows the highs)
 	return l.smoke ? { ...out, softness: Math.min(1, out.softness + 0.25), reverb: out.reverb * 0.8 } : out;

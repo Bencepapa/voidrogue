@@ -1,10 +1,10 @@
 import { HOLDS } from "./core/loot.ts";
 import { bodyIn, cameraSees, SHELLS, strikes, RAM, fuseAt, knowsWay, zapped, grateAt, mends, tierOf, epitaph, entrance, stepOut, craneAt, hoist, armedWith, leverAt, tally, feeds, holds, laserIn, surgeHelps, HEAT, armed, pipeAt, shieldWait, act, aim, behind, COLOR_NAME, damageOf, danger, hitOnPlayer, label, leaderOf, levelOf, nameOf, liftAt, liftTo, newGame, objective, threats, toss, unseen, visible, weaponDamage, where } from "./core/game.ts";
 import { foundOf, knows, SECRETS, TIPS, type Secret } from "./core/secrets.ts";
-import { WARNS } from "./core/bay.ts";
+import { shutter, WARNS } from "./core/bay.ts";
 import { BEAT, CRUSH, grating } from "./core/works.ts";
 import { COLOR_HEX, faceChairs } from "./core/gen.ts";
-import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, same, steps, tile } from "./core/grid.ts";
+import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, pitAt, same, steps, tile } from "./core/grid.ts";
 import { BLASTS, nameOfCover } from "./core/rooms.ts";
 import { DECKS, ENEMIES, FIERCER, GRENADES, REMAINS_TEXT, STORY_LOGS, TRAP_HELP, WARES, WEAPONS, WELD } from "./core/text.ts";
 import { DIRS, LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type GrenadeId, type Hardness, type Msg, type Pos } from "./core/types.ts";
@@ -410,8 +410,9 @@ function info() {
 	else if (it) show(it.kind === "card" ? `${COLOR_NAME[it.color]} card` : it.kind === "weapon" ? WEAPONS[it.id].name + (it.mk > 1 ? " Mk " + "I".repeat(it.mk) : "") : it.kind === "ware" ? `Wetware: ${WARES[it.id].name}` : it.kind === "grenade" ? `${GRENADES[it.id].name} grenade${it.n > 1 ? ` x${it.n}` : ""}` : { plate: "Bone plating", override: "Override box", med: "Medkit", shells: "Shotgun shells", cell: "Power cell", log: "Log" }[it.kind],
 		p(it.kind === "weapon" ? WEAPONS[it.id].help : it.kind === "ware" ? WARES[it.id].help : it.kind === "med" ? "Health +20." : it.kind === "grenade" ? GRENADES[it.id].help : it.kind === "cell" ? `Fills your energy, and charges your shield past what it usually holds, up to ${2 * g.p.maxShield}.` : it.kind === "shells" ? `${it.n ?? SHELLS} shells.` : it.kind === "log" ? "Someone wrote something down." : it.kind === "plate" ? "10 more health, for good." : it.kind === "override" ? "Walk into a sentry that is off: it is yours." : it.color === "orange" ? "Opens the vaults on every deck." : `Opens the ${it.color} lock.`) + (it.kind === "weapon" || it.kind === "ware" || it.kind === "grenade" ? told3(it.id) : it.kind === "override" ? told3("override") : ""));
 	else if (l.fuses?.some(q => same(q, at))) show("Fuse box", p(fuseAt(l, at) ? "One shot, and it lets off its charge" : "Burnt out", fuseAt(l, at) ? "hit" : "dim"), p("14 damage to all in the three by three cells before it, 10 to you. Machines in it stop for 3 turns, and you lose your shield and your energy."));
-	else if (l.works?.some(w => w.mouth && at.y === w.mouth.y && at.x >= w.mouth.x && at.x < w.mouth.x + w.mouth.w)) show("Door to space", p(leverAt(l, l.works.find(w => w.mouth)!.levers[0])!.state === "on" ? "Open" : "Shut", "dim"), p("Its panel is behind the glass, in the room above."));
+	else if (l.works?.some(w => shutter(w, at))) { const w = l.works.find(w => shutter(w, at))!; show("Door to space", p(w.gaping ? "Jammed open" : w.state === "on" ? "Open" : "Shut", "dim"), p(w.gaping ? "Whoever did that did not come back in." : "Its panel is behind the glass, in the room above.")); }
 	else if (l.glass?.some(q => same(q, at))) show("Glass", p("You see through it. Nobody down there sees you, and no shot goes through.", "dim"));
+	else if (leverAt(l, at)?.gaping) show("Panel of the hangar", p("Burnt out", "dim"), p("The door to space stands open for good. Behind this glass there is no air."));
 	else if (leverAt(l, at)?.kind === "bay") { const w = leverAt(l, at)!; show("Panel of the hangar", p(w.state === "idle" ? `Walk into it: the door to space opens ${WARNS} turns later` : w.state === "warn" ? `Opens in ${Math.min(WARNS, w.t)}. Walk into it again to call it off` : w.state === "on" ? "Open" : `The air is coming back: ${w.t} more turns`, w.state === "idle" || w.state === "warn" ? "hit" : "dim"), p("What is not bolted down goes out, whoever it is and whatever you wanted to pick up. Behind something heavy you hold on. The loaders stay: they have magnets in their feet.")); }
 	else if (leverAt(l, at)?.kind === "crane") { const w = leverAt(l, at)!; show("Panel of the crane", p(w.state === "idle" ? "Stand under it and choose where the container falls" : w.state === "warn" ? "The container falls next turn" : "Not ready yet", w.state === "idle" ? "hit" : "dim"), p(`${CRUSH.foe} damage in the middle, ${CRUSH.near} round it, a turn after you have chosen. It does not ask whose side anybody is on.`)); }
 	else if (leverAt(l, at)) {
@@ -450,8 +451,9 @@ function scraps(at: Pos): [name: string, text?: string][] {
 	if (here(l.pools).some(q => !q.fire)) out.push(["Acid"]);
 	if (here(l.spills).length) out.push(["Fuel on the floor"]);
 	if (here(l.wet).length) out.push(["Puddle", "Water. It does nothing to you."]);
-	if (here(l.pit?.ladders).length) out.push(["Ladder", "The way down into the pit, and up again."]);
-	else if (l.pit && at.x >= l.pit.x && at.x < l.pit.x + l.pit.w && at.y >= l.pit.y && at.y < l.pit.y + l.pit.h) out.push(["Pit", "Only ladders lead in and out."]);
+	const deep = pitAt(l, at.x, at.y);
+	if (here(deep?.ladders).length) out.push(["Ladder", "The way down into the pit, and up again."]);
+	else if (deep) out.push([l.works?.some(w => w.mouth) ? "Floor of the hangar" : "Pit", "Only ladders lead in and out."]);
 	for (const q of here(l.gates)) out.push([`Gate ${q.letter}`, q.state]);
 	if (floor) for (const q of l.stripes) if (q.path.includes(idx(l, at.x, at.y))) out.push([`Painted line to ${q.to}`]);
 	for (const name of view3d?.painted(g, at) ?? []) out.push([name]);

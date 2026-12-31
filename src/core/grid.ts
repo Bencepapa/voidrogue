@@ -1,4 +1,4 @@
-import { DIRS, DOOR, WALL, type Actor, type Cover, type Door, type Level, type Pos } from "./types.ts";
+import { DIRS, DOOR, WALL, type Actor, type Cover, type Door, type Level, type Pit, type Pos } from "./types.ts";
 
 export const idx = (l: Level, x: number, y: number) => y * l.w + x;
 export const inside = (l: Level, x: number, y: number) => x >= 0 && y >= 0 && x < l.w && y < l.h;
@@ -11,9 +11,12 @@ export const coverAt = (l: Level, x: number, y: number): Cover | undefined => l.
 export const actorAt = (l: Level, x: number, y: number): Actor | undefined => l.actors.find(a => a.x === x && a.y === y);
 
 /** Down in the pit? */
-export const low = (l: Level, x: number, y: number) => !!l.pit && x >= l.pit.x && y >= l.pit.y && x < l.pit.x + l.pit.w && y < l.pit.y + l.pit.h;
+const within = (p: Pit, x: number, y: number) => x >= p.x && y >= p.y && x < p.x + p.w && y < p.y + p.h;
+export const pitsOf = (l: Level): Pit[] => !l.pit ? [] : l.pits ? [l.pit, ...l.pits] : [l.pit];
+export const pitAt = (l: Level, x: number, y: number): Pit | undefined => l.pit && within(l.pit, x, y) ? l.pit : l.pits?.find(p => within(p, x, y));
+export const low = (l: Level, x: number, y: number) => !!l.pit && !!pitAt(l, x, y);
 /** Is there a ladder for this step into the pit or out of it? */
-const climbs = (l: Level, x: number, y: number, dx: number, dy: number) => l.pit!.ladders.some(q => {
+const climbs = (l: Level, x: number, y: number, dx: number, dy: number) => (pitAt(l, x, y) ?? pitAt(l, x + dx, y + dy))!.ladders.some(q => {
 	const [ux, uy] = DIRS[q.dir];
 	return q.x === x && q.y === y ? ux === dx && uy === dy : q.x === x + dx && q.y === y + dy && ux === -dx && uy === -dy;
 });

@@ -3,7 +3,7 @@ import { windows, type Window } from "../core/lamps.ts";
 export { windows, type Window };
 import { decals, posts } from "./decals.ts";
 import { screenLights, air, PAINTED } from "./air.ts";
-import { doorAt, low as sunken, sees, tile } from "../core/grid.ts";
+import { doorAt, low as sunken, pitsOf, sees, tile } from "../core/grid.ts";
 import { doorTypeId, doorTypeOf, liftTypeId } from "./doors.ts";
 import { HALLS } from "../core/rooms.ts";
 import type { Settings } from "../settings.ts";
@@ -43,7 +43,7 @@ const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
  */
 export function heights(l: Level): number[] {
 	return l.rooms.map(r => {
-		if (l.works?.some(w => w.mouth && w.room === r.id)) return 2;
+		{ const w = l.works?.find(w => w.mouth && w.room === r.id); if (w) return w.mouth!.side ? 1 : 2; }
 		const want = HALLS.has(r.name) ? 2 : 1;
 		let most = want;
 		const low = new Set(inner(l).map(p => p.y * l.w + p.x));
@@ -140,7 +140,7 @@ export function slants(l: Level): { x: number; y: number; at: string }[] {
 }
 
 /** A hangar lies in the dark, and the room above it is lit: one looks down from the light. */
-const hall = (l: Level, p: Pos) => { const w = l.works?.find(w => w.mouth), at = l.roomAt[p.y * l.w + p.x]; return !w ? {} : at === w.room ? { intensity: 0.22 } : at === l.roomAt[(w.levers[0].y + 1) * l.w + w.levers[0].x] ? { intensity: 1.25 } : {}; };
+const hall = (l: Level, p: Pos) => { const at = l.roomAt[p.y * l.w + p.x]; for (const w of l.works ?? []) if (w.mouth) { if (at === w.room) return { intensity: 0.22 }; if (at === l.roomAt[(w.levers[0].y + 1) * l.w + w.levers[0].x]) return { intensity: 1.25 }; } return {}; };
 export function toMapFile(l: Level, deck: number, heat = false) {
 	const high = heights(l), low = new Map(inner(l).map(p => { const by = DIRS.map(([dx, dy]) => high[l.roomAt[(p.y + dy) * l.w + p.x + dx]]).find(h => h); return [p.y * l.w + p.x, by ?? 1]; }));
 	// (glass stands on a low wall; to the engine there is only that)
@@ -157,7 +157,7 @@ export function toMapFile(l: Level, deck: number, heat = false) {
 			floorTexture: { legend: { b: LOOKS[deck].textures.ceiling ?? "ceiling1", c: "floor1" }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => low.has(y * l.w + x) ? "b" : sunken(l, x, y) ? "c" : ".").join("")) }, ceiling: { legend: { a: 1, b: 1.5, c: 2 }, rows: Array.from({ length: l.h }, (_, y) => Array.from({ length: l.w }, (_, x) => ({ 1: "a", 1.5: "b", 2: "c" })[up(x, y)]).join("")) } },
 		// (a door that was torn out keeps its frame: to the engine it is one that stays open. In one order, whatever broke when)
 		doors: [...l.doors, ...broken].sort((a, b) => a.y - b.y || a.x - b.x).map(d => ({ x: d.x, y: d.y, kind: "standard", type: "lift" in d && d.lift ? liftTypeId(deck) : doorTypeId(deck), facing: wall(d.x - 1, d.y) && wall(d.x + 1, d.y) ? "N" : "E", ...("lift" in d && d.lift ? { leafTexture: LOOKS[deck].textures.door?.replace("door", "liftdoor") ?? "liftdoor1" } : {}) })),
-		...(l.pit ? { ladders: l.pit.ladders.map(q => ({ x: q.x, y: q.y, wall: { 0: "N", 2: "E", 4: "S", 6: "W" }[q.dir as 0] })) } : {}),
+		...(l.pit ? { ladders: pitsOf(l).flatMap(p => p.ladders).map(q => ({ x: q.x, y: q.y, wall: { 0: "N", 2: "E", 4: "S", 6: "W" }[q.dir as 0] })) } : {}),
 		// (barriers and fuel barrels are drawn by scene.ts)
 		props: [...l.cover.filter(c => PROPS[c.kind]).map(c => ({ x: c.x, y: c.y, ...PROPS[c.kind]!(c) })), ...slants(l).map(c => ({ prop: "chamfer1", ...c })), ...posts(l, deck).map(p => ({ ...p, prop: `${p.prop}_${up(p.x, p.y)}` }))],
 		decals: decals(l, deck),

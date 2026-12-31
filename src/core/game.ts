@@ -102,7 +102,7 @@ function openLift(l: Level, at: Pos) { const d = doorAt(l, at.x, at.y + 1); if (
 
 /** Somebody dead whom you know of, out of your sight, and the free cells round him, the nearest first. mourn: a husk, if there is one. */
 function wake(g: Game, n: number, mourn: boolean): { dead: Pos; round: Pos[] } | null {
-	const l = g.level, husk = (k: string) => k === "trooper" || k === "rewired" || k === "husk";
+	const l = g.level, husk = (k: string) => k === "trooper" || k === "rewired" || k === "husk" || k === "diver";
 	const all = [...(l.fallen ?? []).filter(f => !ENEMIES[f.kind].machine && f.kind !== "mender" && (mourn ? husk(f.kind) : !SMALL.has(f.kind))), ...(l.remains ?? []).filter(r => r.kind === "husk" || (r.kind === "body" && !mourn))]
 		.filter(d => g.explored[idx(l, d.x, d.y)] && tile(l, d.x, d.y) === FLOOR && steps(d, g.p) > SIGHT + 2 && !worksIn(l, l.roomAt[idx(l, d.x, d.y)]))
 		.map(d => ({ dead: { x: d.x, y: d.y }, round: DIRS.map(([dx, dy]) => ({ x: d.x + dx, y: d.y + dy })).filter(c => free(g, c.x, c.y) && tile(l, c.x, c.y) === FLOOR && clear(l, d, c)).sort((a, b) => Math.hypot(a.x - d.x, a.y - d.y) - Math.hypot(b.x - d.x, b.y - d.y)) })).filter(o => o.round.length >= Math.min(3, n));
@@ -702,7 +702,7 @@ function blaze(g: Game) {
 /** How long what burnt out goes on smoking. */
 const SMOULDERS = 10;
 export const THROW = 7;
-const STING = 2, FRAG = [75, 55, 35], STUN = 6, STAGGER = 2, SMOKES = 8, HUSKS: ReadonlySet<ActorKind> = new Set(["trooper", "rewired", "overseer"]);
+const STING = 2, FRAG = [75, 55, 35], STUN = 6, STAGGER = 2, SMOKES = 8, HUSKS: ReadonlySet<ActorKind> = new Set(["trooper", "rewired", "diver", "overseer"]);
 const around = (l: Level, at: Pos, r: number): Pos[] => { const out: Pos[] = []; for (let y = at.y - r; y <= at.y + r; y++) for (let x = at.x - r; x <= at.x + r; x++) if (tile(l, x, y) !== WALL) out.push({ x, y }); return out; };
 /** The cells a grenade reaches. */
 const reach = (l: Level, id: GrenadeId, at: Pos) => id === "emp" ? around(l, at, 3) : around(l, at, id === "frag" ? 2 : 1).filter(c => Math.hypot(c.x - at.x, c.y - at.y) <= 2.3 && clear(l, at, c));
@@ -838,7 +838,7 @@ function throwIt(g: Game, id: GrenadeId, at: Pos): boolean {
 /** A trap sleeps while you stand beside it: that is how you can set several, and get away. */
 export const armed = (g: Game, m: Mine) => steps(g.p, m) > 1;
 /** A security gate screams at everybody who comes through with something to shoot, and at machines. Not at beasts, and not at those who have only their hands. */
-const UNARMED: ReadonlySet<ActorKind> = new Set([...WILD, "egg", "rewired", "cleaner"]);
+const UNARMED: ReadonlySet<ActorKind> = new Set([...WILD, "egg", "rewired", "diver", "cleaner"]);
 function metal(g: Game, a: Actor) {
 	const l = g.level, w = l.works?.find(w => w.gate && same(w.gate, a));
 	if (!w || w.through === a.id) return;
@@ -944,7 +944,7 @@ function hurtActor(g: Game, a: Actor, dmg: number, delay: number) {
 	if (a.kind === "camera" && a.state !== "off" && (g.hard ?? 1) > 1) { say(g, "Its picture went dead. Somebody is coming up to look.", "warn"); summon(g, PATROL[g.deck], g.p); }
 	if (a.kind === "overseer") {
 		// what kept them on their feet is gone
-		const husks = g.level.actors.filter(o => o.kind === "trooper" || o.kind === "rewired");
+		const husks = g.level.actors.filter(o => o.kind === "trooper" || o.kind === "rewired" || o.kind === "diver");
 		g.level.actors = g.level.actors.filter(o => !husks.includes(o)); for (const o of husks) lie(g.level, o); g.kills += husks.length; g.alarm = 0;
 		for (const o of husks) g.events.push({ type: "boom", at: { x: o.x, y: o.y }, r: 0, delay: delay + 200, hue: "flesh" });
 		say(g, `The hum stops.${husks.length ? " All over the deck the husks lie down." : ""} The white card is free.`, "good"); cue(g, "shield", a);
@@ -1146,7 +1146,8 @@ export const armedWith = (p: Player) => p.weapons.some(q => q.id !== "hands") ||
 function pull(g: Game, at: Pos) {
 	const w = leverAt(g.level, at)!; cue(g, "switch", at);
 	if (w.kind === "bay") {
-		if (w.state === "idle") { w.state = "warn"; w.t = WARNS + 1; cue(g, "klaxon", at); say(g, `The door of the hangar opens in ${WARNS} turns. Whoever is in there should hold on to something.`, "warn"); }
+		if (w.gaping) say(g, "Nothing. The panel is burnt out, and the door behind the glass stands open.");
+		else if (w.state === "idle") { w.state = "warn"; w.t = WARNS + 1; cue(g, "klaxon", at); say(g, `The door of the hangar opens in ${WARNS} turns. Whoever is in there should hold on to something.`, "warn"); }
 		else if (w.state === "warn") { w.state = "idle"; w.t = 0; say(g, "You call it off. The door stays shut."); }
 		else say(g, w.state === "on" ? "It shuts by itself." : "The air is still coming back.");
 		return;
@@ -1225,11 +1226,11 @@ function stalks(g: Game, w: Works) {
 	const from = roomDoors(l, room).find(d => !roomDoors(l, w.room).includes(d) && !d.lock && !actorAt(l, d.x, d.y) && !visible(g, d)) ?? roomDoors(l, room).find(d => !roomDoors(l, w.room).includes(d) && !d.lock && !actorAt(l, d.x, d.y));
 	if (!from || actorAt(l, at.x, at.y) || coverAt(l, at.x, at.y) || !path(l, from, at, (x, y) => !coverAt(l, x, y)).length) return;
 	if (!cellsIn(l, l.rooms[w.room]).some(c => !coverAt(l, c.x, c.y) && pullOut(l, w, c, () => false) === null) || withRng(g, r => r.next()) >= (others ? COMES / 4 : COMES)) return;
-	const a = makeActor(g.nextId++, "overseer", from, 0, false, g.hard); a.visit = { from: { x: from.x, y: from.y } }; delete a.guard; from.open = 3; l.actors.push(a); w.his = "done"; cue(g, "door", from);
+	const a = makeActor(g.nextId++, "overseer", from, 0, false, g.hard); a.visit = { from: { x: from.x, y: from.y } }; delete a.guard; from.open = 3; l.actors.push(a); a.visit.to = w.room; w.his = "done"; cue(g, "door", from);
 }
 /** His way to the panel and back, two cells a turn. Whoever comes up to him finds nobody. */
 function visit(g: Game, a: Actor) {
-	const l = g.level, p = g.p, w = l.works!.find(w => w.mouth)!, panel = w.levers[0], at = { x: panel.x, y: panel.y + 1 }, goal = a.visit!.back ? a.visit!.from : at, leave = () => { l.actors.splice(l.actors.indexOf(a), 1); g.events.push({ type: "gone", at: { x: a.x, y: a.y }, to: { x: a.x, y: a.y }, id: a.id, of: "bottle", delay: -1 }); };
+	const l = g.level, p = g.p, w = l.works!.find(w => w.mouth && w.room === (a.visit!.to ?? w.room))!, panel = w.levers[0], at = { x: panel.x, y: panel.y + 1 }, goal = a.visit!.back ? a.visit!.from : at, leave = () => { l.actors.splice(l.actors.indexOf(a), 1); g.events.push({ type: "gone", at: { x: a.x, y: a.y }, to: { x: a.x, y: a.y }, id: a.id, of: "bottle", delay: -1 }); };
 	if (l.roomAt[idx(l, p.x, p.y)] !== w.room && w.his !== "on") { leave(); say(g, "Somebody was here just now. Farther off in the passage he whistles.", "warn"); return; }
 	const way = path(l, a, goal, (x, y) => !coverAt(l, x, y) && !actorAt(l, x, y)); if (!way.length && !same(a, goal)) { leave(); return; }
 	const was = visible(g, a); for (const q of way.slice(0, 2)) { a.dir = dirTo(a, q) as Dir; a.x = q.x; a.y = q.y; const d = doorAt(l, q.x, q.y); if (d) d.open = 3; }
@@ -1241,6 +1242,8 @@ function visit(g: Game, a: Actor) {
 /** The hangar's turn: it warns, opens, empties the room, and shuts again. */
 function bay(g: Game, w: Works) {
 	const l = g.level, p = g.p, mid = sill(w)[w.mouth!.w >> 1], seen = visible(g, mid) || airless(l, w, p), inside_ = airless(l, w, p);
+	// (jammed open: nobody gets in there any more)
+	if (w.gaping) { bolt(g, w.room, true); return; }
 	if (w.state === "idle") { stalks(g, w); return; }
 	if (w.state === "rest") { if (--w.t <= 0) { w.state = "idle"; bolt(g, w.room, false); if (seen) say(g, "The air is back in the hangar. The doors unlock.", "good"); } return; }
 	if (w.state === "warn") {

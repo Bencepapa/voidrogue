@@ -14,7 +14,7 @@ interface Look { size?: number; color?: string; floor?: boolean }
 const SHEETS: Partial<Record<Actor["kind"], [sheet: string, look: Look]>> = {
 	crawler: ["crawler1", {}], skitter: ["skitter1", {}], stalker: ["stalker1", {}], spitter: ["spitter1", {}],
 	trooper: ["trooper1", {}], cantor: ["jammer1", {}], rewired: ["rewired1", {}], queen: ["queen1", {}], overseer: ["overseer1", {}], controller: ["controller1", {}],
-	brute: ["brute1", {}], robot: ["guard1", {}], bomb: ["charge1", {}], mender: ["mender1", {}], cleaner: ["cleaner1", {}],
+	brute: ["brute1", {}], robot: ["guard1", {}], bomb: ["charge1", {}], mender: ["mender1", {}], cleaner: ["cleaner1", {}], diver: ["husk_suit1", {}],
 };
 const lookOf = (a: Actor, look: Look): Look => a.elite ? { ...look, size: (look.size ?? 1) * 1.25, color: look.color ?? "#ff9c80" } : look;
 // the enemies drawn for this game (art/gen/actors, put together by tools/actors.py): ten rows each. The second type of each stands there
@@ -23,7 +23,7 @@ const OWN = { idleRow: 0, walkRows: [1, 2, 3, 4], shootRow: 6, hitRow: 7, dieRow
 // (how high a cell of its sheet stands; the small ones were cut out larger, see ZOOM there)
 const LEGS4 = [1, 0, 2, 0], ROLLS = [1, 2];
 for (const [name, height, walkRows, base] of [
-	["trooper1", 1.02], ["rewired1", 1.02], ["overseer1", 1.2], ["brute1", 1.3, undefined, "robot1"], ["stalker1", 1, LEGS4], ["spitter1", 0.95, LEGS4], ["queen1", 1.35, LEGS4], ["skitter1", 0.92, LEGS4],
+	["trooper1", 1.02], ["rewired1", 1.02], ["husk_suit1", 1.12], ["overseer1", 1.2], ["overseer_husk1", 1.2], ["brute1", 1.3, undefined, "robot1"], ["stalker1", 1, LEGS4], ["spitter1", 0.95, LEGS4], ["queen1", 1.35, LEGS4], ["skitter1", 0.92, LEGS4],
 	["guard1", 1.16, undefined, "robot1"], ["crawler1", 0.48, LEGS4], ["charge1", 0.64, ROLLS, "robot1"], ["jammer1", 1.12, ROLLS, "robot1"],
 	["controller1", 1.08, ROLLS, "robot1"], ["mender1", 0.74, ROLLS, "robot1"], ["cleaner1", 0.7, ROLLS, "robot1"],
 ] as [string, number, number[]?, string?][]) {
@@ -119,8 +119,8 @@ export class Figures {
 		// (who was hit is told by the cell the number floats over, before anybody moves on)
 		// (who went out into space lies nowhere: bay.ts has him)
 		if (fresh) for (const e of g.events) if (e.type === "gone" && e.id) this.known.delete(e.id);
-		this.swept = []; const bay = g.level.works?.find(w => w.mouth && w.state === "on");
-		if (bay) for (const f of [...this.known.values()]) if (f.diedAt !== null && f.id !== PLAYER && f.id < BODIES && airless(g.level, bay, f.cell) && !g.level.actors.some(a => a.id === f.id)) { this.known.delete(f.id); this.swept.push({ sheet: plain(f.type), at: f.cell }); }
+		this.swept = []; const bays = g.level.works?.filter(w => w.mouth && w.state === "on") ?? [];
+		if (bays.length) for (const f of [...this.known.values()]) if (f.diedAt !== null && f.id !== PLAYER && f.id < BODIES && bays.some(w => airless(g.level, w, f.cell)) && !g.level.actors.some(a => a.id === f.id)) { this.known.delete(f.id); this.swept.push({ sheet: plain(f.type), at: f.cell }); }
 		if (fresh) for (const e of g.events) if (e.type === "float" && (e.tone === "hit" || e.tone === "hurt")) { const f = at(e.at); if (f) this.known.set(f.id, { ...f, hitAt: now + e.delay }); }
 		this.set(PLAYER, g.over === "dead" && !this.bloody ? "hero_fallen" : `hero_${g.p.weapons[g.p.hand].id}${this.aiming ? "_aim" : ""}`, g.p, this.aiming && this.mark && !same(this.mark, g.p) ? dirTo(g.p, this.mark) as Dir : g.p.dir, false);
 		this.holdOn(PLAYER, g.p, g.p.grip, g.level);

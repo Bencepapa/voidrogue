@@ -3,7 +3,7 @@
 An eighth deck, from Nightmare on. It takes the place of the Signal Deck for those who go there first, so the game gets no longer.
 
 - **Way in:** a 2x2 freight lift with a double door, down from the Cargo Hold, behind the violet lock.
-- **Layout:** 3 by 3. The loading bay in the middle; seven hangars round it and in one corner the control room. Corner hangars are reached through the observation room beside them. Each hangar lies deeper than the deck, has an observation room behind glass with the panel of its own door, and a ladder down.
+- **Layout (built: `src/core/shipbay.ts`, to be tried with `?test=bay`):** 3 by 3. The loading bay in the middle, the control room below it, and seven hangars round them: so each has a side toward space. Corner hangars are reached through the observation room beside them. Each hangar lies deeper than the deck, has an observation room behind glass with the panel of its own door, and a ladder down.
 - **Hangars:** the wreck; the liners (one big hangar with three small ships, as there are three gates in Departures; the ship of the ending is their model); Marr's ship; four without a ship: one whose people got away in time (a list of names), one where the ship was torn off its clamps, one where husks queue with suitcases, one that stands open to space.
 - **Vacuum:** `src/core/bay.ts`. Loaders stay. A husk in a space suit with magnetic boots stays as well (new, or a recoloured trooper), and there should be stronger, recoloured ones of the old kinds.
 - **Story:** Kestrel knew, and sent for the crate. Marr knew that they were coming; the big meteor laser fired once at something the radar has no record of, and then both systems were switched off, the dust sweeper too. Since then grit knocks on the outer walls. The pilot had once flown Marr home from Relay Four.
@@ -11,7 +11,13 @@ An eighth deck, from Nightmare on. It takes the place of the Signal Deck for tho
 - **The glass shot out early:** it cracks in three steps, with a warning. Without him in the room: game over. With him in it: the third ending, neither of you gets away.
 - **The white card** opens one of two: Marr's ship, with crate 4471 on board (you take it home, as Kestrel asked), or a liner (the crate stays; if you opened the door of his hangar before, it is gone for good).
 
-## Sheets wanted
+## Still to do
+
+- The freight lift, its place in the station from Nightmare on, and the violet lock.
+- Marr in the control room, his second form, the glass, the cabin, the endings; the white card and its two ships.
+- Logs and signs of the deck, its own music and light, space to be seen behind the window of the control room.
+
+## Sheets (all there)
 
 Both exactly like `overseer1` and `trooper1` (see ENEMIES.md): the same rows, cells, size, magenta ground, black outline, light from above left.
 

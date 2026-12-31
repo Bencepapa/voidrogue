@@ -49,7 +49,7 @@ export const COVER_HP: Partial<Record<CoverKind, number>> = {
 	bed: 34, bunk: 34, table: 28, crate: 30, barrier: 60, barrel: 8, barrels: 14, transformer: 8, fueltank: 24, wheelchair: 14, counter: 50, cabinet: 34, locker: 34, tank: 12, desk: 28, bench: 34, rack: 40, planter: 24, seat: 20, pallet: 44, generator: 50, kitchen: 34, plant: 6,
 };
 export const COVER_NAME: Partial<Record<CoverKind, string>> = {
-	bunk: "crew bed", fueltank: "fuel tank", barrels: "stack of barrels", kitchen: "galley", cabinet: "filing cabinet", tank: "specimen tank", bench: "lab bench", container: "freight container", rack: "server rack", seat: "bench", pallet: "stack of freight", plant: "potted plant",
+	clamp: "docking clamp",	bunk: "crew bed", fueltank: "fuel tank", barrels: "stack of barrels", kitchen: "galley", cabinet: "filing cabinet", tank: "specimen tank", bench: "lab bench", container: "freight container", rack: "server rack", seat: "bench", pallet: "stack of freight", plant: "potted plant",
 };
 /** What does not just fall apart when it is broken: how hard it hits them, how hard you, and what it says in the panel. */
 export const BLASTS: Partial<Record<CoverKind, { foes: number; you: number; fire: boolean; help: string }>> = {
@@ -71,7 +71,7 @@ export const BURNS: ReadonlySet<CoverKind> = new Set(["crate", "pallet", "bed", 
 /** What burns with so much smoke that nobody sees through it. */
 export const SMOKY: ReadonlySet<CoverKind> = new Set(["bench", "rack"]);
 /** Metal and stone: a hit on it strikes grey dust and sparks, on the rest splinters. */
-export const HARD: ReadonlySet<CoverKind> = new Set(["pillar", "sentry", "container", "barrier", "barrel", "barrels", "transformer", "fueltank", "locker", "cabinet", "generator", "rack", "kitchen", "fountain", "tank", "shelf"]);
+export const HARD: ReadonlySet<CoverKind> = new Set(["pillar", "sentry", "container", "ship", "clamp", "barrier", "barrel", "barrels", "transformer", "fueltank", "locker", "cabinet", "generator", "rack", "kitchen", "fountain", "tank", "shelf"]);
 /** Big pieces: a hit throws up more dust. */
 export const BIG: ReadonlySet<CoverKind> = new Set(["container", "pallet", "pillar", "generator", "barrier", "counter", "kitchen", "fountain", "fueltank", "transformer", "bunk"]);
 export const nameOfCover = (kind: CoverKind) => COVER_NAME[kind] ?? kind;

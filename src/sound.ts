@@ -14,7 +14,7 @@ const HIS: ReadonlySet<string> = new Set(["voice", "tannoy", "call"]);
 const MUSIC = ["quarantine", "concourse", "hydroponics", "cargo", "laboratories", "reactor", "signal"];
 /** The title and the way out have a piece of their own. */
 const TITLE = -2;
-const BEASTS: ActorKind[] = ["crawler", "skitter", "stalker", "spitter", "queen"], HUSKS: ActorKind[] = ["trooper", "rewired", "overseer"];
+const BEASTS: ActorKind[] = ["crawler", "skitter", "stalker", "spitter", "queen"], HUSKS: ActorKind[] = ["trooper", "rewired", "diver", "overseer"];
 
 /** One set of sounds on one audio context, which may be an offline one (for tests). */
 export class Synth {

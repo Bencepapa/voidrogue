@@ -42,6 +42,7 @@ export const ENEMIES: Record<ActorKind, Foe> = {
 	spitter: { name: "Spitter", elite: "Old spitter", hp: 22, dmg: 14, shots: 1, reach: "area", help: "Marks your cell, spits a turn later. Cover does not help: step aside. The acid stays on the floor for a while." },
 	trooper: { name: "Husk trooper", elite: "Husk sergeant", hp: 30, dmg: 15, shots: 1, reach: "shot", opens: true, help: "A crew member the implant kept walking. Aims for one turn, then shoots. Uses cover and opens doors." },
 	rewired: { name: "Rewired husk", elite: "Rewired warden", hp: 26, dmg: 13, shots: 1, reach: "melee", opens: true, help: "Dead already, and still walking. You are not the first to have shot it. One more bullet for the body on the floor is never wasted." },
+	diver: { name: "Suited husk", elite: "Suited foreman", hp: 48, dmg: 22, shots: 1, reach: "melee", opens: true, slow: true, help: "Dead in its space suit, and still at work, with a cutting torch. Slow: it takes a step every second turn. The magnets in its boots hold it to the floor, whatever door you open." },
 	queen: { name: "Queen", elite: "Old queen", hp: 75, dmg: 17, shots: 1, reach: "melee", slow: true, help: "Slow and strong. When she sees you, every egg within 5 cells of her begins to hatch. Break the eggs first, or fight her away from them." },
 	egg: { name: "Egg", elite: "Egg", hp: 6, dmg: 0, shots: 0, reach: "none", help: "Harmless, until a queen within 5 cells calls. Then a crawler comes out of it." },
 	cantor: { name: "Jammer", elite: "Heavy jammer", hp: 24, dmg: 0, shots: 0, reach: "none", opens: true, machine: true, help: "A machine with an antenna on its back. While it sees you it jams your flight implant: your energy drains, your shield does not come back, and the others near know where you are. Shoot it first." },
@@ -79,7 +80,7 @@ export const PACKS: [number, ActorKind[]][][] = [
 ];
 /** What a welded door stands, and what each of them does to it in a turn. Those who cannot open doors leave it alone. (Most take ten turns, a loader about five.) */
 export const WELD = 60, WELD_RANGE = 4;
-export const POUNDS: Partial<Record<ActorKind, number>> = { trooper: 6, rewired: 6, robot: 12, overseer: 12, brute: 24 };
+export const POUNDS: Partial<Record<ActorKind, number>> = { trooper: 6, rewired: 6, robot: 12, diver: 24, overseer: 12, brute: 24 };
 /** Who goes round to another door when the way is full of his own, instead of waiting behind them. */
 export const FLANKERS: ReadonlySet<ActorKind> = new Set(["skitter", "stalker", "trooper"]);
 /** Who comes up in the lifts when a camera raises the alarm. */

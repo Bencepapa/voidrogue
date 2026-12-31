@@ -11,12 +11,14 @@ export const DRIFT = { foe: 4, you: 1 };
 /** What the vacuum takes of your energy each turn, as long as there is any; then of you. And of other flesh that found something to hold on to. */
 export const AIRLESS = { energy: 4, you: 25, flesh: 14 };
 /** Too heavy, or bolted down. */
-export const HEAVY: ReadonlySet<ActorKind> = new Set(["brute", "turret", "camera"]);
+export const HEAVY: ReadonlySet<ActorKind> = new Set(["brute", "turret", "camera", "diver"]);
 /** Cover that flies. */
 export const LOOSE: ReadonlySet<CoverKind> = new Set(["barrel", "wheelchair", "plant"]);
 
 /** The cells right before the opening. */
-export const sill = (w: Works): Pos[] => Array.from({ length: w.mouth!.w }, (_, i) => ({ x: w.mouth!.x + i, y: w.mouth!.y + 1 }));
+export const sill = (w: Works): Pos[] => Array.from({ length: w.mouth!.w }, (_, i) => w.mouth!.side ? { x: w.mouth!.x + (w.mouth!.side === 6 ? 1 : -1), y: w.mouth!.y + i } : { x: w.mouth!.x + i, y: w.mouth!.y + 1 });
+/** Is that cell of a wall a piece of its shutter? */
+export const shutter = (w: Works, q: Pos) => !!w.mouth && (w.mouth.side ? q.x === w.mouth.x && q.y >= w.mouth.y && q.y < w.mouth.y + w.mouth.w : q.y === w.mouth.y && q.x >= w.mouth.x && q.x < w.mouth.x + w.mouth.w);
 const toGo = (w: Works, q: Pos) => Math.min(...sill(w).map(c => steps(c, q) + Math.hypot(c.x - q.x, c.y - q.y) / 100));
 /** Does the air of that room pull here? In its doorway too, as long as that stands open. */
 export const airless = (l: Level, w: Works, q: Pos): boolean => l.roomAt[idx(l, q.x, q.y)] === w.room || (!!doorAt(l, q.x, q.y)?.open && DIRS.some(([dx, dy]) => inside(l, q.x + dx, q.y + dy) && l.roomAt[idx(l, q.x + dx, q.y + dy)] === w.room));

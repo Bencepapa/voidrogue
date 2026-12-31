@@ -1,3 +1,5 @@
+import { shipBay } from "../src/core/shipbay.ts";
+import { shutter, sill } from "../src/core/bay.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { strikes, act, aim, fells, HEAT, spray, damageOf, danger, hitOnActor, hitOnPlayer, liftTo, knowsWay, look, nameOf, newGame, objective, shieldWait, threats, toss, visible, rush, hoist, craneAt, entrance, epitaph, stepOut } from "../src/core/game.ts";
@@ -1282,4 +1284,17 @@ test("a stronger one leaves a cell or a grenade, once; a sergeant his own grenad
 test("who will strike you next turn is known before: beside you, and a crawler two cells off from Hard on", () => {
 	const g = hall(), a = foe(g, "skitter", 6, 5); assert.ok(!strikes(g, a)); a.state = "hunt"; assert.ok(strikes(g, a)); const was = g.p.shield; act(g, { type: "wait" }); assert.ok(g.p.shield < was); a.x = 7; assert.ok(!strikes(g, a));
 	const h = hall(), c = foe(h, "crawler", 7, 5); c.state = "hunt"; h.hard = 1; assert.ok(!strikes(h, c)); h.hard = 2; assert.ok(strikes(h, c)); const s = h.p.shield; act(h, { type: "wait" }); assert.ok(h.p.shield < s); const t = foe(h, "trooper", 6, 6); t.state = "hunt"; assert.ok(!strikes(h, t));
+});
+test("the Ship Bay: every room can be reached, nothing stands in anything, each hangar has a panel above its floor and a door at its edge", () => {
+	const l = shipBay(3), solid = (x: number, y: number) => l.cover.some(c => c.x === x && c.y === y), taken = new Set<number>();
+	for (const o of [...l.cover, ...l.actors, l.terminal]) { const k = o.y * l.w + o.x; assert.ok(!taken.has(k) && tile(l, o.x, o.y) === FLOOR, `${o.x},${o.y}`); taken.add(k); }
+	for (const r of l.rooms) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (l.roomAt[y * l.w + x] === r.id && !solid(x, y) && !(x === l.start.x && y === l.start.y)) assert.ok(path(l, l.start, { x, y }, (a, b) => !solid(a, b)).length, `${r.name} ${x},${y}`);
+	const bays = l.works!.filter(w => w.mouth); assert.equal(bays.length, 7);
+	for (const w of bays) { for (const q of sill(w)) { assert.equal(l.roomAt[q.y * l.w + q.x], w.room); assert.ok(low(l, q.x, q.y)); } for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) if (shutter(w, { x, y })) assert.equal(tile(l, x, y), WALL); const at = w.levers[0]; assert.ok(!low(l, at.x, at.y + 1) && tile(l, at.x, at.y + 1) === FLOOR); }
+});
+test("a door in the side wall pulls to its side; a husk in a space suit stays where it is, and a long fight there breaks nothing", () => {
+	const g = trialGame("bay"), l = g.level, w = l.works!.find(w => w.mouth!.side === 6)!, q = { x: sill(w)[0].x + 6, y: sill(w)[3].y }; l.cover = l.cover.filter(c => l.roomAt[c.y * l.w + c.x] !== w.room); l.actors = [];
+	const husk = foe(g, "trooper", q.x, q.y), diver = foe(g, "diver", q.x + 2, q.y); husk.id = 5; diver.id = 6; diver.stun = husk.stun = 99; w.state = "warn"; w.t = 1; const at = w.levers[0]; g.p.x = at.x; g.p.y = at.y + 1; act(g, { type: "wait" });
+	assert.ok(!l.actors.includes(husk) || husk.x < q.x); act(g, { type: "wait" }); assert.ok(!l.actors.includes(husk)); assert.ok(l.actors.includes(diver) && diver.x === q.x + 2 && diver.hp === 50);
+	const f = trialGame("bay"); f.p.hp = f.p.maxHp = 1e6; for (let i = 0; i < 160; i++) act(f, i % 40 === 5 ? { type: "move", dx: 0, dy: -1 } : { type: "wait" }); assert.equal(f.over, "");
 });
