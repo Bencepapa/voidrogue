@@ -4,7 +4,7 @@ import { airless, OPEN, sill } from "../core/bay.ts";
 import { visible } from "../core/game.ts";
 import type { Ev, Game, Level, Pos, Works } from "../core/types.ts";
 import { pitAt } from "../core/grid.ts";
-import { deepOf } from "./level.ts";
+import { deepOf, floorOf } from "./level.ts";
 
 /** How high the opening is over the deck, how long the shutter takes, how long somebody flies to it and is seen beyond it (ms). */
 const TALL = 1.62, HIGH = TALL, ROLLS = 900, FLIES = 420, FADES = 4600, STREAKS = 220;
@@ -58,7 +58,7 @@ class BayDoor {
 					gl_FragColor = vec4(sum * f, 1.0);
 					#include <colorspace_fragment>
 				}` }));
-		this.beams.rotation.x = -Math.PI / 2; this.beams.renderOrder = 2; this.beams.raycast = () => {}; this.beams.material.uniforms.floor1.value = (() => { const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/floor1/diffuse.png`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; this.maps.push(t); return t; })();
+		this.beams.rotation.x = -Math.PI / 2; this.beams.renderOrder = 2; this.beams.raycast = () => {}; this.beams.material.uniforms.floor1.value = this.plates("floor1");
 		// deep black, stars at the end of each line of sight, and far down the rim of the planet
 		this.space = new THREE.ShaderMaterial({ toneMapped: false, uniforms: { back: { value: new THREE.Matrix4() } }, vertexShader: "varying vec3 vAt; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vAt = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
 			fragmentShader: `uniform mat4 back; varying vec3 vAt; float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -82,8 +82,12 @@ class BayDoor {
 		this.wind.frustumCulled = false; this.wind.raycast = () => {}; this.wind.renderOrder = 7; this.wind.visible = false;
 		this.root.add(this.built, this.flying, this.wind, this.beams);
 	}
+	/** The floor that the light falls on, as it is painted. */
+	private plates(name: string) { const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}/diffuse.png`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; this.maps.push(t); return t; }
 	private part(m: THREE.Material, size: [number, number, number], at: [number, number, number], flat = false) { const o = new THREE.Mesh(flat ? this.sheet : this.box, m); o.scale.set(...size); o.position.set(...at); this.built.add(o); return o; }
-	private build(l: Level, w: Works) {
+	private build(l: Level, w: Works, deck: number) {
+		// (only the pit of a hangar has the grating)
+		this.beams.material.uniforms.floor1.value = this.plates(w.kind === "pane" ? floorOf(deck) : "floor1");
 		this.built.clear(); this.lamps = []; this.work = w; const { x, y, w: wide, side } = w.mouth!, big = side === 4, deep = big ? 0 : deepOf(l), mid = 0, z = 0, HIGH = this.high = side ? 0.98 : TALL, tall = HIGH + deep, steel = this.parts.paint("#4c5663"), yellow = this.parts.paint("#e0a92e"); this.deep = deep;
 		this.root.position.set(side && !big ? x + (side === 6 ? 0.5 : -0.5) : x + (wide - 1) / 2, 0, big ? y - 0.5 : side ? y + (wide - 1) / 2 : y + 0.5); this.root.rotation.y = big ? Math.PI : side === 6 ? Math.PI / 2 : side === 2 ? -Math.PI / 2 : 0; this.root.updateMatrixWorld(true);
 		const back = this.root.matrixWorld.clone().invert(); this.beams.material.uniforms.back.value.copy(back); this.space.uniforms.back.value.copy(back);
@@ -99,7 +103,10 @@ class BayDoor {
 		for (const s of [-0.4, 0, 0.4]) this.lamps.push(this.part(this.off, [0.2, 0.08, 0.06], [mid + s * wide, HIGH + (big ? 0.06 : 0.1), big ? -0.5 : z + 0.3]) as THREE.Mesh);
 		this.shines = [-0.4, 0, 0.4].map(s => ({ x: mid + s * wide, y: HIGH - 0.1, z: z + 0.75 }));
 		this.beams.scale.set(r.w, r.h, 1); this.beams.position.set(r.x + r.w / 2, -deep + 0.05, r.y + r.h / 2); this.beams.material.uniforms.mouth.value.set(mid, z, 0, wide);
-		const u = this.wind.material.uniforms; u.room.value.set(r.x + 0.5, r.y + 0.5, r.x + r.w - 0.5, r.y + r.h - 0.5); u.mouth.value.set(mid, z, 0, wide); u.low.value = -deep;
+		const u = this.wind.material.uniforms; u.room.value.set(r.x + 0.5, r.y + 0.5, r.x + r.w - 0.5, r.y + r.h - 0.5);
+		// (not out of the cabin: that keeps its air. In these directions it lies at the left)
+		if (w.cabin) u.room.value.x += l.rooms[w.room].x + l.rooms[w.room].w - w.cabin.x;
+		 u.mouth.value.set(mid, z, 0, wide); u.low.value = -deep;
 		this.k = stands(w) ? 1 : 0;
 	}
 	/** Is that place in this hangar? */
@@ -109,7 +116,7 @@ class BayDoor {
 		this.far = !!w && Math.min(...sill(w).map(c => Math.hypot(c.x - g.p.x, c.y - g.p.y))) > 19;
 		const l = this.tiles = g.level;
 		this.root.visible = !!w; if (!w) { this.level = null; this.work = null; this.lights = []; return; }
-		if (l.tiles !== this.level) { this.level = l.tiles; this.build(l, w); for (const f of this.fliers) f.o.removeFromParent(); this.fliers = []; this.seen = g.events; }
+		if (l.tiles !== this.level) { this.level = l.tiles; this.build(l, w, g.deck); for (const f of this.fliers) f.o.removeFromParent(); this.fliers = []; this.seen = g.events; }
 		this.work = w; const here = !w.gaping && airless(l, w, g.p), at = sill(w)[w.mouth!.w >> 1];
 		this.root.visible = here || visible(g, at) || !!g.explored[at.y * l.w + at.x]; this.blows = w.state === "on" && !w.gaping && (here || visible(g, at)) ? (w.t >= OPEN - 3 ? 1 : 0.45) : 0;
 		if (g.events !== this.seen) {

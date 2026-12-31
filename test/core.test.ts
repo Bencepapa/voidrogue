@@ -1387,3 +1387,7 @@ test("Marr in the Ship Bay: no blast cracks the window; he comes up to you; behi
 	let shut = 0, was = g.p.hp + g.p.shield; for (let i = 0; i < 40 && !d.open; i++) { l.actors = [m]; act(g, { type: "wait" }); if (!d.open) { shut++; assert.ok(g.p.hp + g.p.shield >= was); was = g.p.hp + g.p.shield; } }
 	assert.ok(d.open, "he opens it"); assert.ok(shut >= 5);
 });
+test("from the glass cabin you see who stands right before its shut door, and no shot goes through it", () => {
+	const { g, l, w, m } = control(), d = l.doors.find(d => d.x === w.cabin!.x && d.y === w.cabin!.y)!; m.stun = 99; Object.assign(m, { x: d.x - 1, y: d.y }); Object.assign(g.p, { x: d.x + 1, y: d.y }); d.open = 0; g.p.weapons = [{ id: "pistol", mk: 1, ammo: 8 }]; g.p.hand = 0; look(g);
+	assert.ok(visible(g, m)); assert.ok(!aim(g, m).ok); assert.ok(!sees(l, m, g.p));
+});

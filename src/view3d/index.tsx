@@ -226,7 +226,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 	};
 	/** The hero steps into the lift; the camera turns to look back into the room. */
 	const leave = (g: Game) => {
-		const { p, level } = game!, alone = g.over === "won", at = alone ? level.pod! : level.lifts.find(x => x.to === g.deck) ?? p, dx = at.x - p.x, dy = at.y - p.y;
+		const { p, level } = game!, alone = g.over === "won", at = alone ? level.pod ?? p : level.lifts.find(x => x.to === g.deck) ?? p, dx = at.x - p.x, dy = at.y - p.y;
 		// (the whole film only for a deck you have never seen)
 		cut = new Cut("leave", dx || dy ? yawTo(-dx, -dy) : wayOut(game!), alone, quiet.matches || (!alone && g.left[g.deck] >= 0));
 		game = { ...game!, p: { ...p, x: at.x, y: at.y } };

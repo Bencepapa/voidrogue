@@ -106,7 +106,7 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 	const cabin: Room = { id: l.rooms.length, name: "Glass Cabin", x: cx + 1, y: cy + 1, w: 3, h: 3, zone: 5 }; l.rooms.push(cabin);
 	for (let x = cx; x < cx + 4; x++) { wall(x, cy); l.glass!.push({ x, y: cy }); } for (let y = cy + 1; y < cy + 4; y++) { wall(cx, y); if (y !== cy + 2) l.glass!.push({ x: cx, y }); }
 	l.works!.push({ kind: "pane", room: mind.id, state: "idle", t: 0, levers: [], mouth: { x: mind.x + 1, y: mind.y + mind.h, w: 8, side: 4 }, cabin: { x: cx, y: cy + 2 } });
-	door(cx, cy + 2); dig(cabin.x, cabin.y, 3, 3, cabin.id);
+	door(cx, cy + 2); l.doors.at(-1)!.clear = true; dig(cabin.x, cabin.y, 3, 3, cabin.id);
 	// (in there the console for all cameras and sentries of the deck: it is worth going in before one has to)
 	l.terminal = { x: cabin.x + 1, y: cabin.y, used: false }; l.chairs!.push({ x: cabin.x + 2, y: cabin.y + 1, kind: "swivel", dir: 6 }); page("laser", cabin.x, cabin.y + 2);
 	foe("camera", X + 3, Y - 1, 4); foe("turret", X + 7, Y + 5, 4); foe("camera", mind.x + 8, mind.y - 1, 4); foe("camera", HANGARS[1].col * W + 2 + 12, H - 4, 4);

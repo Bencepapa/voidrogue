@@ -45,7 +45,7 @@ export const ENEMIES: Record<ActorKind, Foe> = {
 	trooper: { name: "Husk trooper", elite: "Husk sergeant", hp: 30, dmg: 15, shots: 1, reach: "shot", opens: true, help: "A crew member the implant kept walking. Aims for one turn, then shoots. Uses cover and opens doors." },
 	rewired: { name: "Rewired husk", elite: "Rewired warden", hp: 26, dmg: 13, shots: 1, reach: "melee", opens: true, help: "Dead already, and still walking. You are not the first to have shot it. One more bullet for the body on the floor is never wasted." },
 	diver: { name: "Suited husk", elite: "Suited foreman", hp: 48, dmg: 22, shots: 1, reach: "melee", opens: true, slow: true, help: "Dead in its space suit, and still at work, with a cutting torch. Slow: it takes a step every second turn. The magnets in its boots hold it to the floor, whatever door you open." },
-	revenant: { name: "Marr", elite: "Marr", hp: 999, dmg: 18, shots: 1, reach: "melee", slow: true, help: "What is left of him walks because the implant wants to. Nothing hurts it any more, and it says nothing. Slow: a step every second turn, and then one hand held out. It opens no doors." },
+	revenant: { name: "Marr", elite: "Marr", hp: 999, dmg: 18, shots: 1, reach: "melee", slow: true, help: "What is left of him walks because the implant wants to. He does not say anything any more." },
 	queen: { name: "Queen", elite: "Old queen", hp: 75, dmg: 17, shots: 1, reach: "melee", slow: true, help: "Slow and strong. When she sees you, every egg within 5 cells of her begins to hatch. Break the eggs first, or fight her away from them." },
 	egg: { name: "Egg", elite: "Egg", hp: 6, dmg: 0, shots: 0, reach: "none", help: "Harmless, until a queen within 5 cells calls. Then a crawler comes out of it." },
 	cantor: { name: "Jammer", elite: "Heavy jammer", hp: 24, dmg: 0, shots: 0, reach: "none", opens: true, machine: true, help: "A machine with an antenna on its back. While it sees you it jams your flight implant: your energy drains, your shield does not come back, and the others near know where you are. Shoot it first." },
@@ -102,8 +102,8 @@ export const CLUE_LOGS: [string, string][] = [
 /** For the two locks that matter most, and for the vaults. */
 export const WHITE_LOGS: [string, string][] = [
 	["Steward Sorensen", "One shuttle left, on the Concourse, behind the white lock at {door}. The Overseer keeps the white card in {card}. We call it the bus. I have seen it from the promenade every day. It is the only thing up here that does not hum."],
-	["Clerk Rosalind", "The last boat is still in its cradle on the Concourse, and the white lock at {door} is all that keeps it there. There is one white card. The Overseer wears it round his neck like a medal, in {card}, and he takes no visitors."],
-	["Rigger Tove", "I looked through the hatch. The boat has fuel, air and one seat. The way in is {door}, and it wants the white card. That is up in {card}, with him. I had the tools in my hand. I went back down again."],
+	["Clerk Rosalind", "The last shuttle is still in its cradle on the Concourse, and the white lock at {door} is all that keeps it there. There is one white card. The Overseer wears it round his neck like a medal, in {card}, and he takes no visitors."],
+	["Rigger Tove", "I looked through the hatch. The shuttle has fuel, air, and twenty seats with nobody in them. The way in is {door}, and it wants the white card. That is up in {card}, with him. I had the tools in my hand. I went back down again."],
 ];
 export const ORANGE_LOGS: [string, string][] = [
 	["Armourer Tull", "All the vaults on this station take the same orange card. Very practical, they said. It is in {card}, if the loaders have not eaten it. The nearest vault is {door}."],
@@ -122,7 +122,7 @@ export const BAY_LOGS = {
 	relay: ["Overseer Marr", "Two years at Relay Four. Then a courier came, by mistake, with somebody else's post. The pilot gave me the second seat and the blanket, and talked all the way home, so that I should not have to. I never asked the name. I have asked now. It stands in the papers of K-06."],
 	laser: ["Radio Officer Sunniva", "Tuesday, 04:12: the meteor laser fires, one burst. The radar has no record of a rock. At 04:14 somebody switches off the laser, the radar and the dust sweeper, from the Overseer's desk. Put your ear to the wall. That knocking is sand, and it is only sand so far."],
 	leader: ["Guard Lomax", "I have watched them come through this hall in single file. One goes in front, and the others look at his back and at nothing else. The first one always dies, and the others still follow: whoever is next is the first now. Not one of them has ever asked to go last."],
-	cabin: ["Radio Officer Sunniva", "The glass cabin in Flight Control is for the day when the big window goes. Glass twice as thick, a door that locks by itself, air of its own. Go in, and wait until the shutters are down. We practise it every month. Nobody has asked yet about those who are still at their desks."],
+	cabin: ["Radio Officer Sunniva", "Drill again this morning. Eleven of us in a glass box that was made for three, elbows in each other's ribs, and Pell counting out loud. Nobody looked at the window. We never do. The Overseer stayed at his desk, and waved."],
 	lift: ["Quartermaster Lund", "The freight lift to the Ship Bay has had a violet lock since Tuesday. Nothing comes up from there any more, no bills and no swearing. At night it goes down by itself, empty, and after an hour it comes back up, empty, and somebody has swept it."],
 	liner: undefined,
 } satisfies Record<string, [string, string] | undefined>;

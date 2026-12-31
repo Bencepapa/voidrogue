@@ -43,9 +43,10 @@ export class Fumes {
 			if (!w.mouth || w.gaping) return [];
 			const at = sill(w)[0], p = pitAt(l, at.x, at.y) ?? l.rooms[w.room], deep = -floorAt(l, at), side = w.mouth.side ?? 0, out: { x: number; y: number; way: [number, number] }[] = [];
 			// (out of all walls but the one with the door)
-			for (let x = p.x + 1; x < p.x + p.w; x += 3) { out.push({ x, y: p.y + p.h - 1, way: [0, -1] }); if (side) out.push({ x, y: p.y, way: [0, 1] }); }
+			for (let x = p.x + 1; x < p.x + p.w; x += 3) { if (side !== 4) out.push({ x, y: p.y + p.h - 1, way: [0, -1] }); if (side) out.push({ x, y: p.y, way: [0, 1] }); }
 			for (let y = p.y + 1; y < p.y + p.h - 1; y += 3) { if (side !== 6) out.push({ x: p.x, y, way: [1, 0] }); if (side !== 2) out.push({ x: p.x + p.w - 1, y, way: [-1, 0] }); }
-			return out.map(o => ({ w: i, way: o.way, e: { x: o.x - o.way[0] * 0.42, y: 0.55 - deep, z: o.y - o.way[1] * 0.42, floor: -deep, ceiling: 1.5 - deep, blow: [o.way[0], 0, o.way[1]] as [number, number, number], density: 2.3, size: 0.95, spread: 0.03, life: 0.6, color: new THREE.Color("#eef4fa"), cell: `${o.x},${o.y}`, opacity: 1.25, opacityDark: 1, paused: true } }));
+			// (the glass cabin keeps its air)
+			return out.filter(o => l.roomAt[o.y * l.w + o.x] === w.room).map(o => ({ w: i, way: o.way, e: { x: o.x - o.way[0] * 0.42, y: 0.55 - deep, z: o.y - o.way[1] * 0.42, floor: -deep, ceiling: 1.5 - deep, blow: [o.way[0], 0, o.way[1]] as [number, number, number], density: 2.3, size: 0.95, spread: 0.03, life: 0.6, color: new THREE.Color("#eef4fa"), cell: `${o.x},${o.y}`, opacity: 1.25, opacityDark: 1, paused: true } }));
 		});
 		for (const [i] of (l.works ?? []).entries()) { const own = this.air.filter(q => q.w === i).map(q => q.e); if (own.length) this.rest.push(this.make(own)); }
 		this.stop = this.make([...this.jets.map(j => j.e), ...this.clouds]); this.rest.push(this.make(this.burnt));

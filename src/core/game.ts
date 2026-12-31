@@ -1338,7 +1338,7 @@ function crack(g: Game, w: Works, at: Pos) {
 	w.cracked = g.turn; w.cracks = (w.cracks ?? 0) + 1; cue(g, "bang", q);
 	if (w.cracks > 2) { w.state = "warn"; w.t = 1; return; }
 	float(g, q, w.cracks > 1 ? "NEARLY THROUGH" : "CRACKS", "hurt");
-	say(g, w.cracks > 1 ? "The cracks run from one end of the window to the other. Once more, and it is gone, and the air with it." : "A crack runs across the big window. Behind it there is nothing.", "bad");
+	say(g, w.cracks > 1 ? "The cracks run from one end of the window to the other. It sings." : "A crack runs across the big window. Behind it there is nothing.", "bad");
 }
 /** He is where you meet him, on the Signal Deck or in the Ship Bay: once he has fallen in one place he is not in the other either, nor is his card. */
 function elsewhere(g: Game) {
@@ -1376,8 +1376,7 @@ function pane(g: Game, w: Works) {
 		const way = path(l, p, { x: w.cabin!.x + 2, y: w.cabin!.y }, (x, y) => tile(l, x, y) !== WALL && !coverAt(l, x, y)).length || 12;
 		w.state = "warn"; w.t = way + SPARE[g.hard ?? 1] + 1; w.cracks = Math.max(1, w.cracks ?? 0);
 		float(g, a, "RISES", "info"); cue(g, "wake", a); cue(g, "bang", mid); cue(g, "shriek", a);
-		say(g, "Behind you Marr gets up. His head lies on his shoulder. He opens his mouth, and what comes out of it is not a voice. The window answers with a crack.", "bad");
-		say(g, `It breaks in ${w.t - 1} turns, and the doors of the room are locked. Only the Glass Cabin in the corner has air of its own.`, "bad");
+		say(g, "Behind you Marr gets up. His head lies on his shoulder. He opens his mouth, and what comes out of it is not a voice. The window answers with a crack. The doors of the room lock.", "bad");
 		return;
 	}
 	if (w.state === "warn") {
@@ -1766,7 +1765,7 @@ function pickUp(g: Game) {
 		if (it.kind === "card") {
 			if (it.color === "white" && l.actors.some(a => a.kind === "overseer")) { say(g, "The white card is bound to the Overseer. It stays here as long as he stands.", "warn"); for (const a of l.actors) if (a.kind === "overseer" && a.state === "idle") { a.state = "hunt"; a.goal = { x: p.x, y: p.y }; } continue; }
 			p.cards.push(it.color);
-			if (it.color === "white" && l.hatches) { const f = g.facts.find(f => f.color === "white"); if (f) f.have = true; say(g, "White card. It opens the hangar of the shuttle, and that of Marr's own ship.", "good"); const w = paneOf(l); if (w?.body && !w.done) w.t = 2; }
+			if (it.color === "white" && l.hatches) { const f = g.facts.find(f => f.color === "white"); if (f) f.have = true; say(g, "You take the white card out of his hand.", "good"); const w = paneOf(l); if (w?.body && !w.done) w.t = 2; }
 			else {
 			const f = g.facts.find(f => f.color === it.color)!, door = f.doors[0];
 			f.have = true;
@@ -2550,9 +2549,9 @@ export function objective(g: Game): { text: string; color: Color | null; deck: n
 	};
 	if (g.level.hatches) {
 		const w = paneOf(g.level);
-		if (w?.state === "warn") return { text: "The window is breaking. Into the Glass Cabin!", color: null, deck: g.deck };
-		if (g.level.actors.some(a => a.kind === "overseer")) return { text: "Marr has the white card. He is in Flight Control", color: "white", deck: g.deck };
-		if (g.p.cards.includes("white")) return { text: "Two ships: the shuttle in Hangar 3, or Marr's in Hangar 7", color: "white", deck: g.deck };
+		if (w?.state === "warn") return { text: "The window is breaking", color: null, deck: g.deck };
+		if (g.level.actors.some(a => a.kind === "overseer")) return { text: "Find the white card", color: "white", deck: g.deck };
+		if (g.p.cards.includes("white")) return { text: "Find a way out", color: "white", deck: g.deck };
 	}
 	const use = chain.find(f => f.have && f.doors.length), get = chain.find(f => !f.have && f.card);
 	if (!chain.length) return go("The gate of the shuttle is open. Get in", "white", 1);

@@ -30,7 +30,7 @@ export class Ships {
 		return Array.from({ length: CUTS + 1 }, (_, i) => { const x = Math.min(above.width - 1, Math.round(i / CUTS * (above.width - 1))), a = span(above, x), s = span(side, Math.min(side.width - 1, Math.round(x * side.width / above.width))); return a && s ? { left: a[0], right: a[1], foot: 0.25 - s[1], top: 0.25 - s[0] } : null; });
 	}
 	/** Three pieces, one long and with its nose to -z: what shows the painting from above, what shows its side, and the stern. */
-	private async hull(kind: Kind): Promise<THREE.BufferGeometry[]> {
+	async hull(kind: Kind): Promise<THREE.BufferGeometry[]> {
 		const all = await this.outline(kind), have = all.flatMap((c, i) => c ? [{ ...c, t: i / CUTS }] : []), low = Math.min(...have.map(c => c.foot)), up: number[][] = [[], []], uv: number[][] = [[], []], liner = kind === "liner";
 		const point = (c: Cut & { t: number }, k: number) => { const a = k / ROUND * Math.PI * 2, s = Math.sin(a), q = Math.cos(a), w = (c.right - c.left) / 2, h = (c.top - c.foot) / 2; return { x: (c.left + c.right) / 2 - (liner ? 0.5 : 0.25) + w * Math.sign(q) * Math.abs(q) ** SOFT, y: (c.top + c.foot) / 2 - low + h * Math.sign(s) * Math.abs(s) ** SOFT, z: c.t - 0.5, t: c.t }; };
 		for (let i = 1; i < have.length; i++) for (let k = 0; k < ROUND; k++) {

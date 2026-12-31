@@ -9,7 +9,7 @@ export class Outro {
 	private canvas: HTMLCanvasElement; private r: THREE.WebGLRenderer; private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(52, 1, 0.1, 900);
 	private boat = new THREE.Group(); private flame: THREE.Mesh; private glow: THREE.Sprite; private last: THREE.Sprite; private station = new THREE.Group(); private lights: THREE.MeshStandardMaterial[] = []; private beacon: THREE.Mesh;
 	private pictures = new THREE.LoadingManager(); private ready = false; private raf = 0; private began = 0; private skip = 0; private still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-	constructor(canvas: HTMLCanvasElement) {
+	constructor(canvas: HTMLCanvasElement, his = false) {
 		this.canvas = canvas; this.r = new THREE.WebGLRenderer({ canvas, antialias: true }); this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.scene.background = new THREE.Color("#03050a");
 		this.pictures.onLoad = () => { this.ready = true; };
 		// (pixels stay pixels; the hull goes round and round)
@@ -48,14 +48,27 @@ export class Outro {
 		this.beacon = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: "#ff3a2c" })); this.beacon.position.y = 9.75; this.station.add(mast, dish, this.beacon); this.scene.add(this.station);
 		// the boat: a stub of a thing, with one window
 		const white = skin("boat", { roughness: 0.5 }), dark = skin("hull", { color: "#7d8798" }), red = new THREE.MeshStandardMaterial({ map: map("fin"), roughness: 0.55, metalness: 0.15 });
-		const part = (o: THREE.BufferGeometry, mat: THREE.Material, x: number, y = 0, z = 0, turned = true) => { const p = new THREE.Mesh(o, mat); if (turned) p.rotation.z = -Math.PI / 2; p.position.set(x, y, z); this.boat.add(p); return p; };
+		const part = (o: THREE.BufferGeometry, mat: THREE.Material, x: number, y = 0, z = 0, turned = true) => { const p = new THREE.Mesh(o, mat); if (turned) p.rotation.z = -Math.PI / 2; p.position.set(x, y, z); (his && mat !== fire ? new THREE.Group() : this.boat).add(p); return p; }, fire = new THREE.MeshBasicMaterial({ color: his ? "#c9a4ff" : "#9fd4ff", transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
 		part(new THREE.CylinderGeometry(0.34, 0.34, 1, 16), white, 0); part(tiled(new THREE.CylinderGeometry(0.16, 0.34, 0.42, 16), 1, 0.2, 0.74), white, 0.71); part(tiled(new THREE.CylinderGeometry(0.26, 0.32, 0.24, 16), 1, 0.15), dark, -0.6);
 		part(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshBasicMaterial({ color: "#ffcf86" }), 0.62, 0.17, 0, false); for (const a of [0, 1, 2]) { const f = part(new THREE.BoxGeometry(0.42, 0.34, 0.04), red, -0.42, 0, 0, false); f.rotation.x = a * 2.094; f.position.y = Math.cos(a * 2.094) * 0.42; f.position.z = Math.sin(a * 2.094) * 0.42; }
-		this.flame = part(new THREE.ConeGeometry(0.2, 1.3, 14, 1, true), new THREE.MeshBasicMaterial({ color: "#9fd4ff", transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), -1.3); this.flame.rotation.z = Math.PI / 2;
+		this.flame = part(new THREE.ConeGeometry(0.2, 1.3, 14, 1, true), fire, his ? -2 : -1.3); this.flame.rotation.z = Math.PI / 2;
 		const o = document.createElement("canvas"); o.width = o.height = 64; const c = o.getContext("2d")!, h = c.createRadialGradient(32, 32, 0, 32, 32, 32); h.addColorStop(0, "#fff"); h.addColorStop(0.25, "rgb(150 205 255 / .7)"); h.addColorStop(1, "transparent"); c.fillStyle = h; c.fillRect(0, 0, 64, 64);
-		this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(o), blending: THREE.AdditiveBlending, depthWrite: false })); this.glow.position.x = -0.85;
+		this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(o), blending: THREE.AdditiveBlending, depthWrite: false })); this.glow.position.x = his ? -1.55 : -0.85;
+		if (his) void this.marr(loader);
 		// (on top somebody is still there)
 		this.last = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow.material.map, color: "#b45cff", blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false })); this.last.position.y = 3 * TALL; this.station.add(this.last); this.boat.add(this.glow); this.scene.add(this.boat);
+	}
+	/** The Overseer's own ship, as it stands in its hangar. */
+	private async marr(loader: THREE.TextureLoader) {
+		this.pictures.itemStart("hull");
+		try {
+			const { Ships } = await import("./view3d/ships.ts"), hull = await new Ships(() => { /* its lamps are not here */ }, () => new THREE.Material()).hull("marr"), body = new THREE.Group();
+			const map = (name: string, color = true) => { const t = loader.load(`${import.meta.env.BASE_URL}props/${name}.png`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.anisotropy = 4; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; };
+			hull.forEach((g, i) => { const name = ["marr_top", "marr_side", "marr_engine"][i]; body.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: map(name), normalMap: map(name + "_normal", false), roughness: 0.5, metalness: 0.15, side: THREE.DoubleSide, ...(i > 1 ? { alphaTest: 0.5 } : {}) }))); });
+			// (its nose lies toward -z there, and toward +x here)
+			body.scale.setScalar(3); body.rotation.y = -Math.PI / 2; body.position.y = -0.3; this.boat.add(body);
+		} catch { /* then only its engine is seen */ }
+		this.pictures.itemEnd("hull");
 	}
 	run() { const asked = performance.now(); this.began = asked; const go = () => { this.raf = requestAnimationFrame(go); if (!this.ready && performance.now() - asked < 4000) { this.began = performance.now(); return; } this.ready = true; this.draw((performance.now() - this.began) / 1000 + this.skip); }; go(); }
 	/** To where the words come. */
