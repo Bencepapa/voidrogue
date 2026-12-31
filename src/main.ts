@@ -504,16 +504,17 @@ function end() {
 	const ever = kept<Ever>(EVER, { games: 0, out: 0, best: {}, kills: 0 });
 	if (tolder !== id) {
 		// (those from before they were counted one by one: taken for Normal)
-		ever.on ??= { Normal: ever.games }; ever.on[level()] = (ever.on[level()] ?? 0) + 1;
-		tolder = id; ever.games++; ever.kills += g.kills;
-		if (won) { ever.out++; const was = ever.best[level()]; if (!was || g.turn < was) ever.best[level()] = g.turn; }
+		// (a try-out is no game)
+		tolder = id; ever.on ??= { Normal: ever.games };
+		if (!trial) { ever.on[level()] = (ever.on[level()] ?? 0) + 1; ever.games++; ever.kills += g.kills; }
+		if (won && !trial) { ever.out++; const was = ever.best[level()]; if (!was || g.turn < was) ever.best[level()] = g.turn; }
 		if (!trial && !ever.out && ever.on.Normal >= PATIENCE && !calmOpen()) { openCalm(); $("end-which").textContent = "Calm"; $("end-new").hidden = false; }
 		if (!trial) newest = nextTip();
 		if (!trial) try { localStorage.setItem(EVER, JSON.stringify(ever)); } catch { /* private window */ }
 	}
 	const tiles = [[g.turn, "turns"], [clock(t.time), "at the game"], [g.kills, g.kills === 1 ? "kill" : "kills"], [`${g.left.filter((n, d) => n >= 0 || d === g.deck).length}/${g.decks.length}`, "decks"]];
 	$("end-few").innerHTML = tiles.map(([n, what]) => `<div><b>${n}</b>${what}</div>`).join("");
-	$("end-ever").textContent = `Difficulty: ${level()}. Station ${g.seed}. ${ever.games === 1 ? "Your first game" : `Game ${ever.games}, ${ever.out ? `out ${ever.out} time${ever.out > 1 ? "s" : ""}` : "not out yet"}`}${ever.best[level()] ? `, best on ${level()} in ${ever.best[level()]} turns` : ""}.`;
+	$("end-ever").textContent = `Difficulty: ${level()}. Station ${g.seed}. ${trial ? "A try-out, not counted" : ever.games === 1 ? "Your first game" : `Game ${ever.games}, ${ever.out ? `out ${ever.out} time${ever.out > 1 ? "s" : ""}` : "not out yet"}`}${!trial && ever.best[level()] ? `, best on ${level()} in ${ever.best[level()]} turns` : ""}.`;
 	$("end-logs-n").textContent = `${g.logs.filter(e => !e.way).length} found`; $("end-logs").innerHTML = pagesOf(); $("end-look").hidden = won;
 	// the long list
 	const line = (name: string, v: string | number) => `<tr><th>${esc(name)}</th><td>${v}</td></tr>`, table = (title: string, rows: string[]) => rows.length ? `<h2>${title}</h2><table>${rows.join("")}</table>` : "", many = (o: Record<string, number | undefined>, f: (k: string) => string) => Object.entries(o).sort((a, b) => b[1]! - a[1]!).map(([k, n]) => line(f(k), n!));
@@ -521,7 +522,7 @@ function end() {
 	$("end-stats").innerHTML = table("The way", [line("Difficulty", level()), line("Station", g.seed), line("Turns", g.turn), line("Time at the game", clock(t.time)), line("Steps", t.steps), line("Rooms seen", rooms), ...DECKS.flatMap((n, d) => t.decks[d] ? [line(`Turns on ${n}`, t.decks[d])] : [])])
 		+ table("What you did", [line("Damage dealt", t.dealt), ...many(t.shots, k => k === "hands" ? "Blows struck" : `${WEAPONS[k as "pistol"].name} fired`), line("Grenades thrown and set", t.thrown), line("Doors welded and cut", t.welds), line("Generators saved", g.saved ?? 0), line("Things picked up", t.picked), line("Logs found", g.logs.filter(e => !e.way).length), line("Cards found", g.facts.filter(f => f.have || f.opened).length)])
 		+ table("Who fell", many(t.fell, k => ENEMIES[k as Actor["kind"]].name)) + table("What it cost", [line("Health lost", t.lost), line("Taken by your shield", t.shield), line("Alarms", t.alarms), ...many(t.by, k => k).slice(0, 8)])
-		+ table("All your games", [line("Games", ever.games), line("Got out", ever.out), ...many(ever.on ?? {}, k => `On ${k}`), line("Kills", ever.kills), ...Object.entries(ever.best).map(([k, n]) => line(`Fewest turns on ${k}`, n))]);
+		+ table("All your games", [line("Games", ever.games), line("Got out", ever.out), ...many(ever.on ?? {}, k => `On ${k}`), line("Kills", ever.kills), ...Object.entries(ever.best).filter(([k]) => ever.on?.[k]).map(([k, n]) => line(`Fewest turns on ${k}`, n))]);
 	{ const id = trial ? "" : newest; $("end-tip").hidden = !id; $("end-tip").innerHTML = id ? `<b>Tip</b> ${esc(TIPS[id])}` : ""; }
 	// (who keeps waiting with Space, or taps on, would be in a new game before he has read a word)
 	shownAt = performance.now(); pressed = false;
@@ -708,7 +709,9 @@ function menu() {
 	if (!title.open) title.showModal();
 	turnTo("main"); sky.run(); sound.theme(); window.setTimeout(() => void load3d(), 2600);
 }
-function play() { playing = true; view3d?.look(shownAs()); title.close(); sky.stop(); sound.turnDone(g, false); hud(); save(); void load3d(); }
+function play() { playing = true; view3d?.look(shownAs()); title.close(); sky.stop(); sound.turnDone(g, false); hud(); save(); void load3d(); void filmed(); }
+/** The end film is fetched at the beginning: whoever plays while a new version comes out would look for it where it no longer is. */
+const filmed = () => import("./outro.ts").catch(() => null);
 title.addEventListener("cancel", e => { e.preventDefault(); if (title.dataset.view !== "main") turnTo("main"); });
 $("t-go").onclick = play;
 $("t-new").onclick = () => turnTo("new"); $("t-credits").onclick = () => turnTo("credits"); $("t-set").onclick = options; $("t-help").onclick = () => openHelp();

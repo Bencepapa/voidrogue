@@ -33,15 +33,16 @@ const furnished = (l: Level): (Pos & { kind?: string })[] => [...l.cover.filter(
 /** Floor cells with a plain piece of wall on one side, with nothing on it or in front of it yet. */
 function free(l: Level): { floor: Pos[]; wall: Record<Side, Pos[]> } {
 	const taken = new Set([...furnished(l).filter(c => c.kind !== "barrel"), ...(l.remains ?? []), ...l.doors, ...(l.broken ?? []), l.terminal, ...l.lifts, ...(l.chairs ?? []), l.start, ...(l.gates ?? []).flatMap(q => [-1, 0, 1].map(k => ({ x: q.x + k, y: q.y + 1 }))), ...(l.fuses ?? []).map(q => ({ x: q.x, y: q.y + 1 })), ...(l.works ?? []).flatMap(w => [...w.levers.map(q => ({ x: q.x, y: q.y + 1 })), ...jets(l, w), ...(w.kind === "burner" ? grating(l, w) : [])])].map(q => q.y * l.w + q.x)), glass = new Set(windows(l).flatMap(w => w.cells.map(c => c.y * l.w + c.x)));
-	const floor: Pos[] = [], wall: Record<Side, Pos[]> = { N: [], E: [], W: [] };
+	const panes = new Set((l.glass ?? []).map(q => q.y * l.w + q.x)), floor: Pos[] = [], wall: Record<Side, Pos[]> = { N: [], E: [], W: [] };
 	for (let y = 1; y < l.h - 1; y++) for (let x = 1; x < l.w - 1; x++) {
 		const k = y * l.w + x;
 		if (tile(l, x, y) !== FLOOR || low(l, x, y) || taken.has(k)) continue;
 		floor.push({ x, y });
 		if (glass.has(k)) continue;
-		if (tile(l, x, y - 1) === WALL) wall.N.push({ x, y });
-		if (tile(l, x + 1, y) === WALL) wall.E.push({ x, y });
-		if (tile(l, x - 1, y) === WALL) wall.W.push({ x, y });
+		// (what is painted beside a window would run on into it)
+		if (tile(l, x, y - 1) === WALL && !panes.has(k - l.w)) wall.N.push({ x, y });
+		if (tile(l, x + 1, y) === WALL && !panes.has(k + 1)) wall.E.push({ x, y });
+		if (tile(l, x - 1, y) === WALL && !panes.has(k - 1)) wall.W.push({ x, y });
 	}
 	// (nothing hangs where a pipe runs)
 	const bare = (side: number) => (c: Pos) => !l.pipes?.some(q => q.side === side && q.cells.some(o => o.x === c.x && o.y === c.y));

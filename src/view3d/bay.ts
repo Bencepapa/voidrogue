@@ -85,6 +85,14 @@ class BayDoor {
 	/** The floor that the light falls on, as it is painted. */
 	private plates(name: string) { const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}/diffuse.png`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; this.maps.push(t); return t; }
 	private part(m: THREE.Material, size: [number, number, number], at: [number, number, number], flat = false) { const o = new THREE.Mesh(flat ? this.sheet : this.box, m); o.scale.set(...size); o.position.set(...at); this.built.add(o); return o; }
+	/** Behind steel instead of glass the room is darker, most of all where the window was; not the cabin, which has its own lamp. */
+	private dusk: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> | null = null;
+	private darken(l: Level, w: Works) {
+		const r = l.rooms[w.room], c = w.cabin!, m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: { k: { value: 0 }, corner: { value: new THREE.Vector2(c.x - 0.5, c.y - 2.5) }, from: { value: new THREE.Vector2(r.y - 0.5, r.y + r.h - 0.5) } },
+			vertexShader: "varying vec2 vAt; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vAt = p.xz; gl_Position = projectionMatrix * viewMatrix * p; }",
+			fragmentShader: "uniform float k; uniform vec2 corner, from; varying vec2 vAt; void main() { if (vAt.x > corner.x && vAt.y > corner.y) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, k * mix(0.55, 0.82, smoothstep(from.x, from.y, vAt.y))); }" }));
+		m.rotation.x = -Math.PI / 2; m.scale.copy(this.beams.scale); m.position.copy(this.beams.position); m.position.y = 0.056; m.renderOrder = 1; m.raycast = () => {}; this.dusk = m; this.root.add(m);
+	}
 	private build(l: Level, w: Works, deck: number) {
 		// (only the pit of a hangar has the grating)
 		this.beams.material.uniforms.floor1.value = this.plates(w.kind === "pane" ? floorOf(deck) : "floor1");
@@ -102,7 +110,7 @@ class BayDoor {
 		if (!big) this.part(steel, [wide + 0.3, 0.24, 0.3], [mid, HIGH + 0.1, z + 0.13]); if (!big) this.part(yellow, [wide, 0.04, 0.32], [mid, HIGH - 0.03, z + 0.13]);
 		for (const s of [-0.4, 0, 0.4]) this.lamps.push(this.part(this.off, [0.2, 0.08, 0.06], [mid + s * wide, HIGH + (big ? 0.06 : 0.1), big ? -0.5 : z + 0.3]) as THREE.Mesh);
 		this.shines = [-0.4, 0, 0.4].map(s => ({ x: mid + s * wide, y: HIGH - 0.1, z: z + 0.75 }));
-		this.beams.scale.set(r.w, r.h, 1); this.beams.position.set(r.x + r.w / 2, -deep + 0.05, r.y + r.h / 2); this.beams.material.uniforms.mouth.value.set(mid, z, 0, wide);
+		this.beams.scale.set(r.w, r.h, 1); this.beams.position.set(r.x + r.w / 2, -deep + 0.05, r.y + r.h / 2); if (this.dusk) { this.dusk.removeFromParent(); this.dusk.geometry.dispose(); this.dusk.material.dispose(); this.dusk = null; } if (w.cabin) this.darken(l, w); this.beams.material.uniforms.mouth.value.set(mid, z, 0, wide);
 		const u = this.wind.material.uniforms; u.room.value.set(r.x + 0.5, r.y + 0.5, r.x + r.w - 0.5, r.y + r.h - 0.5);
 		// (not out of the cabin: that keeps its air. In these directions it lies at the left)
 		if (w.cabin) u.room.value.x += l.rooms[w.room].x + l.rooms[w.room].w - w.cabin.x;
@@ -142,6 +150,7 @@ class BayDoor {
 		const warn = this.root.visible && !w.gaping && (w.state === "warn" || w.state === "on"), b = this.beams.material.uniforms, day = w.kind === "pane" ? 0 : this.k * this.k * (3 - 2 * this.k);
 		this.lamps.forEach((o, i) => { o.material = warn && (now / 260 + i) % 3 < 1.5 ? this.red : this.off; });
 		const out = (x: number, y: number, z: number) => { const v = this.root.localToWorld(new THREE.Vector3(x, y, z)); return { x: v.x, y: v.y, z: v.z }; };
+		if (this.dusk) { this.dusk.material.uniforms.k.value = 1 - this.k; this.dusk.visible = !this.far && this.k < 0.99; }
 		b.time.value = now / 1000 % 3600; b.warn.value += ((warn ? 1 : 0) - b.warn.value) * Math.min(1, dt / 200); b.day.value = this.root.visible ? day : 0; this.beams.visible = !this.far && (b.warn.value > 0.02 || day > 0);
 		const m = w.mouth!, low = -this.deep;
 		this.lights = !this.root.visible || this.far ? [] : [
@@ -157,5 +166,5 @@ class BayDoor {
 		}
 		this.fliers = this.fliers.filter(f => f.o.parent);
 	}
-	dispose() { this.box.dispose(); this.sheet.dispose(); for (const t of this.maps) t.dispose(); this.post.dispose(); this.beams.geometry.dispose(); this.beams.material.dispose(); this.metal.dispose(); this.space.dispose(); this.wind.geometry.dispose(); this.wind.material.dispose(); }
+	dispose() { this.dusk?.geometry.dispose(); this.dusk?.material.dispose(); this.box.dispose(); this.sheet.dispose(); for (const t of this.maps) t.dispose(); this.post.dispose(); this.beams.geometry.dispose(); this.beams.material.dispose(); this.metal.dispose(); this.space.dispose(); this.wind.geometry.dispose(); this.wind.material.dispose(); }
 }
