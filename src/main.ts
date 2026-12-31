@@ -53,7 +53,7 @@ const KNOWN = "voidrogue.known", FOUND = "voidrogue.found", TAUGHT = "voidrogue.
 function kept<T>(key: string, or: T): T { try { return JSON.parse(localStorage.getItem(key) ?? "null") as T ?? or; } catch { return or; } }
 let set: Settings = (() => { const phone = matchMedia("(pointer: coarse)").matches; try { return readSettings(localStorage.getItem(SETTINGS), phone); } catch { return readSettings(null, phone); } })();
 const saved = asked || trial ? null : load();
-let g = asked ? newGame(asked, Math.min(3, set.hard) as Hardness, undefined, set.hard === 4) : saved ?? fresh();
+let g = asked && !trial ? newGame(asked, Math.min(3, set.hard) as Hardness, undefined, set.hard === 4) : saved ?? fresh();
 let pointed: Pos | null = null;
 /** asked with the right button: all of it, until the next click */
 let allOfIt = false;
