@@ -1315,3 +1315,7 @@ test("one liner at one of three places, a lift from its gate, and a hatch in eac
 	for (const berth of [0, 1, 2]) { const l = shipBay(3, berth); assert.equal(l.ships!.filter(s => s.kind === "liner").length, 1); assert.equal(l.ships!.find(s => s.kind === "liner")!.x, l.berths![berth].x); assert.equal(l.gates!.findIndex(q => q.state === "BOARDING"), berth); assert.equal(l.lifts[0].x, l.gates![berth].x); }
 	for (const ship of ["marr", "liner"] as const) { const g = trialGame("bay"), q = g.level.hatches!.find(q => q.ship === ship)!; g.level.actors = []; Object.assign(g.p, { x: q.x, y: q.y }); act(g, { type: "lift" }); assert.equal(g.over, "won"); assert.equal(g.ship, ship); }
 });
+test("what lies in the crates of a hangar is still there when the air has gone", () => {
+	const g = trialGame("bay"), l = g.level, w = l.works!.find(w => w.kind === "bay" && !w.card && !w.gaping)!, mine = () => l.cover.filter(c => c.loot && l.roomAt[c.y * l.w + c.x] === w.room).length, n = mine(), q = w.levers[0]; assert.ok(n >= 2); assert.ok(l.works!.filter(w => !w.card).every(w => l.cover.some(c => c.loot && l.roomAt[c.y * l.w + c.x] === w.room)));
+	l.actors = []; const r = l.rooms[w.room]; l.items.push({ x: r.x + 4, y: r.y + 2, kind: "med" }); const loose = l.items.length; Object.assign(g.p, { x: q.x, y: q.y + 1 }); act(g, { type: "move", dx: 0, dy: -1 }); for (let i = 0; i < 9; i++) act(g, { type: "wait" }); assert.equal(mine(), n); assert.equal(l.items.length, loose - 1);
+});
