@@ -1,7 +1,13 @@
 # Where the sounds come from
 
-All files here are shortened and re-encoded copies from the voidcrew repository (`public/`). Author and licence are not
-recorded there: they are still to be looked up (v0.9.0 went out without them). All other sounds are made in `src/sound.ts`.
+The files in the table are shortened and re-encoded copies from the voidcrew repository (`public/`).
+
+**Licence** (as the author says, 2027-01-01): the music, and every recorded sound that was not generated for this game with
+Codex, is from [Pixabay](https://pixabay.com/service/license-summary/): free to use and to change, also in a game that is
+sold; the recordings must not be sold or passed on by themselves. Naming the makers is not asked for, but done here where
+they are known. All other sounds are made in `src/sound.ts`.
+
+To check: `step.mp3` carries the name of qubodup, who publishes elsewhere too (Freesound, OpenGameArt).
 
 | File | voidcrew |
 | --- | --- |
@@ -19,8 +25,8 @@ of the author's working copy) and brought to size by `tools/sounds.py`.
 
 The second lot (2026-12-28, also generated for this game): pistol, laser, shotgun, page, call, tannoy, voice, lift, wake, smoke, splash, and `title.mp3`.
 
-fx/door.mp3 (2026-12-29): `dragon-studio-heavy-door-unlocking-515258.mp3`, chosen by the author, cut to its first 1.2 seconds. By its name it is from Pixabay, by Dragon Studio; page and licence are still to be written down here.
+fx/door.mp3 (2026-12-29): `dragon-studio-heavy-door-unlocking-515258.mp3`, chosen by the author, cut to its first 1.2 seconds. From Pixabay, by Dragon Studio.
 
-fx/burning.mp3 (2026-12-29): 13 seconds of voidcrew's `sounds/crackling-fire.mp3`, its rumble below 70 Hz taken off. Author and licence are not recorded there.
+fx/burning.mp3 (2026-12-29): 13 seconds of voidcrew's `sounds/crackling-fire.mp3`, its rumble below 70 Hz taken off. From Pixabay.
 
-shipbay.mp3 (2027-01-01): `apalonbeats-horror-horror-music-652013.mp3`, chosen by the author for the Ship Bay. Its last seconds run over into its first, so that it goes round; 9.7 dB quieter, as loud as the others. By its name it is from Pixabay, by ApalonBeats; page and licence are still to be written down here.
+shipbay.mp3 (2027-01-01): `apalonbeats-horror-horror-music-652013.mp3`, chosen by the author for the Ship Bay. Its last seconds run over into its first, so that it goes round; 9.7 dB quieter, as loud as the others. From Pixabay, by ApalonBeats.
