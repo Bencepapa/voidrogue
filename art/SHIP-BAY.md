@@ -17,7 +17,7 @@ An eighth deck, from Nightmare on. It takes the place of the Signal Deck for tho
 
 ## Still to do
 
-- Its own music and light.
+- (Nothing: the light and the music are its own now.)
 
 Done since: the freight lift (`goDown` in `shipbay.ts`: two by two, a double door, a second violet lock in the Cargo Hold, on Nightmare and in the Choir), the deck as the eighth of the station (index 7; the plan of the other seven does not change), Marr in both places until he falls in one, the liner at the gate that boards in Departures, and a lift up to that gate. Marr in the control room, his second form, the window (`pane` in `src/core/game.ts`), the cabin, the third ending, the pages of the deck (`BAY_LOGS`), space behind the window. His reinforcements come out of the observation rooms, as no lift of theirs goes here.
 

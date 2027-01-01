@@ -22,3 +22,5 @@ The second lot (2026-12-28, also generated for this game): pistol, laser, shotgu
 fx/door.mp3 (2026-12-29): `dragon-studio-heavy-door-unlocking-515258.mp3`, chosen by the author, cut to its first 1.2 seconds. By its name it is from Pixabay, by Dragon Studio; page and licence are still to be written down here.
 
 fx/burning.mp3 (2026-12-29): 13 seconds of voidcrew's `sounds/crackling-fire.mp3`, its rumble below 70 Hz taken off. Author and licence are not recorded there.
+
+shipbay.mp3 (2027-01-01): `apalonbeats-horror-horror-music-652013.mp3`, chosen by the author for the Ship Bay. Its last seconds run over into its first, so that it goes round; 9.7 dB quieter, as loud as the others. By its name it is from Pixabay, by ApalonBeats; page and licence are still to be written down here.
