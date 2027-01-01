@@ -477,7 +477,7 @@ const CALM = "voidrogue.calm", PATIENCE = 10, calmOpen = () => kept(CALM, false)
 { const unlock = new URLSearchParams(location.search).get("unlock"); if (unlock === "choir") openChoir(); if (unlock === "calm") openCalm(); }
 const EVER = "voidrogue.ever";
 /** All games on this device: how many, and how many times you got out, by difficulty. */
-interface Ever { games: number; out: number; best: Record<string, number>; kills: number; /** how many on each difficulty */ on?: Record<string, number> }
+interface Ever { games: number; out: number; best: Record<string, number>; kills: number; /** how many on each difficulty */ on?: Record<string, number>; /** a try-out once left a record for the choir: it has been taken out */ clean?: true }
 /** The tips he has so far, in the order they came. Who has played before there was an order gets one for each of his games. */
 const TOLD = "voidrogue.tips"; let newest = "";
 function tips(): string[] {
@@ -507,12 +507,12 @@ function end() {
 	$("end-again").textContent = won ? "Play again" : "Try again"; $("end-title").textContent = won ? "You got out" : g.both ? "Neither of you" : "You died";
 	$("end-text").textContent = won ? g.ship === "marr" ? "Marr's ship does not ask where you want to go. In its hold stands crate 4471, strapped down with great care. On the seat beside you lies a blanket, folded, and on it a card in very neat handwriting: For the journey. You are not alone." : "The shuttle falls away from the station. Behind your eyes somebody whistles the first half of a tune, and waits. You are the only one left who knows the rest." : g.both ? "The window goes, and the air with it. Marr lets go of the desk before you do. Out there nobody hums. For a while you turn round each other, two coats of ice in the light of the station, and he looks as if he were about to say something kind. Kestrel's next ship is sixteen days away." : epitaph(g);
 	if (won && !trial && g.hard === 3 && !choirOpen()) { openChoir(); $("end-which").textContent = "Choir"; $("end-text").textContent += " Somewhere behind you the others take it up."; $("end-new").hidden = false; }
-	const ever = kept<Ever>(EVER, { games: 0, out: 0, best: {}, kills: 0 });
+	const ever = kept<Ever>(EVER, { games: 0, out: 0, best: {}, kills: 0 }); if (!ever.clean) { delete ever.best.Choir; ever.clean = true; }
 	if (tolder !== id) {
 		// (those from before they were counted one by one: taken for Normal)
 		// (a try-out is no game)
 		tolder = id; ever.on ??= { Normal: ever.games };
-		if (!trial) { ever.on[level()] = (ever.on[level()] ?? 0) + 1; ever.games++; ever.kills += g.kills; }
+		if (!trial) { if (!ever.on[level()]) delete ever.best[level()]; ever.on[level()] = (ever.on[level()] ?? 0) + 1; ever.games++; ever.kills += g.kills; }
 		if (won && !trial) { ever.out++; const was = ever.best[level()]; if (!was || g.turn < was) ever.best[level()] = g.turn; }
 		if (!trial && !ever.out && ever.on.Normal >= PATIENCE && !calmOpen()) { openCalm(); $("end-which").textContent = "Calm"; $("end-new").hidden = false; }
 		if (!trial) newest = nextTip();
