@@ -675,12 +675,12 @@ test("the Overseer gives the alarm when he sees you, sends the lift again and ag
 	const a = run(1), b = run(3); assert.equal(a.rings, 2); assert.equal(b.rings, 4); assert.ok(a.hits >= 30 && b.hits >= 45, `${a.hits} ${b.hits}`);
 	const g = hall(), m = foe(g, "overseer", 12, 5); m.hp = m.max = 500; give(g, 1); act(g, { type: "throw", id: "frag", x: 12, y: 5 }); assert.equal(500 - m.hp, 38);
 });
-test("fewer warnings the harder it is: spitters and stalkers from Hard on, all but the walking machines in the choir", () => {
+test("fewer warnings the harder it is: spitters and stalkers from Hard on; whoever shoots takes aim, in the choir too", () => {
 	const at = (kind: Actor["kind"], x: number, hard: 1 | 2 | 3, choir = false) => { const g = hall(), a = foe(g, kind, x, 5); a.state = kind === "turret" || kind === "camera" ? "idle" : "hunt"; a.hp = a.max = 900; g.hard = hard; if (choir) g.choir = true; g.p.hp = g.p.maxHp = 900; g.p.shield = g.p.maxShield = 0; return { g, a }; }, wait = (g: Game) => act(g, { type: "wait" });
 	for (const [hard, hurt] of [[1, false], [2, true], [3, true]] as const) { const { g, a } = at("spitter", 9, hard); wait(g); assert.equal(g.p.hp < 900, hurt, `spitter ${hard}`); assert.equal(a.state === "aim", !hurt); if (hurt) { const hp = g.p.hp; act(g, { type: "move", dx: 0, dy: 1 }); assert.equal(g.p.hp, hp, "it rests"); } }
 	for (const [hard, hurt] of [[1, false], [2, true]] as const) { const { g, a } = at("stalker", 9, hard); wait(g); assert.equal(a.state, "aim"); assert.equal(danger(g).length, hurt ? 0 : 1); act(g, { type: "move", dx: 0, dy: 1 }); assert.equal(g.p.hp < 900, hurt, `stalker ${hard}`); assert.equal(steps(a, g.p) <= 1, true); }
-	for (const kind of ["trooper", "turret"] as const) for (const choir of [false, true]) { const { g } = at(kind, 10, 3, choir); wait(g); assert.equal(g.p.hp < 900, choir, `${kind} ${choir}`); }
-	for (const choir of [false, true]) { const { g } = at("camera", 10, 3, choir); wait(g); assert.equal(g.alarm > 0, choir, `camera ${choir}`); }
+	for (const kind of ["trooper", "turret"] as const) for (const choir of [false, true]) { const { g } = at(kind, 10, 3, choir); wait(g); assert.equal(g.p.hp, 900, `${kind} ${choir}`); wait(g); assert.ok(g.p.hp < 900, `${kind} ${choir}`); }
+	for (const choir of [false, true]) { const { g } = at("camera", 10, 3, choir); wait(g); assert.equal(g.alarm, 0, `camera ${choir}`); }
 	const { g, a } = at("robot", 10, 3, true); wait(g); assert.equal(a.state, "aim"); assert.equal(g.p.hp, 900);
 });
 test("a shot at a grating brings out who lives there, or bends it shut; one you have passed may still burst", () => {
@@ -1436,4 +1436,9 @@ test("nobody in the logs has two jobs", () => {
 	const jobs = new Map<string, Set<string>>();
 	for (const f of ["loot", "scenes", "secrets", "text", "works"]) for (const m of readFileSync(new URL(`../src/core/${f}.ts`, import.meta.url), "utf8").matchAll(/"((?:[A-Z][a-z]+ )+|[A-Z][a-z]+ [a-z]+ )([A-Z][a-z]+)", "[^"]{50}/g)) jobs.set(m[2], (jobs.get(m[2]) ?? new Set()).add(m[1].trim()));
 	assert.ok(jobs.size > 30); for (const [name, of] of jobs) assert.equal(of.size, 1, `${name}: ${[...of].join(", ")}`);
+});
+test("they bear more the harder it is, and most in the choir; a crawler still falls to one shot", () => {
+	const all = (choir: boolean) => makeStation(makeRng(77), 3, undefined, choir).levels.slice(1).flatMap(l => l.actors);
+	for (const a of all(true)) { if (a.kind === "trooper") assert.equal(a.max, Math.round(30 * 1.4 * (a.elite ? 1.7 : 1)) , "trooper"); if (a.kind === "crawler" && !a.elite) assert.equal(a.max, 8); assert.ok(a.hp <= a.max); }
+	for (const a of all(false)) if (a.kind === "trooper" && !a.elite) assert.equal(a.max, 38);
 });

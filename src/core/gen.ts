@@ -9,7 +9,7 @@ import { wetOf } from "./water.ts";
 import { CHAIN, COLS, HUB, planStation, ROWS, type DeckPlan, type Edge, type Station } from "./station.ts";
 import { windows } from "./lamps.ts";
 import { fresher, refresh } from "./pages.ts";
-import { goDown, shipBay, TIRED } from "./shipbay.ts";
+import { goDown, shipBay } from "./shipbay.ts";
 import { CARGO, CLEANER_LOGS, CLUE_LOGS, DECKS, ELITE, ENEMIES, FUEL_LOGS, GRATE_LOGS, GRID_LOGS, MARR, SURGE_LOGS, MARR_GUARD, NEST_LOG, OVERRIDE_LOG, many, PACKS, SINCE, PIT_LOG, PIT_PACKS, PIT_ROOM, ROOMS, SEAL_LOG, STORE_LOG, STORY_LOGS, WHEELS, ORANGE_LOGS, WHITE_LOGS } from "./text.ts";
 import { DIRS, DOOR, FLOOR, LIFT, WALL, type Actor, type ActorKind, type Color, type Cover, type CoverKind, type Dir, type FurnitureKind, type Hardness, type Item, type Level, type Place, type Pos, type Room, type Works, type WorksKind } from "./types.ts";
 
@@ -49,9 +49,13 @@ export function mix(rng: Rng, pack: ActorKind[], deck: number, hard: Hardness): 
 	if (hard === 3 && rng.next() < 0.2) { const here = PACKS[deck].flatMap(([, who]) => who), below = [...new Set(PACKS.slice(deck + 1, deck + 4).flatMap(p => p.flatMap(([, who]) => who)))].filter(k => ENEMIES[k].dmg && !here.includes(k)); if (below.length) more.push(rng.pick(below)); }
 	return [...more, ...pack, ...(rng.next() < (hard === 3 ? 0.8 : 0.6) ? [pack[pack.length - 1]] : [])];
 }
-export function makeActor(id: number, kind: ActorKind, at: Pos, dir: Dir, elite = false, hard: Hardness = 1): Actor {
+/** How much more they bear: calm, Normal, Hard, Nightmare, the choir. */
+export const TOUGH = [1, 1, 1, 1.25, 1.4];
+/** One of a nightmare becomes one of the choir. (who is hurt already stays so) */
+function toughen(a: Actor) { const b = makeActor(a.id, a.kind, a, a.dir, a.elite, 4); a.hp = Math.round(a.hp * b.max / makeActor(a.id, a.kind, a, a.dir, a.elite, 3).max); a.max = Math.round(a.max * b.max / makeActor(a.id, a.kind, a, a.dir, a.elite, 3).max); if (b.guard) a.guard = b.guard; }
+export function makeActor(id: number, kind: ActorKind, at: Pos, dir: Dir, elite = false, /** 4 is the choir */ hard: number = 1): Actor {
 	// (a crawler always falls to one shot. A camera takes more than one, where it matters)
-	const tough = kind === "camera" ? hard > 1 ? 3 : 1 : kind === "overseer" ? MARR[hard] : hard === 3 && kind !== "crawler" && kind !== "egg" && kind !== "bomb" ? 1.25 : 1, hp = Math.round(ENEMIES[kind].hp * (elite ? ELITE.hp : 1) * tough);
+	const tough = kind === "camera" ? hard > 1 ? 3 : 1 : kind === "overseer" ? MARR[hard] : kind !== "crawler" && kind !== "egg" && kind !== "bomb" ? TOUGH[hard] : 1, hp = Math.round(ENEMIES[kind].hp * (elite ? ELITE.hp : 1) * tough);
 	return { id, kind, x: at.x, y: at.y, hp, max: hp, dir, home: dir, state: "idle", t: 0, goal: null, ...(elite ? { elite: true as const } : {}), ...(kind === "overseer" ? { guard: { n: MARR_GUARD[hard], most: MARR_GUARD[hard], hit: -99 } } : {}) };
 }
 
@@ -142,14 +146,14 @@ export function makeStation(rng: Rng, hard: Hardness = 1, known: ReadonlySet<str
 	for (const d of dark) darken(rng, levels[d]);
 	party(levels);
 	if (known.size) refresh(rng, levels, known);
-	if (choir) levels.forEach((l, d) => { if (d) infest(rng, l); for (const a of l.actors) if (a.kind === "overseer") { a.hp = a.max = Math.round(ENEMIES.overseer.hp * MARR[4]); a.guard = { n: MARR_GUARD[4], most: MARR_GUARD[4], hit: -99 }; } });
+	if (choir) levels.forEach((l, d) => { if (d) { infest(rng, l); l.actors.forEach(toughen); } });
 	levels.forEach((l, d) => { const wet = wetOf(l, d); if (wet.length) l.wet = wet; });
 	// a second way to the end, for those who have seen the first: the gate that boards in Departures is the one the liner lies at
 	if (hard === 3) {
 		const l = levels[CARGO], d = station.decks[CARGO], vault = d.vault === null ? null : names[CARGO][d.slots.indexOf(d.vault)];
 		if (goDown(rng, l, vault)) {
 			const bay = shipBay(3, Math.max(0, levels[HUB].gates!.findIndex(q => q.state === "BOARDING")));
-			if (choir) for (const a of bay.actors) if (a.kind === "overseer") { a.hp = a.max = Math.round(ENEMIES.overseer.hp * MARR[4] * TIRED); a.guard = { n: MARR_GUARD[4], most: MARR_GUARD[4], hit: -99 }; }
+			if (choir) bay.actors.forEach(toughen);
 			levels.push(bay);
 		}
 	}
