@@ -46,7 +46,19 @@ export function line(a: Pos, b: Pos): Pos[] {
 }
 
 /** Nothing solid between the two. The end cells may be anything (a camera sits in a wall). */
-export const clear = (l: Level, a: Pos, b: Pos) => line(a, b).slice(1, -1).every(c => !opaque(l, c.x, c.y));
+export function clear(l: Level, a: Pos, b: Pos): boolean {
+	// (the same cells as `line`, without making a list of them: this is asked for most of all)
+	const flip = a.y > b.y || (a.y === b.y && a.x > b.x), from = flip ? b : a, to = flip ? a : b;
+	const dx = Math.abs(to.x - from.x), dy = Math.abs(to.y - from.y), sx = Math.sign(to.x - from.x), sy = Math.sign(to.y - from.y);
+	let x = from.x, y = from.y, err = dx - dy;
+	for (;;) {
+		const e = 2 * err;
+		if (e > -dy) { err -= dy; x += sx; }
+		if (e < dx) { err += dx; y += sy; }
+		if (x === to.x && y === to.y) return true;
+		if (opaque(l, x, y)) return false;
+	}
+}
 export const smoked = (l: Level, at: Pos) => !!l.clouds?.some(q => same(q, at));
 /** As `clear`, and no smoke of a grenade: into it, out of it and through it you see one step far. */
 export const sees = (l: Level, a: Pos, b: Pos) => clear(l, a, b) && (!l.clouds?.length || steps(a, b) <= 1 || !line(a, b).some(c => smoked(l, c)));
@@ -111,16 +123,16 @@ export function canCut(l: Level, x: number, y: number, dx: number, dy: number): 
 
 /** Steps from `to` to every cell `pass` allows (-1: unreachable). */
 export function flood(l: Level, to: Pos, pass: (x: number, y: number) => boolean, /** not slantwise between two things that stand in the way */ wide = false): Int16Array {
-	const dist = new Int16Array(l.w * l.h).fill(-1), queue = [idx(l, to.x, to.y)];
+	const { w, h, tiles } = l, dist = new Int16Array(w * h).fill(-1), queue = [idx(l, to.x, to.y)];
 	dist[queue[0]] = 0;
 	for (let q = 0; q < queue.length; q++) {
-		const x = queue[q] % l.w, y = (queue[q] / l.w) | 0;
+		const at = queue[q], x = at % w, y = (at / w) | 0, next = dist[at] + 1;
 		for (let k = 0; k < 8; k++) {
-			const [dx, dy] = DIRS[(k * 2) % 8 + (k > 3 ? 1 : 0)], nx = x + dx, ny = y + dy; // straight steps first
-			if (!inside(l, nx, ny)) continue;
-			const n = idx(l, nx, ny);
-			if (dist[n] >= 0 || tile(l, nx, ny) === WALL || !canCut(l, x, y, dx, dy) || !pass(nx, ny) || (wide && dx && dy && !pass(nx, y) && !pass(x, ny))) continue;
-			dist[n] = dist[queue[q]] + 1;
+			const d = DIRS[(k * 2) % 8 + (k > 3 ? 1 : 0)], dx = d[0], dy = d[1], nx = x + dx, ny = y + dy; // straight steps first
+			if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+			const n = ny * w + nx;
+			if (dist[n] >= 0 || tiles[n] === WALL || !canCut(l, x, y, dx, dy) || !pass(nx, ny) || (wide && dx && dy && !pass(nx, y) && !pass(x, ny))) continue;
+			dist[n] = next;
 			queue.push(n);
 		}
 	}
