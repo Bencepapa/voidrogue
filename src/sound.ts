@@ -10,6 +10,17 @@ import type { Settings } from "./settings.ts";
 type Samples = Partial<Record<string, AudioBuffer>>;
 /** The recorded effects, and how loud each is played: as loud as the made one it stands for (measured). */
 export const RECORDED: Record<string, number> = { acid: 0.34, aim: 0.16, alarm: 0.15, ally: 0.91, beep: 0.15, bite: 0.15, boom: 1.02, break: 0.34, card: 0.56, console: 0.28, emp: 1.14, enemy: 0.22, hit: 0.08, hum: 0.31, hurt: 0.47, husk: 0.29, insect: 0.5, laser: 0.57, loader: 0.22, locked: 0.39, log: 0.2, mend: 0.73, off: 0.71, pickup: 0.66, pistol: 0.72, robot: 0.24, set: 0.37, shield: 0.41, shielded: 0.33, shotgun: 1.68, shriek: 0.3, strike: 0.15, toss: 0.16, unlock: 1.11, vent: 1.15, door: 0.59, splash: 0.22, page: 0.24, call: 0.69, tannoy: 0.22, voice: 0.49, lift: 0.41, wake: 0.69, smoke: 0.86 };
+/** Your own weapons, by make: recording, how loud, how deep, a blow in the chest under it (how loud, from what pitch, how long), and how much of a shotgun's body is in it. */
+const GUNS: Record<string, { of: string; loud: number; rate: number; blow: [loud: number, from: number, len: number]; body?: [loud: number, rate: number] }> = {
+	pistol: { of: "pistol", loud: 1.05, rate: 0.9, blow: [0.55, 170, 0.14] },
+	pistol2: { of: "pistol", loud: 1.3, rate: 0.77, blow: [0.9, 145, 0.2], body: [0.55, 1.3] },
+	pistol3: { of: "pistol", loud: 1.45, rate: 0.66, blow: [1.1, 125, 0.27], body: [0.95, 1.1] },
+	shotgun: { of: "shotgun", loud: 1.68, rate: 1, blow: [0.5, 120, 0.24] },
+	shotgun2: { of: "shotgun", loud: 2, rate: 0.87, blow: [1, 105, 0.32] },
+	laser: { of: "laser", loud: 0.57, rate: 1, blow: [0.15, 130, 0.2] },
+	laser2: { of: "laser", loud: 0.74, rate: 0.86, blow: [0.4, 115, 0.28] },
+	laser3: { of: "laser", loud: 0.9, rate: 0.73, blow: [0.65, 100, 0.36] },
+};
 /** What only he says or does. */
 const HIS: ReadonlySet<string> = new Set(["voice", "tannoy", "call"]);
 const MUSIC = ["quarantine", "concourse", "hydroponics", "cargo", "laboratories", "reactor", "signal", "shipbay"];
@@ -86,7 +97,14 @@ export class Synth {
 	}
 	/** Names are those of the events (see Cue and Ev), and a few of its own. */
 	play(name: string, out: AudioNode, t: number, kind?: ActorKind) {
-		const r = 0.94 + Math.random() * 0.12;
+		const r = 0.94 + Math.random() * 0.12, gun = GUNS[name];
+		if (gun) {
+			const { of, loud, rate, blow, body } = gun;
+			this.tone(out, t, blow[2], blow[0], "sine", blow[1] * r, 36, 0.003);
+			if (body) this.sample("shotgun", out, t, body[0], body[1] * r);
+			if (this.sample(of, out, t, loud, rate * r)) return;
+			name = of;
+		}
 		{ const [rec, rate] = name === "notice" ? this.voiceOf(kind) : name === "bullet" ? ["pistol", 0.78] : [name, 1]; if (rec in RECORDED && this.sample(rec, out, t, RECORDED[rec] * (name === "bullet" ? 0.6 : 1), rate * (["card", "log", "hum", "alarm", "shield", "voice", "tannoy", "call", "lift", "bell"].includes(rec) ? 1 : r))) { if (name === "smoke") this.hiss(out, t + 0.08, 1.4, 0.3, "bandpass", 3400, 900, 0.7, 0.08); return; } }
 		// (Marr has a voice of his own. As long as it has not come he says nothing, rather than hum with a made one)
 		if (HIS.has(name)) { this.late?.(name, out); return; }
@@ -179,7 +197,7 @@ export function turned(g: Game, faces: Map<number, number>): Actor[] {
 	faces.clear(); for (const a of g.level.actors) if (a.kind === "turret") faces.set(a.id, a.dir);
 	return out.sort((a, b) => Math.hypot(a.x - g.p.x, a.y - g.p.y) - Math.hypot(b.x - g.p.x, b.y - g.p.y));
 }
-export const NAMES = ["shatter", "servo", "step", "splash", "weld", "bang", "klaxon", "gas", "pop", "rain", "echo", "freeze", "switch", "burn", "leak", "pistol", "shotgun", "laser", "enemy", "bullet", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "page", "call", "unlock", "locked", "console", "off", "roll", "shield", "aim", "seen", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
+export const NAMES = ["shatter", "servo", "step", "splash", "weld", "bang", "klaxon", "gas", "pop", "rain", "echo", "freeze", "switch", "burn", "leak", "pistol", "pistol2", "pistol3", "shotgun", "shotgun2", "laser", "laser2", "laser3", "enemy", "bullet", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "page", "call", "unlock", "locked", "console", "off", "roll", "shield", "aim", "seen", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
 
 /** What has to be heard over the shots although it is a small sound (measured: these came out faint). */
 const LOUDER: Record<string, number> = { splash: 1.8, weld: 0.8, bang: 0.7, bell: 2.4, voice: 1.4, tannoy: 1.4, hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, page: 1.6, break: 1.8, locked: 1.5, acid: 1.5 };
@@ -187,7 +205,7 @@ const LOUDER: Record<string, number> = { splash: 1.8, weld: 0.8, bang: 0.7, bell
 /** What an event sounds like; null: like nothing. */
 export function soundOf(ev: Ev, p: Pos): { name: string; at: Pos; delay: number; kind?: ActorKind } | null {
 	switch (ev.type) {
-		case "shot": return { name: ev.by === "ally" ? "bullet" : ev.by, at: ev.from, delay: ev.delay };
+		case "shot": return { name: ev.by === "ally" ? "bullet" : (ev.mk ?? 1) > 1 && `${ev.by}${ev.mk}` in GUNS ? `${ev.by}${ev.mk}` : ev.by, at: ev.from, delay: ev.delay };
 		case "toss": return { name: "toss", at: ev.from, delay: ev.delay };
 		case "boom": return { name: ev.hue === "emp" ? "emp" : ev.hue === "smoke" ? "smoke" : ev.r ? "boom" : "break", at: ev.at, delay: ev.delay };
 		case "float": return ev.tone === "hit" ? { name: "hit", at: ev.at, delay: ev.delay } : ev.tone === "hurt" ? { name: "hurt", at: ev.at, delay: ev.delay } : ev.tone === "shield" ? { name: "shielded", at: ev.at, delay: ev.delay } : null;

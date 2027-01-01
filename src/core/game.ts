@@ -1101,7 +1101,7 @@ function fire(g: Game, at: Pos): boolean {
 	if (w.id === "laser" && !g.p.calmLaser) g.p.calmLaser = LASER_TURNS;
 	g.p.dir = dirTo(g.p, at) as Dir;
 	if (w.id === "hands") cue(g, "strike", at);
-	else g.events.push({ type: "shot", from: { x: g.p.x, y: g.p.y }, to: w.id === "laser" ? s.hits.some(h => h.a.kind === "camera" && same(h.a, at)) ? { x: at.x, y: at.y } : ray(l0, g.p, at, def.range).at(-1)! : w.id === "pistol" && s.hits.length ? { x: s.hits.at(-1)!.a.x, y: s.hits.at(-1)!.a.y } : { x: at.x, y: at.y }, ...(s.path ? { path: s.path } : {}), by: w.id, delay: 0 });
+	else g.events.push({ type: "shot", from: { x: g.p.x, y: g.p.y }, to: w.id === "laser" ? s.hits.some(h => h.a.kind === "camera" && same(h.a, at)) ? { x: at.x, y: at.y } : ray(l0, g.p, at, def.range).at(-1)! : w.id === "pistol" && s.hits.length ? { x: s.hits.at(-1)!.a.x, y: s.hits.at(-1)!.a.y } : { x: at.x, y: at.y }, ...(s.path ? { path: s.path } : {}), by: w.id, mk: w.mk, delay: 0 });
 	for (const h of s.hits) {
 		say(g, `You hit the ${called(h.a)}: ${h.dmg}${h.why.length ? " (" + h.why.join(", ") + ")" : ""}`, "good");
 		if (h.cover) { chips(g, h.cover, g.p, 90, w.id === "shotgun"); float(g, h.cover, "COVER -50%", "block", 60); }

@@ -44,7 +44,7 @@ test("every event of the rules has a sound that exists", () => {
 	const cues = /type Cue = ([^;]+);/.exec(readFileSync(new URL("src/core/types.ts", root), "utf8"))![1].match(/\w+/g)!;
 	for (const c of cues) assert.ok(NAMES.includes(c), c);
 	const source = readFileSync(new URL("src/sound.ts", root), "utf8");
-	for (const n of NAMES) assert.match(source, new RegExp(`case "${n}":`), n);
+	for (const n of NAMES) assert.match(source, new RegExp(`case "${n.replace(/^(pistol|shotgun|laser)\\d$/, "$1")}":`), n);
 	const g = newGame(4);
 	for (let i = 0; i < 60 && !g.over; i++) { act(g, i % 3 ? { type: "move", dx: (i >> 2) % 3 - 1, dy: (i >> 1) % 3 - 1 } : { type: "fire", x: g.p.x + 3, y: g.p.y }); for (const ev of g.events) { const s = soundOf(ev, g.p); if (s) assert.ok(NAMES.includes(s.name), s.name); } }
 });
