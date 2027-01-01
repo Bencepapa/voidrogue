@@ -72,7 +72,7 @@ const ring = (s: Stage, mid: Pos, r: number, n: number) => { const out: Pos[] = 
 /** What lies in the kitchen where the ball still turns: two of these. */
 export const PARTY_ROOMS = ["Canteen", "Staff Mess", "Tea House", "Crew Lounge"], PARTY_LOGS: [who: string, text: string][] = [
 	["Cook Anton", "COMPANY SATURDAY in {room}! Doors at eight, shoes off at nine. The mirror ball came up from the hold in a crate marked \"navigation\". If a shuttle misses the station tonight, we know why."],
-	["Dockhand Bram", "Dance contest, final result: first place, the serving robot. It has one move and it believes in it. I came third. There were two of us."],
+	["Dockhand Bram", "So, the dance contest. Serving robot took it, and fair's fair, it's only got the one move but it believes in it. I came third, and there were only the two of us, so you work that one out."],
 	["Nurse Ivo", "Sunday, nine in the morning. Eleven twisted ankles, one swallowed whistle, and a man who says the bass bit him. I gave him water. I gave all of them water."],
 	["Clerk Rosalind", "From Personnel: Saturday fever is not an illness, and nobody gets Monday off for it. PS: whoever is dancing with my left shoe, I can see you."],
 	["Barber Nils", "We turned the music off at two. The floor went on by itself, the same beat, up through the plates. We thought that was the best joke of the night. So we danced to it."],
@@ -101,7 +101,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	gardener: {
 		rooms: ["Potting Room", "Orchard", "Lamp Bay", "Mist Hall"], size: 26,
-		logs: [["Gardener Ilse", "I took mine out myself, with the grafting knife. It is very quiet now. I can hear the pumps again. I can hear them coming, too. The door will not lock from this side."]],
+		logs: [["Gardener Ilse", "I took mine out myself, with the grafting knife. There now, all done. It's so quiet. I can hear the pumps again, and the leaves. I can hear them coming, too. The door won't lock from this side."]],
 		play(s, tell) {
 			// from the door to where she got to
 			const from = entry(s), ilse = body(s, deepest(s));
@@ -115,7 +115,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	stand: {
 		rooms: ["Loader Garage", "Bay 1", "Bay 2", "Bay 3", "Crane Pit"], size: 36,
-		logs: [["Guard Ferreira", "We have barriers, two shotguns and everything Lund would sign for. It is only a loader. It has to come through that door, and it is slow. Pell says aim for the legs."]],
+		logs: [["Guard Ferreira", "We have barriers, two shotguns and everything Lund would sign for. It is only a loader. It has to come through that door, and it is slow. Hesse says aim for the legs."]],
 		play(s, tell) {
 			const far = deepest(s), from = entry(s), d = head(far, from), [dx, dy] = DIRS[d];
 			// a line of barriers across the way, with a hole where it came through
@@ -133,7 +133,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	specimen: {
 		rooms: ["Animal House", "Tissue Bank", "Sample Store", "Isolation"], size: 26,
-		logs: [["Dr. Halloran", "Specimen six was the first animal we fitted with batch nine. It has been dead for four days. This morning it asked me what I was writing. It has no throat for words. I have told Edda to stay away from the glass. She says that it only wants to be read to."]],
+		logs: [["Dr. Halloran", "Specimen six. One: it has been dead for four days. Two: this morning it asked me what I was writing. Three: it has no throat for words. Edda is to stay away from the glass. Edda says that it only wants to be read to."]],
 		play(s, tell) {
 			// the empty tank, and the one who stood nearest
 			const tank = s.spot(p => upperWall(s.l, p)) ?? s.spot();
@@ -149,7 +149,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	fixer: {
 		rooms: ["Turbine Hall", "Heat Exchange", "Coolant Pumps", "Control Room"], size: 26,
-		logs: [["Tech Okoro", "The repair drone found Abara on Monday. It has been trying to mend her ever since. It fetches parts. Nobody has the heart to switch it off, and the robot that did it is still walking its round."]],
+		logs: [["Tech Okoro", "The drone found Abara on Monday. Still trying to mend her. Keeps fetching parts. Nobody can bring themselves to switch it off. And the robot that did it is still walking its round, so keep your voice down."]],
 		play(s, tell) {
 			const abara = body(s, middle(s.r));
 			if (!abara) return;
@@ -178,8 +178,8 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	vents: {
 		size: 34,
-		logs: [["Surveyor Pike", "The gratings in {room} are loose and something lives in the ducts. Bram went in for a box of supplies. We heard him reach it. Leave it where it is. If you must go in, leave the door at your back, and shut it behind you."],
-			["Tech Okoro", "Work order 88, {room}: gratings bent outward, from inside. Work order 89, {room}: find whoever went to do work order 88. His tool box is still in there. Nobody has signed for 90."]],
+		logs: [["Surveyor Pike", "The gratings in {room} are loose and something lives in the ducts. Willem went in for a box of supplies. We heard him reach it. Leave it where it is. If you must go in, leave the door at your back, and shut it behind you."],
+			["Tech Okoro", "Work order 88, {room}. Gratings bent outward. From inside. Work order 89, {room}. Find whoever went to do 88. His tool box is still in there. If they offer you 90, you're ill."]],
 		play(s, tell) {
 			const far = deepest(s), bram = body(s, far);
 			tell(s.elsewhere());
@@ -195,7 +195,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	squad: {
 		size: 40,
 		logs: [["Guard Tomo", "It only sees what it looks at. It fires three, then it has to cool, and while it cools it cannot turn. I counted. Next time it fires, Ruiz draws it and I go round the back and pull the cable. Next time."],
-			["Guard Pell", "They tell you it covers the whole room. It does not. It covers what is in front of it, very well. We were in front of it. Cable is at the back. Tell the next lot: the back."]],
+			["Guard Hesse", "They tell you it covers the whole room. It does not. It covers what is in front of it, very well. We were in front of it. Cable is at the back. Tell the next lot: the back."]],
 		play(s, tell) {
 			// the turret still looks at them
 			const gun = s.spot(p => DIRS.every(([dx, dy]) => inRoom(s.l, s.r, p.x + dx, p.y + dy)) && !s.l.actors.some(a => steps(a, p) < 2), deepest(s));
@@ -281,12 +281,12 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	picnic: {
 		rooms: ["Orchard", "Lamp Bay", "Mist Hall"], size: 24, decks: [2], calm: true, w: 0.7,
-		logs: [["Gardener Ilse", "Four of us had lunch under the lamps today, as if it were a Sunday. Nobody said a word about it. Then we shook hands, and each of them went back to where the hum is loudest. They said it was only polite."]],
+		logs: [["Gardener Ilse", "Four of us had our lunch under the lamps today, like a Sunday. Nobody said a word. The beans are coming on nicely. Then we shook hands, and they all went back to where the hum is loudest. It was only polite."]],
 		play(s, tell) { const mid = s.spot(undefined, middle(s.r)); if (!mid) return tell(null); tell(mid); around(s, mid, ["bottle", "bottle", "papers", "bottle"]); give(s, { kind: "med" }, near(s, mid)); },
 	},
 	compost: {
 		rooms: ["Compost", "Potting Room", "Waste Lock"], size: 28, decks: [2, 5],
-		logs: [["Gardener Ilse", "It lives in the heap, where it is warm. It is not hungry, I made sure of that. I will not write down how I made sure of that."]],
+		logs: [["Gardener Ilse", "Hush. It lives in the heap, where it's warm. It isn't hungry, we made sure of that. We won't write down how."]],
 		play(s, tell) {
 			const heap = deepest(s), at = s.spot(undefined, heap);
 			if (at) s.enemy("spitter", at, head(at, entry(s)), true);
@@ -305,7 +305,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	duel: {
 		rooms: ["Loader Garage", "Bay 1", "Bay 2", "Bay 3", "Weighing Room"], size: 38, decks: [3],
-		logs: [["Dockhand Bram", "Number five and number nine had the same order for the same crate. Neither would let go. We bet on five. It has been standing over what is left of nine for two days now, still holding its half of the crate."]],
+		logs: [["Dockhand Bram", "Number five and number nine both had the order for the same crate, right, and neither of them would let go. We had bets on it. I had nine. That's two days now that five's been standing over what's left of nine, and it still won't put its half down."]],
 		play(s, tell) {
 			const mid = s.spot(undefined, middle(s.r)); if (!mid) return tell(null);
 			// (it won, but only just)
@@ -315,7 +315,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	smuggler: {
 		rooms: ["Lost Freight", "Strapping Room", "Pallet Store", "Customs"], size: 26, decks: [3, 1],
-		logs: [["Quartermaster Lund", "Crate 4417 is not what it says on the lid. I opened it, against regulations. Drink, cartridges, and a hand-written list of who had paid. Half of the names are officers. I have signed for all of it myself and put it in {room}. Let them ask me."]],
+		logs: [["Quartermaster Lund", "Form 12, irregular contents. Crate 4417, opened by me, against regulations. Item: drink. Item: cartridges. Item: one hand-written list of who has paid. Half of the names are officers. Now stored in {room}, under my signature. Let them ask me."]],
 		play(s, tell) {
 			const far = deepest(s), at = s.spot(undefined, far); if (!at) return tell(null);
 			for (const k of ["crate", "crate", "barrel", "crate"] as const) { const c = near(s, at, 3); if (c) { s.put(c, k); } }
@@ -325,7 +325,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	surgery: {
 		rooms: ["Implant Shop", "Theatre 2", "Clean Room", "Autoclave"], size: 26, decks: [4],
-		logs: [["Dr. Halloran", "The surgical unit goes on without me. It has fitted nine since midnight and I only ever brought it two. I do not know where it gets the others. Its hands are very clean."]],
+		logs: [["Dr. Halloran", "Surgical unit, overnight. Patients delivered: two. Patients fitted: nine. Origin of the other seven: unknown. Condition of its hands: very clean."]],
 		play(s, tell) {
 			const mid = middle(s.r), one = body(s, mid); if (!one) return tell(null);
 			around(s, one, ["implant", "implant", "implant", "blood"]);
@@ -336,7 +336,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	exam: {
 		rooms: ["Seminar Room", "Optics", "Assay Room"], size: 34, decks: [6],
-		logs: [["Student Imre", "The lecture has been going on since Friday. It is one note. Everyone takes it down. I looked at my own page, and I have been writing it too, the same line, in very good handwriting."]],
+		logs: [["Student Milo", "The lecture has been going on since Friday. It is one note. Everyone takes it down. I looked at my own page, and I have been writing it too, the same line, in very good handwriting."]],
 		play(s, tell) {
 			const mid = middle(s.r), desk = s.spot(p => p.y <= mid.y - 1, { x: mid.x, y: s.r.y + 1 }) ?? mid;
 			s.enemy("cantor", desk, 4);
@@ -351,7 +351,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	charges: {
 		rooms: ["Rod Store", "Steam Trap", "Pump Room", "Cold Freight"], size: 32, decks: [5, 3],
-		logs: [["Tech Okoro", "Security has parked its rolling charges in {room}, next to the fuel. I wrote to them about it. They wrote back that the charges are perfectly safe as long as nobody walks in."]],
+		logs: [["Tech Okoro", "{room}. Security's rolling charges, parked next to the fuel. I wrote to them. They say it's perfectly safe as long as nobody walks in. So. Don't walk in."]],
 		play(s, tell) {
 			const mid = middle(s.r);
 			for (let i = 0; i < 3; i++) { const c = s.spot(p => steps(p, mid) <= 3 && steps(p, mid) >= 1); if (c) s.put(c, "barrel"); }
@@ -361,7 +361,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	friend: {
 		size: 34, w: 0.6,
-		logs: [["Stoker Reyes", "This one is ours. We call it Bo. It has kept {room} for six nights and it has not looked at any of us sideways. Say good night to it when you leave. We all do."]],
+		logs: [["Stoker Reyes", "This one's ours. Name's Bo. Six nights it's held {room}, and it hasn't turned on us once. Say good night to it when you leave. Everybody does."]],
 		play(s, tell) {
 			const at = s.spot(p => DIRS.every(([dx, dy]) => inRoom(s.l, s.r, p.x + dx, p.y + dy)), middle(s.r)); if (!at) return tell(null);
 			const bo = sentry(s, at, head(at, entry(s))); if (!bo) return tell(null);
@@ -377,7 +377,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	funeral: {
 		size: 40, decks: [3, 4, 5, 6], w: 0.6,
-		logs: [["Tech Okoro", "When Hedda died, the robots she had looked after came to {room}, one by one, and stood around her, and switched themselves off. That is not in the program. I have read all of the program."]],
+		logs: [["Tech Okoro", "Hedda died last night. Her robots came to {room}. One by one. Stood around her, switched themselves off. That isn't in the program. I've read all of the program."]],
 		play(s, tell) {
 			const mid = s.spot(undefined, middle(s.r)); if (!mid) return tell(null);
 			lay(s, "body", mid, 4); let n = 0;
@@ -439,7 +439,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	pet: {
 		size: 20, decks: [4, 5, 6], w: 0.7,
-		logs: [["Dockhand Bram", "The little repair drone in {room} is called Biscuit. It is afraid of loud noises and it likes to be near people. Please do not shoot it. It has mended my radio four times and there was nothing wrong with my radio."]],
+		logs: [["Dockhand Bram", "The little repair drone in {room}, that's Biscuit. Don't shoot Biscuit. It doesn't like noise and it likes having people about, same as my old dog did. It's mended my radio four times. There was never anything wrong with the radio, but you don't tell it that."]],
 		play(s, tell) { const at = s.spot(undefined, middle(s.r)); if (!at) return tell(null); s.enemy("mender", at, 4); around(s, at, ["debris", "debris"]); tell(s.spot(undefined, entry(s))); give(s, { kind: "cell" }, near(s, at)); },
 	},
 	wager: {
@@ -454,7 +454,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	blackout: {
 		size: 34, w: 0.7, decks: [3, 4, 5, 6],
-		logs: [["Tech Okoro", "One pulse, seven by seven, and every machine in {room} stood still. So did the pump in Joost's chest. Nobody had told me about the pump. I have left the other pulses on the floor. I am not touching them again."]],
+		logs: [["Tech Okoro", "One pulse. Seven by seven. Every machine in {room} stood still, and so did the pump in Joost's chest. Nobody told me about the pump. The other pulses are on the floor. You take them. I can't."]],
 		play(s, tell) {
 			const mid = middle(s.r), joost = lay(s, "body", s.spot(undefined, mid)); if (!joost) return tell(null);
 			for (const at of ring(s, joost, 3, 3)) s.stand("robot", at, s.rng.int(8) as Dir);
@@ -463,7 +463,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	smokers: {
 		size: 20, w: 0.8, calm: true,
-		logs: [["Dockhand Bram", "The cameras cannot see through smoke, so we smoke. Crate of grey cans, a chair against the door, and for eight minutes nobody on this station knows where I am. Best eight minutes of the day."]],
+		logs: [["Dockhand Bram", "Cameras can't see through smoke, so we smoke. You get yourself a crate of the grey cans, you put a chair against the door, and that's eight minutes when nobody on this station knows where you are. Last time I had a sandwich. Cheese, if you're asking."]],
 		play(s, tell) { const at = s.spot(undefined, deepest(s)); if (!at) return; tell(at); around(s, at, ["bottle", "papers"]); give(s, { kind: "grenade", id: "smoke", n: 2 }, near(s, at)); },
 	},
 	captain: {
@@ -484,7 +484,7 @@ export const SCENES: Record<SceneId, Scene> = {
 	},
 	hoard: {
 		size: 0,
-		logs: [["Quartermaster Lund", "Day nine. The door holds and nobody can get in. I have food for a year. It is the air: somebody calm has shut the air, a little more every day. I should have shared."]],
+		logs: [["Quartermaster Lund", "Inventory, day nine. Doors: one, holding. Food: for a year. Air: less than yesterday, and yesterday less than the day before. Somebody calm is shutting it. Remarks: I should have shared."]],
 		play(s, tell) {
 			const lund = lay(s, "body", s.spot(undefined, deepest(s)));
 			if (!lund) return;
@@ -497,18 +497,18 @@ export const SCENES: Record<SceneId, Scene> = {
 /** What does not hang on a place: the world, and what people had found out. A few of these come up in each station, on any deck. */
 export const LORE: [who: string, text: string][] = [
 	["Surveyor Pike", "The planet below has no name, only a number, and the company will not have it said over the radio. The first crew called it Mother. They stopped, and nobody wrote down why."],
-	["Dr. Halloran", "Side effects of batch nine, as reported: sound sleep, good appetite, no quarrels. I asked for a control group. The Overseer said that would be cruel to the control group."],
+	["Dr. Halloran", "Batch nine, side effects as reported. One: sound sleep. Two: good appetite. Three: no quarrels. Control group: requested. Refused by the Overseer, as cruel to the control group."],
 	["Clerk Rosalind", "Population of this station by the books: two hundred and twelve. By the number of meals: two hundred and twelve. By the number of people who answer when I say good morning: nine."],
 	["Night watch Pell", "On nights you hear the decks tick as they cool. Lately they tick in time."],
 	["Porter Anselm", "A child's drawing came up with the freight. The station, seven boxes, and a big face behind it with its mouth open. We have no children here. It was addressed to the crew."],
 	["Rigger Tove", "I was outside today. Beautiful. Then I saw that all the lit windows were flashing together, very slowly, like something breathing. I came in by the other lock."],
 	["Cook Anton", "They do not eat, but they come and sit at the tables at noon. I lay the places. You cannot just let people sit in front of nothing."],
-	["Gardener Ilse", "Tomatoes grow toward the lamps. The ones against the ceiling grow toward the Signal Deck."],
+	["Gardener Ilse", "Good morning, my dears. You grow toward the lamps, as you should. Only you up there by the ceiling, you've turned round again. That's where the Signal Deck is. We'll leave you as you are."],
 	["Guard Ferreira", "New order: we are no longer to say zombie, monster or husk. The approved word is colleague."],
 	["Barber Nils", "You can tell from the hair. It goes on growing, but all at one length, on all of them. I have not had an honest customer in weeks."],
-	["Tech Okoro", "I measured the hum. It is a little below the lowest key on a piano, and it is not quite steady. Slow it down enough, and there are gaps in it. I am fairly sure that they are commas."],
-	["Dockhand Bram", "The company pays a bonus for every week without an accident. We have had three in a row. The ones who hum never slip, never drop anything and are never in a hurry. I have spent my bonus on a second lock for my door."],
-	["Dr. Halloran", "A dream that everybody has: a long corridor, a door at the end, light under the door. In mine somebody on the other side is having the same dream."],
+	["Tech Okoro", "Measured the hum. At night, with the door taped up. A little below the lowest key on a piano, not quite steady. Slow it down and there are gaps in it. I think they're commas. You didn't get this from me."],
+	["Dockhand Bram", "There's a bonus for every week without an accident, and that's three running now, which we've never had, not once in all my years. It's the ones who hum. They don't slip, they don't drop things, they're never in a hurry. So I've got money for once, and I went and bought a second lock for my door."],
+	["Dr. Halloran", "Night eleven. Corridor. Door. Light under the door. The same dream in all staff. I had not meant to count myself."],
 	["Shift Lead Abara", "I asked the reactor for a report and got a poem. It was not bad. I have asked for no more reports."],
 	["Listener Farid", "There is a second voice in the signal. Very faint, and only since the wreck came in. The first one asks something and stops. The second one says: No. It comes from bed four, in quarantine, and the pilot is asleep."],
 	["Overseer Marr", "People ask me if I am not afraid. Of what? I was alone in a room with forty people every day of my life. That is what I was afraid of."],
@@ -528,7 +528,7 @@ export const TRAP_LOGS: [who: string, text: string][] = [
 	["Cleaner Odile", "Somebody leaves grenades lying about on the floor. I picked one up, looked at it, and put it down again by my feet. It clicked. I went for my broom, and when I came round the corner, so did one of them. I need a bigger broom."],
 ];
 /** Found on another deck, while there is still time to wonder what became of him. */
-export const HOARD_PLAN: [string, string] = ["Quartermaster Lund", "I have moved the last of the medkits and the shells into the vault by {place}. Nobody else has an orange card any more. I will go in tonight, lock it, and wait until they come for us. Forgive me, all of you."];
+export const HOARD_PLAN: [string, string] = ["Quartermaster Lund", "Transfer note. From: all stores. To: the vault by {place}. Medkits and shells, complete. Orange cards still in circulation: one, mine. I shall go in tonight, lock it, and wait until they come for us. Forgive me, all of you."];
 
 /** What the ones who live in a room leave lying about. */
 export function litter(rng: Rng, l: Level, who: ActorKind[], spot: () => Pos | null) {

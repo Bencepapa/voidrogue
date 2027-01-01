@@ -10,7 +10,7 @@ export const HOLDS: ReadonlySet<CoverKind> = new Set(["desk", "locker", "cabinet
 export const STASH_LOGS: [who: string, text: string][] = [
 	["Quartermaster Bohl", "The inventory says that we have nothing left. The inventory is right, because I wrote it. The rest is in {a} in {place}. If they come for me, somebody should have it who can shoot."],
 	["Medic Anouk", "For whoever is still on two feet: I have put aside what I could carry and hidden it in {a} in {place}. It looks as if there were nothing in it. Do not believe it. Open it."],
-	["Guard Pell", "We agreed to meet and to share what is in {a} in {place}. I was there on time. Nobody else came. I have not touched it, in case they are only late."],
+	["Guard Hesse", "We agreed to meet and to share what is in {a} in {place}. I was there on time. Nobody else came. I have not touched it, in case they are only late."],
 	["Stoker Wim", "They have searched my bunk four times now. Nobody has searched {a} in {place}, and it is full to the top. I am writing this down because there is nobody left whom I would tell."],
 	["Clerk Imre", "Lost property, last list: one umbrella, two teeth, and all that the patrol left behind. The umbrella and the teeth are with me. The rest is locked up in {a} in {place}. To be collected in person."],
 ];
@@ -18,9 +18,9 @@ export const STASH_LOGS: [who: string, text: string][] = [
 export const DRAWER_LOGS: [who: string, text: string][] = [
 	["Clerk Imre", "To the person who eats my lunch: I know that it is you. There are only two of us left."],
 	["Welder Sanna", "I found a photograph behind the drawer, of a beach. On the back somebody has written: You promised. I have put it back where it was."],
-	["Cook Bram", "The recipe says six eggs. I went to look for eggs. I will never again go to look for eggs."],
+	["Cook Anton", "The recipe says six eggs. I went to look for eggs. I will never again go to look for eggs."],
 	["Technician Roe", "If something scratches behind a grating, do not go and look. Put a shot into it from the far end of the room. If nobody comes out, it is bent shut, and you may sleep beside it. If it still scratches after that, it is you, and I am sorry."],
-	["Guard Pell", "I have counted the shots that I have left, and I have counted the steps to the lift. There are more steps."],
+	["Guard Hesse", "I have counted the shots that I have left, and I have counted the steps to the lift. There are more steps."],
 	["Student Kata", "My first day. They gave me a badge, a desk, and a form to sign that says I was never here."],
 ];
 interface Plan { decks: { deck: number; slots: number[]; order: Map<number, number>; vault: number | null; special: number[] }[] }

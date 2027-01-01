@@ -93,8 +93,8 @@ export const PATROL: ActorKind[][] = [["trooper", "skitter"], ["trooper", "skitt
 /** {card} and {door} are places, {c} the colour. Each one becomes a card in the crew log. */
 export const CLUE_LOGS: [string, string][] = [
 	["Orderly Vance", "They sealed {door} with the {c} lock again. Fine. My {c} card is in {card}, and I am not going back in there to get it."],
-	["Tech Okoro", "If anyone still reads these: the {c} card is in {card}. It opens the lock at {door}. Go quietly. The cameras tell them everything."],
-	["Quartermaster Lund", "Found one {c} card, left in {card}, against regulations. The lock at {door} stays shut until someone apologises."],
+	["Tech Okoro", "Quick. The {c} card is in {card}. It opens the lock at {door}. Go quietly, the cameras tell them everything. Then burn this."],
+	["Quartermaster Lund", "Found property: one {c} card, left in {card}, against regulations. The lock at {door} stays shut until I have an apology. In writing."],
 	["Guard Ferreira", "We drew lots. I carried the {c} card as far as {card}. If I don't come back, {door} is the way out."],
 	["Porter Anselm", "To whoever has the night shift: {door} is locked, {c}. The card for it was signed out to {card}. Nobody signed it back in."],
 	["Surveyor Pike", "I hid the {c} card in {card}. They all walk past {door} now, very slowly, and try the handle."],
@@ -107,40 +107,40 @@ export const WHITE_LOGS: [string, string][] = [
 ];
 export const ORANGE_LOGS: [string, string][] = [
 	["Armourer Tull", "All the vaults on this station take the same orange card. Very practical, they said. It is in {card}, if the loaders have not eaten it. The nearest vault is {door}."],
-	["Quartermaster Lund", "Orange card, signed out to {card}, never signed back in. Whoever finds it can walk into any vault on the station, and there is one behind {door}. I should like to be told. I should also like a pension."],
+	["Quartermaster Lund", "Third reminder. One orange card, signed out to {card}, never signed back in. It opens every vault on the station, and there is one behind {door}. The finder will kindly report to Stores. Stores has been waiting for eleven weeks."],
 	["Welder Sanna", "They want me to cut the vault at {door} open. It would take me a week. Somebody only has to fetch the orange card out of {card}, and then it takes a second. I have pointed this out. I start on Monday."],
 	["Guard Lomax", "Ruiz had an orange card in his pocket when we carried him to {card}. Nobody thought of it until we stood before the vault at {door}, with nothing left to shoot with. Nobody wanted to go back."],
 ];
 /** The pages of the Ship Bay, each where it belongs: by the hangar, or the place (see shipbay.ts). */
 export const BAY_LOGS = {
-	wreck: ["Rigger Anselm", "Courier K-06, hauled in from the ice. One pilot, alive. They say weather. Weather does not make a row of holes along the back, as neat as stitching. I know one thing that cuts like that. It hangs on our own roof, and it is meant for rocks."],
-	names: ["Steward Pell", "Shuttle Two, Tuesday night: thirty-one people for twenty seats, and they all went. I read out the names until nobody answered. If you are looking for somebody, the list is on the floor there. If you are looking for your own name, we called it three times. I am sorry."],
-	torn: ["Dockhand Bram", "Shuttle Four did not wait for the clamps to open. It took half the floor with it. I stood behind the glass and waved. I do not know why one does that."],
-	gaping: ["Rigger Anselm", "The shutter of five is stuck, open. I have burnt out the panel, so that nobody asks it nicely. Now only the inner door holds, and that one has a small electric brain and no other friends. My good tools are still in there. I can see them from here."],
+	wreck: ["Rigger Sten", "Courier K-06, hauled in from the ice. One pilot, alive. They say weather. Weather does not make a row of holes along the back, as neat as stitching. I know one thing that cuts like that. It hangs on our own roof, and it is meant for rocks."],
+	names: ["Steward Maud", "Shuttle Two, Tuesday night: thirty-one people for twenty seats, and they all went. I read out the names until nobody answered. If you are looking for somebody, the list is on the floor there. If you are looking for your own name, we called it three times. I am sorry."],
+	torn: ["Dockhand Bram", "Shuttle Four didn't wait for the clamps. Just went, and took half the floor along with it. I was stood behind the glass, and I waved, like you'd wave to your mum on a ferry. I don't know. What else are you going to do."],
+	gaping: ["Rigger Sten", "The shutter of five is stuck, open. I have burnt out the panel, so that nobody asks it nicely. Now only the inner door holds, and that one has a small electric brain and no other friends. My good tools are still in there. I can see them from here."],
 	queue: ["Clerk Rosalind", "Seven of them, with suitcases, in line since Thursday. Shuttle Six has gone, I saw it go. I went down and told them. They nodded, all at once, and moved up one step."],
-	marr: ["Secretary Odile", "I open the Overseer's letters for him. Kestrel is sending a courier for crate 4471, or for what is left of it. They knew what was in it when they sent it to us. About us there is not one word. He read it twice, folded it, and asked me on which day the courier would be in range."],
+	marr: ["Secretary Linde", "I open the Overseer's letters for him. Kestrel is sending a courier for crate 4471, or for what is left of it. They knew what was in it when they sent it to us. About us there is not one word. He read it twice, folded it, and asked me on which day the courier would be in range."],
 	relay: ["Overseer Marr", "Two years at Relay Four. Then a courier came, by mistake, with somebody else's post. The pilot gave me the second seat and the blanket, and talked all the way home, so that I should not have to. I never asked the name. I have asked now. It stands in the papers of K-06."],
 	laser: ["Radio Officer Sunniva", "Tuesday, 04:12: the meteor laser fires, one burst. The radar has no record of a rock. At 04:14 somebody switches off the laser, the radar and the dust sweeper, from the Overseer's desk. Put your ear to the wall. That knocking is sand, and it is only sand so far."],
 	leader: ["Guard Lomax", "I have watched them come through this hall in single file. One goes in front, and the others look at his back and at nothing else. The first one always dies, and the others still follow: whoever is next is the first now. Not one of them has ever asked to go last."],
 	cabin: ["Radio Officer Sunniva", "Drill again this morning. Eleven of us in a glass box that was made for three, elbows in each other's ribs, and Pell counting out loud. Nobody looked at the window. We never do. The Overseer stayed at his desk, and waved."],
-	lift: ["Quartermaster Lund", "The freight lift to the Ship Bay has had a violet lock since Tuesday. Nothing comes up from there any more, no bills and no swearing. At night it goes down by itself, empty, and after an hour it comes back up, empty, and somebody has swept it."],
+	lift: ["Quartermaster Lund", "Freight lift to the Ship Bay, violet lock, since Tuesday. Bills received from below: none. Complaints received from below: none. At night it goes down empty and comes back up empty after an hour. Swept. Stores has not ordered any sweeping."],
 	liner: undefined,
 } satisfies Record<string, [string, string] | undefined>;
 export const STORY_LOGS: [string, string][][] = [
-	[["Dr. Halloran", "Batch nine came up from Kestrel Base in crate 4471. It is meant for the animals in the laboratories, and for nobody else. Nineteen crew have been fitted with it this week. The Overseer signed for that in person. All of them are volunteers. All of them are smiling."],
+	[["Dr. Halloran", "Batch nine. Origin: Kestrel Base, crate 4471. Approved for: animals in the laboratories. Fitted this week: nineteen crew. Signed for by: the Overseer, in person. Volunteers: all of them. Smiling: all of them."],
 		["Nurse Ivo", "Bed four, the pilot from the wreck. Breathing, not waking. The Overseer brought the implant down himself, and held the pilot's hand while it went in. All the others hummed within the hour. Bed four is quiet. Every pilot has an old flight implant under the collarbone, a plain machine that makes a shield. That one we left in. I have pushed it away from the others, so that they do not notice."]],
 	[["Guard Ferreira", "The Overseer had every lock on the station changed in one night. Five colours. One for each day, he said. It has been much longer than five days."],
 		["Clerk Rosalind", "First you hear it. You can hear it for weeks and still be yourself. Then it calls, and you say goodbye to everyone and go, and you are not even sad. After that only the habits are left. They queue. They sit down to eat. Let them, and they let you. They come only for those who fight, and for those who do not hum."]],
-	[["Gardener Ilse", "The bees went first. They flew in a perfect ring for an hour, then dropped. Now the loaders walk the rows in the same ring."]],
-	[["Quartermaster Lund", "Crate 4471, Kestrel Base to the laboratories. Forty kilos when it came in, thirty-one when I weighed it again. The seal was whole. There is one person on this station who can put a seal back, and I am not going to write down his name."],
-		["Dockhand Bram", "The machines do not need us to drive them any more. Mine came back from its shift with somebody's shoe in the grab."]],
+	[["Gardener Ilse", "The bees went first, poor loves. They flew in a ring for an hour, a perfect one, and then they dropped. Now the loaders walk the rows in the same ring. We've moved the seedlings out of their way."]],
+	[["Quartermaster Lund", "Crate 4471, Kestrel Base to the laboratories. Weight on arrival: forty kilos. Weight today: thirty-one. Seal: whole. Persons on this station able to put a seal back: one. His name is known to Stores, and will not be entered here."],
+		["Dockhand Bram", "Turns out they don't need us to drive the machines any more. You'd think I'd be glad, with my back. Mine came home from its shift all on its own, parked up lovely, and there's somebody's shoe in the grab."]],
 	[["Assistant Edda", "We raised them here, from eggs that the first crew brought up from the planet. They bite, but they are not wicked. Last night all the cages were opened, one after the other, with a key, by somebody who then hung the key back on its hook."],
-		["Dr. Halloran", "Batch nine was made so that two animals could share one thought, and the calm one could quiet the wild one. It is not circuitry. It is grown, like a nerve. Under my lens it is still growing, and there is no second animal. I should like to know who it is sharing with."],
-		["Dr. Halloran", "The host dies and the implant does not. It goes on growing along the nerves, and after some days it finds out what a hand is for. I want to be clear about this, because people have begun to hope. The dead are not coming back. Something is trying them on."]],
+		["Dr. Halloran", "Batch nine, under the lens. One: it is grown, not built. It behaves like a nerve. Two: it was made for pairs, so that the calm animal could quiet the wild one. Three: it is still growing, and there is no second animal. Open question: who is it sharing with?"],
+		["Dr. Halloran", "Correction, since people have begun to hope. One: the host dies. Two: the implant does not. Three: it grows on along the nerves, and after some days it finds out what a hand is for. The dead are not coming back. Something is trying them on."]],
 	[["Shift Lead Abara", "Output is up nine percent and nothing we run needs it. All of it goes to the Signal Deck. I pulled the breaker. Somebody very calm came down and put it back."],
-		["Tech Okoro", "It is not a virus. It is a broadcast, and it was here long before we were. Nobody could hear it properly, because nobody had the right sort of ear. Then Kestrel grew one. The sick ones are only the ones who listen."]],
+		["Tech Okoro", "Not a virus. A broadcast. It was here long before us, only nobody had the right sort of ear. Then Kestrel grew one. The sick ones are just the ones who listen. Burn this. Please."]],
 	[["Overseer Marr", "It told me that there was a way for all of us to think together, and that it was already in our stores, in a crate meant for animals. I asked for one thing in return: that nobody on this station would ever be alone again. It has kept its side."],
-		["Dr. Halloran", "The pilot was sent by Kestrel to take batch nine back. We put it into the pilot's head instead. It works, and it does nothing. I think the pilot heard the voice all the way here, and had plenty of time to learn how to say no. If you ever wake and read this: be careful. It can hear you, too."]],
+		["Dr. Halloran", "The pilot. Sent by Kestrel, to take batch nine back. Fitted with it instead. It works. It does nothing. I think the pilot heard the voice all the way here, and learnt to say no. If you wake and read this: be careful. It hears you too."]],
 ];
 
 /** What a long press on it says. */
@@ -156,20 +156,20 @@ export const REMAINS_TEXT: Record<RemainsKind, [name: string, text: string]> = {
 export const HEEDLESS: ReadonlySet<ActorKind> = new Set(["crawler", "skitter", "rewired", "robot", "brute", "bomb", "cantor"]);
 /** Left near fuel on the floor, on some of the decks that have any. */
 export const FUEL_LOGS = [
-	["Dockhand Bram", "A drum tipped over in {room} and now there is fuel all over the floor. I put up a sign. A robot walked through the sign. Please nobody shoot at anything in there, and please nobody shoot the robots in there either. They spark when they go."],
+	["Dockhand Bram", "Right, so a drum's gone over in {room} and there's fuel all over the floor. I put up a sign, and a robot walked straight through the sign. So I'm putting it here instead. Don't shoot anything in there. And don't shoot the robots in there either, they spark when they go."],
 	["Shift Lead Abara", "To whoever welds near {room}: the floor is wet, and it is not water. One spark, and the whole of it burns for as long as it takes to say a prayer. A short one. Then you can walk through again."],
 	["Guard Ferreira", "Six of them came at us through {room}. Ruiz waited until they all had wet feet and fired one shot at the floor. One shot. I have stopped counting bullets. I count puddles."],
 	["Porter Anselm", "Fuel on the floor in {room} again. The husks walk straight through it, burning or not. The clever ones wait at the edge until it is out. I have learned to tell them apart that way."],
 ] as const;
 export const GRATE_LOGS = [
-	["Stoker Reyes", "The idea of a grated floor is that what you spill runs away. The drains under it have been blocked since spring. So it does not run away, it only looks as if it had, and we walk on a lid over a pan of fuel. I have asked for a plumber. They sent a poster about tidiness."],
+	["Stoker Reyes", "Grated floors. The drains under them have been blocked since spring. What you spill doesn't run off, it sits underneath where you can't see it. You're walking on a lid over a pan of fuel. I've reported it four times."],
 	["Shift Lead Abara", "Notice for the lower deck. The gratings do not drain. Whatever you pour out stays right under your boots, and it burns up through the holes. Whoever drops one more cigarette will be asked to go down there and look for it."],
 ] as const;
 /** Near a generator: what happens when the Signal Deck asks for more than they can give, and what to do about it. */
 export const SURGE_LOGS = [
-	["Stoker Reyes", "{room} again. It began to howl, then it burned, and we had about as long as it takes to lace a pair of boots. The switch does nothing. You have to go right up to it and turn the wheel by hand, three times round. Burnt fingers are normal."],
+	["Stoker Reyes", "{room}, again. It howls, then it burns, then it goes. You've got as long as it takes to lace a pair of boots. The switch is dead. Go right up to it and turn the wheel by hand, three times round. You'll burn your fingers. Do it anyway."],
 	["Shift Lead Abara", "Fourth overload this week, in {room}. The Signal Deck asks for more, and the generators give it until they burst. The automatic shutdown has been taken out, by order. Whoever is nearest shuts it down by hand. Whoever is second nearest runs."],
-	["Tech Okoro", "I put the safety fuse back into the generator in {room}. In the morning it was gone, and there was a note in very neat handwriting: Please do not worry. So now I sleep beside it, with one hand on the wheel."],
+	["Tech Okoro", "Put the safety fuse back into the generator in {room}. Gone by morning. There was a note instead. Very neat handwriting. Please do not worry. I sleep beside it now. One hand on the wheel."],
 	["Night watch Pell", "A generator that hums is fine. One that howls and burns has a dozen breaths left. If you cannot get to the wheel, get three steps away, and let the ones who hum stand beside it. They never look up."],
 ] as const;
 /** What he thinks of it, one on the Reactor deck and one on his own. */
@@ -178,8 +178,8 @@ export const GRID_LOGS = [
 	["Overseer Marr", "At first I needed the antenna, and the antenna needed every generator we have. Now there are so many of us that we hear it with all our heads at once. When the last lamp on this station goes out, nobody will notice but the pilot."],
 ] as const;
 export const CLEANER_LOGS = [
-	["Quartermaster Lund", "We have one cleaning robot left on this deck. It mops up fuel, acid and, last week, my lunch. It is slow, but it never stops. If you need a floor to stay dirty, you will have to be quicker than it is."],
-	["Tech Okoro", "Do not hit the cleaning robot while it is at work. It stands in fuel for a living and it sparks when it breaks. Mops, on the other hand, are free, and nobody has ever taken one."],
+	["Quartermaster Lund", "Equipment on this deck: cleaning robots, one. Removes fuel, acid and, last week, my lunch. Speed: low. Breaks taken: none. Staff who need a floor to stay dirty will have to be quicker than it is. A claim for the lunch has been filed."],
+	["Tech Okoro", "The cleaning robot. Don't hit it while it's at work. It stands in fuel all day, and it sparks when it breaks. If it's the floor that bothers you, take a mop. Nobody counts the mops."],
 ] as const;
 /** They roll: no ladder for them. (A brute does go over the edge, and stays below.) */
 export const WHEELS: ReadonlySet<ActorKind> = new Set(["brute", "bomb", "mender", "cleaner"]);
@@ -204,7 +204,7 @@ export const PIT_PACKS: ActorKind[][] = [["brute", ...many("crawler", 3)], ["rob
 export const PIT_ROOM = "Crane Pit";
 export const PIT_LOG = ["Rigger Tove", "The crane let go at four and took the floor of the pit down with it. There are two ladders. What fell with it is still good. If a loader is after you, go down. It will come after you over the edge, and then you climb out, and it cannot. We have two of them down there now."] as const;
 /** The people who left boxes for the sentries, and what is told about the rule of a deck. */
-export const OVERRIDE_LOG = ["Stoker Reyes", "There are five of us now, and none of us hums. The grey boxes we leave about are for the sentries. Get behind one, pull its cable, then push the box into the hole, and it works for us. One box, one sentry. If you found one, it was meant for you."] as const;
+export const OVERRIDE_LOG = ["Stoker Reyes", "Five of us left, and none of us hums. The grey boxes are ours. They're for the sentries. Get behind one, pull its cable, push the box into the hole, and it works for us. One box, one sentry. If you found one, it was meant for you."] as const;
 export const NEST_LOG = ["Beekeeper Amadou", "The eggs do nothing. I sat with them for nine nights and they do nothing. Then she woke and looked at me, and every egg near her turned to listen. Break them first, or call her away from them."] as const;
 export const SEAL_LOG = ["Safety notice 12", "On this deck the doors of a room lock while anything alien is inside it. This holds for rooms with staff in them as well. Losses among staff are within the plan. The security console switches off this rule together with the cameras."] as const;
 export const STORE_LOG = ["Night watch Pell", "Forty years of robots, standing in rows. They are only off. An alarm starts them, a repair drone starts them, and so does the tall one with the blue lines, one after the other. Stand beside one and pull its cell, and it stays off."] as const;

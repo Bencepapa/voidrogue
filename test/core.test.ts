@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { shipBay } from "../src/core/shipbay.ts";
 import { breathless, shutter, sill } from "../src/core/bay.ts";
 import assert from "node:assert/strict";
@@ -1430,4 +1431,9 @@ test("to every card there is a way that does not squeeze slantwise between two p
 		const solid = new Set([...l.cover, ...l.actors.filter(a => a.kind === "turret" || a.dormant || a.kind === "egg"), ...(l.fires ?? []), l.terminal].map(a => idx(l, a.x, a.y))), d = flood(l, l.start, (x, y) => !solid.has(idx(l, x, y)), true);
 		for (const it of l.items) if (it.kind === "card") assert.ok(d[idx(l, it.x, it.y)] >= 0, `${seed}/${hard} ${l.name}: ${it.color}`);
 	}
+});
+test("nobody in the logs has two jobs", () => {
+	const jobs = new Map<string, Set<string>>();
+	for (const f of ["loot", "scenes", "secrets", "text", "works"]) for (const m of readFileSync(new URL(`../src/core/${f}.ts`, import.meta.url), "utf8").matchAll(/"((?:[A-Z][a-z]+ )+|[A-Z][a-z]+ [a-z]+ )([A-Z][a-z]+)", "[^"]{50}/g)) jobs.set(m[2], (jobs.get(m[2]) ?? new Set()).add(m[1].trim()));
+	assert.ok(jobs.size > 30); for (const [name, of] of jobs) assert.equal(of.size, 1, `${name}: ${[...of].join(", ")}`);
 });
