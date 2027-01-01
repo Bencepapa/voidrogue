@@ -323,14 +323,18 @@ export function stepOut(g: Game): boolean {
 
 /** What the player sees now; also notes locks for the crew log. */
 export function look(g: Game) {
-	const l = g.level, p = g.p, SIGHT = sightOf(l);
-	g.vis = new Array(l.w * l.h).fill(0);
-	for (let y = p.y - SIGHT; y <= p.y + SIGHT; y++) for (let x = p.x - SIGHT; x <= p.x + SIGHT; x++)
-		if (inside(l, x, y) && Math.hypot(x - p.x, y - p.y) <= SIGHT + 0.5 && !opaque(l, x, y) && overlooks(l, p, { x, y })) g.vis[idx(l, x, y)] = 1;
+	const l = g.level, p = g.p, SIGHT = sightOf(l), { w, h } = l, vis: number[] = g.vis = new Array(w * h).fill(0), most = (SIGHT + 0.5) ** 2;
+	const x0 = Math.max(0, p.x - SIGHT - 1), x1 = Math.min(w - 1, p.x + SIGHT + 1), y0 = Math.max(0, p.y - SIGHT - 1), y1 = Math.min(h - 1, p.y + SIGHT + 1), lit: number[] = [], q = { x: 0, y: 0 }, plain = !l.clouds?.length && !l.glass;
+	for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+		const dx = x - p.x, dy = y - p.y, n = y * w + x;
+		if (l.tiles[n] === WALL || dx * dx + dy * dy > most || opaque(l, x, y)) continue;
+		q.x = x; q.y = y; if (plain ? clear(l, p, q) : overlooks(l, p, q)) { vis[n] = 1; g.explored[n] = 1; lit.push(x, y); }
+	}
 	// walls and shut doors show when a floor cell beside them does
-	for (let y = p.y - SIGHT - 1; y <= p.y + SIGHT + 1; y++) for (let x = p.x - SIGHT - 1; x <= p.x + SIGHT + 1; x++)
-		if (inside(l, x, y) && opaque(l, x, y) && DIRS.some(([dx, dy]) => inside(l, x + dx, y + dy) && g.vis[idx(l, x + dx, y + dy)] === 1)) g.vis[idx(l, x, y)] = 2;
-	g.vis.forEach((v, i) => { if (v) g.explored[i] = 1; });
+	for (let k = 0; k < lit.length; k += 2) for (let d = 0; d < 8; d++) {
+		const x = lit[k] + DIRS[d][0], y = lit[k + 1] + DIRS[d][1], n = y * w + x;
+		if (x >= 0 && y >= 0 && x < w && y < h && !vis[n] && opaque(l, x, y)) { vis[n] = 2; g.explored[n] = 1; }
+	}
 	// (the sign over the door tells what is behind it)
 	for (const x of [...l.lifts, ...(l.pod ? [l.pod] : [])]) if (g.explored[idx(l, x.x, x.y + 1)]) { g.explored[idx(l, x.x, x.y)] = 1; if (tile(l, x.x, x.y - 1) === LIFT) g.explored[idx(l, x.x, x.y - 1)] = 1; }
 	for (const d of l.doors) if (d.lock && g.vis[idx(l, d.x, d.y)])
