@@ -169,6 +169,8 @@ function summon(g: Game, who: ActorKind[], goal: Pos) {
 	const l = g.level, p = g.p;
 	// (in the Ship Bay the next ones wait until most of the last are gone)
 	if (paneOf(l) && l.actors.some(a => a.kind === "overseer" && a.rang) && crowd(g) > 3) return;
+	// (beasts and bombs alone would sit behind the first shut door: one who opens it comes with them)
+	if (who.length && !who.some(k => ENEMIES[k].opens)) who = [g.deck ? "rewired" : "trooper", ...who.slice(who.length > 2 ? 1 : 0)];
 	if (paneOf(l)) who = who.slice(0, WAVE);
 	if (l.coming) { l.coming.who.push(...who); return; }
 	// (this turn counts as well)
@@ -364,7 +366,7 @@ export function danger(g: Game): { x: number; y: number; acid: boolean; fire?: b
 	const l = g.level, out: ReturnType<typeof danger> = (l.pools ?? []).filter(q => visible(g, q)).map(q => ({ x: q.x, y: q.y, acid: !q.fire, fire: !!q.fire }));
 	for (const q of l.fires ?? []) if (g.explored[idx(l, q.x, q.y)]) out.push({ x: q.x, y: q.y, acid: false, fire: true });
 	for (const a of threats(g)) if (a.state === "aim") {
-		if (a.kind === "overseer" && a.mark) out.push(...signal(l, a.mark).map(q => ({ ...q, acid: false })));
+		if ((a.kind === "overseer" || a.kind === "queen") && a.mark) out.push(...signal(l, a.mark).map(q => ({ ...q, acid: false })));
 		else if (a.kind === "brute" && a.mark) out.push(...rush(l, a, a.mark).map(q => ({ x: q.x, y: q.y, acid: false })));
 		else if (a.mark && !(a.kind === "stalker" && tierOf(g) >= HARDER)) out.push({ x: a.mark.x, y: a.mark.y, acid: false });
 		else if (a.kind === "bomb") for (const [dx, dy] of [[0, 0], ...DIRS]) if (tile(l, a.x + dx, a.y + dy) !== WALL) out.push({ x: a.x + dx, y: a.y + dy, acid: false });
@@ -377,7 +379,7 @@ export function danger(g: Game): { x: number; y: number; acid: boolean; fire?: b
 	for (const c of l.cover) if ((c.over === 1 || c.lit === 1) && BLASTS[c.kind] && c.leak?.length !== 0) for (const q of around(l, c, 2)) if (Math.hypot(q.x - c.x, q.y - c.y) <= 2.3 && clear(l, c, q)) out.push({ ...q, acid: false });
 	return out;
 }
-/** Where the Overseer's signal burns: a cell and the four beside it. */
+/** Where the Overseer's signal burns, and where a queen spits: a cell and the four beside it. */
 const signal = (l: Level, at: Pos): Pos[] => [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy })).filter(c => tile(l, c.x, c.y) !== WALL);
 export const threats = (g: Game) => g.level.actors.filter(a => a.state !== "off" && !a.ally && !a.still && a.kind !== "cleaner" && (a.kind !== "egg" || a.state === "aim") && visible(g, a));
 /** Whether a controller thinks for this one. */
@@ -756,7 +758,7 @@ export function toss(g: Game, id: GrenadeId, at: Pos): Shot {
 		out.cells.push(...splash(l, at).flatMap(q => fuelAt(l, q)).filter((q, i, all) => visible(g, q) && all.findIndex(o => same(o, q)) === i && !out.cells.some(o => same(o, q))));
 		if (out.cells.some(c => same(c, g.p))) out.self = `-${HEAT.live} you, each turn`;
 	}
-	else if (inIt(g.p) && id !== "smoke") out.self = id === "emp" ? "no shield" : `-${hitOnPlayer(g, at, FRAG[Math.round(Math.hypot(g.p.x - at.x, g.p.y - at.y))] ?? 0).dmg} you`;
+	else if (inIt(g.p) && id !== "smoke") out.self = id === "emp" ? "no shield, no energy" : `-${hitOnPlayer(g, at, FRAG[Math.round(Math.hypot(g.p.x - at.x, g.p.y - at.y))] ?? 0).dmg} you`;
 	return out;
 }
 /** What an EMP does to all within three cells, through walls: an EMP grenade, or a transformer that bursts. (The charge of a jammer reaches one cell.) */
@@ -1610,7 +1612,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	if (leverAt(l, to)?.kind === "crane") { if (!dx) say(g, "The panel of the crane. Choose where the container is to fall."); return "no"; }
 	if (leverAt(l, to) && !dx) { pull(g, to); return "used"; }
 	if (tile(l, to.x, to.y) === WALL) return "no";
-	if (!canCut(l, p.x, p.y, dx, dy)) { if (low(l, p.x, p.y) !== low(l, to.x, to.y)) say(g, low(l, p.x, p.y) ? "Too high to climb. Take a ladder." : "Too deep to jump. Take a ladder."); return "no"; }
+	if (!canCut(l, p.x, p.y, dx, dy)) { if (low(l, p.x, p.y) !== low(l, to.x, to.y)) say(g, low(l, p.x, p.y) ? "Too high to climb. Take a ladder." : "Too deep to jump. Take a ladder."); else if (tile(l, p.x, p.y) === DOOR || tile(l, to.x, to.y) === DOOR) say(g, "Through a door you can only go straight."); else say(g, "The corner is in the way."); return "no"; }
 	const door = doorAt(l, to.x, to.y);
 	if (door?.weld) { say(g, `You strike the welded door: 8. ${door.weld > 8 ? "The laser would cut it open." : ""}`.trim()); pound(g, door, 8, p); return "used"; }
 	if (door?.sealed) {
@@ -1850,7 +1852,10 @@ function endTurn(g: Game) {
 		else {
 			// (a crawler is quick: it goes two cells, but does not bite at the end of them. From Hard on it goes one and bites)
 			const quick = a.kind === "crawler" && a.state === "hunt" && (g.hard ?? 1) > 0 && steps(a, p) > 1;
+			// (a skitter steps and bites: nobody walks away from it. On Calm it does one or the other)
+			const snaps = a.kind === "skitter" && a.state === "hunt" && tierOf(g) > 0 && steps(a, p) === 2;
 			walker(g, a);
+			if (snaps && l.actors.includes(a) && g.over === "" && strikes(g, a) && steps(a, p) === 1) { tread(g, a); if (l.actors.includes(a) && burns(l, a.x, a.y)) scorch(g, a); if (l.actors.includes(a)) walker(g, a); }
 			if (quick && l.actors.includes(a) && g.over === "" && (steps(a, p) > 1 || tierOf(g) >= HARDER)) { tread(g, a); if (l.actors.includes(a) && burns(l, a.x, a.y)) scorch(g, a); if (l.actors.includes(a)) walker(g, a); }
 		}
 		tread(g, a);
@@ -2136,6 +2141,7 @@ function walker(g: Game, a: Actor) {
 		near.forEach((o, i) => { o.state = "aim"; o.t = 2 + i % 3; });
 		if (near.length) { say(g, "The queen shrieks. The eggs answer.", "bad"); float(g, a, "CALLS", "info"); cue(g, "shriek", a); return; }
 	}
+	if (a.kind === "queen" && spew(g, a, seesYou)) return;
 	if (a.kind === "cantor" && seesYou && dist <= HUM_RANGE) {
 		p.energy = Math.max(0, p.energy - 2); p.calm = 0; cue(g, "hum", a);
 		for (const o of l.actors) if (o !== a && !STILL.has(o.kind) && o.kind !== "mender" && o.state !== "off" && steps(o, a) <= 12) { o.goal = { x: p.x, y: p.y }; if (o.state === "idle") o.state = "hunt"; }
@@ -2353,8 +2359,8 @@ export function strikes(g: Game, a: Actor): boolean {
 	const l = g.level, p = g.p;
 	if (ENEMIES[a.kind].reach !== "melee" || a.ally || a.down || a.dormant || a.trance || a.stun || a.reels || a.busy || a.state !== "hunt" || g.over) return false;
 	const reach = (q: Pos) => steps(q, p) === 1 && canCut(l, q.x, q.y, p.x - q.x, p.y - q.y);
-	// (from Hard on a crawler takes a step first)
-	return reach(a) || a.kind === "crawler" && tierOf(g) >= HARDER && steps(a, p) === 2 && DIRS.some(([dx, dy]) => { const q = { x: a.x + dx, y: a.y + dy }; return free(g, q.x, q.y) && canCut(l, a.x, a.y, dx, dy) && reach(q); });
+	// (a skitter takes a step first, and from Hard on a crawler too)
+	return reach(a) || (a.kind === "crawler" && tierOf(g) >= HARDER || a.kind === "skitter" && tierOf(g) > 0) && steps(a, p) === 2 && DIRS.some(([dx, dy]) => { const q = { x: a.x + dx, y: a.y + dy }; return free(g, q.x, q.y) && canCut(l, a.x, a.y, dx, dy) && reach(q); });
 }
 /** One step away from you, if there is one. */
 function flee(g: Game, a: Actor, room?: number) {
@@ -2449,6 +2455,22 @@ function spitter(g: Game, a: Actor, seesYou: boolean, dist: number): boolean {
 	a.state = "aim"; a.mark = { x: p.x, y: p.y }; a.dir = dirTo(a, p) as Dir;
 	return true;
 }
+/** A queen does not run after you: she marks your cell and the four beside it, and a turn later there is acid on all of them. Beside you she bites. Returns whether her turn is over. */
+function spew(g: Game, a: Actor, seesYou: boolean): boolean {
+	const l = g.level, p = g.p;
+	if (a.state === "aim" && a.mark) {
+		const at = a.mark, cells = signal(l, at); delete a.mark; a.state = "hunt"; a.t = SPEW_REST;
+		g.events.push({ type: "shot", from: { x: a.x, y: a.y }, to: at, by: "acid", delay: 0 });
+		if (cells.some(c => same(c, p))) hurtPlayer(g, a, nameOf(a), damageOf(a), 1, true); else say(g, `The ${called(a)} spits where you stood.`, "good");
+		l.pools = [...(l.pools ?? []).filter(q => !cells.some(c => same(c, q))), ...cells.filter(c => tile(l, c.x, c.y) === FLOOR).map(c => ({ ...c, t: 4 }))];
+		return true;
+	}
+	if (a.t > 0) { if (seesYou) a.t--; return false; }
+	if (!seesYou || steps(a, p) < 2 || Math.hypot(a.x - p.x, a.y - p.y) > SPIT_RANGE) return false;
+	a.state = "aim"; a.mark = { x: p.x, y: p.y }; a.dir = dirTo(a, p) as Dir; cue(g, "aim", a);
+	return true;
+}
+const SPEW_REST = 3;
 /** Crouches, then leaps at the marked cell, over whatever lies between. */
 function stalker(g: Game, a: Actor, seesYou: boolean, dist: number): boolean {
 	const l = g.level, p = g.p;
@@ -2545,7 +2567,7 @@ export function surgeHelps(g: Game): boolean {
 	const p = g.p, foes = threats(g).filter(a => a.kind !== "camera" && a.state !== "idle");
 	return p.wares.includes("surge") && !p.on.includes("surge") && p.energy >= 8 && foes.length > 0 && (foes.length > 2 || p.shield < p.maxShield / 3 || danger(g).some(q => same(q, p)));
 }
-export function objective(g: Game): { text: string; color: Color | null; deck: number } {
+export function objective(g: Game): { text: string; color: Color | null; deck: number; /** if it is on this deck and you know where */ at?: Pos } {
 	const chain = g.facts.filter(f => !f.opened && f.color !== "orange"), go = (text: string, color: Color | null, deck: number) => {
 		const x = liftTo(g, deck);
 		// (a lift you have not found is no advice)
@@ -2559,8 +2581,9 @@ export function objective(g: Game): { text: string; color: Color | null; deck: n
 		if (g.p.cards.includes("white")) return { text: "Find a way out", color: "white", deck: g.deck };
 	}
 	const use = chain.find(f => f.have && f.doors.length), get = chain.find(f => !f.have && f.card);
-	if (!chain.length) return go("The gate of the shuttle is open. Get in", "white", 1);
-	if (use) return go(`${use.color === "white" ? "To the shuttle! " : ""}Take the ${use.color} card to ${where(g, use.doors[0])}`, use.color, use.doors[0].deck);
+	if (!chain.length) return { ...go("The gate of the shuttle is open. Get in", "white", 1), ...(g.deck === 1 && g.level.pod ? { at: g.level.pod } : {}) };
+	const lock = use && use.doors[0].deck === g.deck ? g.level.doors.find(d => d.lock === use.color) : undefined;
+	if (use) return { ...go(`${use.color === "white" ? "To the shuttle! " : ""}Take the ${use.color} card to ${where(g, use.doors[0])}`, use.color, use.doors[0].deck), ...(lock ? { at: { x: lock.x, y: lock.y } } : {}) };
 	if (get) return go(`Find the ${get.color} card in ${where(g, get.card!)}`, get.color, get.card!.deck);
 	// nothing certain: look where you have not been, here first
 	const mine = { d: g.deck, ...unseen(g, g.deck) }, been = mine.rooms ? [mine] : [mine, ...DECKS.map((_, d) => d).filter(d => d !== g.deck && g.left[d] >= 0).map(d => ({ d, ...unseen(g, d) }))];

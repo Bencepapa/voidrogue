@@ -503,16 +503,16 @@ export function makeLevel(rng: Rng, g: DeckPlan, names: string[], items: Stock[]
 	// (a sentry stands in the way as well; what has to be free is the cell at its back)
 	const steel = (a: Actor) => solidOne(a) || a.kind === "turret", goals = () => [...l.doors, ...l.items, ...l.rooms.map(center).filter(c => !l.actors.some(a => a.kind === "turret" && same(a, c))), ...l.actors.filter(a => a.kind !== "camera" && !solidOne(a)).map(a => a.kind === "turret" ? { x: a.x - DIRS[a.dir][0], y: a.y - DIRS[a.dir][1] } : a)];
 	/** where you can walk, with the furniture as it stands */
-	const walkable = () => {
-		const solid = new Set([...l.cover, ...l.actors.filter(steel), ...(l.fires ?? []), l.terminal].map(c => idx(l, c.x, c.y)));
-		return flood(l, l.start, (x, y) => !solid.has(idx(l, x, y)));
-	};
+	const solids = () => { const full = new Uint8Array(l.w * l.h), fill = (c: Pos) => { full[idx(l, c.x, c.y)] = 1; }; l.cover.forEach(fill); for (const a of l.actors) if (steel(a)) fill(a); l.fires?.forEach(fill); fill(l.terminal); return full; };
+	const walkable = (wide = false, full = solids()) => flood(l, l.start, (x, y) => !full[y * l.w + x], wide);
 	/** How many cells of the rooms nobody can get to: a corner behind a desk looks as if something were hidden there. */
-	const lost = (d: Int16Array) => { const full = new Set([...l.cover, ...l.actors.filter(steel), ...(l.fires ?? []), l.terminal].map(c => idx(l, c.x, c.y))); let n = 0; l.tiles.forEach((t, i) => { if (t === FLOOR && l.roomAt[i] >= 0 && d[i] < 0 && !full.has(i)) n++; }); return n; };
+	const lost = (d: Int16Array, full = solids()) => { let n = 0; for (let i = 0; i < d.length; i++) if (d[i] < 0 && !full[i] && l.tiles[i] === FLOOR && l.roomAt[i] >= 0) n++; return n; };
 	const cut = lost(walkable());
+	// (nobody looks for a way slantwise between a crate and a railing: to whatever lies about, and to every door, there is a plain one)
+	const hemmed = (full = solids()) => { const d = walkable(true, full); return [...l.doors, ...l.items].filter(p => d[idx(l, p.x, p.y)] < 0).length; }, tight = hemmed();
 	const blocked = () => {
-		const d = walkable();
-		if (lost(d) > cut) return true;
+		const full = solids(), d = walkable(false, full);
+		if (lost(d, full) > cut || hemmed(full) > tight) return true;
 		return goals().some(p => d[idx(l, p.x, p.y)] < 0) || d[idx(l, l.terminal.x, l.terminal.y + 1)] < 0;
 	};
 	taken.add(idx(l, l.terminal.x, l.terminal.y)); taken.add(idx(l, l.terminal.x, l.terminal.y + 1));

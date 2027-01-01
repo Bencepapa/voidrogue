@@ -7,7 +7,7 @@ import { COLOR_HEX, faceChairs } from "./core/gen.ts";
 import { actorAt, canCut, coverAt, doorAt, idx, inside, low, path, pitAt, same, steps, tile } from "./core/grid.ts";
 import { BLASTS, nameOfCover } from "./core/rooms.ts";
 import { DECKS, ENEMIES, FIERCER, GRENADES, REMAINS_TEXT, STORY_LOGS, TRAP_HELP, WARES, WEAPONS, WELD } from "./core/text.ts";
-import { DIRS, LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type GrenadeId, type Hardness, type Msg, type Pos } from "./core/types.ts";
+import { DIRS, FLOOR, LIFT, WALL, type Action, type Actor, type Color, type Fact, type Game, type GrenadeId, type Hardness, type Msg, type Pos } from "./core/types.ts";
 import { drawMarkers, type Mark } from "./markers.ts";
 import { CREDITS, TRACKS } from "./credits.ts";
 import { addEvents, drawPlan, GLYPH, type Overlay, type View } from "./render.ts";
@@ -77,6 +77,8 @@ addEventListener("click", () => { if (set.full && !matchMedia("(display-mode: fu
 const STORY = STORY_LOGS.flat().map(q => q[1]);
 /** the deck the player is walking to, over as many lifts as it takes */
 let bound: number | null = null;
+/** where the Go button leads if what you want is on this deck */
+let spot: Pos | null = null;
 
 // ---------------------------------------------------------------- turns
 let clockAt = performance.now();
@@ -166,6 +168,7 @@ function way(to: Pos): Pos[] {
 	const hot: Pos[] = [...danger(g), ...(l.works ?? []).filter(w => w.kind === "burner" && w.auto).flatMap(w => grating(l, w)).filter(q => !same(q, to) && !same(q, g.p))];
 	return path(l, g.p, to, (x, y) => !hot.some(q => q.x === x && q.y === y) && !!g.explored[idx(l, x, y)] && !blocked(x, y) && !(doorAt(l, x, y)?.lock && !g.p.cards.includes(doorAt(l, x, y)!.lock!) && !same(to, { x, y })));
 }
+const leads = (to: Pos) => way(to).length > 0;
 function goTo(to: Pos, deck: number | null = null) {
 	halt();
 	// (a tap on a lift's door means the lift, unless you are in it)
@@ -192,6 +195,8 @@ function goTo(to: Pos, deck: number | null = null) {
 /** Who stands there. One that lies on the floor is not shown as anything but a body. */
 function standing(at: Pos) { const a = actorAt(g.level, at.x, at.y); return a && !a.down && visible(g, a) ? a : undefined; }
 const byHand = (a: Actor) => steps(a, g.p) === 1 && (!!a.dormant || !!a.ally || (a.kind === "turret" && (a.state === "off" ? !!g.p.overrides : behind(a, g.p))));
+/** The bare floor beside you: there is nothing to shoot at, so a tap there is a step, with the weapon up as well. */
+const bare = (at: Pos) => steps(at, g.p) === 1 && canCut(g.level, g.p.x, g.p.y, at.x - g.p.x, at.y - g.p.y) && [FLOOR, LIFT].includes(tile(g.level, at.x, at.y)) && !standing(at) && !coverAt(g.level, at.x, at.y) && !actorAt(g.level, at.x, at.y)?.down && !g.level.spills?.some(q => same(q, at)) && !g.level.mines?.some(q => same(q, at));
 const clear = () => { target = null; };
 /** The panel of a crane, from the cell under it: you choose where the container falls. */
 let craning = false;
@@ -266,7 +271,8 @@ function hud() {
 	$("deck").innerHTML = `<b>${esc(l.name)}</b>${g.alarm ? ` <span class="alarm">ALARM ${g.alarm}</span>` : ""}${boss ? ` <span class="alarm">MARR ${boss.hp}/${boss.max}${boss.guard?.n ? ` +${boss.guard.n}` : ""}</span>` : ""}`;
 	$("goal").hidden = !set.goal; $("goal-text").textContent = goal.text; $("goal").style.color = goal.color ? COLOR_HEX[goal.color] : "#ffc65c";
 	$("cards").innerHTML = (held.length ? `Cards you carry: ${held.map(c => chip(c)).join(" ")} ` : "") + (p.overrides ? `<span class="chip" style="--c:#7fe9ff"><i>&#9636;</i>Override box${p.overrides > 1 ? ` x${p.overrides}` : ""}</span>` : "");
-	const go = $<HTMLButtonElement>("go"); go.hidden = goal.deck === g.deck || !knowsWay(g, goal.deck) || !canTravel(goal.deck); go.dataset.deck = String(goal.deck);
+	const go = $<HTMLButtonElement>("go"); go.dataset.deck = String(goal.deck); spot = goal.deck === g.deck && goal.at && g.explored[idx(l, goal.at.x, goal.at.y)] && leads(goal.at) ? goal.at : null;
+	go.hidden = goal.deck === g.deck ? !spot : !knowsWay(g, goal.deck) || !canTravel(goal.deck);
 	const bar = (name: string, v: number, max: number, color: string, note = "") => `<div class="bar" style="--v:${Math.min(100, 100 * v / max)}%;--c:${color}">${name} ${v}${note.includes("<em>") && small.matches ? "" : `/${max}`}${note}<i></i></div>`;
 	$("bars").innerHTML = bar("Health", p.hp, p.maxHp, p.hp < 18 ? "#ff4d5e" : "#6fdc8c") + bar("Shield", p.shield, p.maxShield, p.shield > p.maxShield ? "#d6fbff" : "#7fe6ee", p.shield < p.maxShield && p.calm < shieldWait(g) ? ` (${shieldWait(g) - p.calm})` : "") + bar("Energy", p.energy, p.maxEnergy, "#4d8dff", mends(g) && p.energy ? " <em>shield</em>" : feeds(g) ? " <em>laser</em>" : "");
 	// No shield left and less than half of your health: the edges of the picture beat red, the worse the stronger.
@@ -297,7 +303,7 @@ function hud() {
 	const last = aiming ? `<button id="wait">${key("Esc")}Cancel</button>`
 		: craneAt(g) ? `<button id="crane" ${craneAt(g)!.state === "idle" ? "" : "disabled"}>${key("R")}Crane</button>` : g.level.hatches?.some(q => same(q, p)) ? `<button id="ride">${key("R")}Board</button>` : on ? `<button id="ride" title="To ${esc(on.name)}">${key("R")}Lift</button>` : `<button id="wait">${key("Space")}Wait</button>`;
 	$("slots").innerHTML = p.weapons.map((w, i) => `<button id="w${i}" class="gun${holds(w) && !w.ammo ? " empty" : ""}" aria-pressed="${i === p.hand}" title="${esc(WEAPONS[w.id].help)}">${key(i + 1)}${small.matches ? label(w).replace(" Mk", "") : label(w)}<small>${holds(w) && small.matches ? "" : `${weaponDamage(w)} dmg`}${holds(w) ? `${small.matches ? "" : ", "}${w.ammo}/${holds(w)}` : ""}${charging(w) && !small.matches ? ` (+1 in ${laserIn(g)})` : ""}</small></button>`).join("")
-		+ p.wares.map(id => `<button id="${id}" class="ware${id === "surge" && surge ? " now" : ""}" aria-pressed="${p.on.includes(id)}" title="${esc(WARES[id].help)}">${key(id === "aegis" ? "Q" : "E")}${WARES[id].name}<small>${p.on.includes(id) ? "on" : id === "aegis" && !p.hold ? "auto" : "off"}</small></button>`).join("")
+		+ p.wares.map(id => `<button id="${id}" class="ware${id === "surge" && surge ? " now" : ""}" aria-pressed="${p.on.includes(id)}" title="${esc(WARES[id].help)}">${key(id === "aegis" ? "Q" : "E")}${WARES[id].name}<small>${p.on.includes(id) ? id === "surge" ? `<span class="pips" aria-label="${g.half ? "one action left" : "two actions left"}"><i></i><i${g.half ? ' class="gone"' : ""}></i></span>` : "on" : id === "aegis" && !p.hold ? "auto" : "off"}</small></button>`).join("")
 		+ KINDS.map(id => p.grenades?.[id] ? `<button id="t-${id}" class="nade" aria-pressed="${throwing === id}" aria-label="${GRENADES[id].name}, ${p.grenades[id]}" title="${GRENADES[id].name}: ${esc(GRENADES[id].help)}"><i style="${iconStyle(id, small.matches ? 22 : 30)}"></i><b>${p.grenades[id]}</b></button>` : "").join("")
 		+ `<button id="aim"${teaching === "aim" && !aiming ? ' class="show"' : aiming ? ' class="live"' : ""} aria-pressed="${aiming}">${key("F")}<span id="verb">${verb()}</span></button>${last}`;
 	if (active) document.getElementById(active)?.focus();
@@ -427,7 +433,7 @@ function info() {
 	else if (!it && grated(at)) show("Grating of the burner", p(grated(at)!.auto ? `Flames every ${BEAT} turns` : "Flames when somebody pulls a switch", "in"), p("Two switches hang on the upper wall."));
 	else if (d?.weld) show(`Welded door, ${d.weld}/${WELD}`, p(aim(g, at).weld === "cut" ? "Cut it open with the laser" : "It holds until they have beaten it down", "hit"), p("Most of them need ten turns for it, a loader about five. Those who cannot open doors leave it alone. The laser cuts it open again; you can also shoot it down or strike it."));
 	else if (d && !d.lock && !d.sealed && !d.lift && aiming && g.p.weapons[g.p.hand].id === "laser") show("Door", p(aim(g, at).weld ? "Weld it shut" : aim(g, at).why || "They are in the way", aim(g, at).weld ? "hit" : "dim"), p("A welded door holds most of them for ten turns. It takes one charge."));
-	else if (d?.lock) show(`Locked door`, p(`Needs the ${d.lock} card.`));
+	else if (d?.lock) show(`Locked door`, p(g.p.cards.includes(d.lock) ? `You have the ${d.lock} card. Walk into it.` : `Needs the ${d.lock} card.`));
 	else if (d && at === pointed && !d.lift) { const body = bodyIn(l, d); show("Door", p(d.sealed ? d.works ? "Shut until this room is done with you" : "Shut by the deck: something alien is in the room" : body ? "A body holds it open" : d.dead ? "Its lock is burnt out" : d.open ? "Open" : "Shut", d.sealed ? "in" : "dim"), p(body ? "It cannot shut. Everybody sees and walks through it, those as well who cannot open doors." : "It opens for you, and for most of those with hands. It shuts by itself.")); }
 	else if (liftAt(l, at)) show(`Lift to ${liftAt(l, at)!.name}`, p(g.left[liftAt(l, at)!.to] < 0 ? "You have not been there." : "It leads both ways."));
 	else if (l.hatches?.some(q => same(q, at))) show(l.hatches.find(q => same(q, at))!.ship === "marr" ? "Marr's ship" : "Hatch of the shuttle", p("A way out", "hit"));
@@ -562,19 +568,35 @@ function restart() { remember(); halt(); noticed.clear(); stopAim(); hover = nul
 const MOVES: Record<string, [number, number]> = {
 	ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0],
 	Numpad8: [0, -1], Numpad2: [0, 1], Numpad4: [-1, 0], Numpad6: [1, 0], Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1],
+	Home: [-1, -1], PageUp: [1, -1], End: [-1, 1], PageDown: [1, 1],
 };
 const ZOOMS = { min: 18, max: 150 };
 /** `free`: held by two fingers it may go past its ends for as long (see `settle`), but not so far off that the deck is out of the camera's reach. */
 const setZoom = (z: number, free = false) => { const was = zoom; zoom = free ? Math.max(Math.min(ZOOMS.min, Math.max(9, innerHeight / 55)), Math.min(320, z)) : Math.max(ZOOMS.min, Math.min(ZOOMS.max, Math.round(z))); pan = { x: pan.x * zoom / was, y: pan.y * zoom / was }; };
 // (one rest for each time the key is held down)
-let rested = false; addEventListener("keyup", () => { rested = false; });
+let rested = false; addEventListener("keyup", e => { rested = false; down.delete(e.code); });
+// (two arrows at once are a slanting step: so the first one waits a moment for the second)
+const down = new Set<string>(), CHORD = 45; let chord: [number, number] | null = null; addEventListener("blur", () => down.clear());
+function steer(code: string, m: [number, number], again: boolean) {
+	if (m[0] && m[1]) return strike(m, again);
+	down.add(code); const sum = [...down].reduce(([x, y], c) => [x + MOVES[c][0], y + MOVES[c][1]], [0, 0]), to: [number, number] = [Math.sign(sum[0]), Math.sign(sum[1])], way = to[0] || to[1] ? to : m;
+	if (again) { if (!chord) strike(way, true); return; }
+	if (chord) { chord = way; return; }
+	chord = way; window.setTimeout(() => { const c = chord!; chord = null; if (!document.querySelector("dialog[open]")) strike(c, false); }, CHORD);
+}
+function strike(m: [number, number], again: boolean) {
+	const to = { x: g.p.x + m[0], y: g.p.y + m[1] };
+	if (!aiming && atPanel(to)) startCrane();
+	else if (aiming && target) { const t = { x: target.x + m[0], y: target.y + m[1] }; if (inside(g.level, t.x, t.y)) target = t; info(); }
+	else if (again && actorAt(g.level, to.x, to.y)?.kind === "turret") { /* a key held down must not spend the override box */ }
+	else { halt(); step({ type: "move", dx: m[0], dy: m[1] }); info(); }
+}
 addEventListener("keydown", e => {
 	if (filming()) { if (!e.repeat) view3d!.skip(); return e.preventDefault(); }
 	if (document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey) return;
 	if ((e.code === "Space" || e.code === "Enter") && (e.target as HTMLElement).closest?.("button, summary")) return;
 	const m = MOVES[e.code], slot = /^Digit([1-3])$/.exec(e.code);
-	if (m && !aiming && atPanel({ x: g.p.x + m[0], y: g.p.y + m[1] })) startCrane();
-	else if (m) { if (aiming && target) { const t = { x: target.x + m[0], y: target.y + m[1] }; if (inside(g.level, t.x, t.y)) target = t; info(); } else if (e.repeat && actorAt(g.level, g.p.x + m[0], g.p.y + m[1])?.kind === "turret") { /* a key held down must not spend the override box */ } else { halt(); step({ type: "move", dx: m[0], dy: m[1] }); info(); } }
+	if (m) steer(e.code, m, e.repeat);
 	else if (slot) press("w" + (Number(slot[1]) - 1));
 	else if (e.code === "KeyF" || (e.code === "Enter" && aiming)) press("aim");
 	else if (e.code === "Tab" && aiming) nextTarget();
@@ -644,7 +666,7 @@ $("facts").addEventListener("click", e => {
 	if (told2) { (g.noted ??= {})[c] = factOf(f); const to = f.have ? f.doors[0]?.deck : f.card?.deck ?? f.doors[0]?.deck; shown = to !== undefined && (to === g.deck || g.left[to] >= 0) ? to : shown; save(); }
 	log();
 });
-$("go").onclick = () => travel(Number($("go").dataset.deck));
+$("go").onclick = () => { if (!spot) return travel(Number($("go").dataset.deck)); document.body.classList.remove("log"); goTo(spot); info(); };
 $("msgs").addEventListener("click", e => {
 	const page = (e.target as HTMLElement).closest<HTMLElement>(".read")?.dataset.page;
 	if (page === undefined) return;
@@ -825,8 +847,8 @@ canvas.addEventListener("pointerup", e => {
 	document.body.classList.remove("log");
 	if (walking.length || resting) return halt();
 	if (!inside(l, at.x, at.y)) return;
-	if (aiming) { if (same(at, g.p) && !throwing && !craning) stopAim(); else if (target && same(target, at)) shoot(at); else { target = at; info(); } hud(); }
-	else if (foe && !foe.still && !byHand(foe)) { if (e.pointerType === "mouse") shoot(foe); else startAim(foe); }
+	if (aiming) { if (same(at, g.p) && !throwing && !craning) stopAim(); else if (target && same(target, at)) shoot(at); else if (!throwing && !craning && bare(at)) { strides(1, null); step({ type: "move", dx: at.x - g.p.x, dy: at.y - g.p.y }); pace = RUN; return; } else { target = at; info(); } hud(); }
+	else if (foe && !foe.still && foe.kind !== "cleaner" && !byHand(foe)) { if (e.pointerType === "mouse") shoot(foe); else startAim(foe); }
 	else if (same(at, g.p)) press("wait");
 	else if ((tile(l, at.x, at.y) !== WALL || leverAt(l, at)) && g.explored[idx(l, at.x, at.y)]) { goTo(at); info(); }
 });

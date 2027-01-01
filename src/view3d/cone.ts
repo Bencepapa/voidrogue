@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { CAMERA_ARC, CAMERA_RANGE } from "../core/game.ts";
 import { idx, inside, sees } from "../core/grid.ts";
-import type { Actor, Level } from "../core/types.ts";
+import { DOOR, type Actor, type Level } from "../core/types.ts";
 
 /**
  * A security camera's light in the dusty air. Marched along each pixel's line of sight like the engine's own shafts
@@ -136,6 +136,8 @@ export class Cone {
 		for (let y = a.y - CAMERA_RANGE - 1; y <= a.y + CAMERA_RANGE + 1; y++) for (let x = a.x - CAMERA_RANGE - 1; x <= a.x + CAMERA_RANGE + 1; x++) {
 			if (!inside(l, x, y) || !explored[idx(l, x, y)] || !l.tiles[idx(l, x, y)] || !sees(l, a, { x, y })) continue;
 			data[idx(l, x, y)] = 255; key += idx(l, x, y) + ",";
+			// (the light fills a doorway from post to post, although it is blurred between one cell and the next)
+			if (l.tiles[idx(l, x, y)] === DOOR) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (inside(l, x + dx, y + dy) && !l.tiles[idx(l, x + dx, y + dy)]) data[idx(l, x + dx, y + dy)] = 150;
 		}
 		// (the lens hangs in the wall: its own cell counts, or the light would start half a cell off)
 		data[idx(l, a.x, a.y)] = 255;

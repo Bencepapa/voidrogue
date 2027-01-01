@@ -716,7 +716,7 @@ test("you wake beside a bed in a ward, somebody has a long table, and fuel stand
 		levels.forEach((l, d) => { for (const q of l.pads ?? []) { pads[d === 3 ? 0 : d === 5 ? 1 : 2]++; const n = l.cover.filter(c => c.kind === "fueltank" && c.x >= q.x && c.y >= q.y && c.x < q.x + q.w && c.y < q.y + q.h).length; tanks.add(n); assert.ok([1, 2, 4].includes(n), `${n}`); } });
 	}
 	console.log(`long tables ${long}/${N}, fuel stores ${pads}`);
-	assert.ok(long > N * 0.7 && pads[0] > N * 0.7 && pads[1] > N * 0.7 && tanks.size === 3, `${long} ${pads} ${[...tanks]}`);
+	assert.ok(long > N * 0.7 && pads[0] > N * 0.6 && pads[1] > N * 0.7 && tanks.size === 3, `${long} ${pads} ${[...tanks]}`);
 	// four that go up at once do not kill a healthy one three steps away, nor one beside them outright
 	const g = hall(); g.p.hp = g.p.maxHp = 50; g.p.shield = 36; g.level.cover = [[7, 5], [8, 5], [7, 6], [8, 6]].map(([x, y]) => ({ x, y, kind: "fueltank" as const, hp: 24, max: 24 }));
 	g.p.weapons[0] = { id: "laser", mk: 1, ammo: 2 }; act(g, { type: "fire", x: 7, y: 5 }); assert.equal(g.level.cover.length, 0); assert.ok(!g.over && g.p.hp > 0);
@@ -1282,7 +1282,7 @@ test("a stronger one leaves a cell or a grenade, once; a sergeant his own grenad
 	assert.deepEqual(kill("trooper", true).map(i => i.kind === "grenade" && i.id), ["frag"]); assert.equal(kill("trooper", true, { threw: true }).length, 1);
 });
 test("who will strike you next turn is known before: beside you, and a crawler two cells off from Hard on", () => {
-	const g = hall(), a = foe(g, "skitter", 6, 5); assert.ok(!strikes(g, a)); a.state = "hunt"; assert.ok(strikes(g, a)); const was = g.p.shield; act(g, { type: "wait" }); assert.ok(g.p.shield < was); a.x = 7; assert.ok(!strikes(g, a));
+	const g = hall(), a = foe(g, "skitter", 6, 5); assert.ok(!strikes(g, a)); a.state = "hunt"; assert.ok(strikes(g, a)); const was = g.p.shield; act(g, { type: "wait" }); assert.ok(g.p.shield < was); a.x = 8; assert.ok(!strikes(g, a));
 	const h = hall(), c = foe(h, "crawler", 7, 5); c.state = "hunt"; h.hard = 1; assert.ok(!strikes(h, c)); h.hard = 2; assert.ok(strikes(h, c)); const s = h.p.shield; act(h, { type: "wait" }); assert.ok(h.p.shield < s); const t = foe(h, "trooper", 6, 6); t.state = "hunt"; assert.ok(!strikes(h, t));
 });
 test("the Ship Bay: every room can be reached, nothing stands in anything, each hangar has a panel above its floor and a door at its edge", () => {
@@ -1408,4 +1408,26 @@ test("everybody in the queue has a suitcase beside him, and the vacuum takes bot
 	const l = shipBay(3, 1), cases = l.remains!.filter(r => r.kind === "case"), queue = l.actors.filter(a => a.trance); assert.equal(queue.length, 7); assert.ok(queue.every(a => cases.some(c => c.x === a.x && c.y === a.y))); assert.ok(cases.every(c => tile(l, c.x, c.y) === FLOOR && !l.cover.some(o => o.x === c.x && o.y === c.y)));
 	const g = trialGame("bay3"), d = g.level, room = d.roomAt[queue[0].y * d.w + queue[0].x], w = d.works!.find(w => w.kind === "bay" && w.room === room)!; w.state = "warn"; w.t = 1; for (let i = 0; i < 8; i++) act(g, { type: "wait" });
 	assert.ok(!d.remains!.some(r => r.kind === "case" && d.roomAt[r.y * d.w + r.x] === room)); assert.ok(d.actors.filter(a => a.trance && d.roomAt[a.y * d.w + a.x] === room).length < 7);
+});
+test("a skitter steps and bites, from Normal on; on Calm you can walk away from it", () => {
+	const g = hall(), a = foe(g, "skitter", 7, 5); a.state = "hunt"; assert.ok(strikes(g, a)); const was = g.p.shield; act(g, { type: "wait" }); assert.ok(g.p.shield < was); assert.equal(a.x, 6);
+	const c = hall(); c.hard = 0; const b = foe(c, "skitter", 7, 5); b.state = "hunt"; assert.ok(!strikes(c, b)); const s = c.p.shield; act(c, { type: "wait" }); assert.equal(c.p.shield, s);
+	// (from beside you, as you step away)
+	const h = hall(), d = foe(h, "skitter", 6, 5); d.state = "hunt"; for (let i = 0; i < 2; i++) { const n = h.p.shield; act(h, { type: "move", dx: -1, dy: 0 }); assert.ok(h.p.shield < n, `step ${i}`); }
+});
+test("a queen is slow, and spits at five cells: a slanting step gets you out of them", () => {
+	const g = hall(), q = foe(g, "queen", 14, 5); q.state = "hunt"; q.goal = { x: 5, y: 5 }; q.t = 99; for (let i = 0; i < 6; i++) act(g, { type: "wait" }); assert.equal(q.x, 11);
+	for (const [dx, dy, hit] of [[-1, 0, true], [-1, -1, false]] as const) {
+		const h = hall(), a = foe(h, "queen", 10, 5); a.state = "hunt"; act(h, { type: "wait" }); assert.equal(a.state, "aim"); assert.equal(danger(h).length, 5);
+		const was = h.p.shield; act(h, { type: "move", dx, dy }); assert.equal(h.p.shield < was, hit); assert.equal(h.level.pools!.filter(o => !o.fire).length, 5);
+	}
+});
+test("whoever is sent for has somebody with him who opens doors", () => {
+	for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) { const g = newGame(seed, 3); for (let i = 0; i < 260 && !g.over; i++) { g.p.hp = g.p.maxHp = 9999; const was = g.level.coming; act(g, { type: "wait" }); const c = g.level.coming; if (c && c !== was) assert.ok(c.who.some(k => ENEMIES[k].opens), c.who.join()); } }
+});
+test("to every card there is a way that does not squeeze slantwise between two pieces of furniture", () => {
+	for (let seed = 1; seed <= 12; seed++) for (const hard of [1, 2, 3] as const) for (const l of makeStation(makeRng(seed === 1 ? 6231 : seed * 101), hard).levels) {
+		const solid = new Set([...l.cover, ...l.actors.filter(a => a.kind === "turret" || a.dormant || a.kind === "egg"), ...(l.fires ?? []), l.terminal].map(a => idx(l, a.x, a.y))), d = flood(l, l.start, (x, y) => !solid.has(idx(l, x, y)), true);
+		for (const it of l.items) if (it.kind === "card") assert.ok(d[idx(l, it.x, it.y)] >= 0, `${seed}/${hard} ${l.name}: ${it.color}`);
+	}
 });

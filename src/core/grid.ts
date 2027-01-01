@@ -110,7 +110,7 @@ export function canCut(l: Level, x: number, y: number, dx: number, dy: number): 
 }
 
 /** Steps from `to` to every cell `pass` allows (-1: unreachable). */
-export function flood(l: Level, to: Pos, pass: (x: number, y: number) => boolean): Int16Array {
+export function flood(l: Level, to: Pos, pass: (x: number, y: number) => boolean, /** not slantwise between two things that stand in the way */ wide = false): Int16Array {
 	const dist = new Int16Array(l.w * l.h).fill(-1), queue = [idx(l, to.x, to.y)];
 	dist[queue[0]] = 0;
 	for (let q = 0; q < queue.length; q++) {
@@ -119,7 +119,7 @@ export function flood(l: Level, to: Pos, pass: (x: number, y: number) => boolean
 			const [dx, dy] = DIRS[(k * 2) % 8 + (k > 3 ? 1 : 0)], nx = x + dx, ny = y + dy; // straight steps first
 			if (!inside(l, nx, ny)) continue;
 			const n = idx(l, nx, ny);
-			if (dist[n] >= 0 || tile(l, nx, ny) === WALL || !canCut(l, x, y, dx, dy) || !pass(nx, ny)) continue;
+			if (dist[n] >= 0 || tile(l, nx, ny) === WALL || !canCut(l, x, y, dx, dy) || !pass(nx, ny) || (wide && dx && dy && !pass(nx, y) && !pass(x, ny))) continue;
 			dist[n] = dist[queue[q]] + 1;
 			queue.push(n);
 		}

@@ -185,3 +185,4 @@ h1:focus { outline: none; }
 #end.won .card { position: absolute; left: 50%; bottom: max(3dvh, 12px); translate: -50% 0; width: min(560px, calc(100vw - 20px)); max-height: 78dvh; overflow: auto; border: 1px solid #38455d99; background: rgb(8 12 20 / .74); opacity: 0; pointer-events: none; transition: opacity 1.4s; } #end.won.told .card { opacity: 1; pointer-events: auto; }
 #b-back { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); translate: -50% 0; z-index: 4; --k: var(--yellow); font-weight: 600; } .after :is(#bottom, #goal, #go, #hurt) { display: none !important; }
 @media (prefers-reduced-motion: reduce) { #end.won .card { transition: none; } }
+.pips { display: inline-flex; gap: 4px; } .pips i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; border: 1px solid currentColor; } .pips i.gone { background: none; }
