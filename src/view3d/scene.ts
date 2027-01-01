@@ -686,7 +686,7 @@ export class Things {
 		const behind = (p: Pos, hex: string) => { if (t >= 64 || !this.shaded.has(idx(l, p.x, p.y))) return; m.makeTranslation(p.x, UP + 0.02 + floorAt(l, p), p.y); this.through.setMatrixAt(t, m); this.through.setColorAt(t++, color.set(hex)); };
 		const ring = (p: Pos, hex: string, id: number) => { behind(p, hex); if (r >= 64) return; const at = place(id, p); m.makeTranslation(at.x, UP + 0.02 + floorAt(l, p), at.y); this.rings.setMatrixAt(r, m); this.rings.setColorAt(r++, color.set(hex)); };
 		ring(g.p, "#7fe3ff", 0);
-		for (const a of l.actors) if (a.kind !== "camera" && a.kind !== "egg" && !a.down && visible(g, a) && (this.marks || a.ally)) ring(a, a.ally ? "#4ab8ff" : a.kind === "cleaner" ? "#7fae8c" : a.stun ? "#8dc8ff" : a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c", a.id);
+		for (const a of l.actors) if (a.kind !== "camera" && a.kind !== "egg" && !a.down && visible(g, a) && (this.marks || a.ally)) ring(a, a.ally ? "#4ab8ff" : a.kind === "cleaner" || a.still ? "#7fae8c" : a.stun ? "#8dc8ff" : a.state === "off" ? "#5c6675" : a.elite ? "#ffc23c" : a.state === "idle" && a.kind !== "turret" ? "#a8402c" : "#ff5a3c", a.id);
 		this.through.count = t; this.through.instanceMatrix.needsUpdate = true; if (this.through.instanceColor) this.through.instanceColor.needsUpdate = true;
 		this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
 		this.fumes.frame(now); this.rain.frame(now); this.crane.frame(now);

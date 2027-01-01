@@ -57,3 +57,4 @@ The liners need nothing: they have the hull of the ship in the ending (`public/s
 - Welded doors of the room take half of each blow.
 - `?test=bay` is as on Normal, `?test=bay3` as in a Nightmare station.
 - The ship at the gate is called a shuttle, and by the crew the bus. (In the code it is still `liner`.)
+- The husks that stand still after Marr fell change places with you, like the cleaning robot. Nothing aims at them by itself; a tap walks.

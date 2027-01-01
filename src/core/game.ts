@@ -379,7 +379,7 @@ export function danger(g: Game): { x: number; y: number; acid: boolean; fire?: b
 }
 /** Where the Overseer's signal burns: a cell and the four beside it. */
 const signal = (l: Level, at: Pos): Pos[] => [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy })).filter(c => tile(l, c.x, c.y) !== WALL);
-export const threats = (g: Game) => g.level.actors.filter(a => a.state !== "off" && !a.ally && a.kind !== "cleaner" && (a.kind !== "egg" || a.state === "aim") && visible(g, a));
+export const threats = (g: Game) => g.level.actors.filter(a => a.state !== "off" && !a.ally && !a.still && a.kind !== "cleaner" && (a.kind !== "egg" || a.state === "aim") && visible(g, a));
 /** Whether a controller thinks for this one. */
 export const leaderOf = (g: Game, a: Actor) => a.ally || (a.kind !== "robot" && a.kind !== "turret") || (a.state === "off" && !a.dormant) ? undefined : g.level.actors.find(o => o.kind === "controller" && o.state !== "off" && !o.stun && steps(o, a) <= LINK);
 export const label = (w: Weapon) => WEAPONS[w.id].name + (w.mk > 1 ? " Mk " + "I".repeat(w.mk) : "");
@@ -1577,7 +1577,7 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	if ((!dx && !dy) || !inside(l, to.x, to.y)) return "no";
 	p.dir = dirTo(p, to) as Dir;
 	// (you step over a body, and nothing tells you that it is not quite one)
-	const lying = actorAt(l, to.x, to.y), foe = lying?.down || lying?.kind === "cleaner" ? undefined : lying;
+	const lying = actorAt(l, to.x, to.y), foe = lying?.down || lying?.still || lying?.kind === "cleaner" ? undefined : lying;
 	if (foe && canCut(l, p.x, p.y, dx, dy)) {
 		if (foe.ally) { say(g, "This sentry works for you."); return "no"; }
 		// (first it is only switched off. Who wants it for himself walks into it once more: so the box is never spent by mistake)
@@ -1669,6 +1669,8 @@ function move(g: Game, dx: number, dy: number): "no" | "used" | "moved" {
 	if (spilled(l, to) && !spilled(l, p)) say(g, "You stand in fuel. One shot at you, and it burns.", "warn");
 	// (the cleaning robot makes room: you change places)
 	if (lying?.kind === "cleaner") { lying.x = p.x; lying.y = p.y; cue(g, "roll", lying); }
+	// (so do the husks that stand still since Marr fell: they worked here)
+	if (lying?.still) { lying.dir = dirTo(p, lying) as Dir; lying.x = p.x; lying.y = p.y; if (!g.polite) { g.polite = true; say(g, "He makes room for you, the way one does in a narrow corridor. There is still a name on his badge."); } }
 	p.x = to.x; p.y = to.y;
 	// (your own trap: you take it up again)
 	const mine = l.mines?.find(m => same(m, p));

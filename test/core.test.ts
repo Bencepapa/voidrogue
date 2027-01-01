@@ -1399,3 +1399,8 @@ test("the late game to try out: the Signal Deck on Nightmare with everything but
 		enterDeck(g, 3); const l = g.level, x = l.lifts.find(x => x.to === 7)!; Object.assign(p, { x: x.x, y: x.y + 2, hp: 1e5 }); look(g); act(g, { type: "move", dx: 0, dy: -1 }); act(g, { type: "move", dx: 0, dy: -1 }); assert.equal(g.deck, 7);
 	}
 });
+test("the husks that stand still since Marr fell let you by: you change places, nothing aims at them, and no blow is struck", () => {
+	const { g, l, w, m } = control(), r = l.rooms[w.room], husk = foe(g, "trooper", r.x + 2, r.y + 2); husk.id = 701; delete m.guard; m.hp = 1; m.stun = 9; act(g, { type: "throw", id: "frag", x: m.x, y: m.y }); act(g, { type: "wait" }); assert.ok(husk.still);
+	Object.assign(g.p, { x: husk.x - 1, y: husk.y }); look(g); const hp = husk.hp, kills = g.kills; assert.ok(!threats(g).includes(husk));
+	act(g, { type: "move", dx: 1, dy: 0 }); assert.deepEqual([g.p.x, g.p.y, husk.x, husk.y], [r.x + 2, r.y + 2, r.x + 1, r.y + 2]); assert.equal(husk.hp, hp); assert.equal(g.kills, kills); for (let i = 0; i < 5; i++) act(g, { type: "wait" }); assert.deepEqual([husk.x, husk.y], [r.x + 1, r.y + 2]); assert.ok(aim(g, husk).ok);
+});
