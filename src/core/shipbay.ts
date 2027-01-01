@@ -59,7 +59,7 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 			ship("wreck", cx, cy, 0, 7, 3); for (const [x, y] of [[2, 6], [9, 7], [3, 3]]) put("crate", ...at(x, y)); fill(...at(2, 6), throwing("frag", 2), cell); fill(...at(3, 3), med); put("barrel", ...at(10, 2)); lay("debris", ...at(8, 6)); lay("glass", ...at(8, 2)); lay("scorch", ...at(3, 5)); lay("implant", ...at(9, 4));
 			foe("trooper", ...at(2, 2), 4); foe("trooper", ...at(10, 5), 6); foe("diver", ...at(8, 7), 0);
 		} else if (what === "names") {
-			for (const x of [3, 8]) for (const y of [2, 6]) put("clamp", ...at(x, y)); for (const [x, y] of [[1, 7], [2, 7], [10, 1]]) put("crate", ...at(x, y)); fill(...at(2, 7), med, shells); fill(...at(10, 1), plate); put("wheelchair", ...at(5, 5)); for (const [x, y] of [[5, 3], [6, 6], [9, 4]]) lay("papers", ...at(x, y)); lay("bottle", ...at(2, 6));
+			for (const x of [3, 8]) for (const y of [2, 6]) put("clamp", ...at(x, y)); for (const [x, y] of [[1, 7], [2, 7], [10, 1]]) put("crate", ...at(x, y)); fill(...at(2, 7), med, shells); fill(...at(10, 1), plate); put("wheelchair", ...at(5, 5)); for (const [x, y] of [[5, 3], [6, 6], [9, 4]]) lay("papers", ...at(x, y)); lay("bottle", ...at(2, 7 - 2)); for (const [x, y] of [[4, 3], [7, 5], [6, 4]]) lay("case", ...at(x, y));
 			for (const [x, y] of [[4, 4], [6, 2], [9, 6], [7, 7], [2, 3]]) foe("crawler", ...at(x, y));
 		} else if (what === "liner") {
 			// (three places, and one ship is left: the one behind the gate in Departures)
@@ -69,7 +69,7 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 			const hall = room("Embarkation", X + WIDE + 1, Y, 11, 6); door(X + WIDE, Y + 4);
 			l.gates = [0, 1, 2].map(i => ({ x: hall.x + 1 + i * 4, y: Y - 1, letter: "ABC"[i], state: i === berth ? "BOARDING" : (i + berth) % 2 ? "DELAYED" : "CANCELLED" }));
 			const x = l.gates[berth].x; l.lifts.push({ x, y: Y - 2, to: CONCOURSE, name: DECKS[CONCOURSE], oneway: true }); l.tiles[(Y - 2) * l.w + x] = LIFT; l.tiles[(Y - 1) * l.w + x] = DOOR; l.doors.push({ x, y: Y - 1, open: 0, lock: null, lift: true });
-			for (const [x, y] of [[0, 0], [3, 0], [7, 0], [10, 5], [0, 5]]) put("plant", hall.x + x, hall.y + y); for (const x of [2, 3, 4, 6, 7, 8]) put("seat", hall.x + x, hall.y + 3, 4); put("desk", hall.x + 5, hall.y + 5, 0); lay("papers", hall.x + 9, hall.y + 2); lay("bottle", hall.x + 5, hall.y + 2);
+			for (const [x, y] of [[0, 0], [3, 0], [7, 0], [10, 5], [0, 5]]) put("plant", hall.x + x, hall.y + y); for (const x of [2, 3, 4, 6, 7, 8]) put("seat", hall.x + x, hall.y + 3, 4); put("desk", hall.x + 5, hall.y + 5, 0); lay("papers", hall.x + 9, hall.y + 2); for (const x of [3, 8]) lay("case", hall.x + x, hall.y + 2); lay("bottle", hall.x + 5, hall.y + 2);
 		} else if (what === "torn") {
 			for (const [x, y] of [[3, 2], [8, 2], [3, 6], [8, 6]]) put("clamp", ...at(x, y)); for (const [x, y] of [[4, 2], [7, 6], [9, 2], [6, 4]]) lay("debris", ...at(x, y)); lay("scorch", ...at(6, 5)); put("fueltank", ...at(1, 7)); put("barrel", ...at(10, 7)); for (const [x, y] of [[1, 1], [10, 1]]) put("crate", ...at(x, y)); fill(...at(1, 1), throwing("emp", 2)); fill(...at(10, 1), cell, med);
 			foe("diver", ...at(5, 3)); foe("diver", ...at(8, 5));
@@ -78,8 +78,8 @@ export function shipBay(hard: Hardness = 3, berth = 1): Level {
 			fill(...at(10, 4), { kind: "weapon", id: "laser", mk: 3 }, plate); }
 		else if (what === "queue") {
 			// (they stand in line for a ship that has gone, with what they had packed)
-			for (let n = 0; n < 7; n++) foe("rewired", ...at(2 + n, 4), side as Dir).trance = true;
-			for (const [x, y] of [[3, 3], [5, 5], [7, 3]]) put("crate", ...at(x, y)); fill(...at(3, 3), med); fill(...at(5, 5), throwing("smoke", 2)); fill(...at(7, 3), cell); for (const x of [2, 4, 6]) lay("papers", ...at(x, 5)); put("clamp", ...at(10, 2)); put("clamp", ...at(10, 6));
+			for (let n = 0; n < 7; n++) { foe("rewired", ...at(2 + n, 4), side as Dir).trance = true; lay("case", ...at(2 + n, 4)); }
+			for (const [x, y] of [[3, 3], [5, 7], [7, 3]]) put("crate", ...at(x, y)); fill(...at(3, 3), med); fill(...at(5, 7), throwing("smoke", 2)); fill(...at(7, 3), cell); for (const x of [2, 4, 6]) lay("papers", ...at(x, 5)); put("clamp", ...at(10, 2)); put("clamp", ...at(10, 6));
 		} else { ship("marr", cx, cy, side as 2 | 6, 8, 2); (l.hatches ??= []).push({ x: Math.round(cx), y: cy + 2, ship: "marr" }); for (const [x, y] of [[1, 1], [1, 7]]) put("plant", ...at(x, y)); foe("diver", ...at(1, 4), 4, true); foe("turret", ...at(10, 1), 4); }
 		// the room behind the glass
 		page(what, panel - 2, seen.y + 1); if (what === "marr") page("relay", ...at(3, 1));

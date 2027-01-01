@@ -1404,3 +1404,8 @@ test("the husks that stand still since Marr fell let you by: you change places, 
 	Object.assign(g.p, { x: husk.x - 1, y: husk.y }); look(g); const hp = husk.hp, kills = g.kills; assert.ok(!threats(g).includes(husk));
 	act(g, { type: "move", dx: 1, dy: 0 }); assert.deepEqual([g.p.x, g.p.y, husk.x, husk.y], [r.x + 2, r.y + 2, r.x + 1, r.y + 2]); assert.equal(husk.hp, hp); assert.equal(g.kills, kills); for (let i = 0; i < 5; i++) act(g, { type: "wait" }); assert.deepEqual([husk.x, husk.y], [r.x + 1, r.y + 2]); assert.ok(aim(g, husk).ok);
 });
+test("everybody in the queue has a suitcase beside him, and the vacuum takes both", () => {
+	const l = shipBay(3, 1), cases = l.remains!.filter(r => r.kind === "case"), queue = l.actors.filter(a => a.trance); assert.equal(queue.length, 7); assert.ok(queue.every(a => cases.some(c => c.x === a.x && c.y === a.y))); assert.ok(cases.every(c => tile(l, c.x, c.y) === FLOOR && !l.cover.some(o => o.x === c.x && o.y === c.y)));
+	const g = trialGame("bay3"), d = g.level, room = d.roomAt[queue[0].y * d.w + queue[0].x], w = d.works!.find(w => w.kind === "bay" && w.room === room)!; w.state = "warn"; w.t = 1; for (let i = 0; i < 8; i++) act(g, { type: "wait" });
+	assert.ok(!d.remains!.some(r => r.kind === "case" && d.roomAt[r.y * d.w + r.x] === room)); assert.ok(d.actors.filter(a => a.trance && d.roomAt[a.y * d.w + a.x] === room).length < 7);
+});

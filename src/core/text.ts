@@ -148,6 +148,7 @@ export const REMAINS_TEXT: Record<RemainsKind, [name: string, text: string]> = {
 	body: ["Somebody", "Dead for days. What did it may still be here."], husk: ["A husk on the floor", "No light at its neck. This one is dead."], bones: ["Bones", "Picked clean."], blood: ["Blood", "Dry."], gun: ["Empty gun", "Every round is gone."], casings: ["Spent shells", "Somebody stood here and fired until there was nothing left."],
 	debris: ["Debris", "Torn off by something strong."], scorch: ["Scorch mark", "Something blew up here."], papers: ["Papers", "Trodden on, not worth reading."], glass: ["Broken glass", "It burst from the inside."], bottle: ["Bottle", "Empty."], implant: ["Implant", "Like yours. Somebody got it out."],
 	lantern: ["Storm lantern", "Still burning. Somebody wanted this place to be found."], torch: ["Flashlight", "Dropped, and still on."],
+	case: ["Suitcase", "Packed with care. On the label, in neat letters: Home."],
 	vent: ["Loose grating", "Something may live behind it. Or not. Shoot at it from afar, and you know."], vent_shut: ["Bent grating", "Nothing gets out of it any more."], vent_open: ["Open duct", "Whatever lived in there is out."],
 };
 

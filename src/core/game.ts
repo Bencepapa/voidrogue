@@ -1295,6 +1295,7 @@ function bay(g: Game, w: Works) {
 	for (const c of l.cover.filter(c => LOOSE.has(c.kind) && here(c))) { l.cover.splice(l.cover.indexOf(c), 1); gone(c, mid, { of: c.kind }); }
 	if (l.fallen) l.fallen = l.fallen.filter(f => !here(f));
 	for (const c of (l.chairs ?? []).filter(here)) { l.chairs!.splice(l.chairs!.indexOf(c), 1); gone(c, mid, { of: c.kind }); }
+	for (const c of (l.remains ?? []).filter(r => LIGHT.has(r.kind) && here(r))) { l.remains!.splice(l.remains!.indexOf(c), 1); gone(c, mid, { of: c.kind }); }
 	// what lies about slides as they do
 	for (const it of order(l.items)) if (it.kind !== "card") for (let n = 0; n < DRIFT.foe; n++) { const to = pullOut(l, w, it, () => false); if (to === "out") { l.items.splice(l.items.indexOf(it), 1); gone(it, it, { of: "debris" }); break; } if (!to) break; it.x = to.x; it.y = to.y; }
 	let out = 0;
@@ -1323,6 +1324,8 @@ function bay(g: Game, w: Works) {
 	}
 	if (--w.t <= 0) { w.state = "rest"; w.t = REFILLS; delete p.grip; for (const a of l.actors) delete a.grip; cue(g, "bang", mid); if (seen) say(g, "The door shuts. The air comes back slowly."); if (w.his === "on") { w.his = "done"; if (here(p)) speak(g, "head", lineOf(g, "held", HELD)); } }
 }
+/** What lies on the floor and goes with the air. */
+const LIGHT = new Set<string>(["papers", "case", "bottle"]);
 /** The big window of the control room, if this deck has one. */
 const paneOf = (l: Level) => l.works?.find(w => w.kind === "pane");
 const panes = (w: Works): Pos[] => sill(w).map(q => ({ x: q.x, y: q.y + 1 }));
@@ -1403,7 +1406,7 @@ function pane(g: Game, w: Works) {
 		for (const c of l.cover) if (here(c)) delete c.lit;
 		for (const c of l.cover.filter(c => LOOSE.has(c.kind) && here(c))) { l.cover.splice(l.cover.indexOf(c), 1); gone(c, mid, { of: c.kind }); }
 		for (const c of (l.chairs ?? []).filter(here)) { l.chairs!.splice(l.chairs!.indexOf(c), 1); gone(c, mid, { of: c.kind }); }
-		for (const c of (l.remains ?? []).filter(r => r.kind === "papers" && here(r))) { l.remains!.splice(l.remains!.indexOf(c), 1); gone(c, mid, { of: c.kind }); }
+		for (const c of (l.remains ?? []).filter(r => LIGHT.has(r.kind) && here(r))) { l.remains!.splice(l.remains!.indexOf(c), 1); gone(c, mid, { of: c.kind }); }
 		const far = (q: Pos) => Math.min(...sill(w).map(c => steps(c, q))), full = (c: Pos) => !!actorAt(l, c.x, c.y);
 		for (const it of l.items.filter(here).sort((a, b) => far(a) - far(b))) if (it.kind !== "card") for (let n = 0; n < DRIFT.foe; n++) { const to = pullOut(l, w, it, () => false, true); if (to === "out") { l.items.splice(l.items.indexOf(it), 1); gone(it, mid, { of: "debris" }); break; } if (!to) break; it.x = to.x; it.y = to.y; }
 		for (const a of l.actors.filter(here).sort((a, b) => far(a) - far(b))) if (!HEAVY.has(a.kind)) {
