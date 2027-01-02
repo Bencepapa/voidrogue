@@ -200,16 +200,20 @@ export function turned(g: Game, faces: Map<number, number>): Actor[] {
 export const NAMES = ["shatter", "servo", "step", "splash", "weld", "bang", "klaxon", "gas", "pop", "rain", "echo", "freeze", "switch", "burn", "leak", "pistol", "pistol2", "pistol3", "shotgun", "shotgun2", "laser", "laser2", "laser3", "enemy", "bullet", "acid", "boom", "break", "hit", "hurt", "shielded", "strike", "bite", "door", "lift", "pickup", "card", "log", "page", "call", "unlock", "locked", "console", "off", "roll", "shield", "aim", "seen", "beep", "alarm", "scratch", "rustle", "seal", "shriek", "ally", "toss", "set", "emp", "smoke", "vent", "mend", "hum", "voice", "tannoy", "bell", "wake", "notice"];
 
 /** What has to be heard over the shots although it is a small sound (measured: these came out faint). */
-const LOUDER: Record<string, number> = { splash: 1.8, weld: 0.8, bang: 0.7, bell: 2.4, voice: 1.4, tannoy: 1.4, hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, page: 1.6, break: 1.8, locked: 1.5, acid: 1.5 };
+const LOUDER: Record<string, number> = { splash: 1.4, weld: 0.8, bang: 0.7, bell: 2.4, voice: 1.4, tannoy: 1.4, hit: 2.2, bite: 2.2, roll: 2.5, notice: 1.8, aim: 1.7, beep: 1.5, alarm: 1.8, scratch: 2, door: 1.7, lift: 1.5, pickup: 1.5, card: 1.6, log: 1.4, page: 1.6, break: 1.8, locked: 1.5, acid: 1.5 };
 
 /** What an event sounds like; null: like nothing. */
-export function soundOf(ev: Ev, p: Pos): { name: string; at: Pos; delay: number; kind?: ActorKind } | null {
+export function soundOf(ev: Ev, p: Pos): { name: string; at: Pos; delay: number; kind?: ActorKind; gain?: number } | null {
 	switch (ev.type) {
 		case "shot": return { name: ev.by === "ally" ? "bullet" : (ev.mk ?? 1) > 1 && `${ev.by}${ev.mk}` in GUNS ? `${ev.by}${ev.mk}` : ev.by, at: ev.from, delay: ev.delay };
 		case "toss": return { name: "toss", at: ev.from, delay: ev.delay };
-		case "boom": return { name: ev.hue === "emp" ? "emp" : ev.hue === "smoke" ? "smoke" : ev.r ? "boom" : "break", at: ev.at, delay: ev.delay };
+		case "boom": {
+			const name = ev.hue === "emp" ? "emp" : ev.hue === "smoke" ? "smoke" : ev.r ? "boom" : "break";
+			const strength = ev.strength ?? (ev.hue ? 0 : ev.r);
+			return { name, at: ev.at, delay: ev.delay, ...(strength > 0 ? { gain: 1 + strength } : {}) };
+		}
 		case "float": return ev.tone === "hit" ? { name: "hit", at: ev.at, delay: ev.delay } : ev.tone === "hurt" ? { name: "hurt", at: ev.at, delay: ev.delay } : ev.tone === "shield" ? { name: "shielded", at: ev.at, delay: ev.delay } : null;
-		case "dust": case "gone": return null;
+		case "dust": case "gone": case "impact": return null;
 		case "alarm": return { name: "alarm", at: p, delay: 0 };
 		case "deck": return { name: "lift", at: p, delay: 0 };
 		case "cue": return { name: ev.what, at: ev.at, delay: 0, ...(ev.kind ? { kind: ev.kind } : {}) };
@@ -334,7 +338,7 @@ export class Sound {
 			const n = count.get(s.name) ?? 0, voices = s.name === "bell" || s.name === "echo" ? [distant(g.p, s.at)] : voicesOf(g.level, g.p, s.at, ways);
 			if (!voices.length || n >= 3) continue;
 			count.set(s.name, n + 1);
-			this.synth.play(s.name, this.synth.place(voices, LOUDER[s.name] ?? 1), t + s.delay / 1000 + (s.delay ? 0 : n * 0.06), s.kind);
+			this.synth.play(s.name, this.synth.place(voices, s.gain ?? LOUDER[s.name] ?? 1), t + s.delay / 1000 + (s.delay ? 0 : n * 0.06), s.kind);
 		}
 	}
 }

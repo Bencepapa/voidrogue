@@ -117,6 +117,7 @@ test("a brute tears out a door; the wreck is remembered and saved", () => {
 	const b = foe(g, "brute", 11, 5); b.state = "hunt"; b.goal = { x: 5, y: 5 };
 	for (let i = 0; i < 4 && l.doors.length; i++) act(g, { type: "wait" });
 	assert.equal(l.doors.length, 0); assert.equal(tile(l, 10, 5), FLOOR);
+	assert.ok(g.events.some(e => e.type === "impact" && e.kind === "door" && e.at.x === 10 && e.at.y === 5));
 	assert.deepEqual(JSON.parse(JSON.stringify(g)).level.broken, [{ x: 10, y: 5, dir: 6 }]);
 });
 
@@ -501,6 +502,7 @@ test("generators and galleys blow up, a rack stops machines, and a grenade sets 
 	const g = hall(); put(g, "generator", 10, 50); put(g, "barrel", 11, 8); g.level.mines = [{ x: 12, y: 4, ids: ["frag"] }]; const a = foe(g, "brute", 10, 7); a.hp = a.max = 900; a.stun = 99;
 	for (let i = 0; i < 5; i++) act(g, { type: "fire", x: 10, y: 5 });
 	assert.deepEqual(g.level.cover, []); assert.equal(g.level.mines.length, 0); assert.ok(900 - a.hp >= 50 + 28); assert.ok(g.level.pools!.some(q => q.fire));
+	assert.ok(g.events.some(e => e.type === "boom" && e.at.x === 10 && e.strength === 3));
 	const h = hall(); put(h, "rack", 10, 10); const m = foe(h, "robot", 11, 6); m.dormant = undefined; m.state = "hunt"; act(h, { type: "fire", x: 10, y: 5 }); assert.deepEqual(h.level.cover, []); assert.equal(m.stun, 3);
 	const k = hall(); put(k, "kitchen", 10, 34); give(k, 1); act(k, { type: "throw", id: "frag", x: 9, y: 5 }); assert.deepEqual(k.level.cover, []); assert.ok(k.msgs.some(q => /galley blows up/.test(q.text)));
 });
@@ -530,7 +532,10 @@ test("a loader shows its line, runs down all that stands on it, then rests; off 
 	act(g, { type: "wait" }); assert.equal(b.state, "aim"); const way = danger(g).filter(q => !q.acid); assert.ok(way.length >= 7 && way.every(q => q.y === 5) && way.some(q => q.x === 5)); assert.ok(!way.some(q => q.x === 12));
 	act(g, { type: "wait" }); assert.ok(b.x < 5, `${b.x}`); assert.ok(!g.level.actors.includes(c)); assert.deepEqual(g.level.cover, []); assert.equal(g.p.shield, 0); assert.notEqual(g.p.y, 5); assert.equal(b.state, "cool");
 	const x = b.x; act(g, { type: "wait" }); assert.equal(b.x, x, "it rests");
-	const h = hall(), a = hunting(foe(h, "brute", 12, 5)); act(h, { type: "wait" }); act(h, { type: "move", dx: 0, dy: 1 }); assert.equal(h.p.shield, 36); assert.ok(a.x < 5);
+	const h = hall(), a = hunting(foe(h, "brute", 12, 5)); h.level.tiles[idx(h.level, 3, 5)] = WALL;
+	act(h, { type: "wait" }); act(h, { type: "move", dx: 0, dy: 1 }); assert.equal(h.p.shield, 36); assert.equal(a.x, 4);
+	assert.ok(h.events.some(e => e.type === "impact" && e.kind === "charge" && e.delay === 0));
+	assert.ok(h.events.some(e => e.type === "impact" && e.kind === "ram" && e.at.x === 4 && e.delay === 8 * 45));
 	// a locked door holds, a plain one does not
 	const l = hall().level; assert.equal(rush(l, { x: 12, y: 5 }, { x: 10, y: 5 }).length, 10); l.cover = [{ x: 8, y: 5, kind: "crate", hp: 1, max: 1, fixed: true } as never]; assert.equal(rush(l, { x: 12, y: 5 }, { x: 10, y: 5 }).length, 3);
 });
@@ -865,6 +870,7 @@ test("the laser welds a door shut and cuts it open again; a trooper takes ten tu
 	let blows = 0, turns = 0;
 	while (l.doors.includes(d) && turns++ < 30) { act(g, { type: "wait" }); blows += g.events.filter(e => e.type === "cue" && e.what === "bang").length; g.p.hp = 50; }
 	assert.equal(blows, 10); assert.equal(tile(l, 9, 5), FLOOR);
+	assert.ok(g.events.some(e => e.type === "impact" && e.kind === "door" && e.at.x === 9 && e.at.y === 5));
 	const o = doorway(); act(o.g, { type: "fire", x: 9, y: 5 }); assert.equal(aim(o.g, o.d).weld, "cut"); act(o.g, { type: "fire", x: 9, y: 5 }); assert.ok(!o.d.weld && o.d.open);
 });
 test("what cannot open doors leaves a welded one alone; you can shoot and strike it down", () => {

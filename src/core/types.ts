@@ -128,7 +128,8 @@ export type Ev =
 	| { type: "shot"; from: Pos; to: Pos; /** of a laser between mirrors: all the corners of its way */ path?: [number, number][]; /** of your own weapon: which make */ mk?: number; by: WeaponId | "enemy" | "acid" | /** out of the barrels of husks and sentries; of a sentry that is yours */ "bullet" | "ally"; delay: number }
 	| { type: "float"; at: Pos; text: string; tone: "hurt" | "shield" | "block" | "hit" | "info"; delay: number; /** ms it stays, if longer than usual */ hold?: number }
 	| { type: "toss"; id: GrenadeId; from: Pos; to: Pos; delay: number }
-	| { type: "boom"; at: Pos; r: number; delay: number; /** what is not fire: two of the grenades, the Overseer's signal, and somebody of flesh who falls */ hue?: "emp" | "smoke" | "signal" | "flesh" }
+	| { type: "boom"; at: Pos; r: number; delay: number; /** audiovisual intensity when it differs from the effect radius */ strength?: number; /** what is not fire: two of the grenades, the Overseer's signal, and somebody of flesh who falls */ hue?: "emp" | "smoke" | "signal" | "flesh" }
+	| { type: "impact"; at: Pos; delay: number; kind: "door" | "charge" | "ram" }
 	/** what a hit knocks off cover (or a door). of: what it is; heavy: a lot of it */
 	| { type: "dust"; at: Pos; from: Pos; hard: boolean; of?: CoverKind; heavy?: true; delay: number }
 	/** goes out into space; delay below 0: is only gone */

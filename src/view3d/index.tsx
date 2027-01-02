@@ -25,6 +25,7 @@ import { Cut, Gaze } from "./cut.ts";
 import { drawLabels } from "./labels.ts";
 import { deepOf, doorTypes, floorAt, floorOf, openDoors, revealOf, toMapFile } from "./level.ts";
 import { Things } from "./scene.ts";
+import { shakeOf, shakeOffset } from "./shake.ts";
 // the polished walls of the mirror room: a set of this game's own (public/textures), all metal and hardly rough
 { const at = `${import.meta.env?.BASE_URL ?? "/"}textures/mirror1/`; TEXTURE_SETS.mirror1 ??= { kind: "wall", label: "Mirror", diffuse: at + "diffuse.png", normal: at + "normal.png", depth: at + "depth.png", surface: at + "surface.png", pixelArt: false }; setTextureTuning("mirror1", { roomReflection: true, relief: 0 }); }
 
@@ -130,6 +131,7 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 	// what is on screen: a copy, as the rules change the game in place while the film still shows the deck it left
 	let cut: Cut | null = null, last = 0, near = false;
 	const quiet = matchMedia("(prefers-reduced-motion: reduce)");
+	const shakes: Parameters<typeof shakeOffset>[0] = [];
 	const yawTo = (dx: number, dy: number) => dx || dy ? Math.atan2(dx, -dy) : 0;
 	/** Toward the nearest door, as somebody looks who has just arrived. */
 	const wayOut = (g: Game) => {
@@ -156,11 +158,12 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 		square: () => !near,
 		apply(cam, dt) {
 			camera = cam;
+			const now = performance.now();
 			if (game) {
 				const k = eye.set ? 1 - Math.exp(-dt * 9) : 1;
 				const at = cut ? cut.at ?? game.p : figures.place(PLAYER, game.p);
 				eye.x += (at.x - eye.x) * k; eye.z += (at.y - eye.z) * k; eye.set = true;
-				things?.frame(game, overlay, performance.now(), view.zoom, !!cut, (id, p) => figures.place(id, p), doors);
+				things?.frame(game, overlay, now, view.zoom, !!cut, (id, p) => figures.place(id, p), doors);
 			}
 			// as far off as makes a cell `zoom` pixels wide in the middle; a drag moves the floor with the finger
 			const w = innerWidth, h = innerHeight, far = h / (2 * view.zoom * Math.tan(FOV * Math.PI / 360));
@@ -184,7 +187,9 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 			// (the lens shows the middle larger: so the camera takes in more, and what the panels leave free is nearer its middle)
 			const more = 1 + cameraLens(cam);
 			if (more > 1) cam.fov = 2 * Math.atan(more * Math.tan(cam.fov * RAD / 2)) / RAD;
-			cam.setViewOffset(w, h, (view.right - view.left) / 2 * up / more, (view.bottom - view.top) / 2 * up / more, w, h);
+			if (quiet.matches || cut) shakes.length = 0;
+			const shake = shakeOffset(shakes, now);
+			cam.setViewOffset(w, h, ((view.right - view.left) / 2 * up + shake.x) / more, ((view.bottom - view.top) / 2 * up + shake.y) / more, w, h);
 			cam.updateMatrixWorld();
 			return { fx: 0, fz: -1 };
 		},
@@ -209,7 +214,14 @@ export function mount(stage: HTMLElement, failed: () => void, stride?: () => voi
 	const backlight = () => { RIM_LIGHT.value = rim ? game?.level.dark ? 1 : 0.45 : 0; };
 	/** Gives the engine the game as it is now. */
 	const take = (g: Game) => {
-		if (id !== idOf(g)) eye.set = false;
+		if (id !== idOf(g)) { eye.set = false; shakes.length = 0; }
+		else if (g.events !== game?.events && !cut && !quiet.matches) {
+			const now = performance.now();
+			for (const event of g.events) {
+				const shake = shakeOf(event, g.p, now);
+				if (shake) shakes.push(shake);
+			}
+		}
 		game = { ...g, p: { ...g.p } }; seen = g.vis;
 		const nextKey = idOf(g) + heat;
 		if (nextKey !== key) {

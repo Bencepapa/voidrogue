@@ -480,7 +480,10 @@ function damageCover(g: Game, c: Cover, dmg: number, delay = 0, bullet = false) 
 	const blast = c.leak?.length === 0 ? undefined : BLASTS[c.kind];
 	if (c.kind === "rack") { mark(l, c, "crater", 1.2, c.kind); discharge(g, c, delay); }
 	else if (c.kind === "transformer") { mark(l, c, "crater", 2.2, c.kind); overload(g, c, delay); }
-	else if (blast) explode(g, c, delay, nameOfCover(c.kind), c.kind === "barrels" ? 3.3 : 2.3, blast.foes, blast.you, blast.fire), mark(l, c, "crater", 1, c.kind);
+	else if (blast) {
+		explode(g, c, delay, nameOfCover(c.kind), c.kind === "barrels" ? 3.3 : 2.3, blast.foes, blast.you, blast.fire, c.kind === "generator" ? 3 : undefined);
+		mark(l, c, "crater", 1, c.kind);
+	}
 	else if (c.kind === "tank") {
 		mark(l, c, "chips", 1.2, "tank");
 		// (where they stand in rows, a few of them at a time and not half the room)
@@ -518,9 +521,9 @@ function spill(g: Game, c: Cover) {
 	if (visible(g, c)) say(g, loot.length > 3 ? `The ${nameOfCover(c.kind)} is full to the top. Somebody has kept all this for you.` : `Something falls out of the ${nameOfCover(c.kind)}.`, "good");
 	cue(g, "pickup", c);
 }
-function explode(g: Game, at: Pos, delay: number, what: string, r: number, toFoes: number, toYou: number, fire = false) {
+function explode(g: Game, at: Pos, delay: number, what: string, r: number, toFoes: number, toYou: number, fire = false, strength?: number) {
 	const l = g.level, near = (o: Pos, r: number) => Math.hypot(o.x - at.x, o.y - at.y) <= r && clear(l, at, o);
-	g.events.push({ type: "boom", at: { x: at.x, y: at.y }, r: r > 2 ? 2 : 1, delay });
+	g.events.push({ type: "boom", at: { x: at.x, y: at.y }, r: r > 2 ? 2 : 1, delay, ...(strength === undefined ? {} : { strength }) });
 	say(g, `The ${what} blows up.`, "warn"); mark(l, at, "crater", r > 2.5 ? 2.6 : what === nameOfCover("generator") || what === nameOfCover("fueltank") ? 2.3 : 1.7);
 	noise(g, at, 12);
 	// (four tanks that go up together are one great blast to you, not four)
@@ -546,7 +549,7 @@ function discharge(g: Game, at: Pos, delay: number) {
 /** A transformer bursts: what is near is hurt, and what runs on current stops. */
 function overload(g: Game, at: Pos, delay: number) {
 	const l = g.level, { foes, you } = BLASTS.transformer!, near = (o: Pos) => steps(o, at) <= 3 && clear(l, at, o);
-	g.events.push({ type: "boom", at: { x: at.x, y: at.y }, r: 3, delay, hue: "emp" }); noise(g, at, 12); say(g, "The transformer bursts.", "warn");
+	g.events.push({ type: "boom", at: { x: at.x, y: at.y }, r: 3, delay, hue: "emp", strength: 2 }); noise(g, at, 12); say(g, "The transformer bursts.", "warn");
 	for (const a of l.actors.filter(near)) if (l.actors.includes(a)) hurtActor(g, a, foes, delay + 60);
 	if (near(g.p) && g.over === "") hurtPlayer(g, at, "The transformer", you, 1, true);
 	shortOut(g, at, delay + 60, "charge");
@@ -1528,12 +1531,14 @@ function pound(g: Game, d: Door, dmg: number, from: Pos, delay = 0) {
 	// (you hear it from anywhere near, and see it on every door you know)
 	cue(g, "bang", d); g.events.push({ type: "dust", at: { x: d.x, y: d.y }, from: { x: from.x, y: from.y }, hard: true, heavy: true, delay });
 	if (d.weld > 0) { if (g.explored[idx(l, d.x, d.y)]) g.events.push({ type: "float", at: { x: d.x, y: d.y }, text: `DOOR ${d.weld}/${WELD}`, tone: "block", delay, hold: 1500 }); return; }
-	unhinge(l, d, dirTo(from, d) as Dir); g.events.push({ type: "boom", at: { x: d.x, y: d.y }, r: 0, delay });
+	unhinge(g, d, dirTo(from, d) as Dir, delay);
 	if (g.explored[idx(l, d.x, d.y)]) say(g, "The welded door gives way.", "bad");
 }
-function unhinge(l: Level, door: Door, dir: Dir) {
+function unhinge(g: Game, door: Door, dir: Dir, delay: number) {
+	const l = g.level, at = { x: door.x, y: door.y };
 	l.doors.splice(l.doors.indexOf(door), 1); l.tiles[idx(l, door.x, door.y)] = FLOOR;
-	(l.broken ??= []).push({ x: door.x, y: door.y, dir });
+	(l.broken ??= []).push({ ...at, dir });
+	g.events.push({ type: "boom", at, r: 0, delay }, { type: "impact", at, delay, kind: "door" });
 }
 const blastDoors = (g: Game, at: Pos, near: (q: Pos) => boolean, dmg: number, delay: number) => { for (const d of g.level.doors.filter(d => d.weld && near(d))) pound(g, d, dmg, at, delay); };
 
@@ -2268,10 +2273,8 @@ function walker(g: Game, a: Actor) {
 }
 
 function tear(g: Game, a: Actor, door: Level["doors"][number], delay: number) {
-	const l = g.level;
-	unhinge(l, door, a.dir);
+	unhinge(g, door, a.dir, delay);
 	if (visible(g, door)) say(g, `The ${called(a)} tears the door out of its frame.`, "warn");
-	g.events.push({ type: "boom", at: { x: door.x, y: door.y }, r: 0, delay });
 }
 /** Out of the fire, by the shortest way. Returns whether there is one. */
 function escape(g: Game, a: Actor): boolean {
@@ -2326,6 +2329,7 @@ function bull(g: Game, a: Actor, seesYou: boolean): boolean {
 		delete a.mark; a.state = "cool"; a.t = 0; noise(g, a, 12);
 		for (const c of way) {
 			const delay = done * 45, door = doorAt(l, c.x, c.y), cover = coverAt(l, c.x, c.y);
+			if (done % 3 === 0) g.events.push({ type: "impact", at: { x: c.x, y: c.y }, delay, kind: "charge" });
 			if (door && !door.open) tear(g, a, door, delay);
 			if (cover) damageCover(g, cover, 999, delay);
 			if (!l.actors.includes(a) || g.over) return true;
@@ -2342,7 +2346,11 @@ function bull(g: Game, a: Actor, seesYou: boolean): boolean {
 			a.x = c.x; a.y = c.y; done++; tread(g, a);
 			if (!l.actors.includes(a) || g.over) return true;
 		}
-		if (done < RUSH) g.events.push({ type: "boom", at: { x: a.x, y: a.y }, r: 0, delay: done * 45 });
+		if (done < RUSH) {
+			const at = { x: a.x, y: a.y }, delay = done * 45;
+			g.events.push({ type: "boom", at, r: 0, delay });
+			if (done === way.length) g.events.push({ type: "impact", at, delay, kind: "ram" });
+		}
 		if (!hit && visible(g, a)) say(g, `The ${name} thunders past you and has to gather itself.`, "good");
 		return true;
 	}
